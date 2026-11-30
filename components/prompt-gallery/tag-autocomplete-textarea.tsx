@@ -1,12 +1,6 @@
 "use client"
 
-/**
- * Multi-line counterpart to SearchWithAutocomplete: a plain <Textarea> with
- * the same comma-separated tag-boundary detection + Supabase tag suggestions
- * dropdown, but usable anywhere a free-text tag list needs autocomplete
- * (e.g. Pack Mode's pasted-prompt base and extra base text) instead of the single-line
- * "vanish" search input.
- */
+/** Multi-line counterpart to SearchWithAutocomplete: a <Textarea> with comma-separated tag suggestions. */
 import * as React from "react"
 import { useState, useRef, useCallback } from "react"
 import { Textarea } from "@/components/ui/textarea"
@@ -20,51 +14,29 @@ interface TagAutocompleteTextareaProps
   onValueChange: (value: string) => void
 }
 
+/** The comma-delimited tag around the cursor. */
 function getCurrentTag(text: string, position: number) {
-  const leftPart = text.slice(0, position)
-  const rightPart = text.slice(position)
-
-  const lastCommaIndex = leftPart.lastIndexOf(",")
-  const nextCommaIndex = rightPart.indexOf(",")
-
+  const lastCommaIndex = text.slice(0, position).lastIndexOf(",")
+  const nextCommaIndex = text.slice(position).indexOf(",")
   const start = lastCommaIndex + 1
   const end = nextCommaIndex === -1 ? text.length : position + nextCommaIndex
-
-  const currentTag = text.slice(start, end).trim()
-
-  return { tag: currentTag, start, end }
+  return { tag: text.slice(start, end).trim(), start, end }
 }
 
-function getCategoryColor(category: number) {
-  switch (category) {
-    case 0: return "text-tag-general-text" // General
-    case 1: return "text-tag-artist-text" // Artist
-    case 3: return "text-tag-copyright-text" // Copyright
-    case 4: return "text-tag-character-text" // Character
-    case 5: return "text-tag-meta-text" // Meta
-    default: return "text-foreground"
-  }
+/** Booru tag category id -> [label, text color class]. */
+const TAG_CATEGORIES: Record<number, [label: string, colorClass: string]> = {
+  0: ["General", "text-tag-general-text"],
+  1: ["Artist", "text-tag-artist-text"],
+  3: ["Copyright", "text-tag-copyright-text"],
+  4: ["Character", "text-tag-character-text"],
+  5: ["Meta", "text-tag-meta-text"],
 }
 
-function getCategoryLabel(category: number) {
-  switch (category) {
-    case 0: return "General"
-    case 1: return "Artist"
-    case 3: return "Copyright"
-    case 4: return "Character"
-    case 5: return "Meta"
-    default: return "Other"
-  }
-}
+export const getCategoryColor = (category: number) => TAG_CATEGORIES[category]?.[1] ?? "text-foreground"
+export const getCategoryLabel = (category: number) => TAG_CATEGORIES[category]?.[0] ?? "Other"
 
-export function TagAutocompleteTextarea({
-  value,
-  onValueChange,
-  className,
-  onKeyDown,
-  onBlur,
-  ...props
-}: TagAutocompleteTextareaProps) {
+/** Debounced tag suggestions for the tag under the cursor, shared with SearchWithAutocomplete. */
+export function useTagSuggestions() {
   const [suggestions, setSuggestions] = useState<TagResult[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -72,20 +44,15 @@ export function TagAutocompleteTextarea({
   const [searchFailed, setSearchFailed] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const cursorPositionRef = useRef(0)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const debounceTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestIdRef = useRef(0)
 
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const newValue = e.target.value
-    onValueChange(newValue)
-    cursorPositionRef.current = e.target.selectionStart ?? 0
-
+  const lookup = useCallback((text: string, cursor: number) => {
+    cursorPositionRef.current = cursor
     if (debounceTimeout.current) clearTimeout(debounceTimeout.current)
     const requestId = ++requestIdRef.current
 
-    const { tag } = getCurrentTag(newValue, e.target.selectionStart ?? 0)
+    const { tag } = getCurrentTag(text, cursor)
 
     setSearchFailed(false)
     if (tag.length < 2) {
@@ -113,41 +80,68 @@ export function TagAutocompleteTextarea({
         if (requestId === requestIdRef.current) setIsLoading(false)
       }
     }, 300)
-  }, [onValueChange])
+  }, [])
 
-  const selectSuggestion = useCallback((suggestion: TagResult) => {
+  // Also cancels any lookup in flight, so a late response can't reopen the list.
+  const dismiss = useCallback(() => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current)
+    requestIdRef.current++
+    setIsOpen(false)
+    setActiveIndex(-1)
+    setIsLoading(false)
+  }, [])
+
+  /** Puts the suggestion in place of the tag under the cursor and closes the list. */
+  const insert = useCallback((value: string, suggestion: TagResult) => {
     const { start, end } = getCurrentTag(value, cursorPositionRef.current)
-
     const before = value.slice(0, start)
     const after = value.slice(end)
-
-    const newValue = before + suggestion.name + (after.startsWith(",") ? "" : ", ") + after.trimStart()
-
-    onValueChange(newValue)
     setIsOpen(false)
     setSuggestions([])
+    return {
+      value: before + suggestion.name + (after.startsWith(",") ? "" : ", ") + after.trimStart(),
+      cursor: before.length + suggestion.name.length + 2,
+    }
+  }, [])
 
-    // Refocus + place the cursor right after the inserted tag, same as a
-    // native autocomplete would — otherwise focus stays wherever it last
-    // was while the value changes underneath it.
+  return { suggestions, isOpen, setIsOpen, isLoading, searchFailed, activeIndex, setActiveIndex, lookup, dismiss, insert }
+}
+
+export function TagAutocompleteTextarea({
+  value,
+  onValueChange,
+  className,
+  onKeyDown,
+  onBlur,
+  ...props
+}: TagAutocompleteTextareaProps) {
+  const { suggestions, isOpen, setIsOpen, isLoading, searchFailed, activeIndex, setActiveIndex, lookup, dismiss, insert } =
+    useTagSuggestions()
+  const containerRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    onValueChange(e.target.value)
+    lookup(e.target.value, e.target.selectionStart ?? 0)
+  }, [onValueChange, lookup])
+
+  const selectSuggestion = useCallback((suggestion: TagResult) => {
+    const next = insert(value, suggestion)
+    onValueChange(next.value)
+
+    // Refocus with the cursor after the inserted tag, as a native autocomplete would.
     requestAnimationFrame(() => {
       const el = textareaRef.current
       if (!el) return
       el.focus()
-      const cursorPos = before.length + suggestion.name.length + 2
-      el.setSelectionRange(cursorPos, cursorPos)
+      el.setSelectionRange(next.cursor, next.cursor)
     })
-  }, [value, onValueChange])
+  }, [value, onValueChange, insert])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape" && (isOpen || isLoading)) {
-      // Drop the highlighted suggestion and cancel any lookup in flight so a
-      // late response can't reopen the list and Enter inserts a plain newline.
-      if (debounceTimeout.current) clearTimeout(debounceTimeout.current)
-      requestIdRef.current++
-      setIsOpen(false)
-      setActiveIndex(-1)
-      setIsLoading(false)
+      // Dismissing also means Enter inserts a plain newline.
+      dismiss()
     } else if (isOpen) {
       if (e.key === "ArrowDown") {
         e.preventDefault()
@@ -161,14 +155,13 @@ export function TagAutocompleteTextarea({
       }
     }
     onKeyDown?.(e)
-  }, [isOpen, isLoading, suggestions, activeIndex, selectSuggestion, onKeyDown])
+  }, [isOpen, isLoading, suggestions, activeIndex, selectSuggestion, onKeyDown, dismiss, setActiveIndex])
 
   const handleBlur = useCallback((e: React.FocusEvent<HTMLTextAreaElement>) => {
-    // Delay so a click on a suggestion (which blurs the textarea first)
-    // still registers before the dropdown unmounts.
+    // Delayed so a click on a suggestion (which blurs first) still registers.
     setTimeout(() => setIsOpen(false), 150)
     onBlur?.(e)
-  }, [onBlur])
+  }, [onBlur, setIsOpen])
 
   return (
     <div ref={containerRef} className="relative w-full">

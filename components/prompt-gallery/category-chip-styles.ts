@@ -1,11 +1,8 @@
 import type { TagCategory } from "@/lib/tag-classifier"
 
-/**
- * Shared per-category color classes for the sticky-footer chrome (Merge,
- * Variations, Pack Builder).
- */
+// Per-category color classes for the sticky footers. Kept literal so Tailwind can scan them.
 
-/** Removable tag chip (bg + text + border), the most commonly reused style. */
+/** Removable tag chip (bg + text + border). */
 export const CATEGORY_CHIP_CLASS: Record<TagCategory, string> = {
   appearance: 'text-cat-appearance-text bg-cat-appearance-soft border-cat-appearance-border',
   clothing: 'text-cat-clothing-text bg-cat-clothing-soft border-cat-clothing-border',

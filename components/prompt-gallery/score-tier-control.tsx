@@ -16,13 +16,7 @@ const TIER_LABELS: Record<ScoreTier, string> = {
   best: "Best",
 }
 
-/**
- * Each tier reads as a rung on an ascending quality ladder, using the "loot
- * rarity" color language this audience already knows (gray → green → blue →
- * gold). Only the ACTIVE segment is tinted, so the control stays quiet until
- * a floor is actually set. Kept as literal class strings so Tailwind can see
- * them at build time.
- */
+/** "Loot rarity" colors (gray → green → blue → gold); only the active segment is tinted. */
 const TIER_PILL_STYLES: Record<ScoreTier, string> = {
   off: "bg-background shadow-sm",
   good: "bg-success-soft shadow-sm",
@@ -63,20 +57,15 @@ const VARIANT_CLASSES = {
 } as const
 
 /**
- * Quality floor control (Palanca 1, docs/prompt-genericness-mitigation-plan.md §7-§8): four
- * semantic tiers mapping to score:>=N per provider (see lib/booru/tag-limits.ts
- * SCORE_FLOOR_BY_PROVIDER) — tiers rather than a raw number, since score scales differ wildly
- * across providers (§7.3). Rendered as a segmented radio group instead of a 4-stop slider:
- * the options are discrete, so every choice is visible and one click away. Each click
- * commits (triggers a refetch) once the selection pill has settled.
+ * Quality floor as four tiers mapping to score:>=N per provider (SCORE_FLOOR_BY_PROVIDER),
+ * since score scales differ wildly across providers.
  */
 export function ScoreTierControl({ value, onChange, onCommit, variant = "default", label, hint }: ScoreTierControlProps) {
   const classes = VARIANT_CLASSES[variant]
   const pillId = useId()
   const reduceMotion = useReducedMotion()
 
-  // The pill follows local state right away; the commit (gallery re-render +
-  // refetch) waits until the pill has settled so it doesn't stutter.
+  // The pill follows local state right away; the commit (refetch) waits until it settles so it doesn't stutter.
   const [selected, setSelected] = useState(value)
   const [prevValue, setPrevValue] = useState(value)
   if (value !== prevValue) {
@@ -145,8 +134,6 @@ export function ScoreTierControl({ value, onChange, onCommit, variant = "default
                 active ? TIER_TEXT_STYLES[tier] : "text-muted-foreground hover:text-foreground hover:bg-background/40"
               )}
             >
-              {/* One pill slides between segments (and re-tints on the way)
-                  instead of the highlight teleporting. */}
               {active && (
                 <motion.span
                   layoutId={`${pillId}-score-tier-pill`}
