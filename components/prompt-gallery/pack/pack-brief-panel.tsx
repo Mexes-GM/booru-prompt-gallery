@@ -1,11 +1,8 @@
 "use client"
 
 /**
- * The pack's card: Who, Wearing, Doing, Where, Also and Never, read top to bottom
- * as one sentence, then the People and Changes lines when they apply.
- *
- * Presentational: it shows a `PackBrief` and reports what the user did. The parent
- * runs the brief functions (addTag, removeTag, addNever…) and fetches suggestions.
+ * The pack's card, read top to bottom as one sentence. Presentational: it shows a `PackBrief`
+ * and reports what the user did; the parent changes the brief and fetches suggestions.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlertTriangle, MapPin, Repeat2 } from "lucide-react"
@@ -28,7 +25,6 @@ import { CAST_MODE_TEXT, DEFAULTS_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
-
 export interface BriefOffer {
   id: string
   slot: SlotId
@@ -43,19 +39,13 @@ interface PackBriefPanelProps {
   brief: PackBrief
   /** Keyed by character tag. */
   characterInfo?: Readonly<Record<string, CharacterInfo>>
-  /** Most characters a pack can have; by default the brief's own limit (castLimit). */
+  /** By default the brief's own limit. */
   maxCharacters?: number
-  /**
-   * "Add several" in Who: characters picked at once (popular, or of a series), named as the pack's
-   * site names them. Without it Who has no such button.
-   */
+  /** "Add several" in Who, named as the pack's site names them. */
   castPicker?: { provider: BooruProvider; onAdd: (members: CastMember[]) => void } | null
-  /** Prompts the pack makes: with one character per prompt and fewer prompts than characters, Who says so. */
+  /** With one character per prompt and fewer prompts than characters, Who says so. */
   promptCount?: number
-  /**
-   * Random characters in an empty Who (lib/pack/random-cast.ts): the brief's choice, what Auto
-   * means with the pack's People, and the change (null takes it off). Without it Who doesn't offer them.
-   */
+  /** Random characters in an empty Who: what Auto means with the pack's People; null takes them off. */
   randomCast?: { autoGender: CastGender; onChange: (randomCast: RandomCast | null) => void } | null
 
   /** `picked`: the autocomplete suggestion the tag came from, if any. */
@@ -71,50 +61,37 @@ interface PackBriefPanelProps {
   outfitSource: OutfitSource
   onOutfitSourceChange: (source: OutfitSource) => void
   officialOutfits?: readonly string[]
-  /**
-   * Said instead of the outfit menu when the pack takes no notice of it ("Only the outfit"
-   * takes every outfit from the scenes).
-   */
+  /** Said instead of the outfit menu when the pack takes no notice of it. */
   outfitNote?: string
-  /** With several characters: the role the pack assumes for each one, when the brief doesn't set it. */
+  /** The role the pack assumes for each character, when the brief doesn't set it. */
   assumedRoles?: Readonly<Record<string, CastRole | null | undefined>>
-  /** With two or more named characters: all of them in every prompt, or one per prompt in turn. */
   onCastModeChange?: (mode: CastMode) => void
 
   offers?: readonly BriefOffer[]
   /** A note per tag that clashes with something else on the card. */
   conflicts?: Readonly<Record<string, string>>
-  /** Opens the named-scene picker. Without it the Where row has no picker button. */
+  /** Without it the Where row has no scene picker button. */
   onOpenScenePicker?: () => void
 
-  /**
-   * Wearing and Where tags that can be met as conditions, keyed by tag: true when the user made
-   * it exact. A tag missing here has no Any / Exactly switch (a time of day, a thing in a place).
-   */
+  /** Tags that can be met as conditions: true when made exact. Others have no Any / Exactly switch. */
   exactness?: Readonly<Record<string, boolean>>
   onSetExact?: (tag: string, exact: boolean) => void
-  /** Wearing: the outfit library's styles, offered in the field (not tags), and the ones chosen as chips. */
+  /** Wearing: the outfit library's styles, offered in the field, and the ones chosen as chips. */
   styleOptions?: readonly EntryOption[]
   styleChips?: readonly { style: string; label: string; inactive?: string; onRemove: () => void }[]
-  /** How much of each library outfit goes in a prompt: its menu shows beside Wearing while a style chip applies. */
+  /** Its menu shows beside Wearing while a style chip applies. */
   outfitDetail?: { value: OutfitDetail; onChange: (detail: OutfitDetail) => void }
   /** Under Wearing when a chosen style doesn't apply at the pack's rating. */
   styleNote?: string
-  /**
-   * Never and Style: the tags new packs start with. Their chips are marked; the row offers to make
-   * what it has now the defaults when it differs from them.
-   */
+  /** Never and Style: the tags new packs start with. */
   rowDefaults?: Readonly<Record<"never" | "style", RowDefaultsProps>>
 
-  /** Shown only when given (and when PeopleLine decides it applies). */
   people?: PeopleLineProps | null
   /**
-   * Others (how the people who are not the characters look), under People: shown when
-   * the make-up has someone besides the characters (`applies`), or while it has tags.
-   * With tags and `applies` false, they stay and the row says they aren't used.
+   * Others shows when the make-up has someone besides the characters, or while it has tags;
+   * with tags and `applies` false, the row says they aren't used.
    */
   others?: { applies: boolean | null } | null
-  /** Shown only when given. */
   changes?: { value: ChangesAxis; onChange: (value: ChangesAxis) => void; unavailable?: readonly ChangesAxis[] } | null
 
   /** Suggestions for the field the user is typing in. */
@@ -122,11 +99,7 @@ interface PackBriefPanelProps {
   suggestionStatus?: SuggestionStatus
   onQueryChange?: (query: string, slot: SlotId) => void
 
-  /**
-   * The row that just received a tag typed in another row (a character typed in
-   * Wearing goes to Who). Give a new `key` each time: the row lights up once and
-   * screen readers hear "Added to Who".
-   */
+  /** The row that just received a tag typed in another row; a new `key` each time lights it once. */
   routed?: { slot: SlotId | "people"; key: number } | null
   /** Focus the card's first control on mount (opening it from the summary). */
   autoFocus?: boolean
@@ -156,6 +129,12 @@ const ROW_TONE: Record<RequestRole | "style" | "others", RequestChipTone> = {
   style: "plain",
   others: "appearance",
 }
+
+const ROW_ACTION = cn(
+  "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground pointer-coarse:h-11",
+  "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+)
 
 const same = (a: string, b: string) => a.trim().toLowerCase().replace(/_/g, " ") === b.trim().toLowerCase().replace(/_/g, " ")
 
@@ -253,7 +232,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     ))
   }
 
-  /** A request row: chips for its tags, the last one removable from the keyboard. */
+  /** The last chip is removable from the keyboard. */
   const requestRow = (
     slot: RequestRole | "style" | "others",
     extra?: { actions?: ReactNode; notes?: ReactNode; leading?: ReactNode; filled?: boolean; defaults?: RowDefaultsProps; placeholder?: string; trailing?: ReactNode },
@@ -308,7 +287,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
   const hasNamed = named.length > 0
   const wearing = slotTags(brief, "wearing")
   const othersShown = !!others && (others.applies === true || brief.others.length > 0)
-  // What Wearing does to the character's own clothes: a kind per prompt, or the same tags in all.
+  // A kind per prompt, or the same tags in all.
   const anyKind = wearing.some((t) => exactness[t] === false)
   const sourceShown = wearing.length === 0 && styleChips.length === 0 && !outfitNote
   const wearingNote = outfitNote && wearing.length === 0
@@ -348,11 +327,10 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
           leading: styleChips.map((c) => (
             <RequestChip key={`style:${c.style}`} label={c.label} inactive={c.inactive} onRemove={c.onRemove} />
           )),
-          // While a style applies: how much of each library outfit goes in. Not otherwise.
           actions: outfitDetail && styleChips.some((c) => !c.inactive) ? (
             <OutfitDetailMenu value={outfitDetail.value} onChange={outfitDetail.onChange} />
           ) : undefined,
-          // Empty, the field reads what the pack wears instead, with its menu; any chip replaces it.
+          // Empty, the field reads what the pack wears, with its menu; any chip replaces it.
           ...(sourceShown
             ? {
                 placeholder: outfitSourceLabel(outfitSource),
@@ -376,15 +354,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
         {requestRow("doing")}
         {requestRow("where", {
           actions: onOpenScenePicker ? (
-            <button
-              type="button"
-              onClick={onOpenScenePicker}
-              className={cn(
-                "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground pointer-coarse:h-11",
-                "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              )}
-            >
+            <button type="button" onClick={onOpenScenePicker} className={ROW_ACTION}>
               <MapPin className="size-3.5" aria-hidden />
               Browse places
             </button>
@@ -419,9 +389,8 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
   )
 })
 
-/** A row's defaults (Never, Style): which of its tags new packs start with, and the row's two actions. */
+/** A row's defaults (Never, Style): which of its tags new packs start with. */
 interface RowDefaultsProps {
-  /** True for a tag of the row that new packs start with. */
   has: (tag: string) => boolean
   /** The row holds exactly the defaults: nothing to offer. */
   matches: boolean
@@ -431,20 +400,10 @@ interface RowDefaultsProps {
   onRemove: (tag: string) => void
 }
 
-/** "Use in new packs" beside a row whose tags differ from its defaults; nothing when they match. */
+/** "Use in new packs" beside a row whose tags differ from its defaults. */
 function UseDefaults({ defaults }: { defaults: RowDefaultsProps }) {
-  if (defaults.matches) return null
   return (
-    <button
-      type="button"
-      onClick={defaults.onUse}
-      title={DEFAULTS_TEXT.useHint}
-      className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground pointer-coarse:h-11",
-        "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      )}
-    >
+    <button type="button" onClick={defaults.onUse} title={DEFAULTS_TEXT.useHint} className={ROW_ACTION}>
       <Repeat2 className="size-3.5" aria-hidden />
       {defaults.empty ? DEFAULTS_TEXT.clear : DEFAULTS_TEXT.use}
     </button>
@@ -492,7 +451,7 @@ function NeverRow({
 
 interface WhoRowProps {
   who: readonly BriefCharacter[]
-  /** The pack's weights (PackBrief.weights): shown on the chips of the tags that have one. */
+  /** Shown on the chips of the tags that have one. */
   weights?: PackBrief["weights"]
   characterInfo: Readonly<Record<string, CharacterInfo>>
   maxCharacters: number
@@ -545,7 +504,6 @@ function WhoRow({
   const named = who.filter((c) => c.tag !== null)
   const showRoles = who.length >= 2
   const full = named.length >= maxCharacters
-  // Two or more characters: together in every prompt, or one per prompt in turn.
   const castChoice = named.length >= 2 && onCastModeChange
   const turns = castChoice && castMode === "turns"
   // More than Together holds: a line of names, each character's look on request.
@@ -586,7 +544,7 @@ function WhoRow({
     }
   }
 
-  // Random characters: Who names nobody, a chip says where they come from.
+  // Random characters: Who names nobody; a chip says where they come from.
   const drawing = !!random?.value && named.length === 0
   const filled = drawing || lines.some((l) => l.name || l.usual.length > 0 || l.added.length > 0)
 
@@ -639,7 +597,8 @@ function WhoRow({
         const isLast = i === lines.length - 1
         const empty = !name && usual.length === 0 && added.length === 0
         if (empty) return null
-        // In the line of names, only a character whose gender nobody knows gets a line of their own: they need the choice.
+        // In the line of names, only a character whose gender nobody knows gets a line of their own.
+
         if (compact && (c.role || (c.tag && assumedRoles[c.tag]))) return null
         if (compact && name) {
           return (
