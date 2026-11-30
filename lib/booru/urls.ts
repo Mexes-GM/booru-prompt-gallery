@@ -36,7 +36,7 @@ export function urlHasHost(url: string, host: string): boolean {
   }
 }
 
-export const DANBOORU_ONLY_FIELDS =
+const DANBOORU_ONLY_FIELDS =
   "id,file_url,large_file_url,preview_file_url,tag_string,tag_string_artist,tag_string_character,tag_string_copyright,tag_string_meta,rating,score,image_width,image_height"
 
 /**

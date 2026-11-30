@@ -126,7 +126,7 @@ export function generateScenes(scenes: GenerateSceneInput[]): Promise<SceneBatch
 }
 
 /** The model's raw logits for `tokens` (V + 1 values): to check the model against reference outputs. */
-export function sceneModelLogits(tokens: number[]): Promise<Float32Array> {
+function sceneModelLogits(tokens: number[]): Promise<Float32Array> {
   if (state.status !== 'ready') return Promise.reject(new Error('scene model not ready'))
   const id = nextId++
   return request<Float32Array>({ type: 'logits', id, tokens })

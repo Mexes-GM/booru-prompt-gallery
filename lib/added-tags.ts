@@ -30,13 +30,13 @@
 
 export const DEFAULT_ADDED_TAGS_URL = "https://huggingface.co/datasets/Mexes/danbooru-added-tags/resolve/main"
 /** Highest post id the dataset covers. */
-export const ADDED_TAGS_MAX_POST_ID = 11_581_021
+const ADDED_TAGS_MAX_POST_ID = 11_581_021
 
 export const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
-export const MAX_CACHED_BLOCKS = 1500
-export const MAX_CONCURRENT_REQUESTS = 6
+const MAX_CACHED_BLOCKS = 1500
+const MAX_CONCURRENT_REQUESTS = 6
 export const RATE_LIMIT_PAUSE_MS = 5 * 60 * 1000
-export const FAILURE_RETRY_MS = 60 * 1000
+const FAILURE_RETRY_MS = 60 * 1000
 
 type BlockData = Record<string, number[]>
 
@@ -70,11 +70,11 @@ export function resolveBaseUrl(raw: string | undefined): string {
   return trimmed || DEFAULT_ADDED_TAGS_URL
 }
 
-export function isCoveredPostId(postId: number): boolean {
+function isCoveredPostId(postId: number): boolean {
   return Number.isInteger(postId) && postId >= 1 && postId <= ADDED_TAGS_MAX_POST_ID
 }
 
-export function blockOf(postId: number): number {
+function blockOf(postId: number): number {
   return Math.floor(postId / 1000)
 }
 
@@ -261,7 +261,7 @@ function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 /** IndexedDB store (same pattern as lib/pack/pool-cache.ts); null where IndexedDB is unavailable. */
-export function createIndexedDbStore(now: () => number = Date.now): AddedTagsStore | null {
+function createIndexedDbStore(now: () => number = Date.now): AddedTagsStore | null {
   if (typeof indexedDB === "undefined") return null
   let dbPromise: Promise<IDBDatabase | null> | null = null
   const openDb = () => {

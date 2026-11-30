@@ -37,7 +37,7 @@ import { computeGenerationResolution } from "./generation-resolution"
  * 1536 is the Illustrious/Anima working ceiling already used elsewhere in the
  * extension's resolution pipeline.
  */
-export const MAX_INLINE_RESOLUTION_SIDE = 1536
+const MAX_INLINE_RESOLUTION_SIDE = 1536
 
 export interface ParsedPromptListItem {
   /** Prompt text with the `[WIDTHxHEIGHT]` token (if any) removed. */

@@ -8,8 +8,8 @@ import { STORAGE_KEYS } from "@/lib/storage"
  *  - at least SUPPORT_MIN_TOTAL_COPIES copies overall, so someone who copies
  *    one stray prompt per visit doesn't qualify.
  */
-export const SUPPORT_MIN_ACTIVE_DAYS = 3
-export const SUPPORT_MIN_TOTAL_COPIES = 10
+const SUPPORT_MIN_ACTIVE_DAYS = 3
+const SUPPORT_MIN_TOTAL_COPIES = 10
 
 /** Window event fired when the user qualifies and the modal hasn't been seen yet. */
 export const SUPPORT_PROMPT_EVENT = "bpg:support-prompt"

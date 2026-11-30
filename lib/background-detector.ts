@@ -8,7 +8,7 @@ import { selectDetailedPreset, type BackgroundContext, type MatchStrictness } fr
 
 // ─── Expanded Background Tag Detection ──────────────────────────────────────
 
-export const SIMPLE_BG_TAGS = new Set([
+const SIMPLE_BG_TAGS = new Set([
   // Color backgrounds (all BACKGROUND_COLORS + more)
   "white background", "black background", "grey background", "gray background",
   "blue background", "red background", "green background", "yellow background",
@@ -28,7 +28,7 @@ export const SIMPLE_BG_TAGS = new Set([
 ]);
 
 // Massively expanded detailed background keywords (200+ Danbooru tags)
-export const DETAILED_BG_KEYWORDS = [
+const DETAILED_BG_KEYWORDS = [
   // Sky & celestial
   "scenery", "landscape", "sky", "cloud", "clouds", "cloudy sky",
   "blue sky", "starry sky", "night sky", "moon", "full moon", "crescent moon",

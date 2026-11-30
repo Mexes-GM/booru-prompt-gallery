@@ -13,10 +13,10 @@
  */
 import type { ApiWorkflow, InputValue, NodeRef } from "./types"
 
-export const NODE_WIDTH = 240
+const NODE_WIDTH = 240
 export const NODE_HEADER = 34
 export const NODE_ROW = 26
-export const NODE_PADDING = 8
+const NODE_PADDING = 8
 const GROUP_PADDING = 24
 const GROUP_HEADER = 36
 const GAP_X = 72
@@ -87,7 +87,7 @@ function asPoint(value: unknown): [number, number] | null {
 }
 
 /** Same order ComfyUI ids sort in: numeric per segment. */
-export function compareNodeIds(a: string, b: string): number {
+function compareNodeIds(a: string, b: string): number {
   const pa = a.split(":")
   const pb = b.split(":")
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -102,7 +102,7 @@ export function compareNodeIds(a: string, b: string): number {
   return 0
 }
 
-export function nodeHeight(inputCount: number): number {
+function nodeHeight(inputCount: number): number {
   return NODE_HEADER + Math.max(inputCount, 1) * NODE_ROW + NODE_PADDING
 }
 

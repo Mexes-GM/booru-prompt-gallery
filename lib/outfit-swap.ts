@@ -19,7 +19,7 @@ export const OUTFIT_STYLES = ["spring", "summer", "autumn", "winter", "party", "
 export type OutfitStyle = (typeof OUTFIT_STYLES)[number]
 export const DEFAULT_OUTFIT_STYLES: OutfitStyle[] = ["spring", "summer", "autumn", "winter", "party", "swimwear"]
 
-export const OUTFIT_SLOTS = [
+const OUTFIT_SLOTS = [
   "outfit", "top", "bottom", "underwear", "legwear", "footwear", "headwear", "eyewear", "accents", "handheld",
 ] as const
 export type OutfitSlot = (typeof OUTFIT_SLOTS)[number]

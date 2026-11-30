@@ -83,7 +83,7 @@ export const LOCATION_EXPOSURE: Record<LocationId, Exposure> = {
  * Only tags that genuinely identify a PLACE belong here. Weather, time of day
  * and lighting are variant-level axes inside the dataset, not locations.
  */
-export const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
+const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
   // ── indoors/bedroom ──
   bedroom: ["indoors/bedroom"],
   "bedroom background": ["indoors/bedroom"],
