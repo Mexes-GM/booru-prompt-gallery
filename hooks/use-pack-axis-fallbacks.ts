@@ -12,23 +12,16 @@ const SFW_EXCLUDED_SLOTS = new Set(["clothing:underwear", "pose:physiological"])
 /** Fallback candidates offered per category (withAxisFallback adds at most 20 of them). */
 const FALLBACKS_PER_CATEGORY = 60
 
-/**
- * Explicit sources get each slot's explicit tags first. The vocabulary's own
- * NSFW flag isn't used for ordering: it's a substring match, so it would put
- * "butterfly" or "cumulonimbus cloud" at the top of an NSFW pool.
- */
+/** Explicit tags first; the vocabulary's own NSFW flag is a substring match ("butterfly") so it isn't used for ordering. */
 function explicitFirst(entries: VocabularyEntry[]): VocabularyEntry[] {
   return [...entries.filter((e) => isExplicitTag(e[0])), ...entries.filter((e) => !isExplicitTag(e[0]))]
 }
 
 /**
- * Pack Mode's safety net for sparse pools (a niche search with a handful of
- * posts): the most-used approved tags of each slot, from
- * `/pack-vocabulary.json` (lib/pack/pack-vocabulary.ts). Fetched once, only while Pack Mode
- * is on. Slots are interleaved so a topped-up pool spans subcategories
- * instead of being all hair colours; SFW sources skip flagged tags and the
- * explicit-prone slots, Questionable sources skip explicit tags, Explicit
- * sources get them first.
+ * Safety net for sparse Pack pools: the most-used approved tags of each slot
+ * (lib/pack/pack-vocabulary.ts), fetched once while Pack Mode is on. Slots are interleaved so a
+ * topped-up pool spans subcategories; SFW skips flagged tags and explicit-prone slots,
+ * Questionable skips explicit tags, Explicit gets them first.
  */
 export function usePackAxisFallbacks(enabled: boolean, ratingMode: PackRatingMode): PackAxisFallbacks {
   const [vocabulary, setVocabulary] = useState<PackVocabulary | null>(loadedPackVocabulary)

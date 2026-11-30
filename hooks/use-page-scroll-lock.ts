@@ -3,13 +3,10 @@
 import { useLayoutEffect } from "react"
 
 /**
- * Locks the page's own scroll while `locked`, for a modal layer over a page that stays on screen.
- *
- * The page keeps its position and its width: `overflow: hidden` on the root stops scrolling by
- * wheel, touch and keys without moving the page, and the space of the scrollbar the page always
- * shows (globals.css) is kept, so nothing behind the layer reflows. On unlock
- * the root's own styles come back and the position is put back if anything moved it meanwhile.
- * Runs in a layout effect, so the page never paints unlocked under an open layer.
+ * Locks the page's scroll while `locked`, for a modal layer over a page that stays visible.
+ * `overflow: hidden` on the root keeps position and width (the scrollbar gutter is kept, so nothing
+ * reflows); unlocking restores the root styles and the scroll position if something moved it.
+ * A layout effect, so the page never paints unlocked under an open layer.
  */
 export function usePageScrollLock(locked: boolean): void {
   useLayoutEffect(() => {

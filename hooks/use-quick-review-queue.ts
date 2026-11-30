@@ -7,15 +7,9 @@ import { getSuggestions, type TagSuggestion } from "@/app/actions/admin"
 const PAGE_SIZE = 100
 
 /**
- * Feeds the Quick Review modal a queue of pending `tag_suggestions` rows,
- * mirroring the shape of `useQuickTeachQueue` (`hooks/use-quick-teach-queue.ts`)
- * but sourcing from Supabase instead of Danbooru. Always re-fetches page 1 of
- * the `pending` filter (rather than advancing to page 2, 3, …): every
- * decision here removes a row from the "pending" set in real time, which
- * shifts every later row up a page, so a plain offset-based page N would
- * skip whatever slid into page 1's position since the last fetch. Already
- * queued/decided ids are filtered out via `seenIdsRef`, so re-fetching page 1
- * just tops the queue back up with whatever's newly at the front.
+ * Queue of pending `tag_suggestions` rows for the Quick Review modal (same shape as
+ * `useQuickTeachQueue`). Always re-fetches page 1 of the pending filter: each decision removes a
+ * row and shifts the rest up, so offset paging would skip rows. Seen ids are filtered via `seenIdsRef`.
  */
 export function useQuickReviewQueue() {
   const [queue, setQueue] = useState<TagSuggestion[]>([])
@@ -36,10 +30,7 @@ export function useQuickReviewQueue() {
       const fresh = data.filter(s => !seenIdsRef.current.has(s.id))
       fresh.forEach(s => seenIdsRef.current.add(s.id))
 
-      // "Exhausted" means the whole backlog (not just this page) has been
-      // seen, not merely that this particular fetch returned zero *new* rows
-      // — a page can be temporarily all-seen while more pending rows still
-      // exist further back, in which case the buffer should keep refilling.
+      // Exhausted = no pending rows left, not merely no new rows in this page (more may sit further back).
       exhaustedRef.current = pendingCount === 0
 
       if (fresh.length > 0) {

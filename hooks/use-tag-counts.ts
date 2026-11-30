@@ -4,7 +4,7 @@ import { fetchBatchTagCounts } from '@/lib/api-client'
 import { chunkArray } from '@/lib/utils'
 
 const CACHE_KEY = 'booru_gallery_char_counts_v3'
-const CHUNK_SIZE = 50 // Safe limit to avoid URI too long errors
+const CHUNK_SIZE = 50 // keeps the request URL short enough
 
 let globalCountsCache: Record<string, number> | null = null
 const globalFetchingSet = new Set<string>()
@@ -48,9 +48,7 @@ export function updateGlobalCache(updates: Record<string, number>) {
   }
 }
 
-/**
- * Headless function to prefetch missing character tags from a list of posts independently of React renders.
- */
+/** Prefetches counts for the posts' character tags that aren't cached yet, independent of React renders. */
 export function prefetchTagCounts(posts: BooruPost[], provider: BooruProvider) {
   if (!posts.length || (provider !== 'danbooru' && provider !== 'aibooru' && provider !== 'gelbooru' && provider !== 'rule34')) {
     return
@@ -59,7 +57,6 @@ export function prefetchTagCounts(posts: BooruPost[], provider: BooruProvider) {
   const cache = loadGlobalCache()
   const tagsToFetch = new Set<string>()
 
-  // 1. Determine missing character tags based on our current state
   for (const post of posts) {
     if (!post.tag_string_character) continue
     
@@ -73,21 +70,18 @@ export function prefetchTagCounts(posts: BooruPost[], provider: BooruProvider) {
 
   if (tagsToFetch.size === 0) return
 
-  // 2. Mark as being fetched immediately
   tagsToFetch.forEach(tag => globalFetchingSet.add(tag))
 
-  // 3. Batch fetch missing tags async without blocking anything
   const fetchMissingCounts = async () => {
     const chunks = chunkArray(Array.from(tagsToFetch), CHUNK_SIZE)
 
-    // Each chunk is an independent request (chunking here is only to stay under a
-    // safe URL length, not for rate-limiting), so fetch them all concurrently.
+    // Chunks only bound the URL length, so they go out concurrently.
     await Promise.all(chunks.map(async (chunk) => {
       try {
         const result = await fetchBatchTagCounts(chunk, provider)
 
         if (!result) {
-          // Re-enable for future retry on network failure
+          // Allow a retry later.
           chunk.forEach(tag => globalFetchingSet.delete(tag))
           return
         }
@@ -109,7 +103,7 @@ export function prefetchTagCounts(posts: BooruPost[], provider: BooruProvider) {
 }
 
 /**
- * Custom hook to subscribe to the global background-fetched tag counts context.
+ * Subscribes to the global tag counts.
  *
  * `paused`: counts that arrive meanwhile (fetched for posts loaded by another part of the app, such
  * as the pack builder over a paused gallery) wait and land in one update once it is false again.
@@ -141,7 +135,7 @@ export function useTagCounts(posts: BooruPost[], provider: BooruProvider, paused
     waitingRef.current = null
   }, [paused])
 
-  // Trigger prefetch passively, usually already triggered sooner by api-client.ts 
+  // Usually already triggered sooner by api-client.ts.
   useEffect(() => {
     prefetchTagCounts(posts, provider)
   }, [posts, provider])

@@ -16,7 +16,8 @@ export interface ApiStatusInfo {
 }
 
 interface UseApiStatusOptions {
-  maxConsecutiveErrors?: number // Maximum consecutive errors before marking as offline
+  /** Consecutive errors before the status becomes offline. */
+  maxConsecutiveErrors?: number
 }
 
 const DEFAULT_OPTIONS: UseApiStatusOptions = {
@@ -29,45 +30,31 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
   useLayoutEffect(() => {
     optsRef.current = { ...DEFAULT_OPTIONS, ...options }
   })
-  
+
   const [apiStatus, setApiStatus] = useState<ApiStatusInfo>({
     status: 'healthy',
     message: 'API is working correctly',
     consecutiveErrors: 0
   })
-  
+
   const consecutiveErrorsRef = useRef(0)
   const lastSuccessfulRequestRef = useRef<Date>(new Date())
 
-
-
-  // Reports an error from other components
   const reportError = useCallback((error: Error, responseTime?: number) => {
     consecutiveErrorsRef.current += 1
-    
+
     const isOffline = consecutiveErrorsRef.current >= optsRef.current.maxConsecutiveErrors!
-    
-    if (isOffline) {
-      setApiStatus({
-        status: 'offline',
-        message: 'API unavailable - multiple errors reported',
-        lastError: error,
-        responseTime,
-        consecutiveErrors: consecutiveErrorsRef.current,
-        lastSuccessfulRequest: lastSuccessfulRequestRef.current
-      })
-    } else {
-      setApiStatus({
-        status: 'error',
-        message: `API error: ${error.message}`,
-        lastError: error,
-        responseTime,
-        consecutiveErrors: consecutiveErrorsRef.current,
-        lastSuccessfulRequest: lastSuccessfulRequestRef.current
-      })
-    }
-    
-    // Only show a toast for critical (offline) errors
+
+    setApiStatus({
+      status: isOffline ? 'offline' : 'error',
+      message: isOffline ? 'API unavailable - multiple errors reported' : `API error: ${error.message}`,
+      lastError: error,
+      responseTime,
+      consecutiveErrors: consecutiveErrorsRef.current,
+      lastSuccessfulRequest: lastSuccessfulRequestRef.current
+    })
+
+    // Toast only for offline.
     if (isOffline) {
       toastError({
         title: "API offline",
@@ -77,7 +64,6 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
     }
   }, [toast])
 
-  // Reports a slow response
   const reportSlowResponse = useCallback((responseTime: number) => {
     setApiStatus({
       status: 'slow',
@@ -86,8 +72,8 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
       consecutiveErrors: consecutiveErrorsRef.current,
       lastSuccessfulRequest: lastSuccessfulRequestRef.current
     })
-    
-    // Only show a toast if it's extremely slow (>10 seconds)
+
+    // Toast only above 10 seconds.
     if (responseTime > 10000) {
       toast({
         title: "Very slow connection",
@@ -97,11 +83,10 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
     }
   }, [toast])
 
-  // Reports a successful response
   const reportSuccess = useCallback((responseTime?: number) => {
     consecutiveErrorsRef.current = 0
     lastSuccessfulRequestRef.current = new Date()
-    
+
     setApiStatus({
       status: 'healthy',
       message: 'API is working correctly',

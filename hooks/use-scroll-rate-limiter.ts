@@ -1,21 +1,10 @@
 "use client"
 
 /**
- * Shared client-side anti-abuse guard for "load another page" actions:
- * a sliding-window burst limiter (max N loads per window, with a fixed
- * cooldown once tripped) plus a hard per-session page cap.
- *
- * Extracted from hooks/use-booru-search.ts's loadMore() so any other feature
- * that pages through booru results (Pack Mode's own seeding fetch — see
- * hooks/use-pack-seed-search.ts) enforces the EXACT same guards instead of a
- * second, potentially-drifting implementation. This is deliberately just the
- * decision logic + timers; callers own their own `size`/`setSize` state and
- * call `registerLoad()` right before actually requesting the next page.
- *
- * See use-booru-search.ts's inline comments for the full rationale behind
- * the specific numbers (WINDOW_MS, MAX_LOADS_PER_WINDOW, SCROLL_COOLDOWN_MS,
- * MAX_SESSION_PAGE_LOADS) — reproduced here verbatim so both call sites stay
- * in sync if those are ever retuned.
+ * Shared client-side anti-abuse guard for "load another page" actions: a sliding-window burst
+ * limiter (with a fixed cooldown once tripped) plus a per-session page cap. Only decision logic
+ * and timers: callers own their `size` state and call `canLoadMore()` before requesting a page.
+ * Used by use-booru-search and use-pack-seed-search so both enforce the same limits.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -25,31 +14,22 @@ const SCROLL_COOLDOWN_MS = 5_000
 export const MAX_SESSION_PAGE_LOADS = 35
 
 export interface UseScrollRateLimiterOptions {
-  /** Called once when the session cap is newly reached (for a toast, etc.). */
+  /** Called once when the session cap is newly reached. */
   onSessionCapReached?: () => void
-  /** Called once when the burst limiter newly trips (for a toast, etc.). */
+  /** Called once when the burst limiter newly trips. */
   onScrollLimited?: () => void
 }
 
 export interface UseScrollRateLimiterResult {
-  /** True while the sliding-window burst cap is cooling down. */
+  /** True while the burst cap is cooling down. */
   scrollLimited: boolean
-  /** True once `size` has reached MAX_SESSION_PAGE_LOADS for this session. */
+  /** True once `size` has reached MAX_SESSION_PAGE_LOADS. */
   sessionCapReached: boolean
-  /**
-   * Checks the current `size` (SWR page count) against both guards. Returns
-   * true if a load may proceed (and records it against the burst window) —
-   * false if the caller should refuse and not call setSize/loadMore.
-   */
+  /** Checks `size` (SWR page count) against both guards; true means the load may proceed and is recorded in the burst window. */
   canLoadMore: (size: number) => boolean
-  /**
-   * How long until a load would be allowed by the burst window, without recording or
-   * refusing anything: 0 when one may go now. Lets a caller wait instead of being refused.
-   */
+  /** Ms until the burst window would allow a load (0 now), without recording or refusing anything. */
   msUntilAllowed: () => number
-  /** Reset both guards — call whenever the underlying search/session resets
-   *  (new tags, provider, filters, etc.), mirroring useBooruSearch's own
-   *  "Reset pagination" effect. */
+  /** Resets both guards; call when the search/session resets (new tags, provider, filters). */
   reset: () => void
 }
 
