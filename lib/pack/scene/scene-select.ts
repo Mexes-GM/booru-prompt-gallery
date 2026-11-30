@@ -1,12 +1,7 @@
 /**
- * Scene selection: choose N scenes for coverage, not for frequency. Round-robin over
- * the situations (largest first); inside a situation, the scene farthest from those
- * already chosen. Thirty prompts are thirty different situations, not thirty
- * variations of the most common one.
- *
- * "Farthest" alone picks oddities when a situation is large, and their rare tags are
- * hard to back up. So inside a situation the scenes that are at least as typical of the
- * pool as the situation's median go first; the rest only once those run out.
+ * Scene selection for coverage, not frequency: round-robin over situations (largest first), and inside
+ * one the scene farthest from those chosen. Scenes at least as typical as the situation's median go
+ * first, since "farthest" alone picks oddities whose rare tags are hard to back up.
  */
 import type { ScenePool } from './scene-pool'
 import { jaccard, type Scene } from './scene'

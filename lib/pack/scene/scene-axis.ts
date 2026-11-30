@@ -1,12 +1,7 @@
 /**
- * "Changes: only one thing": every prompt of a pack is one base scene, with a single unit
- * (the outfit, the pose, the place or the expression) taken from another scene, the donor.
- * The rules of what a donor may lend live here; the pack itself is built in scene-pack.ts.
- *
- * A donor that contradicts what stays fixed is skipped, never patched: its unit is checked
- * against the rest of the base with the same rules Remix and the last pass use (the conflict
- * resolver either way round, the measured exclusions, plain background against a scene, the
- * people rule, the supports a pose leans on).
+ * "Changes: only one thing": every prompt of a pack is one base scene with a single unit (outfit,
+ * pose, place or expression) taken from a donor scene. A donor that contradicts what stays fixed is
+ * skipped, never patched. The pack itself is built in scene-pack.ts.
  */
 import type { ChangesAxis } from '../brief'
 import { resolveTagConflicts } from '../../tag-conflicts'
@@ -21,10 +16,7 @@ import { jaccard, unitOfSlot, type Scene, type UnitName } from './scene'
 /** An axis of a one-axis pack (every `ChangesAxis` but the whole scene). */
 export type OneAxis = Exclude<ChangesAxis, 'scene'>
 
-/**
- * The units each axis moves. The exposure travels with the outfit, as in Remix: what a picture
- * shows of the body goes with the clothes it was shown with.
- */
+/** Units each axis moves; the exposure travels with the outfit, as in Remix. */
 export const AXIS_UNITS: Readonly<Record<OneAxis, readonly UnitName[]>> = {
   outfit: ['outfit', 'exposure'],
   pose: ['skeleton'],
@@ -40,14 +32,12 @@ export const AXIS_SOURCE: Readonly<Record<OneAxis, LentSource>> = {
   expression: 'face',
 }
 
-/** The axis whose units hold a tag of `slot`, or null. */
 function axisOfSlot(slot: string | undefined): OneAxis | null {
   const unit = slot ? unitOfSlot(slot) : null
   if (!unit) return null
   return (Object.keys(AXIS_UNITS) as OneAxis[]).find((axis) => AXIS_UNITS[axis].includes(unit)) ?? null
 }
 
-/** The axis a tag belongs to by its slot, or null. */
 export function axisOfTag(tag: string, overrides: Record<string, string>): OneAxis | null {
   return axisOfSlot(getTagSlotFromOverrides(tag, overrides)?.slot)
 }
@@ -72,10 +62,8 @@ function poseSupports(scene: Scene): string[] {
 const names = (tags: readonly string[], noun: string) => tags.some((tag) => tag === noun || tag.endsWith(` ${noun}`))
 
 /**
- * Whether `donor` can lend its `axis` to `base` by what the two scenes are, before any tag is
- * compared: the same people for a pose or an outfit (Remix lends an outfit only between scenes of
- * the same people; a pose of two is never put on a picture of one), a place that holds the base's
- * pose (placeFits, as Remix), a pose whose supports the base's place (or the imposed one) names.
+ * Whether `donor` can lend its `axis` to `base` by what the scenes are, before any tag is compared:
+ * same people for a pose or outfit (as Remix), a place that holds the base's pose, a pose whose supports the place names.
  */
 export function canLend(base: Scene, donor: Scene, axis: OneAxis, where: readonly string[]): boolean {
   switch (axis) {
@@ -91,10 +79,8 @@ export function canLend(base: Scene, donor: Scene, axis: OneAxis, where: readonl
 }
 
 /**
- * True when the tags a donor lends (`lent`) can't go with what stays of the base (`rest`, header
- * and identity included): the conflict resolver either way round, a plain background against a
- * scene, the measured exclusions for a picture of `people`, or an act that needs company in a
- * picture of one person.
+ * True when the lent tags can't go with what stays of the base (`rest`, header and identity included):
+ * resolver conflicts either way round, plain background, measured exclusions, company acts in a picture of one.
  */
 export function lendingClashes(
   lent: readonly string[],
@@ -102,10 +88,7 @@ export function lendingClashes(
   people: number,
   overrides: Record<string, string>,
   relations: TagRelations | null,
-  /**
-   * Only what the lent tags bring counts: a conflict the rest already has without them (a real
-   * post tagged "cowboy shot" and "full body") isn't the donor's. Off by default.
-   */
+  /** Only what the lent tags bring counts: a conflict the rest already has (a real "cowboy shot" + "full body" post) isn't the donor's. */
   ownConflictsAside = false
 ): boolean {
   if (lent.length === 0) return false
@@ -122,31 +105,20 @@ export function lendingClashes(
   return showsOnePerson(header) && lent.some((tag) => isCompanyAct(tag, overrides, relations))
 }
 
-/**
- * An expression the conflict resolver keeps out of a picture that doesn't show the face ("from
- * behind" without "looking back"). Not a part of the face: the resolver lets those in once any tag
- * names the face, and every character's "... eyes" does.
- */
+/** An expression the conflict resolver keeps out of a picture without a face ("from behind"). Not a face part: those pass once any tag names the face. */
 const FACE_PROBE = 'smile'
 
-/**
- * True when a picture with `tags` shows the character's face: the conflict resolver lets a part of
- * the face in. Not "from behind" (unless "looking back", a profile, a mirror...). An expression lent
- * to a picture that hides the face contradicts it, whatever the expression's words are.
- */
+/** True when a picture with `tags` shows the face; an expression lent to one that hides it contradicts it. */
 export function showsFace(tags: readonly string[]): boolean {
   return resolveTagConflicts([...tags], [FACE_PROBE]).conflictingTags.length === 0
 }
 
 /**
- * Donors in the order a pack tries them: the preferred posts first, then the scenes at least as
- * typical of the pool as the median, then the rest; within each group, the donor whose unit is
- * farthest from every unit already in the pack (random among ties), so the first prompts already
- * show different outfits, poses, places or faces.
+ * Donors in trying order: preferred posts, then scenes at least as typical as the median, then the
+ * rest; within a group, the donor farthest from every unit already in the pack (random among ties).
  */
 export class DonorQueue {
   private readonly groups: Scene[][]
-  /** Distance of each waiting donor's unit to the nearest unit already in the pack. */
   private readonly nearest = new Map<number, number>()
 
   constructor(
@@ -170,7 +142,6 @@ export class DonorQueue {
     taken.forEach((value) => this.accept(value))
   }
 
-  /** The next donor to try, or null when none is left. */
   next(): Scene | null {
     const group = this.groups.find((g) => g.length > 0)
     if (!group) return null
