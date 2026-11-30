@@ -13,7 +13,7 @@ export const PROVIDER_URLS = {
 } as const
 
 // Provider post URL patterns
-export const PROVIDER_POST_URLS = {
+const PROVIDER_POST_URLS = {
   DANBOORU: (id: number | string) => `${PROVIDER_URLS.DANBOORU}/posts/${id}`,
   AIBOORU: (id: number | string) => `${PROVIDER_URLS.AIBOORU}/posts/${id}`,
   RULE34: (id: number | string) => `${PROVIDER_URLS.RULE34_WEB}/index.php?page=post&s=view&id=${id}`,
@@ -84,33 +84,6 @@ export function getProviderWikiUrl(provider: string, tag: string): string {
     default:
       return `${PROVIDER_URLS.DANBOORU}/wiki_pages/${slug}`
   }
-}
-
-// Generic artist tags that aren't useful to save as specific artists
-const GENERIC_ARTIST_TAGS = new Set([
-  'unknown_artist',
-  'artist_request',
-  'anonymous',
-  'anonymous_artist',
-  'third-party_edit',
-  'third_party_edit',
-  'artist_name',
-  'banned_artist',
-])
-
-// Splits a provider's artist tag string into individual tags, filtering out empty/generic ones
-export function parseArtistTags(tagStringArtist: string | null | undefined): string[] {
-  if (!tagStringArtist) return []
-  return tagStringArtist
-    .split(/\s+/)
-    .map(t => t.trim())
-    .filter(Boolean)
-    .filter(t => !GENERIC_ARTIST_TAGS.has(t.toLowerCase()))
-}
-
-export function isValidArtistTag(tag: string): boolean {
-  if (!tag || !tag.trim()) return false
-  return !GENERIC_ARTIST_TAGS.has(tag.trim().toLowerCase())
 }
 
 // Centralized outbound identity for every booru request. Danbooru asks API
@@ -199,6 +172,3 @@ export const SOCIAL_URLS = {
   // Primary Vercel deployment (default vercel.app domain — always resolvable).
   VERCEL: 'https://booru-prompt-gallery.vercel.app',
 } as const
-
-// Site URL
-export const SITE_URL = 'https://booru-prompt-gallery.com'

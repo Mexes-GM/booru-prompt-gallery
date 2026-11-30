@@ -45,7 +45,7 @@ export async function checkCircuitOpen(
   return result
 }
 
-export async function recordSuccess(redis: Redis, name: string): Promise<void> {
+async function recordSuccess(redis: Redis, name: string): Promise<void> {
   // Atomic Lua: close circuit + clear failCount + clear openedAt — 1 command instead of 3
   await redis.eval(
     `redis.call('SET', KEYS[1], 'closed')
@@ -58,7 +58,7 @@ export async function recordSuccess(redis: Redis, name: string): Promise<void> {
   circuitCache.set(name, { open: false, retryAfter: 0, state: 'closed', cachedAt: Date.now() })
 }
 
-export async function recordFailure(redis: Redis, name: string): Promise<void> {
+async function recordFailure(redis: Redis, name: string): Promise<void> {
   // Atomic Lua: INCR failCount + EXPIRE + conditional open. 1 command instead of 1-3.
   const now = String(Date.now())
   const count = await redis.eval(

@@ -155,7 +155,7 @@ interface TagCategoryRow {
 const GELBOORU_TABLE_CHUNK = 150
 const GELBOORU_TABLE_MAX_CHUNKS = 6
 /** Gelbooru's "deprecated" type: a retired tag. It is filed as meta (5), so prompts leave it out. */
-export const GELBOORU_DEPRECATED = 6
+const GELBOORU_DEPRECATED = 6
 const META = 5
 
 /** A PostgREST `in` list with every value quoted, so commas, parentheses and quotes in names are safe. */

@@ -20,7 +20,7 @@ export const DIRECT_RETRY_MS = 10 * 60_000
 let directBlockedUntil = 0
 
 /** True when a failed direct call means "use the relay", not a bad query. */
-export function isDirectBlock(error: unknown): boolean {
+function isDirectBlock(error: unknown): boolean {
   if (!(error instanceof UpstreamError)) return true
   return error.status === 403 || error.status === 429 || error.status >= 500
 }
@@ -30,7 +30,7 @@ export function isDirectBlock(error: unknown): boolean {
 // which used to surface as "provider unavailable" once infinite scroll went
 // that deep. Those pages are the end of what Gelbooru lets us browse, so they
 // are answered as empty without calling Gelbooru.
-export const MAX_OFFSET = 1000
+const MAX_OFFSET = 1000
 
 /** Test hook: forget a previous block. */
 export function resetGelbooruRoute(): void {

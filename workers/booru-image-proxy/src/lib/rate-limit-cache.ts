@@ -45,7 +45,7 @@ export function clearBlocked(key: string): void {
 }
 
 /** Periodic cleanup of expired entries (call opportunistically). */
-export function cleanupBlocked(): void {
+function cleanupBlocked(): void {
   const now = Date.now()
   for (const [key, reset] of blockedUntil) {
     if (now >= reset) blockedUntil.delete(key)

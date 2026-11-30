@@ -25,7 +25,7 @@ import { Env } from '../types'
 import { verifySupabaseJwt } from '../../../../lib/jwt-verify'
 
 /** Whether adaptive (anon vs. authed) rate limiting is enabled. Default OFF. */
-export function isAdaptiveLimitsEnabled(env: Env): boolean {
+function isAdaptiveLimitsEnabled(env: Env): boolean {
   return env.ADAPTIVE_LIMITS === '1'
 }
 

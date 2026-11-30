@@ -41,8 +41,3 @@ export async function verifyTurnstile(
     return false // fail closed when the feature is enabled
   }
 }
-
-/** Whether Turnstile enforcement is active on this worker (secret present). */
-export function isTurnstileConfigured(env: Env): boolean {
-  return Boolean(env.TURNSTILE_SECRET_KEY)
-}

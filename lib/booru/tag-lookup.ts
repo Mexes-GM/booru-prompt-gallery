@@ -59,7 +59,7 @@ const MAX_SWAPPED_PARTS = 5
  * first (so names hyphenated in several positions, like `rx-78-2_gundam`, still
  * match exactly), then all-underscore, all-hyphen, and one flip per separator.
  */
-export function toTagLookupCandidates(name: string): string[] {
+function toTagLookupCandidates(name: string): string[] {
   const asIs = toProviderSpelling(name)
   const key = toTagLookupKey(name)
   if (!key) return []

@@ -24,7 +24,7 @@
 import { base64UrlToBytes, verifySupabaseJwt } from "@/lib/jwt-verify"
 
 /** Whether adaptive (anon vs. authed) rate limiting is enabled. Default OFF. */
-export function isAdaptiveLimitsEnabled(): boolean {
+function isAdaptiveLimitsEnabled(): boolean {
   return process.env.ADAPTIVE_LIMITS === "1" || process.env.NEXT_PUBLIC_ADAPTIVE_LIMITS === "1"
 }
 

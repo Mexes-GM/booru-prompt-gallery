@@ -25,9 +25,9 @@
  *       → Filter layer=worker, event=provider_fetch_error, inspect provider + status.
  */
 
-export type LogLevel = "debug" | "info" | "warn" | "error"
+type LogLevel = "debug" | "info" | "warn" | "error"
 
-export interface LogEntry {
+interface LogEntry {
   timestamp: string
   level: LogLevel
   event: string
@@ -43,7 +43,7 @@ const LOG_LEVEL_NUM: Record<LogLevel, number> = {
   error: 3,
 }
 
-export class Logger {
+class Logger {
   private context: Record<string, unknown>
 
   constructor(context: Record<string, unknown> = {}) {
@@ -96,15 +96,6 @@ export class Logger {
 }
 
 export const logger = new Logger()
-
-/**
- * Create a per-request logger that extracts the request ID from headers.
- * Use at the top of every route handler.
- */
-export function reqLogger(request: Request, route: string): Logger {
-  const requestId = request.headers.get("x-request-id") ?? undefined
-  return logger.child({ route, requestId })
-}
 
 // ---------------------------------------------------------------------------
 // Standardized rate-limit block telemetry.

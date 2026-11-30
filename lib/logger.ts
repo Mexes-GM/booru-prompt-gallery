@@ -111,24 +111,9 @@ export class Logger {
 /** Root logger — create child loggers per-request or per-module. */
 export const rootLogger = new Logger()
 
-// ---------------------------------------------------------------------------
-// Request ID helpers
-// ---------------------------------------------------------------------------
-
-let _generateRequestId: () => string = () => {
-  // crypto.randomUUID is available in Node 19+, Edge, and Workers
+export function generateRequestId(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID()
   }
-  // Fallback for older environments
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-/** Override the ID generator (e.g., for testing). */
-export function setRequestIdGenerator(fn: () => string): void {
-  _generateRequestId = fn
-}
-
-export function generateRequestId(): string {
-  return _generateRequestId()
 }
