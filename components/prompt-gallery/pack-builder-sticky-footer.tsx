@@ -753,101 +753,82 @@ function CollectionStatus({
     )
 }
 
-const PackBuilderStickyFooterComponent = ({
-    isOpen,
-    baseCard,
-    basePrompt,
-    onEditBasePrompt,
-    hasSetupAnswers,
-    sourceAnswers,
-    onOpenSource,
-    categoryStates,
-    onSetCategoryState,
-    slotStateOf,
-    onSetSlotState,
-    excludedBaseTags,
-    onToggleExcludedBaseTag,
-    onRestoreExcludedBaseTags,
-    axisSlotGroups,
-    axisSlotCounts,
-    axisMaxPerPrompt,
-    tagOverrides,
-    baseClassified,
-    lockedTags,
-    hasMultipleCharacters,
-    baseCharacters,
-    focusCharacter,
-    onSetFocusCharacter,
-    needsCharacterChoice,
-    axisTagModes = {},
-    onSetAxisTagMode,
-    clothingFromLibrary,
-    onSetClothingFromLibrary,
-    libraryOutfitCount,
-    onSetAllAxisTagModes,
-    axisValues,
-    onAddAxisValue,
-    onRemoveAxisValue,
-    onReseedAxis,
-    axisMinCounts,
-    onSetAxisMinCount,
-    customBaseText,
-    onCustomBaseTextChange,
-    varietyLevel,
-    onVarietyLevelChange,
-    minTotalTags,
-    onMinTotalTagsChange,
-    estimatedTagsPerPrompt,
-    minSetTags,
-    onSetMinSetTags,
-    hiddenThinSets,
-    isSeeding = false,
-    seedProgress = null,
-    loadedPostCount,
-    postsFailed = false,
-    onRetryPosts,
-    savedPostCount = 0,
-    onClearSavedPosts,
-    canLoadMorePosts,
-    onLoadMorePosts,
-    promptCount,
-    setPromptCount,
-    onRegenerate,
-    onRerollPrompt,
-    onClearBase,
-    onChangeBase,
-    onHide,
-    baseFromCharacter = false,
-    baseLook = 'typical',
-    onSetBaseLook,
-    typicalLookAvailable = false,
-    onExit,
-    onOpenNewBuilder,
-    prompts,
-    naturalSourceOf,
-    onCopyPrompt,
-    onCopyAll,
-    onResetLearning,
-    engine = 'classic',
-    onSetEngine,
-    scenes,
-    sceneSettings,
-    onSceneSettingsChange,
-    neverIncludeText = '',
-    classicChips,
-    sceneIdeas,
-    contentRating = null,
-    onNeverIncludeTextChange,
-    cast,
-    onAddCastMember,
-    onRemoveCastMember,
-    onSetCastRole,
-    compositionSearch = null,
-    onUseCompositionSearch,
-    castSourceQuery = null,
-    castSourceAuto = false,
-    children,
-}: PackBuilderStickyFooterProps) => {
+const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) => {
+    const {
+        isOpen,
+        baseCard,
+        basePrompt,
+        onEditBasePrompt,
+        hasSetupAnswers,
+        sourceAnswers,
+        onOpenSource,
+        categoryStates,
+        excludedBaseTags,
+        onToggleExcludedBaseTag,
+        tagOverrides,
+        baseClassified,
+        lockedTags,
+        hasMultipleCharacters,
+        baseCharacters,
+        focusCharacter,
+        onSetFocusCharacter,
+        needsCharacterChoice,
+        onSetAllAxisTagModes,
+        axisValues,
+        customBaseText,
+        onCustomBaseTextChange,
+        varietyLevel,
+        onVarietyLevelChange,
+        minTotalTags,
+        onMinTotalTagsChange,
+        estimatedTagsPerPrompt,
+        isSeeding = false,
+        seedProgress = null,
+        loadedPostCount,
+        postsFailed = false,
+        onRetryPosts,
+        savedPostCount = 0,
+        onClearSavedPosts,
+        canLoadMorePosts,
+        onLoadMorePosts,
+        promptCount,
+        setPromptCount,
+        onRegenerate,
+        onRerollPrompt,
+        onClearBase,
+        onChangeBase,
+        onHide,
+        baseFromCharacter = false,
+        baseLook = 'typical',
+        onSetBaseLook,
+        typicalLookAvailable = false,
+        onExit,
+        onOpenNewBuilder,
+        prompts,
+        naturalSourceOf,
+        onCopyPrompt,
+        onCopyAll,
+        onResetLearning,
+        engine = 'classic',
+        onSetEngine,
+        scenes,
+        sceneSettings,
+        onSceneSettingsChange,
+        neverIncludeText = '',
+        classicChips,
+        sceneIdeas,
+        contentRating = null,
+        onNeverIncludeTextChange,
+        cast,
+        onAddCastMember,
+        onRemoveCastMember,
+        onSetCastRole,
+        compositionSearch = null,
+        onUseCompositionSearch,
+        castSourceQuery = null,
+        castSourceAuto = false,
+        children,
+    } = props
     const sceneMode = engine === 'scenes' && !!scenes && !!sceneSettings && !!onSceneSettingsChange
 
     const lowMotion = useLowMotion()
@@ -1473,41 +1454,7 @@ const PackBuilderStickyFooterComponent = ({
                                             contentRating={contentRating}
                                         />
                                     ) : (
-                                    <PackCategoryList
-                                        categories={PACK_AXES}
-                                        categoryStates={categoryStates}
-                                        onSetCategoryState={onSetCategoryState}
-                                        baseClassified={baseClassified}
-                                        lockedTags={lockedTags}
-                                        excludedBaseTags={excludedBaseTags}
-                                        onToggleExcludedBaseTag={onToggleExcludedBaseTag}
-                                        onRestoreExcluded={onRestoreExcludedBaseTags}
-                                        slotStateOf={slotStateOf}
-                                        onSetSlotState={onSetSlotState}
-                                        tagOverrides={tagOverrides}
-                                        axisValues={axisValues}
-                                        axisSlotGroups={axisSlotGroups}
-                                        axisSlotCounts={axisSlotCounts}
-                                        axisMaxPerPrompt={axisMaxPerPrompt}
-                                        axisMinCounts={axisMinCounts}
-                                        axisTagModes={axisTagModes}
-                                        onSetAxisMinCount={onSetAxisMinCount}
-                                        onSetAxisTagMode={onSetAxisTagMode}
-                                        clothingFromLibrary={clothingFromLibrary}
-                                        onSetClothingFromLibrary={onSetClothingFromLibrary}
-                                        libraryOutfitCount={libraryOutfitCount}
-                                        onAddAxisValue={onAddAxisValue}
-                                        onRemoveAxisValue={onRemoveAxisValue}
-                                        onReseedAxis={onReseedAxis}
-                                        isCollecting={isCollecting}
-                                        hasMultipleCharacters={hasMultipleCharacters}
-                                        minSetTags={minSetTags}
-                                        onSetMinSetTags={onSetMinSetTags}
-                                        hiddenThinSets={hiddenThinSets}
-                                        chips={classicChips}
-                                        sceneIdeas={sceneIdeas}
-                                        contentRating={contentRating}
-                                    />
+                                    <PackCategoryList {...props} categories={PACK_AXES} isCollecting={isCollecting} />
                                     )}
 
                                     {children}

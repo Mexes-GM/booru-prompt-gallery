@@ -30,12 +30,12 @@ import { useLowMotion } from "@/hooks/use-low-motion"
 import { Stepper } from "./count-stepper"
 import { PACK_TOUR_OPEN_PARTS_EVENT } from "./pack-builder-tour"
 import { PackSceneIdeas, previewTags } from "./pack-scene-ideas"
-import type { SceneIdeaControls } from "@/hooks/use-pack-mode"
-import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
+import type { PackBuilderStickyFooterProps } from "./pack-builder-sticky-footer"
 
 const EMPTY_GROUPS: SlotGroup[] = []
 const EMPTY_COUNTS: Record<string, number> = {}
 const EMPTY_TAGS: string[] = []
+const NO_MODES: Partial<Record<TagCategory, AxisTagMode>> = {}
 
 function slotLabel(slot: string | null): string {
   return slot ? formatSubcategoryLabel(slot.split(":")[1]) : "other"
@@ -719,44 +719,17 @@ const CategoryRow = memo(function CategoryRow({
   )
 })
 
-interface PackCategoryListProps {
+type PackCategoryListProps = Pick<
+  PackBuilderStickyFooterProps,
+  | "categoryStates" | "onSetCategoryState" | "baseClassified" | "lockedTags" | "excludedBaseTags" | "onToggleExcludedBaseTag"
+  | "onRestoreExcludedBaseTags" | "slotStateOf" | "onSetSlotState" | "tagOverrides" | "axisValues" | "axisSlotGroups"
+  | "axisSlotCounts" | "axisMaxPerPrompt" | "axisMinCounts" | "axisTagModes" | "onSetAxisMinCount" | "onSetAxisTagMode"
+  | "clothingFromLibrary" | "onSetClothingFromLibrary" | "libraryOutfitCount" | "onAddAxisValue" | "onRemoveAxisValue"
+  | "onReseedAxis" | "hasMultipleCharacters" | "minSetTags" | "onSetMinSetTags" | "hiddenThinSets" | "classicChips"
+  | "sceneIdeas" | "contentRating"
+> & {
   categories: readonly TagCategory[]
-  categoryStates: Record<TagCategory, PackCategoryState>
-  onSetCategoryState: (category: TagCategory, state: PackCategoryState) => void
-  baseClassified: Record<TagCategory, string[]>
-  lockedTags: string[]
-  excludedBaseTags: Set<string>
-  onToggleExcludedBaseTag: (tag: string) => void
-  onRestoreExcluded: (category?: TagCategory) => void
-  slotStateOf: (slot: string) => PackSlotState
-  onSetSlotState: (slot: string, state: PackSlotState) => void
-  tagOverrides: Record<string, string>
-  axisValues: Partial<Record<TagCategory, string[]>>
-  axisSlotGroups: Partial<Record<TagCategory, SlotGroup[]>>
-  axisSlotCounts: Partial<Record<TagCategory, Record<string, number>>>
-  axisMaxPerPrompt: Partial<Record<TagCategory, number>>
-  axisMinCounts: Partial<Record<TagCategory, number>>
-  axisTagModes: Partial<Record<TagCategory, AxisTagMode>>
-  onSetAxisMinCount: (category: TagCategory, count: number) => void
-  onSetAxisTagMode?: (category: TagCategory, mode: AxisTagMode) => void
-  clothingFromLibrary?: boolean
-  onSetClothingFromLibrary?: (on: boolean) => void
-  libraryOutfitCount?: number | null
-  onAddAxisValue: (category: TagCategory, value: string) => void
-  onRemoveAxisValue: (category: TagCategory, value: string) => void
-  onReseedAxis: (category: TagCategory) => void
   isCollecting: boolean
-  hasMultipleCharacters: boolean
-  minSetTags: Partial<Record<TagCategory, number>>
-  onSetMinSetTags: (category: TagCategory, count: number) => void
-  hiddenThinSets: Partial<Record<TagCategory, number>>
-  /** Without them the base's chips only remove. */
-  chips?: ClassicChipControls
-  /** Offered in the Scenery row. */
-  sceneIdeas?: SceneIdeaControls
-  /** Scene ideas above it aren't offered. */
-
-  contentRating?: PackRatingMode | null
 }
 
 export function PackCategoryList({
@@ -767,7 +740,7 @@ export function PackCategoryList({
   lockedTags,
   excludedBaseTags,
   onToggleExcludedBaseTag,
-  onRestoreExcluded,
+  onRestoreExcludedBaseTags: onRestoreExcluded,
   slotStateOf,
   onSetSlotState,
   tagOverrides,
@@ -776,7 +749,7 @@ export function PackCategoryList({
   axisSlotCounts,
   axisMaxPerPrompt,
   axisMinCounts,
-  axisTagModes,
+  axisTagModes = NO_MODES,
   onSetAxisMinCount,
   onSetAxisTagMode,
   clothingFromLibrary = false,
@@ -790,7 +763,7 @@ export function PackCategoryList({
   minSetTags,
   onSetMinSetTags,
   hiddenThinSets,
-  chips,
+  classicChips: chips,
   sceneIdeas,
   contentRating = null,
 }: PackCategoryListProps) {
