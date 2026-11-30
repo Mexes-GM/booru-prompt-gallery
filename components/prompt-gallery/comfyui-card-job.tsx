@@ -1,16 +1,8 @@
 "use client"
 
-/**
- * A gallery card's ComfyUI job, drawn over the post image: the send itself,
- * the queue spot, the steps and live preview while it runs, then the result
- * with the post as a thumbnail. Lives inside the card's image box and never
- * changes its size. Loaded only once a card sends something.
- *
- * One surface from Send to result: a veil rises from the Send button over
- * the post and the queue chip comes up with it; the live preview develops out
- * of the veil; the result develops from the last preview, or, without one,
- * the post shrinks into its corner thumbnail and uncovers the result.
- */
+// A gallery card's ComfyUI job, drawn over the post image without changing its size. A veil rises from
+// Send, the preview develops out of it, and the result develops from the last preview or, without one,
+// the post shrinks into its corner thumbnail.
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react"
 import { AnimatePresence, motion, usePresence, type Variants } from "framer-motion"
 import { AlertCircle, Loader2, Maximize2, X } from "lucide-react"
@@ -25,22 +17,18 @@ import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
 import { COMFY_EASE, developProps, iconProps, swapProps, useComfyMotion, type ComfyMotion } from "./comfyui-motion"
 
 interface ComfyCardJobProps {
-  /** The job to show; null while the first send is still on its way. */
+  /** Null while the first send is still on its way. */
   jobId: string | null
   api: ApiWorkflow | null
-  /** A send from this card is on its way to ComfyUI. */
   launching: boolean
-  /** The post image, for the thumbnail once the result is in. */
   originalSrc: string
   referrerPolicy?: React.HTMLAttributeReferrerPolicy
-  /** Back to the plain card. */
   onDismiss: () => void
   /** Moves focus to the card's Send button when the focused control goes away. */
   returnFocus?: () => void
 }
 
-// The card's image box toggles the full prompt on click and Enter; controls
-// in here must not.
+// The card's image box toggles the full prompt on click and Enter; controls in here must not.
 const stop = (e: MouseEvent | KeyboardEvent) => {
   if (e.type === "click" || (e as KeyboardEvent).key === "Enter" || (e as KeyboardEvent).key === " ") e.stopPropagation()
 }
@@ -65,7 +53,6 @@ function veilVariants(m: ComfyMotion): Variants {
   }
 }
 
-/** Starts below the card, where the Send button is. */
 const VEIL_START = { transform: "translateY(100%)", opacity: 1 }
 
 function chipVariants(m: ComfyMotion): Variants {
@@ -86,10 +73,7 @@ function chipVariants(m: ComfyMotion): Variants {
   }
 }
 
-/**
- * The bright edge on top of the rising veil. It runs a little past the top
- * and fades, so the prompt reads as leaving the card. One per send.
- */
+/** The bright edge on the rising veil; it runs past the top so the prompt reads as leaving the card. */
 function Glint({ onDone }: { onDone: () => void }) {
   return (
     <motion.div
@@ -119,9 +103,8 @@ function ChipContent({
 }) {
   const kind = launching || !job ? "sending" : job.status
   const label = kind === "sending" ? "Sending" : job?.status === "queued" ? queueLabel(job) : job ? stepLabel(job) : ""
-  // The chip animates its width (layout), which moves its children with
-  // transforms; so the children only fade and blur, and the icons scale
-  // inside a wrapper.
+  // The chip animates its width (layout), which moves its children with transforms, so the
+  // children only fade and blur and the icons scale inside a wrapper.
   const swap = swapProps(m, "still")
   const icon = iconProps(m)
   const slot = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: { duration: 0.12 } } }
@@ -156,10 +139,7 @@ function ChipContent({
   )
 }
 
-/**
- * Swap with the post, view full size in the app, close. A narrow column, so it never
- * reaches the card's buttons in the other corner.
- */
+/** A narrow column, so it never reaches the card's buttons in the other corner. */
 function ResultControls({
   imageUrl,
   originalSrc,
@@ -218,11 +198,7 @@ type Ghost = {
   clipPath: string
 }
 
-/**
- * Where the post has to go to sit exactly on the thumbnail: one uniform scale
- * that covers the thumbnail, then a clip to its box (top-aligned like the
- * thumbnail's object-top) with its rounded corners.
- */
+/** One uniform scale that covers the thumbnail, then a top-aligned clip to its rounded box. */
 function ghostTarget(root: DOMRect, thumb: DOMRect): Ghost {
   const W = root.width
   const H = root.height
@@ -242,9 +218,7 @@ const GHOST_START: Ghost = { transform: "translate(0px, 0px) scale(1)", clipPath
 function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy, onDismiss, returnFocus }: ComfyCardJobProps) {
   const live = useComfyJob(jobId)
   const m = useComfyMotion()
-  // Leaving (failed send, cancel, close): every layer plays its own way out,
-  // then the card lets go of this surface. A timer, not the animations, ends
-  // it, so a page that isn't drawing can't leave the surface stuck.
+  // A timer, not the exit animations, releases the surface, so a page that isn't drawing can't leave it stuck.
   const [isPresent, safeToRemove] = usePresence()
   useEffect(() => {
     if (isPresent) return
@@ -254,14 +228,11 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
   const rootRef = useRef<HTMLDivElement>(null)
   const thumbRef = useRef<HTMLButtonElement>(null)
 
-  // Mounted by a send: play the way in. Mounted later (the card scrolled
-  // back): show the current state as it is.
+  // Mounted later (the card scrolled back): show the current state without the way in.
   const [animateMount] = useState(launching)
 
-  // The last snapshot, kept so the card can still draw it while it leaves
-  // after the job is canceled or forgotten.
+  // The last snapshot, so the card can still draw it while it leaves.
   const [job, setJob] = useState<ComfyJob | null>(live)
-  // Per-job state, reset when a new send replaces the job.
   const [forId, setForId] = useState(jobId)
   const [swapped, setSwapped] = useState(false)
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
@@ -315,7 +286,6 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
     setSpoken(announcement(job))
   }
 
-  // When the focused control goes away, focus moves to the card's Send button.
   const keepFocus = () => {
     const root = rootRef.current
     if (!root?.contains(document.activeElement)) return
@@ -329,7 +299,6 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
     onDismiss()
   }
 
-  // Canceled, or gone because the ComfyUI address changed: back to the post.
   const liveStatus = live?.status ?? null
   useEffect(() => {
     if (!isPresent || launching || !jobId) return
@@ -349,14 +318,11 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
   const ghostFlying = viaGhost && finalLoaded && ghost !== null && !ghostDone
   const ghostOn = viaGhost && !ghostDone
 
-  // The veil stays until there is something to show instead: the first
-  // preview, or the loaded result.
   const waiting =
     isPresent &&
     (launching || status === "queued" || (status === "running" && !previewSrc) || (status === "done" && !previewSrc && !finalLoaded))
   const chipOn = isPresent && (launching || status === "queued" || status === "running")
   const barOn = isPresent && ((status === "running" && progress !== null) || (status === "done" && barSeen && !finalLoaded))
-  // Kept under the result until it has fully resolved over it.
   const previewOn = !!previewSrc && (status === "running" || (status === "done" && !finalSettled))
   const controlsOn = isPresent && !!imageUrl && finalLoaded && (!viaGhost || ghost !== null || ghostDone)
   const leave: Leave = !isPresent || failed ? "drop" : "fade"
@@ -389,7 +355,6 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
       onClick={stop}
       onKeyDown={stop}
     >
-      {/* Live preview: develops out of the veil, then the result resolves from its last frame. */}
       <AnimatePresence>
         {previewOn && isPresent && (
           <motion.img
@@ -437,7 +402,6 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
         )}
       </AnimatePresence>
 
-      {/* The post itself, on its way into the corner thumbnail. */}
       {ghostOn && (
         <motion.img
           src={originalSrc}

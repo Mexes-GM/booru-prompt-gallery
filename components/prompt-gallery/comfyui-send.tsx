@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * What every Send button does: check that a workflow is ready, write the
- * prompt (plus seed and size when the options say so) into it and queue it in
- * the user's ComfyUI. Loaded on the first Send, so pages that never send skip
- * the ComfyUI client.
- */
+// Loaded on the first Send, so pages that never send skip the ComfyUI client.
 import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
@@ -22,23 +17,13 @@ import { userPreferences } from "@/lib/storage"
 interface ComfySendRequest {
   /** Exactly the text Copy would copy. */
   prompt: string
-  /** The post's image size, for "Match the post's size". */
   sourceWidth?: number
   sourceHeight?: number
-  /**
-   * A size that is already final, as Pack shows it on a row. Sent as it is: the
-   * match-the-size computation doesn't run again. Still only sent when the option
-   * to match the size is on and the workflow has width and height roles.
-   */
+  /** A final size (as Pack shows it): sent as is, still only when matching the size is on and the workflow has size roles. */
   exactWidth?: number
   exactHeight?: number
-  /**
-   * The job this button showed before. Sending again replaces it: a job still
-   * in the queue is canceled, one already generating finishes in ComfyUI but
-   * is no longer shown.
-   */
+  /** Replaced by this send (see replacePrevious). */
   previousJobId?: string | null
-  /** The toast's fallback when ComfyUI can't be reached. */
   onCopyInstead?: () => void
 }
 
@@ -47,7 +32,6 @@ export interface ComfySent {
   api: ApiWorkflow
 }
 
-/** One short line on why the prompt didn't reach ComfyUI. */
 function reasonFor(d: Diagnosis): string {
   switch (d.state) {
     case "unsupported-browser":
@@ -116,11 +100,7 @@ function sizePrefs(): SendSizePrefs {
   return prefs
 }
 
-/**
- * Queues the prompt in ComfyUI. Returns the job, or null when nothing was
- * sent: the panel opened because the workflow isn't ready, or a toast says
- * why ComfyUI couldn't be reached.
- */
+/** Null when nothing was sent: the panel opened (workflow not ready) or a toast says why. */
 export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | null> {
   const { url, activeWorkflow: workflow, options } = getComfyUISettings()
   if (!workflow) {
@@ -157,7 +137,6 @@ export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | nu
       showFailure("The workflow's roles no longer match it. Check them in the ComfyUI settings.")
       return null
     }
-    // Also updates the status the settings row and the gallery chip show.
     const diagnosis = await refreshComfyStatus(url)
     showFailure(reasonFor(diagnosis), req.onCopyInstead)
     return null

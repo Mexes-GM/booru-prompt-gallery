@@ -1,10 +1,5 @@
 "use client"
 
-/**
- * The ComfyUI dialog: turn Send on, point it at the user's ComfyUI, see what
- * is wrong with the connection in one line, pick or import a workflow, check
- * its roles (and change them in the graph) and run a test. Loaded on demand.
- */
 import { useCallback, useId, useState } from "react"
 import { Check, CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -98,42 +93,29 @@ function RolesSection({
       <p className="-mt-1 text-xs leading-relaxed text-muted-foreground">
         Where the site writes into {workflow.name}. Everything else stays as you set it in ComfyUI.
       </p>
-      {showGraph ? (
-        <>
-          <ComfyUIWorkflowViewer
-            key={workflow.id}
-            workflow={workflow}
-            objectInfo={objectInfo}
-            onRolesChange={onRolesChange}
-            focusPromptRequest={focusPromptRequest}
-          />
-          {missingNodes.length > 0 && <RoleSummary workflow={workflow} missingNodes={missingNodes} />}
-        </>
-      ) : (
-        <RoleSummary workflow={workflow} missingNodes={missingNodes} />
+      {showGraph && (
+        <ComfyUIWorkflowViewer
+          key={workflow.id}
+          workflow={workflow}
+          objectInfo={objectInfo}
+          onRolesChange={onRolesChange}
+          focusPromptRequest={focusPromptRequest}
+        />
       )}
+      {(!showGraph || missingNodes.length > 0) && <RoleSummary workflow={workflow} missingNodes={missingNodes} />}
     </Section>
   )
 }
-
-// --- Setup steps ----------------------------------------------------------------
 
 interface SetupStep {
   key: string
   title: string
   done: boolean
-  /** Shown after the title once the step is done. */
   doneText?: string
-  /** Shown while this is the step to do. */
   hint: string
   action?: { label: string; onClick: () => void; busy?: boolean } | null
 }
 
-/**
- * What is left before Send works, one step at a time: done steps show what
- * was chosen, the first open step says what to do and offers the action, the
- * rest wait. When every step is done it turns into the "all set" state.
- */
 function SetupSteps({
   steps,
   enabled,
@@ -229,18 +211,13 @@ function SetupSteps({
   )
 }
 
-// --- Panel --------------------------------------------------------------------
-
 interface ComfyUIPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Why a Send button opened the panel, shown as a hint while it still applies. */
   reason?: ComfyPanelReason | null
   /** Changes each time a Send button opens the panel. */
   requestId?: number
-  /** Gets focus back when the panel closes (the Send button that opened it). */
   returnFocusTo?: HTMLElement | null
-  /** Opens the setup guide from the start, in place of this panel. */
   onRunSetup?: () => void
 }
 
@@ -261,7 +238,7 @@ function notReadyReasonFor(connected: boolean, workflow: SavedComfyWorkflow | nu
   return "Choose the Output node in Roles to run a test."
 }
 
-/** The setup steps for the panel as it is now. `go` holds what each step's button does. */
+/** `go` holds what each step's button does. */
 function setupSteps({
   diagnosis,
   checking,
@@ -342,7 +319,6 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
   const importer = useWorkflowImport(settings, objectInfo)
   const [showGraph, setShowGraph] = useState(reason === "prompt-role")
 
-  // Opened by Send for a missing prompt input: show the graph, where it is picked.
   const [graphRequest, setGraphRequest] = useState(requestId)
   if (requestId !== graphRequest) {
     setGraphRequest(requestId)
@@ -367,10 +343,8 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
 
   useRememberPassedTest(settings, test, activeWorkflow)
 
-  // "Choose in graph" from the steps: open the graph on the Prompt input.
   const [promptFocus, setPromptFocus] = useState<number | null>(null)
 
-  /** Scrolls a section into view and moves focus to its heading. */
   const jumpTo = (headingId: string) => {
     // Wait a frame: the section may only now be rendering (the graph opening).
     requestAnimationFrame(() => {
