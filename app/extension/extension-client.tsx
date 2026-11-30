@@ -79,12 +79,7 @@ import { PocketHistorySheet } from "./pocket-history-sheet"
 import { PocketQueueBar } from "./pocket-queue-bar"
 import { postToParent, sendQueueAction, useHostMessage } from "./pocket-bridge"
 
-/**
- * Broadcasts the app's resolved theme ("dark" | "light") to the native sidepanel
- * wrapper so its chrome (body background + loading screen) matches the app —
- * even when the user overrides the OS preference via the in-app ThemeToggle.
- * Uses the root layout's ThemeProvider.
- */
+/** Tells the sidepanel wrapper the resolved theme so its chrome matches even when ThemeToggle overrides the OS preference. */
 function ThemeSync() {
   const { resolvedTheme } = useTheme()
   useEffect(() => {
@@ -94,7 +89,6 @@ function ThemeSync() {
   return null
 }
 
-/** Compact Safe/NSFW switch with the web app's first-time consent (Capa 2). */
 function PocketNsfwToggle({ ratingFilter, setRatingFilter, booruProvider }: {
   ratingFilter: string
   setRatingFilter: (rating: string) => void
@@ -161,7 +155,6 @@ function PocketNsfwToggle({ ratingFilter, setRatingFilter, booruProvider }: {
 const getBulkSendMode = () => userPreferences.getBulkSendMode() as BulkSendMode
 const setBulkSendModePref = (val: BulkSendMode) => userPreferences.setBulkSendMode(val)
 
-/** A settings row with a label, hint and switch — the Pocket-only (host) toggles. */
 function HostToggleRow({ id, label, hint, checked, disabled, onCheckedChange, nested = false }: {
   id: string
   label: string
@@ -191,24 +184,19 @@ export default function ExtensionClient() {
   const tagCounts = useTagCounts(search.allPosts, search.booruProvider)
   const { toast } = useToast()
 
-  // Auto-Downloading "group by character": resolve once per search-tags/posts
-  // change (not per card) so single-card sends, Bulk Send (real + synthetic),
-  // and Import List all agree on the same detected character folder name.
+  // Resolved once per search so card sends, Bulk Send and Import List agree on the character folder.
   const activeCharacterFolder = useMemo(
     () => detectSearchCharacterName(search.searchTags, search.allPosts),
     [search.searchTags, search.allPosts]
   )
 
-  // Handshake for the sidepanel's loading screen / host failover: tells the
-  // host the Pocket app actually booted (not a curtain or an error page).
+  // Tells the host the Pocket actually booted (not an error page), for its loading screen / failover.
   useEffect(() => {
     postToParent({ type: "POCKET_READY" })
   }, [])
 
-  // ── Host-owned settings (source of truth: chrome.storage in extension/sidepanel/) ──
-  // Only the few primitive fields the settings panel needs are mirrored here;
-  // the high-frequency queue status lives in PocketQueueBar so a running batch
-  // doesn't re-render the grid. Same-value setState calls bail out.
+  // Host-owned settings (source of truth: chrome.storage). The high-frequency queue
+  // status lives in PocketQueueBar so a running batch doesn't re-render the grid.
   const [hostPlatform, setHostPlatform] = useState("Unknown")
   const [autoDownload, setAutoDownload] = useState(false)
   const [backgroundGeneration, setBackgroundGeneration] = useState(false)
@@ -223,10 +211,8 @@ export default function ExtensionClient() {
     postToParent({ type: "REQUEST_QUEUE_STATUS" })
   }, [])
 
-  // ── Targeting ──────────────────────────────────────────────────────────────
   // "idle" | "arming" | "waiting" | "selected" | "none" | "error" | "cancelled"
   const [targetState, setTargetState] = useState<string>("idle")
-  // True once the user has picked a destination field this session.
   const [hasTargetSet, setHasTargetSet] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
   const targetResetRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -238,8 +224,7 @@ export default function ExtensionClient() {
   }
 
   useHostMessage<{ state: string; detail?: Record<string, string | number | undefined> }>("TARGET_STATUS", ({ state, detail }) => {
-    // The wizard reuses TARGET_STATUS for its own steps (targetKind set) and for
-    // "site_profile" pings; the quick Target button only reacts to plain ones.
+    // The wizard reuses TARGET_STATUS (targetKind set, "site_profile" pings); only plain ones are ours.
     if (state === "site_profile" || (detail?.targetKind && detail.targetKind !== "prompt")) return
     setTargetState(state)
     switch (state) {
@@ -287,12 +272,8 @@ export default function ExtensionClient() {
     sendQueueAction({ action: "target" })
   }, [])
 
-  // Per-origin SiteProfile: a saved prompt field (or a built-in platform
-  // profile) means prompts already know where to go, so a reloaded Pocket
-  // shouldn't nag the user to pick a target again.
+  // A saved or built-in prompt field means a reloaded Pocket needn't ask for a target again.
   const [profileHasPrompt, setProfileHasPrompt] = useState(false)
-  // "Match image resolution": whether the active origin has widthField +
-  // heightField configured (or auto-detected LiteGraph size widgets).
   const [resolutionConfigured, setResolutionConfigured] = useState(false)
   useHostMessage<Record<string, unknown>>("SITE_PROFILE_STATUS", (d) => {
     setProfileHasPrompt(!!d.promptConfigured || !!d.builtin)
@@ -317,16 +298,14 @@ export default function ExtensionClient() {
     })
   }, [toast])
 
-  // Responsive column count for the masonry grid, based on the panel width.
-  // Side panels are resizable, so we adapt instead of forcing 2 columns.
+  // Side panels are resizable, so the column count follows the panel width.
   const [gridCols, setGridCols] = useState(2)
   useEffect(() => {
     const el = mainScrollRef.current
     if (!el) return
     const compute = () => {
       const w = el.clientWidth
-      // Baseline is 2 columns; widen when the panel is clearly large. Never
-      // drop to 1 — a single column pushes the prompt/buttons off-screen.
+      // Never 1 column: it pushes the prompt/buttons off-screen.
       if (w <= 0) return
       setGridCols(w > 900 ? 4 : w > 620 ? 3 : 2)
     }
@@ -338,7 +317,6 @@ export default function ExtensionClient() {
 
   const { blacklist, addTag, removeTag, resetBlacklist } = useBlacklist()
 
-  // Pocket Settings — same shared hooks/stores the main web app uses.
   const [addInput, setAddInput] = usePersistentState(
     "", userPreferences.getAddTagsInput, userPreferences.setAddTagsInput, "addTags", STORAGE_KEYS.ADD_TAGS
   )
@@ -355,8 +333,6 @@ export default function ExtensionClient() {
     [], userPreferences.getTagAppendRules, userPreferences.setTagAppendRules, "tagAppendRules", STORAGE_KEYS.TAG_APPEND_RULES
   )
 
-  // "Match image resolution" — extension-only: sending a prompt also attaches
-  // a generation width/height derived from the source post's aspect ratio.
   const [matchResolution, setMatchResolution] = usePersistentState(
     false, userPreferences.getMatchResolutionEnabled, userPreferences.setMatchResolutionEnabled,
     "matchResolutionEnabled", STORAGE_KEYS.MATCH_RESOLUTION_ENABLED
@@ -365,23 +341,18 @@ export default function ExtensionClient() {
     MAX_MAX_LONG_SIDE, userPreferences.getMatchResolutionMaxLongSide, userPreferences.setMatchResolutionMaxLongSide,
     "matchResolutionMaxLongSide", STORAGE_KEYS.MATCH_RESOLUTION_MAX_LONG_SIDE
   )
-  // Values saved before the 512–1536 limit existed (e.g. 2048) are clamped on read.
+  // Clamped on read: older saved values (e.g. 2048) exceed the current limit.
   const maxLongSide = clampMaxLongSide(storedMaxLongSide)
-  // "area" budget (off) lets one side exceed maxLongSide while total area fits;
-  // "strict" (on) makes maxLongSide a hard per-side ceiling.
+  // Off: one side may exceed maxLongSide while total area fits. On: hard per-side ceiling.
   const [strictResolutionCap, setStrictResolutionCap] = usePersistentState(
     false, userPreferences.getMatchResolutionStrictCap, userPreferences.setMatchResolutionStrictCap,
     "matchResolutionStrictCap", STORAGE_KEYS.MATCH_RESOLUTION_STRICT_CAP
   )
-  // Snap to the closest curated aspect-ratio bucket (5:7, 2:3, 16:9…)
-  // instead of each post's raw, often unusual, aspect ratio.
   const [snapToBucket, setSnapToBucket] = usePersistentState(
     false, userPreferences.getMatchResolutionSnapToBucket, userPreferences.setMatchResolutionSnapToBucket,
     "matchResolutionSnapToBucket", STORAGE_KEYS.MATCH_RESOLUTION_SNAP_TO_BUCKET
   )
-  // Typed locally and committed on blur/Enter so clearing the field to retype
-  // doesn't snap it back to the default mid-edit.
-  // null = not editing, show the stored value.
+  // Committed on blur/Enter so clearing the field to retype doesn't snap back mid-edit. null = not editing.
   const [maxLongSideDraft, setMaxLongSideDraft] = useState<string | null>(null)
   const commitMaxLongSide = () => {
     if (maxLongSideDraft === null) return
@@ -429,8 +400,7 @@ export default function ExtensionClient() {
     addToHistory, removeHistoryItem, clearHistory,
   } = usePresetsAndHistory({ isClient: search.isClient, addInput, setAddInput, toast })
 
-  // Store the copied post's snapshot (like the web app) so History can render
-  // it — and rebuild its prompt — without any network round-trip.
+  // Stores the post snapshot so History can render it without a network round-trip.
   const handleUsedPrompt = useCallback((post: BooruPost) => {
     if (!post?.id) return
     const provider = (post._provider as BooruProvider | undefined) || search.booruProvider
@@ -444,9 +414,7 @@ export default function ExtensionClient() {
     "swimsuit, wet hair",
   ], [search.isShuffle])
 
-  // Card-facing, debounced/deferred copies of the settings (same approach as
-  // the web app): typing in "Tags to add" or flipping a switch repaints the
-  // control immediately; the per-card prompt re-derivation runs afterwards.
+  // Debounced/deferred copies for the cards: controls repaint immediately, prompt re-derivation follows.
   const debouncedAddInput = useDebounce(addInput, 350)
   const debouncedExcludeInput = useDebounce(excludeInput, 350)
   const debouncedFindInput = useDebounce(findInput, 350)
@@ -463,8 +431,6 @@ export default function ExtensionClient() {
   const cardIsGlobalWeightsEnabled = useDeferredValue(isGlobalWeightsEnabled)
   const debouncedSimpleBackgroundReplacementTags = useDebounce(simpleBackgroundReplacementTags, 350)
 
-  // Tag taxonomy (same cache as the web app): classifies tags for the cards
-  // and lets the natural-language formats place them.
   const [tagOverrides, setTagOverrides] = useState<Record<string, string>>({})
   useEffect(() => {
     getCachedTagOverrides()
@@ -472,8 +438,6 @@ export default function ExtensionClient() {
       .catch((error) => console.error("Failed to load tag overrides:", error))
   }, [])
 
-  // Prompt options bundle passed to PocketCard, which derives the prompt via
-  // the shared useCardPrompt hook — the same pipeline MasonryItem uses.
   const cardPromptOptions: UseCardPromptOptions = useMemo(() => ({
     excludeInput: debouncedExcludeInput,
     addInput: debouncedAddInput,
@@ -513,7 +477,6 @@ export default function ExtensionClient() {
     [cardIsGlobalWeightsEnabled, globalWeights]
   )
 
-  // Blacklist + character-count + tag-count filters, shared with the web app.
   const filteredPosts = useFilteredPosts({
     allPosts: search.isClient ? search.allPosts : [],
     booruProvider: search.booruProvider,
@@ -524,7 +487,6 @@ export default function ExtensionClient() {
     appliedTagCountFilter: search.appliedTagCountFilter,
   })
 
-  // ── Bulk Send (docs/superpowers/specs/2026-07-19-extension-bulk-send-design.md) ──
   const [bulkSendMode, setBulkSendMode] = usePersistentState<BulkSendMode>(
     "real",
     getBulkSendMode,
@@ -553,8 +515,7 @@ export default function ExtensionClient() {
     }
   )
 
-  // Bulk Send builds tag prompts; with a natural-language format chosen, each
-  // one is rewritten the way its card would show it.
+  // Bulk Send builds tag prompts; a natural-language format rewrites each the way its card shows it.
   const { format: promptFormat, fullDetail: promptFullDetail } = usePromptFormat()
   const formatBulkPrompts = useCallback(async (items: BulkSendQueueItem[]): Promise<BulkSendQueueItem[]> => {
     if (promptFormat === "tags") return items
@@ -566,8 +527,7 @@ export default function ExtensionClient() {
   }, [promptFormat, promptFullDetail, search.booruProvider, tagOverrides])
 
   const enqueueBulkPrompts = useCallback((items: { prompt: string; width?: number; height?: number }[]) => {
-    // Micro-stagger so N postMessages don't fire in one tick — the sidepanel's
-    // own queue throttles processing, this only avoids bursting the channel.
+    // Staggered so N postMessages don't burst the channel in one tick.
     items.forEach((item, index) => {
       setTimeout(() => {
         postToParent({
@@ -613,9 +573,6 @@ export default function ExtensionClient() {
     }
   }, [hasTarget, guideToTarget, bulkSend, bulkSendMode, search.searchTags, formatBulkPrompts, enqueueBulkPrompts, toast])
 
-  // ── Import Prompt List ─────────────────────────────────────────────────────
-  // Paste prompts (one per line) and enqueue them all at once. A prompt may
-  // prefix its own resolution as "[1024x1536]" (capped per side by the parser).
   const [importListOpen, setImportListOpen] = useState(false)
   const [importListText, setImportListText] = useState("")
   const importListItems = useMemo(() => parsePromptList(importListText), [importListText])
@@ -642,10 +599,6 @@ export default function ExtensionClient() {
     setImportListText("")
   }, [importListItems, importListSizedCount, hasTarget, guideToTarget, enqueueBulkPrompts, toast])
 
-  // In the Pocket the minimum-tags slider is always enabled: providers with
-  // server-side `tagcount:>=N` use it at the API level, the rest (Gelbooru,
-  // Rule34) use the client-side fallback filter in useFilteredPosts.
-  const isTagCountSupported = true
   const isTagCountValid = !!search.tagCountFilter && /^\d+$/.test(search.tagCountFilter)
   const hasQuery = !!search.searchTags.trim()
 
@@ -692,7 +645,6 @@ export default function ExtensionClient() {
     <TooltipProvider>
       <ThemeSync />
       <div className="h-screen bg-background text-foreground flex flex-col p-2.5 gap-2.5 overflow-hidden">
-        {/* Header */}
         <header className="w-full shrink-0 flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <h1 className="text-sm font-bold text-foreground leading-none truncate">Booru Prompt Gallery</h1>
@@ -715,9 +667,7 @@ export default function ExtensionClient() {
           </div>
         </header>
 
-        {/* Main control card */}
         <Card className="relative z-20 glass-effect shadow-md rounded-xl p-2.5 border-none flex flex-col gap-2 shrink-0">
-          {/* Search row: provider picker docked to the input (same as the web app) + Safe/NSFW */}
           <div className="flex w-full items-center gap-1.5">
             <div className="flex flex-1 min-w-0 h-8">
               <div className="flex h-8 shrink-0 overflow-hidden rounded-l-md border border-r-0 border-input">
@@ -759,7 +709,6 @@ export default function ExtensionClient() {
             />
           </div>
 
-          {/* Action row */}
           <div className="flex items-center gap-1.5 w-full justify-between">
             <div className="flex items-center gap-1.5">
               <Button
@@ -860,7 +809,6 @@ export default function ExtensionClient() {
             </Button>
           </div>
 
-          {/* Collapsible Settings Panel */}
           <Collapsible open={showSettings} onOpenChange={setShowSettings}>
             <CollapsibleContent id="pocket-settings" className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
               <div className="p-2.5 bg-muted/20 border border-border/50 rounded-lg flex flex-col gap-3 max-h-[48vh] overflow-y-auto overscroll-contain">
@@ -868,7 +816,6 @@ export default function ExtensionClient() {
                   <Sliders size={10} /> Prompt Settings
                 </h2>
 
-                {/* Same panels the web app uses (compact variant). */}
                 <TagsManagementPanel
                   variant="compact"
                   addInput={addInput}
@@ -892,7 +839,7 @@ export default function ExtensionClient() {
                   tagCountFilter={search.tagCountFilter}
                   setTagCountFilter={search.setTagCountFilter}
                   setAppliedTagCountFilter={search.setAppliedTagCountFilter}
-                  isTagCountSupported={isTagCountSupported}
+                  isTagCountSupported
                   isTagCountValid={isTagCountValid}
                   scoreTier={search.scoreTier}
                   setScoreTier={search.setScoreTier}
@@ -956,7 +903,6 @@ export default function ExtensionClient() {
                   outfitSafeOnly={search.ratingFilter === SAFE_RATING}
                 />
 
-                {/* Generator (host) settings — Pocket-only */}
                 <div className="flex flex-col gap-1 border-t pt-2">
                   <span className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground select-none px-1">Generator</span>
                   <HostToggleRow
@@ -1045,7 +991,6 @@ export default function ExtensionClient() {
             </CollapsibleContent>
           </Collapsible>
 
-          {/* Bulk Send — sends N prompts for the current query in one click. */}
           <div id="extension-bulk-send" className="flex flex-col gap-1.5 border-t pt-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground flex items-center gap-1 select-none">
@@ -1107,7 +1052,6 @@ export default function ExtensionClient() {
           </div>
         </Card>
 
-        {/* Bulk Send confirmation */}
         <AlertDialog open={bulkSendConfirmCount !== null} onOpenChange={(open) => { if (!open) setBulkSendConfirmCount(null) }}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -1133,7 +1077,6 @@ export default function ExtensionClient() {
           </AlertDialogContent>
         </AlertDialog>
 
-        {/* Results grid */}
         <main ref={mainScrollRef as React.RefObject<HTMLElement>} className="flex-1 overflow-y-auto relative scrollbar-none pb-24 overscroll-contain">
           {search.isLoading ? (
             <div className="flex h-48 w-full items-center justify-center">
