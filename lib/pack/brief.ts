@@ -10,7 +10,6 @@ import { MAX_CAST, MAX_TURNS_CAST, type CastRole } from './scene/cast'
 import type { PackPeople } from './scene/scene-pool'
 import type { CastGender, CastSource } from './cast-picker'
 
-/** What a requested tag is about. Decides how the engine treats it. */
 export type RequestRole = 'wearing' | 'doing' | 'where' | 'also'
 
 export interface PackRequest {
@@ -22,7 +21,6 @@ export interface PackRequest {
   ambience?: true
 }
 
-/** What differs from one prompt to the next. */
 export type ChangesAxis = 'scene' | 'outfit' | 'pose' | 'place' | 'expression'
 
 export interface BriefCharacter {
@@ -30,7 +28,6 @@ export interface BriefCharacter {
   tag: string | null
   role?: CastRole
   addedLook: string[]
-  /** Look tags the user took off the character's usual look. */
   removedLook: string[]
 }
 
@@ -40,42 +37,33 @@ export interface PackBrief {
   never: string[]              // in none
   /** The Style row: style, meta, artist and copyright tags, plus tags the taxonomy doesn't know (LoRA triggers). First in every prompt, as typed. */
   literal: string[]
-  /** How the pack's non-character people look ("dark-skinned male"). */
   others: string[]
   people: PackPeople | null    // null: decided from the scenes
   changes: ChangesAxis         // default 'scene'
   leftOut: string[]            // ids of scenes the user removed
-  /** With `changes` on one part: post id of the scene that repeats, if the user chose one. */
   baseScene?: number
-  /** With `changes` on one part: ids of scenes whose part the user left out (apart from `leftOut`). */
   leftOutVariants?: string[]
   /** Wearing: outfit-library styles ("swimwear"); every prompt wears a whole outfit of one. */
   outfitStyles?: string[]
   /** How much of a library outfit goes in a prompt: main pieces ('simple', default) or all ('full'). */
   outfitDetail?: 'simple' | 'full'
-  /** More make-ups mixed with `people` (ScenePackArgs.compositions). */
   peopleMix?: PackPeople[]
   /** With 2+ named characters: 'together' (default) puts all in every prompt; 'turns' gives each prompt one, in turn. */
   castMode?: CastMode
   /** No named character: each prompt gets a different known character (most posted or a series). Ends when one is named. */
   randomCast?: RandomCast
-  /**
-   * Weights typed with a tag ("(excessive cum:2)"), by normalized tag. The brief routes the bare tag;
-   * writeBriefWeights writes the weight in every prompt, over the global one. Never 1, never on a Never tag.
-   */
+  /** Weights typed with a tag ("(excessive cum:2)"), by normalized tag; written in every prompt over the global one. Never 1, never on a Never tag. */
   weights?: Record<string, number>
 }
 
-/** Random known characters, one per prompt. */
 export interface RandomCast {
   source: CastSource
   /** 'auto': the gender the People line leaves room for (randomCastGender). */
   gender: CastGender | 'auto'
-  /** Characters drawn, in prompt order, as the pack's site names them; stored so a reload shows the same. Locked rows keep theirs on regenerate. */
+  /** Characters drawn, in prompt order; stored so a reload shows the same. Locked rows keep theirs on regenerate. */
   drawn: CastMember[]
 }
 
-/** How the named characters share a pack: all in every prompt, or one per prompt in turn. */
 export type CastMode = 'together' | 'turns'
 
 /** The engine's view of a brief. */
@@ -94,7 +82,6 @@ export interface SceneRequests {
 
 type BriefSceneRequests = SceneRequests
 
-/** Where a typed tag belongs in the brief. */
 export type BriefRoute =
   | { kind: 'request'; role: RequestRole }
   | { kind: 'character' }   // a character-name tag
@@ -103,7 +90,6 @@ export type BriefRoute =
   | { kind: 'composition' } // who is in the picture and how they pair up ("hetero", "male focus"): set by People, never a tag
   | { kind: 'literal' }     // how the picture is made (style, meta), a name of an artist or a work, or unknown
 
-// ── Weighted tags ───────────────────────────────────────────────────────────────
 
 /** A tag as typed, read once: `name` normalized without weight, `typed` the bare tag (Style keeps it so), `weight` as given. */
 export function readBriefTag(raw: string): { name: string; typed: string; weight?: number } {
@@ -111,7 +97,6 @@ export function readBriefTag(raw: string): { name: string; typed: string; weight
   return { name: normalizeTagForPack(tag), typed: tag, ...(weight !== undefined ? { weight } : {}) }
 }
 
-/** The brief's name of a typed tag: normalized, without a weight ("(Excessive_Cum:2)" -> "excessive cum"). */
 export const briefTagName = (raw: string): string => readBriefTag(raw).name
 
 /** Sets the weight of a tag on a brief being built (`next` is a clone): 1 clears it, undefined leaves it. */
@@ -124,7 +109,6 @@ function setWeight(next: PackBrief, name: string, weight: number | undefined): v
   else delete next.weights
 }
 
-/** The brief without weights for tags it no longer puts in the prompts (removed, or in Never). */
 function pruneWeights(brief: PackBrief): PackBrief {
   if (!brief.weights) return brief
   const kept = new Set(briefTags(brief).map(normalizeTagForPack))
@@ -139,7 +123,6 @@ function pruneWeights(brief: PackBrief): PackBrief {
 export const tagWeight = (brief: Pick<PackBrief, 'weights'>, tag: string): number | undefined =>
   brief.weights?.[briefTagName(tag)]
 
-/** A tag as the brief shows and stores it in a list of typed tags (Style defaults): with its weight. */
 export const weightedTag = (brief: Pick<PackBrief, 'weights'>, tag: string): string => writeWeight(tag, tagWeight(brief, tag))
 
 /** A finished prompt with the brief's weights written on its tags; the brief's weight wins over the global one. */
@@ -158,7 +141,6 @@ export function writeBriefWeights(prompt: string, weights: Readonly<Record<strin
   return changed ? out.map((t) => t.trim()).filter(Boolean).join(', ') : prompt
 }
 
-/** A pack prompt with the brief's weights written on it (writeBriefWeights); the same object without any. */
 export function weighPrompt<P extends { prompt: string }>(prompt: P, brief: Pick<PackBrief, 'weights'>): P {
   const text = writeBriefWeights(prompt.prompt, brief.weights)
   return text === prompt.prompt ? prompt : { ...prompt, prompt: text }
@@ -192,12 +174,8 @@ function isPeopleTag(normalized: string): boolean {
   return normalized === 'solo' || COUNT_TAG_RE.test(normalized)
 }
 
-// ── The role of a tag (lib/pack/tag-role.ts) ──────────────────────────────────
 
-/**
- * Permanence data for reading roles, once loaded; until then slot defaults apply. A call can pass its
- * own `permanence`: a start made before the data loaded is placed again with it (settleStart).
- */
+/** Permanence data for reading roles, once loaded (slot defaults until then). A call can pass its own: a start made before the data loaded is re-placed with it (settleStart). */
 let routePermanence: ((tag: string) => Permanence) | undefined
 export function setRoutePermanence(permanence: ((tag: string) => Permanence) | undefined): void {
   routePermanence = permanence
@@ -216,7 +194,6 @@ function routeContext(overrides: Record<string, string>, permanence: ((tag: stri
   lastContext = { overrides, permanence: routePermanence, relations, ctx }
   return ctx
 }
-// A context for a permanence passed by the caller: one per permanence, rebuilt when the data it reads changes.
 const explicitContexts = new WeakMap<(tag: string) => Permanence, TagRoleContext>()
 function contextWith(overrides: Record<string, string>, permanence: (tag: string) => Permanence): TagRoleContext {
   const relations = loadedTagRelations()
@@ -278,22 +255,14 @@ function routeOfRole(role: TagRole): BriefRoute {
   }
 }
 
-/** Time of day, weather, light, effects: shown in Where, asked of the engine as Also. */
 export const isAmbienceTag = (tag: string, overrides: Record<string, string>, permanence?: (tag: string) => Permanence): boolean =>
   briefRole(tag, overrides, permanence).kind === 'ambience'
 
-/** A row of the brief a tag can be typed in. `style` is the row of `literal`. */
 export type TypedRow = 'who' | RequestRole | 'style'
 
-/** What a suggestion of the autocomplete said a tag is: a general tag, or an artist, a work, a meta tag. */
 export type SuggestedKind = 'general' | 'artist' | 'copyright' | 'meta'
 
-/**
- * The request role for `addTag` when a tag is typed in a row; undefined puts it in `literal` (Style).
- * A tag with a role goes where the role says. For unknown tags: "@name" goes to Style; a picked
- * suggestion follows its kind (general to Also, artist/work/meta to Style); otherwise Wearing, Doing
- * and Where stay, other rows go to Style.
- */
+/** The request role for `addTag` when a tag is typed in a row; undefined puts it in `literal` (Style). Known roles win; for unknown tags, "@name" goes to Style, a picked suggestion follows its kind, otherwise Wearing/Doing/Where stay and other rows go to Style. */
 export function typedRole(tag: string, typedIn: TypedRow, overrides: Record<string, string>, suggested?: SuggestedKind): RequestRole | undefined {
   const route = routeTag(tag, overrides)
   if (route.kind === 'request') return route.role
@@ -304,11 +273,7 @@ export function typedRole(tag: string, typedIn: TypedRow, overrides: Record<stri
   return typedIn === 'wearing' || typedIn === 'doing' || typedIn === 'where' ? typedIn : undefined
 }
 
-/**
- * True for a tag about the pack's people who are not its characters (owner `others`): a person of a
- * gender none of the characters has, the other gender's anatomy, or a comparison ("interracial").
- * Decided only when all characters share one gender (with both, a "male" tag may be one of them).
- */
+/** True for a tag about the pack's people who aren't its characters (owner `others`): a gender none of the characters has, the other gender's anatomy, or a comparison. Decided only when all characters share one gender. */
 export function isOthersTag(
   tag: string,
   castRoles: ReadonlyArray<CastRole | null | undefined>,
@@ -358,11 +323,9 @@ function cloneBrief(brief: PackBrief): PackBrief {
   }
 }
 
-/** True when each prompt has one named character, in turn: 'turns' with 2+ of them (with one, the pack is just theirs). */
 export const castTurns = (brief: Pick<PackBrief, 'who' | 'castMode'>): boolean =>
   brief.castMode === 'turns' && brief.who.filter((c) => c.tag !== null).length >= 2
 
-/** Most characters the brief can name: MAX_CAST together, MAX_TURNS_CAST one per prompt. */
 export const castLimit = (brief: Pick<PackBrief, 'castMode'>): number => (brief.castMode === 'turns' ? MAX_TURNS_CAST : MAX_CAST)
 
 const namedCount = (brief: Pick<PackBrief, 'who'>) => brief.who.filter((c) => c.tag !== null).length
@@ -377,7 +340,6 @@ export function setCastMode(brief: PackBrief, mode: CastMode): PackBrief {
   return next
 }
 
-/** A turns brief as one brief per named character, each alone in Who. */
 export function turnBriefs(brief: PackBrief): PackBrief[] {
   return brief.who.filter((c) => c.tag !== null).map((c) => {
     const next = cloneBrief(brief)
@@ -393,11 +355,7 @@ export function emptyBrief(): PackBrief {
   return { who: [unnamedCharacter()], requests: [], never: [], literal: [], others: [], people: null, changes: 'scene', leftOut: [] }
 }
 
-/**
- * Puts a typed tag where it belongs. `into` matters only for tags the taxonomy doesn't know: they
- * stay in that slot as a request. A known request keeps its own role; characters, looks and counts
- * go where they go. Counts are ignored here (People is decided elsewhere). `permanence`: see routePermanence.
- */
+/** Puts a typed tag where it belongs; `into` matters only for tags the taxonomy doesn't know (they stay there as a request). Counts are ignored here (People is decided elsewhere). */
 export function addTag(
   brief: PackBrief,
   tag: string,
@@ -432,11 +390,7 @@ export function addTag(
   return next
 }
 
-/**
- * Adds a character by name without asking the taxonomy (a searched name may not be in overrides yet).
- * Never repeated, capped at castLimit. The first named character takes over the unnamed one's look
- * and role, so a pasted single-character prompt doesn't become a group.
- */
+/** Adds a character by name without asking the taxonomy; never repeated, capped at castLimit. The first named character takes over the unnamed one's look and role, so a pasted single-character prompt doesn't become a group. */
 export function addCharacter(brief: PackBrief, name: string): PackBrief {
   const { name: tag, weight } = readBriefTag(name)
   if (!tag) return brief
@@ -453,17 +407,12 @@ export function addCharacter(brief: PackBrief, name: string): PackBrief {
   return pruneWeights(next)
 }
 
-/** A character a quick cast adds: name and, when known, gender. */
 export interface CastMember {
   tag: string
   role?: CastRole | null
 }
 
-/**
- * Adds several characters at once, as addCharacter does; names already in Who are skipped. With 2+
- * named after it the pack goes to castMode 'turns' (up to MAX_TURNS_CAST; the rest are left out);
- * the user can still pick Together while there are at most MAX_CAST.
- */
+/** Adds several characters as addCharacter does, skipping names already in Who. With 2+ named after it the pack goes to castMode 'turns' (up to MAX_TURNS_CAST); the user can still pick Together up to MAX_CAST. */
 export function addCast(brief: PackBrief, members: readonly CastMember[]): PackBrief {
   const fresh = members.filter((m) => briefTagName(m.tag))
   if (fresh.length === 0) return brief
@@ -486,7 +435,6 @@ export function addCast(brief: PackBrief, members: readonly CastMember[]): PackB
 const findCharacter = (brief: PackBrief, character: string | null) =>
   brief.who.find((c) => (character === null ? c.tag === null : c.tag !== null && same(c.tag, character)))
 
-/** Adds a look tag to a character and takes it off that character's removed look. Unknown character: unchanged. */
 export function addLook(brief: PackBrief, character: string | null, tag: string): PackBrief {
   const { name, weight } = readBriefTag(tag)
   if (!name || !findCharacter(brief, character)) return brief
@@ -509,7 +457,6 @@ export function removeLook(brief: PackBrief, character: string | null, tag: stri
   return pruneWeights(next)
 }
 
-/** Gives back a usual trait that was taken off a character. Unknown character: unchanged. */
 export function restoreLook(brief: PackBrief, character: string | null, tag: string): PackBrief {
   if (!findCharacter(brief, character)) return brief
   const next = cloneBrief(brief)
@@ -518,7 +465,6 @@ export function restoreLook(brief: PackBrief, character: string | null, tag: str
   return next
 }
 
-/** Takes a tag off the requests, the literals, the others' look and every character's added look. */
 export function removeTag(brief: PackBrief, tag: string): PackBrief {
   return pruneWeights(dropTag(brief, briefTagName(tag)))
 }
@@ -556,7 +502,6 @@ export function removeCharacter(brief: PackBrief, tag: string): PackBrief {
   return pruneWeights(next)
 }
 
-/** Sets (or, with undefined, clears) the role of the character with this tag; null picks the unnamed one. */
 export function setCharacterRole(brief: PackBrief, tag: string | null, role: CastRole | undefined): PackBrief {
   const next = cloneBrief(brief)
   for (const c of next.who) {
@@ -568,7 +513,6 @@ export function setCharacterRole(brief: PackBrief, tag: string | null, role: Cas
   return next
 }
 
-/** Sets the one make-up of the pack (the others it mixed in go). */
 export function setPeople(brief: PackBrief, people: PackPeople | null): PackBrief {
   const next: PackBrief = { ...cloneBrief(brief), people: people ? { ...people } : null }
   delete next.peopleMix
@@ -577,7 +521,6 @@ export function setPeople(brief: PackBrief, people: PackPeople | null): PackBrie
 
 const samePeople = (a: PackPeople, b: PackPeople) => a.girls === b.girls && a.boys === b.boys
 
-/** The make-ups the brief asks for: `people` and the ones mixed in; none while the scenes decide. */
 export const briefCompositions = (brief: Pick<PackBrief, 'people' | 'peopleMix'>): PackPeople[] =>
   brief.people ? [brief.people, ...(brief.peopleMix ?? [])] : []
 
@@ -610,7 +553,6 @@ export function setBaseScene(brief: PackBrief, postId: number | undefined): Pack
   if (postId === undefined) delete next.baseScene
   else {
     next.baseScene = postId
-    // The scene that repeats can't be left out.
     if (next.leftOutVariants) next.leftOutVariants = next.leftOutVariants.filter((x) => x !== String(postId))
   }
   return next
@@ -641,7 +583,6 @@ export function restoreScene(brief: PackBrief, id: string): PackBrief {
   return next
 }
 
-/** Splits a pasted prompt into the brief; counts and "solo" come back apart. `permanence`: see routePermanence. */
 export function briefFromPrompt(
   text: string,
   overrides: Record<string, string>,
@@ -692,12 +633,7 @@ function placeOf(brief: PackBrief, tag: string): string | null {
   return has(brief.literal, tag) ? 'literal' : null
 }
 
-/**
- * Re-places a start made before the permanence data loaded (briefFromPrompt, briefFromCard): `start`
- * is what that start made, `settled` what it makes with the data, `current` the brief now. A tag the
- * two place differently ("navel") goes where `settled` has it, unless the user moved or removed it
- * since. Characters, people and Never stay.
- */
+/** Re-places a start made before the permanence data loaded: a tag that `start` and `settled` place differently ("navel") goes where `settled` has it, unless the user moved or removed it since (`current`). Characters, people and Never stay. */
 export function settleStart(start: PackBrief, settled: PackBrief, current: PackBrief): PackBrief {
   const looks = (b: PackBrief) => b.who.flatMap((c) => c.addedLook)
   const tags = [start, settled].flatMap((b) => [...looks(b), ...b.requests.map((r) => r.tag), ...b.literal])
@@ -710,7 +646,6 @@ export function settleStart(start: PackBrief, settled: PackBrief, current: PackB
     const was = placeOf(start, name)
     const now = placeOf(settled, name)
     if (was === now || placeOf(next, name) !== was) continue
-    // Put elsewhere by the user (Never, Others) or a character: theirs.
     if (has(next.never, name) || has(next.others, name) || next.who.some((c) => c.tag !== null && same(c.tag, name))) continue
     next = dropTag(next, name)
     if (now === 'look') {
@@ -734,7 +669,6 @@ export function toSceneRequests(brief: PackBrief): BriefSceneRequests {
   return brief.others.length > 0 ? { ...requests, others: [...brief.others] } : requests
 }
 
-/** Every tag the brief puts in the prompts (never excluded), without repeats. */
 export function briefTags(brief: PackBrief): string[] {
   const all = [
     ...brief.who.flatMap((c) => (c.tag ? [c.tag] : [])),
@@ -752,7 +686,6 @@ export function briefTags(brief: PackBrief): string[] {
   })
 }
 
-// ── Wearing and Where as conditions ─────────────────────────────────────────────
 
 /** Places a condition can vary; the time of day, the weather and the things in a place ("night", "bed") stay exact. */
 const CONDITION_PLACE_SLOTS = new Set(['scenery:setting'])
@@ -766,12 +699,10 @@ export function canBeCondition(request: Pick<PackRequest, 'tag' | 'role' | 'ambi
   return !found?.slot || CONDITION_PLACE_SLOTS.has(found.slot)
 }
 
-/** The brief's Wearing and Where tags met as conditions (SceneRequests.conditions): those not marked exact. */
 export function briefConditions(brief: Pick<PackBrief, 'requests'>, overrides: Record<string, string>): string[] {
   return brief.requests.filter((r) => !r.exact && canBeCondition(r, overrides)).map((r) => r.tag)
 }
 
-/** Marks a Wearing or Where tag exact (the same tag in every prompt) or back to a condition. */
 export function setRequestExact(brief: PackBrief, raw: string, exact: boolean): PackBrief {
   const tag = briefTagName(raw)
   if (!brief.requests.some((r) => same(r.tag, tag))) return brief
@@ -799,7 +730,6 @@ export function removeOutfitStyle(brief: PackBrief, style: string): PackBrief {
   return next
 }
 
-/** Sets how much of each library outfit the pack's styles put in a prompt (PackBrief.outfitDetail). */
 export function setOutfitDetail(brief: PackBrief, detail: 'simple' | 'full'): PackBrief {
   if (brief.outfitDetail === detail) return brief
   return { ...cloneBrief(brief), outfitDetail: detail }

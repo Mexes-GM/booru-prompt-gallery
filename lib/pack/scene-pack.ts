@@ -26,11 +26,7 @@ type ScenePackRating = 'sfw' | 'questionable' | 'explicit' | 'both'
 /** What the user picks in the scenes panel; persisted with the builder config. */
 export interface ScenePackSettings {
   mix: 'faithful' | 'remix'
-  /**
-   * 'base': the base's own clothing in every prompt (offered only when the base has some).
-   * 'own': with two or more characters, each wears what is pinned in their block.
-   * 'character': each wears their own outfit (ScenePackArgs.characterOutfit); without outfit data the scene's clothes stay.
-   */
+  /** 'base': the base's own clothing (only when it has some); 'own': each of several characters wears what is pinned in their block; 'character': each wears their own outfit, or the scene's clothes stay without outfit data. */
   clothing: 'scene' | 'library' | 'base' | 'own' | 'character'
   /** For 'character': the official outfit picked per character name ('' or missing: the usual one). */
   characterOutfits?: Readonly<Record<string, string>>
@@ -93,11 +89,7 @@ export function tagKindsFromPosts(posts: readonly BooruPost[]): Map<string, TagK
 
 const GELBOORU_KINDS: Record<number, TagKind> = { 0: 'general', 1: 'artist', 3: 'copyright', 4: 'character', 5: 'meta', 6: 'deprecated' }
 
-/**
- * Tag kinds from Gelbooru's own tag list (`gelbooru_tags`): its category for a listed tag, 'unlisted'
- * otherwise. A tag neither the taxonomy nor a complete Gelbooru list knows is almost always a new or
- * very rare name, so scenes leave it out.
- */
+/** Tag kinds from Gelbooru's tag list (`gelbooru_tags`): its category, or 'unlisted'; scenes leave out an unlisted tag (almost always a new or very rare name). */
 export function gelbooruTagKinds(categories: ReadonlyMap<string, number | null>): Map<string, TagKind> {
   const kinds = new Map<string, TagKind>()
   categories.forEach((category, tag) => kinds.set(tag, category === null ? 'unlisted' : GELBOORU_KINDS[category] ?? 'meta'))
@@ -139,11 +131,7 @@ export function subjectOfTags(tags: readonly string[]): 'girl' | 'boy' {
   return boys > 0 && girls === 0 ? 'boy' : 'girl'
 }
 
-/**
- * The identity the scenes are transplanted onto, and the base tags a scene sets instead: people counts and
- * pairing (the header is written from the scene) and appearance tags the permanence data marks as picture
- * state (exposure, a closed eye, wet hair). Everything else stays, in order.
- */
+/** The identity scenes are transplanted onto, and the base tags a scene sets instead: people counts and pairing (the header writes them) and picture-state appearance tags (exposure, a closed eye, wet hair). */
 export function splitSceneIdentity(
   tags: readonly string[],
   permanence: (tag: string) => Permanence,
@@ -187,12 +175,7 @@ interface SceneChipsInput {
   overrides: Record<string, string>
 }
 
-/**
- * The chips of the Character section and what they mean for the engine. Each tag shows once; people counts
- * never show. By default the character's permanent look and added tags are pinned, while its picture state
- * (exposure, a closed eye) and the rest of the base come from the scene; the user's choice wins.
- * Removed tags leave the chips and become `never`.
- */
+/** The chips of the Character section. Default: permanent look and added tags pinned; picture state and the rest of the base come from the scene; the user's choice wins. Removed tags become `never`. */
 export function sceneChips(input: SceneChipsInput): { chips: SceneChip[]; pinned: string[]; never: string[] } {
   const fromScene = new Set(splitSceneIdentity(input.candidates, input.permanence, input.overrides).fromScene)
   const seen = new Set<string>()
@@ -215,7 +198,6 @@ export function sceneChips(input: SceneChipsInput): { chips: SceneChip[]; pinned
 
 interface CastChipsMember {
   character: string
-  /** Their name and look (for a cast member, from their own solo posts only). */
   candidates: readonly string[]
 }
 
@@ -224,15 +206,10 @@ export interface CastChipsBlock {
   chips: SceneChip[]
   /** The tags this block puts in every prompt, in order (the first block ends with the base's typed tags). */
   pinned: string[]
-  /** Chips this character lost (they never appear in their block). */
   removed: string[]
 }
 
-/**
- * Every character's chips, each block on its own: choices, additions and removals never reach another
- * character (the first one's removals are the base's). `pinned`: the blocks' pinned tags in cast order
- * (the base's typed tags after the first block); `never`: removed and in no block.
- */
+/** Every character's chips, each block on its own (the first one's removals are the base's). `pinned`: pinned tags in cast order, then the base's typed tags; `never`: removed and in no block. */
 export function castChips(input: {
   members: readonly CastChipsMember[]
   choices: (character: string) => ReadonlyMap<string, ChipState>
@@ -251,7 +228,6 @@ export function castChips(input: {
     const result = sceneChips({
       candidates: member.candidates,
       added: input.added(member.character),
-      // The rest of a card or pasted prompt belongs to the base character.
       extras: index === 0 ? input.baseExtras : [],
       removed,
       choices: input.choices(member.character),
@@ -268,10 +244,7 @@ export function castChips(input: {
   return { blocks, pinned, never: Array.from(new Set(removedAll.filter((tag) => !kept.has(tag)))) }
 }
 
-/**
- * The tags every prompt keeps when each character wears their own outfit: each block's pinned tags then
- * that character's outfit, minus what the block already has (or a qualified form) and what is never wanted.
- */
+/** The tags every prompt keeps when each character wears their own outfit: pinned tags then the outfit, minus duplicates (or qualified forms) and never-wanted tags. */
 export function identityWithOutfits(
   blocks: ReadonlyArray<{ pinned: readonly string[]; outfit: readonly string[] }>,
   never: readonly string[]
@@ -291,7 +264,7 @@ export function identityWithOutfits(
 export const samePeople = (a: PackPeople | null | undefined, b: PackPeople | null | undefined): boolean =>
   !!a && !!b && a.girls === b.girls && a.boys === b.boys
 
-/** The compositions a pack mixes (ScenePackArgs.compositions): two or more different ones that can hold the named characters (`castSize` people, the subject's gender among them). Null for a single composition. */
+/** The compositions a pack mixes: two or more that can hold the named characters; null for a single composition. */
 export function mixedCompositions(args: Pick<ScenePackArgs, 'compositions' | 'castSize' | 'subject'>): PackPeople[] | null {
   const named = args.castSize ?? 1
   const out: PackPeople[] = []
@@ -302,7 +275,7 @@ export function mixedCompositions(args: Pick<ScenePackArgs, 'compositions' | 'ca
   return out.length >= 2 ? out : null
 }
 
-/** `pool` with the scenes of every composition of a mixed pack (from `allScenes`), regrouped into situations. The same pool for one composition. */
+/** `pool` with the scenes of every composition of a mixed pack, regrouped into situations; unchanged for one composition. */
 export function poolForCompositions(pool: ScenePool, args: Pick<ScenePackArgs, 'compositions' | 'castSize' | 'subject' | 'overrides'>): ScenePool {
   const mixed = mixedCompositions(args)
   if (!mixed) return pool
@@ -311,11 +284,7 @@ export function poolForCompositions(pool: ScenePool, args: Pick<ScenePackArgs, '
   return { ...pool, scenes, situations, stats: { ...pool.stats, scenes: scenes.length, situations: situations.length } }
 }
 
-/**
- * `pool` without scenes whose people aren't the pack's (`args.people`, one composition): the header writes
- * a scene's own people, so a scene of three girls and a boy would add the boy to a pack of three girls.
- * Mixed packs already keep only their compositions (poolForCompositions).
- */
+/** `pool` without scenes whose people aren't the pack's (one composition): the header writes a scene's own people, so a boy in a scene would join a pack of three girls. */
 function ofPackPeople(pool: ScenePool, args: ScenePackArgs): ScenePool {
   const people = args.people
   if (!people || mixedCompositions(args)) return pool
@@ -327,7 +296,6 @@ function ofPackPeople(pool: ScenePool, args: ScenePackArgs): ScenePool {
 
 // ── Pairing by act ────────────────────────────────────────────────────────────
 
-/** The pairing tags that say who is with whom by gender (fitsComposition reads them). */
 const GENDER_PAIRING = ['hetero', 'yuri', 'yaoi'] as const
 
 function pairingOfPeople(people: PackPeople): string[] {
@@ -338,12 +306,8 @@ function pairingOfPeople(people: PackPeople): string[] {
 }
 
 /**
- * `scene` with its pairing ("hetero", "yuri", "yaoi") worked out from what happens in it and who is there,
- * not copied from its post (boorus tag it on some posts of an act and not others). An act between people
- * (isCompanyAct, or a selected pose) in an adult scene (questionable/explicit), or one the measured relations
- * say requires a pairing, gives the pairing of the scene's people plus any the act requires that fits them;
- * without one, none. A pairing in "Never include" never comes; one the user asked for (in the identity) is
- * the header's own and none is added. The rest (solo, open counts) stays.
+ * `scene` with its pairing ("hetero", "yuri", "yaoi") derived from the act and the people, not copied from its post (boorus tag it inconsistently).
+ * A pairing in "Never include" never comes; one the user asked for in the identity is the header's own and none is added.
  */
 function withActPairing(scene: Scene, args: ScenePackArgs, relations: TagRelations | null, asked: boolean, never: ReadonlySet<string>, selected: readonly string[]): Scene {
   const kept = scene.pairing.filter((tag) => !(GENDER_PAIRING as readonly string[]).includes(tag))
@@ -358,12 +322,10 @@ function withActPairing(scene: Scene, args: ScenePackArgs, relations: TagRelatio
       added = Array.from(new Set([...pairingOfPeople(people), ...required])).filter((tag) => fitsComposition(tag, people) && !never.has(tag))
     }
   }
-  // The pairing by gender first, as the boorus list it.
   const pairing = [...added, ...kept]
   return pairing.length === scene.pairing.length && pairing.every((tag, i) => tag === scene.pairing[i]) ? scene : { ...scene, pairing }
 }
 
-/** The scenes a pack is made from: the compositions it mixes (poolForCompositions), each with its pairing by act (withActPairing). */
 function packScenes(pool: ScenePool, args: ScenePackArgs): ScenePool {
   const mixed = ofPackPeople(poolForCompositions(pool, args), args)
   const relations = loadedTagRelations()
@@ -385,13 +347,11 @@ function headcountFor(args: ScenePackArgs, scene: Scene | undefined): number {
   return args.people ? args.people.girls + args.people.boys : 1
 }
 
-/** The composition a prompt made from `scene` is held to: its own in a mixed pack, else the pack's. */
 function peopleFor(args: ScenePackArgs, scene: Scene | undefined): PackPeople | null {
   if (mixedCompositions(args)) return scene?.people ?? null
   return args.people ?? null
 }
 
-/** True when a people-count or pairing tag fits the pack: every composition of a mixed one, else the pack's. */
 function fitsPack(tag: string, args: ScenePackArgs): boolean {
   const mixed = mixedCompositions(args)
   if (mixed) return mixed.every((people) => fitsComposition(tag, people))
@@ -399,18 +359,12 @@ function fitsPack(tag: string, args: ScenePackArgs): boolean {
 }
 
 interface BaseComposition {
-  /** The people the base's count tags declare ("1girl, solo" is one girl), or null when they don't. */
   declared: PackPeople | null
   /** The base is a character chosen by name (no card): one person of their gender is the natural default. */
   character: boolean
 }
 
-/**
- * The composition a pack uses, the first the pool has: the user's pick; with a selected pose, the most
- * common among the scenes that have it (`poses`, poseCompositions); what the base's count tags declare;
- * for a character base, that character alone; the most common with someone of the character's gender;
- * the most common.
- */
+/** The composition a pack uses, the first the pool has: the user's pick; with a selected pose, the most common among scenes that have it; what the base's count tags declare; for a character base, that character alone; the most common with the character's gender; the most common. */
 export function defaultComposition(
   compositions: ReadonlyArray<{ people: PackPeople }>,
   subject: 'girl' | 'boy',
@@ -431,11 +385,7 @@ export function defaultComposition(
   return fits?.people ?? compositions[0]?.people ?? null
 }
 
-/**
- * The composition a cast's pack uses: the user's pick while the pool has it and it holds the cast, else
- * the exact match, else the most common with room for everyone; null when none holds the cast. With a
- * selected pose (`poses`), compositions whose scenes have it come first.
- */
+/** The composition a cast's pack uses: the user's pick if the pool has it and it holds the cast, else the exact match, else the most common with room for all; null when none. Compositions whose scenes have a selected pose come first. */
 export function castComposition(
   compositions: ReadonlyArray<{ people: PackPeople }>,
   cast: PackPeople,
@@ -462,7 +412,6 @@ export interface PoseComposition {
 }
 
 interface PoseSelection {
-  /** As the engine spells them, without those in "Never include". */
   tags: string[]
   /** Poses only a scene that has them can give (poseNeedsScene); the others can be imposed. */
   needed: ReadonlySet<string>
@@ -495,10 +444,7 @@ function poseSelection(args: PoseArgs): PoseSelection | null {
   return selection
 }
 
-/**
- * True for a pose only a scene that already has it can give: an interaction between people (its slot) or a
- * tag the relations say needs company ("princess carry", "hug"). Imposed on another scene it contradicts it.
- */
+/** True for a pose only a scene that already has it can give: an interaction between people or a tag the relations say needs company ("hug"). Imposed on another scene it contradicts it. */
 export function poseNeedsScene(tag: string, overrides: Record<string, string>, relations: TagRelations | null = loadedTagRelations()): boolean {
   // In the scenes' spelling: "doggy style" is read as "doggystyle".
   const key = requestSpelling(tag, overrides)
@@ -508,10 +454,7 @@ export function poseNeedsScene(tag: string, overrides: Record<string, string>, r
 
 const headcount = (scene: Scene): number => (scene.people ? scene.people.girls + scene.people.boys : 0)
 
-/**
- * The selected poses `scene` has, itself or a qualified form ("reverse princess carry"). An act that needs
- * company counts only in a scene of two people or more ("carrying" a creature in one's arms isn't that pose).
- */
+/** The selected poses `scene` has, itself or a qualified form. A company act counts only in a scene of two people or more. */
 function posesOf(scene: Scene, selection: PoseSelection): string[] {
   const tags = sceneTags(scene)
   return selection.tags.filter(
@@ -527,12 +470,7 @@ function poseFit(scene: Scene, selection: PoseSelection): 'all' | 'imposable' | 
   return missing.some((pose) => selection.needed.has(pose)) ? 'none' : 'imposable'
 }
 
-/**
- * The compositions the selected poses offer, most scenes first, counted over `pool.allScenes` (the pool built
- * without a composition) less removed ones: scenes with every selected pose; when none has them all, with
- * every pose that can't be imposed. Company acts leave out one-person scenes. Empty without a selected pose
- * or when no scene has it. Pass it to defaultComposition / castComposition.
- */
+/** The compositions the selected poses offer, most scenes first, counted over `pool.allScenes` less removed ones: scenes with every selected pose, else with every pose that can't be imposed. Empty without a selected pose or any scene having it. */
 export function poseCompositions(pool: ScenePool, args: PoseArgs & Pick<ScenePackArgs, 'removedScenes'>): PoseComposition[] {
   const selection = poseSelection(args)
   if (!selection) return []
@@ -547,10 +485,9 @@ export function poseCompositions(pool: ScenePool, args: PoseArgs & Pick<ScenePac
 // ── What the character owns ─────────────────────────────────────────────────
 
 /**
- * `tags` without what the character's own tags rule out. `fixed` tags stay whatever they say; among the rest:
- *  - another variant of something the character has ("white hairband" when they wear a "hairband");
- *  - another garment for a body slot a fixed garment takes ("shirt" with a "dress"); accessories only by the variant rule;
- *  - anything in `never`, and its variants ("gold jewelry" when "jewelry" is never wanted).
+ * `tags` without what the character's own tags rule out (`fixed` tags stay): variants of what they have
+ * ("white hairband" with "hairband"), another garment for a body slot a fixed garment takes (accessories
+ * only by the variant rule), and anything in `never` and its variants.
  */
 export function applySceneOwnership(
   tags: readonly string[],
@@ -580,10 +517,7 @@ export const dropRedundantSceneTags = (tags: readonly string[], fixed: readonly 
 const OPEN_GIRLS = /^(multiple girls|\d+\+girls)$/
 const OPEN_BOYS = /^(multiple boys|\d+\+boys)$/
 
-/**
- * False when a people-count or pairing tag contradicts the composition ("solo" with two people, "1boy"
- * with no boy, "hetero" without both sexes). Tags it can't judge fit.
- */
+/** False when a people-count or pairing tag contradicts the composition ("solo" with two people, "hetero" without both sexes); tags it can't judge fit. */
 export function fitsComposition(raw: string, people: PackPeople): boolean {
   const tag = normalizeTagForPack(raw)
   const total = people.girls + people.boys
@@ -610,10 +544,7 @@ export function alwaysAddOmitted(alwaysAdd: readonly string[], people: PackPeopl
   return people ? alwaysAdd.filter((tag) => isCompositionPattern(tag) && !fitsComposition(tag, people)) : []
 }
 
-/**
- * The "Always add" tags a prompt gets: all, as typed, except a people-count or pairing tag that
- * contradicts `people`. Without a composition, a count tag stays only when the prompt's own header has it.
- */
+/** The "Always add" tags a prompt gets: all, as typed, except a people-count or pairing tag that contradicts `people`; with no composition, a count tag stays only if the header has it. */
 export function alwaysAddFor(alwaysAdd: readonly string[], header: readonly string[], people?: PackPeople | null): string[] {
   if (people) return alwaysAdd.filter((tag) => !isCompositionPattern(tag) || fitsComposition(tag, people))
   const present = new Set(header.map(normalizeTagForPack))
@@ -625,7 +556,6 @@ export function alwaysAddFor(alwaysAdd: readonly string[], header: readonly stri
 export interface LibraryOutfit {
   outfitId: number
   tags: string[]
-  /** The outfit's style: what `requests.outfitStyles` matches. */
   style?: string
 }
 
@@ -636,9 +566,7 @@ export interface ScenePackArgs {
   alwaysAdd: readonly string[]
   /** Who is in the picture: decides which people-count tags of "Always add" fit. */
   people?: PackPeople | null
-  /** Tags that must not appear, nor their variants (removed chips, "Never include"). */
   never?: readonly string[]
-  /** The base's clothing, for `settings.clothing === 'base'`. */
   baseClothing?: readonly string[]
   /** For `clothing === 'character'`: the outfit tags the characters wear, already in `identity`. Empty: the scene's clothes stay. */
   characterOutfit?: readonly string[]
@@ -655,17 +583,15 @@ export interface ScenePackArgs {
   library?: readonly LibraryOutfit[]
   /** The user's prompt settings: tags in, prompt out ('' drops the prompt). Must keep `locked` as it is. */
   clean: (tags: string[], locked: string[]) => string
-  /** Suggested size for a post's proportions (width / height), or null. */
   resolution?: (aspect: number) => { width: number; height: number } | null
   /**
-   * What the user asked for, by role (lib/pack/brief.ts). Each request is a condition every prompt
-   * meets, not a tag pasted on top: what contradicts it leaves the prompt.
-   *  - `wearing`: the scene's clothes and the character's usual ones go, unless the scene's already are
-   *    it ("white bikini" for "bikini"); what the character is (name, look, signature accessories) stays.
+   * What the user asked for, by role (lib/pack/brief.ts). Each request is a condition every prompt meets:
+   * what contradicts it leaves the prompt.
+   *  - `wearing`: the scene's clothes and the character's usual ones go, unless the scene's already meet it;
+   *    the character's name, look and signature accessories stay.
    *  - `where`: replaces the scene's place.
-   *  - `select`: picks scenes that already have the pose (or a qualified form; with several, those with
-   *    all first). With too few: those scenes again with other parts, then, for a plain posture only,
-   *    the pose imposed on other scenes. Each step taken is in `issues`.
+   *  - `select`: picks scenes that have the pose; with too few, those scenes again with other parts, then
+   *    (plain posture only) the pose imposed on other scenes. Each step is in `issues`.
    *  - `also`: owned like a pinned trait; a posture, expression or camera tag takes the scene's place.
    *  - `literal`: first, as typed (like `alwaysAdd`).
    *  - `others`: how the people besides the named characters look (see withOthers).
@@ -675,30 +601,23 @@ export interface ScenePackArgs {
   permanence?: (tag: string) => Permanence
   /** Posts whose scenes are used first (post ids): the character's own posts with the requested pose. Ids the pool lacks do nothing. */
   preferredPosts?: readonly number[]
-  /** Scenes the user took out (post ids): never the scene of a prompt, nor a donor of its parts. */
   removedScenes?: readonly number[]
   /**
-   * What changes from prompt to prompt. Missing or 'scene': each prompt is another scene. Another axis:
-   * every prompt is one base scene (`baseScene`) with only that part taken from a donor scene. The first
-   * prompt is the base as it is; no two share a value of the axis; a donor that contradicts what stays is
-   * skipped, so the pack may come out short (`few-variations`). The mix doesn't apply, and "Only the
-   * outfit" / "Only the place" override the Clothing / Scenery option. A request on the axis stays in
-   * every prompt and the donors vary the rest (`axis-requested`).
+   * What changes from prompt to prompt. Missing or 'scene': each prompt is another scene. Another axis: every
+   * prompt is the base scene (`baseScene`) with only that part taken from a donor; no two share a value of the
+   * axis, and a donor that contradicts what stays is skipped (`few-variations`). The mix doesn't apply; "Only
+   * the outfit" / "Only the place" override Clothing / Scenery; a request on the axis stays (`axis-requested`).
    */
   changes?: ChangesAxis
   /** With `changes` on one axis: the base scene's post id. Missing, not in the pool, removed or unable to take a selected pose: the first scene the pack would use otherwise. */
   baseScene?: number
-  /** Posts that only lend a part to meet a condition (SourcePlan.donors, brought by no scene search). Never a prompt's scene; ignored without conditions. */
+  /** Posts that only lend a part to meet a condition (SourcePlan.donors); never a prompt's scene. */
   donorPosts?: readonly number[]
-  /** Library outfits a condition may take a variant from (the pack's rating, with styles), whatever the Clothing option. Without it, `library` stands in. */
+  /** Library outfits a condition may take a variant from, whatever the Clothing option. */
   outfitLibrary?: readonly LibraryOutfit[]
-  /** Other names of the conditions, by condition (brief spelling), from auto_suggest_tags.aliases ("qipao" for "china dress"). A post with one meets the condition; the prompt uses the condition's name. */
+  /** Other names of the conditions (brief spelling), from auto_suggest_tags.aliases: a post with one meets the condition; the prompt uses the condition's name. */
   conditionAliases?: Readonly<Record<string, readonly string[]>>
-  /**
-   * Two or more compositions the pack mixes (each must hold the named characters). Scenes come from any
-   * of them (`allScenes`); each prompt keeps its base scene's composition, and only what doesn't depend
-   * on it (clothes, place, face, framing) is lent across. Missing or one: `people` alone.
-   */
+  /** Two or more compositions the pack mixes (each must hold the named characters). Each prompt keeps its base scene's composition; only what doesn't depend on it (clothes, place, face, framing) is lent across. */
   compositions?: readonly PackPeople[]
 }
 
@@ -709,13 +628,11 @@ export type SceneRequestRole = Exclude<keyof SceneRequests, 'conditions' | 'outf
 export type ScenePackIssue =
   /** The request needs more than one person and the pack shows one: it stays in, contradicted. */
   | { kind: 'needs-company'; tag: string; role: SceneRequestRole; prompts: number }
-  /** The request was left out of the pack, and why. */
   | { kind: 'request-dropped'; tag: string; role: SceneRequestRole; reason: RequestDropReason }
   /** Short pack: only `scenes` scenes of its composition have the selected poses (0: none) and they can't be imposed elsewhere; `prompts` were made. */
   | { kind: 'few-scenes'; tags: string[]; scenes: number; prompts: number }
   /** `prompts` prompts use one of the `scenes` scenes with the selected poses again, with other parts. */
   | { kind: 'scenes-reused'; tags: string[]; scenes: number; prompts: number }
-  /** A plain posture imposed on `prompts` scenes that don't have it, once those that have it ran out. */
   | { kind: 'pose-imposed'; tag: string; prompts: number }
   /** The pack's composition has no scene with the selected poses; `scenes` scenes of other compositions do (poseCompositions). */
   | { kind: 'composition-without-pose'; tags: string[]; people: PackPeople; scenes: number }
@@ -724,11 +641,9 @@ export type ScenePackIssue =
   /** One-axis pack came out short: only `variations` values of the axis (the base's included), so `prompts` were made. */
   | { kind: 'few-variations'; axis: Exclude<ChangesAxis, 'scene'>; variations: number; prompts: number }
   /**
-   * Requests met as conditions: one entry for garments and styles (role 'wearing') and one for places
-   * ('where'), always, in a pack of whole scenes. `variants` different parts met them; by prompt, the
-   * variant came from its own scene (`fromScene`), a donor (`fromDonors`), a library outfit
-   * (`fromLibrary`) or none, so the tags went in as typed (`imposed`). `partial`: a donor met only some
-   * of the tags. `styles`: the library styles asked for.
+   * Requests met as conditions: one entry for 'wearing' (garments, styles) and one for 'where', always, in a
+   * pack of whole scenes. Per prompt, the variant came from its own scene (`fromScene`), a donor (`fromDonors`),
+   * a library outfit (`fromLibrary`) or none (`imposed`: tags as typed). `partial`: a donor met only some tags.
    */
   | {
     kind: 'condition-variety'; role: 'wearing' | 'where'; tags: string[]; styles: string[]
@@ -736,7 +651,6 @@ export type ScenePackIssue =
   }
 
 export type RequestDropReason =
-  /** The same tag is in "Never include" (or a removed chip). */
   | 'never'
   /** A people-count or pairing tag the pack's composition contradicts ("2girls" in a pack of one). */
   | 'composition'
@@ -761,9 +675,7 @@ const hasConditions = (args: ScenePackArgs) => {
   const { wearing, where, styles } = requestPlan(args).conditions
   return wearing.length + where.length + styles.length > 0
 }
-/** Every character wears their own outfit (it is in the identity), and nothing of the scene's. */
 const wearsCharacterOutfit = (args: ScenePackArgs) => args.settings.clothing === 'character' && (args.characterOutfit?.length ?? 0) > 0
-/** Every character wears what is pinned in their block, and nothing of the scene's. */
 const wearsOwnOutfits = (args: ScenePackArgs) =>
   !asksOutfit(args) && ((isCast(args) && args.settings.clothing === 'own') || wearsCharacterOutfit(args))
 
@@ -774,11 +686,7 @@ const DISPLACING_SLOTS = new Set(['pose:posture', 'pose:expression', 'pose:camer
 /** Slots whose items the permanence data may mark as the character's own (signature) when `permanence` is missing. */
 const SIGNATURE_SLOTS = new Set(['clothing:headwear', 'clothing:eyewear'])
 
-/**
- * True for an identity tag that is something the character wears, not is: clothing the permanence data
- * marks as picture state ("crop top", "earrings"). Signature accessories ("glasses", "hat") and every
- * non-clothing tag are the character. Without permanence data, headwear and eyewear count as signature.
- */
+/** True for an identity tag that is something the character wears, not is: clothing the permanence data marks as picture state. Signature accessories and non-clothing tags are the character; without permanence data, headwear and eyewear count as signature. */
 export function isWornByCharacter(tag: string, overrides: Record<string, string>, permanence?: (tag: string) => Permanence): boolean {
   const info = getTagSlotFromOverrides(normalizeTagForPack(tag), overrides)
   if (info?.category !== 'clothing') return false
@@ -789,17 +697,14 @@ export function isWornByCharacter(tag: string, overrides: Record<string, string>
 interface RequestPlan {
   /** The identity the scenes are composed onto: the character (less what they wear, when a garment is asked for) and every imposed request. */
   identity: string[]
-  /** Imposed requests (every role but `literal`), as the engine spells them. */
   imposed: string[]
   wearing: string[]
   where: string[]
-  /** `select` and `also`: owned like pinned traits; they take the place of the scene's posture, expression or camera. */
   owning: string[]
   select: string[]
   /** What the character usually wears, set aside for the garments asked for: it doesn't come back through the scene either. */
   setAside: string[]
   literal: string[]
-  /** Requests met as conditions: `wearing` and `where` are subsets of the plan's own; `styles`, the library styles asked for. */
   conditions: { wearing: string[]; where: string[]; styles: string[] }
   roleOf: Map<string, SceneRequestRole>
   dropped: ScenePackIssue[]
@@ -872,12 +777,7 @@ function requestPlan(args: ScenePackArgs): RequestPlan {
   return plan
 }
 
-/**
- * `tags` without the scene's tags that a requested posture, expression or camera tag rules out: same
- * slot and can't go with it, by measured relations (`excludes`) or the composer's conflict resolver,
- * either way round ("sitting" sends out "standing" but keeps "wariza"). `locked` tags stay. Without
- * relations loaded nothing is displaced here (the composer's conflict pass still applies).
- */
+/** `tags` without the scene's tags a requested posture, expression or camera tag rules out (same slot, can't go with it by measured relations or the conflict resolver, either way round); `locked` tags stay. Nothing is displaced without relations loaded. */
 export function displaceRequestedSlots(
   tags: readonly string[],
   requested: readonly string[],
@@ -908,13 +808,11 @@ const ACTION_SLOTS = new Set(['pose:kinetic', 'pose:combat'])
 const HOLD_PROBE = 'holding'
 
 /**
- * True when `tag`, a tag of a scene's pose (skeleton unit), contradicts a selected pose imposed on that
- * scene (`imposed`: the selected poses it lacks), so what its body was doing gives way to what was asked:
+ * True when `tag` of a scene's pose contradicts a selected pose imposed on that scene (`imposed`):
  *  - a tag the relations or conflict resolver set against an imposed pose, whatever its slot;
  *  - a whole-body action (moving, fighting) unless it is a form of the imposed pose or vice versa;
- *  - when an imposed pose is carried in the hand ("reading"), the hands are busy: a hand gesture, and
- *    whatever opposes holding something (HOLD_PROBE: "arms behind back").
- * Postures and gestures that can go with it stay ("arms up" with "sitting").
+ *  - with a hand-held imposed pose ("reading"), a hand gesture or whatever opposes holding (HOLD_PROBE).
+ * Postures and gestures that can go with it stay.
  */
 export function contradictsImposedPose(
   tag: string,
@@ -937,7 +835,6 @@ export function contradictsImposedPose(
   return against.some((pose) => resolveTagConflicts([pose], [key]).conflictingTags.length > 0 || resolveTagConflicts([key], [pose]).conflictingTags.length > 0)
 }
 
-/** `tags` without those of the scene's pose that contradict the poses imposed on it (contradictsImposedPose). `locked` tags stay. */
 function displaceImposedPoses(
   tags: readonly string[],
   imposed: readonly string[],
@@ -951,21 +848,18 @@ function displaceImposedPoses(
   return tags.filter((tag) => kept.has(tag) || !contradictsImposedPose(tag, imposed, overrides, people, relations))
 }
 
-/** The selected poses `scene` lacks, which a prompt made from its pose has imposed on it. */
 function imposedOn(scene: Scene | undefined, selection: PoseSelection | null): string[] {
   if (!selection || !scene) return []
   const has = new Set(posesOf(scene, selection))
   return selection.tags.filter((pose) => !has.has(pose))
 }
 
-/** True when `a` and `b` can't be in one picture: the measured relations or the conflict resolver say so, either way round. */
 function cannotGoWith(a: string, b: string, people: number, relations: TagRelations): boolean {
   if (excludes(relations, a, b, { people })) return true
   const base = people >= 2 ? ['2girls'] : []
   return resolveTagConflicts([...base, a], [b]).conflictingTags.length > 0 || resolveTagConflicts([...base, b], [a]).conflictingTags.length > 0
 }
 
-/** The tags every prompt keeps, in order: the character blocks (and the imposed requests), then the base's clothing when it is worn. */
 function fixedTags(args: ScenePackArgs): string[] {
   const identity = requestPlan(args).identity
   if (!wearsBaseClothing(args)) return identity
@@ -975,10 +869,8 @@ function fixedTags(args: ScenePackArgs): string[] {
 
 /**
  * The exposure of `scene` that stays with an act the user asked for, whatever clothes the prompt wears
- * (ComposeOptions.actBody). Only for scenes with a selected pose only a scene can give (poseNeedsScene,
- * an act between people): what the act shows of the bodies is part of it. Exposure the clothes rule out
- * goes ("nude" with a "bikini"), judged on one person: in a picture of several, the resolver lets
- * anyone be nude next to anyone's bikini.
+ * (ComposeOptions.actBody); only for acts between people (poseNeedsScene). Exposure the clothes rule out
+ * goes ("nude" with a "bikini"), judged on one person: the resolver lets anyone be nude next to a bikini.
  */
 function actBody(scene: Scene, clothes: readonly string[], selection: PoseSelection, overrides: Record<string, string>): string[] {
   if (!posesOf(scene, selection).some((pose) => selection.needed.has(pose))) return []
@@ -1019,16 +911,10 @@ function composeOptions(args: ScenePackArgs, count: number, seed: number, disabl
   }
 }
 
-/**
- * Posts that already have a picked scene's own tags go first when the pool has at least this many;
- * the rest follow, lending only the person.
- */
+/** Posts that already have a picked scene's own tags go first when the pool has at least this many; the rest follow, lending only the person. */
 export const MIN_IDEA_DONORS = 3
 
-/**
- * The pool split for the picked scenes: matching posts first (real before invented, which are written
- * with the scene's tags so they all match), then the others; null when there's no split.
- */
+/** The pool split for picked scenes: matching posts first (real before invented, which all match), then the others; null when there's no split. */
 export function sceneIdeaPhases(pool: ScenePool, core: readonly string[] | undefined): ScenePool[] | null {
   if (!core || core.length === 0) return null
   const matchingScenes = pool.scenes.filter((scene) => sceneHasIdeaTag(scene, core))
@@ -1089,16 +975,11 @@ function othersPlan(args: ScenePackArgs): OthersPlan {
   return plan
 }
 
-/** The tags the near-duplicate filter leaves aside: the fixed ones and the other people's look, the same in every prompt. */
 const filterIgnores = (args: ScenePackArgs): string[] => [...fixedTags(args), ...othersPlan(args).tags]
 
-/** Per finisher: prompts with room for the other people, and without. */
 const othersTally = new WeakMap<Finisher, { room: number; none: number }>()
 
-/**
- * True when the picture has more people than the pack's named characters: the scene's count, else the
- * pack's; with an open count, when its header says more than one person and the pack names one character.
- */
+/** True when the picture has more people than the named characters: the scene's count, else the pack's; with an open count, when the header says more than one and the pack names one character. */
 function hasOthers(f: Finisher, composed: ScenePrompt): boolean {
   const named = f.args.castSize ?? 1
   const people = f.sceneById.get(composed.sources.skeleton)?.people ?? f.args.people
@@ -1107,7 +988,6 @@ function hasOthers(f: Finisher, composed: ScenePrompt): boolean {
   return crowd && named < 2
 }
 
-/** A tag that is a lasting trait of someone (permanence identity, a trait written with a gender read as its core). */
 function isLastingTrait(tag: string, args: ScenePackArgs): boolean {
   const permanence = args.permanence
   if (!permanence) return false
@@ -1116,11 +996,9 @@ function isLastingTrait(tag: string, args: ScenePackArgs): boolean {
 }
 
 /**
- * `tags` with the other people's look (`requests.others`) as a block right after the header and the
- * named characters' identity: the scene's own copy and the companion's lasting look it brought
- * (isLastingTrait) go. They join the locked tags so the cleaner and last pass keep them, but never
- * reach the ownership rule. A prompt with no one besides the characters gets none (packIssues says
- * so when no prompt had room).
+ * `tags` with the other people's look (`requests.others`) as a block after the header and the characters'
+ * identity; the scene's own copy and the companion's lasting look go. The block is locked (kept by the
+ * cleaner and last pass) but never reaches the ownership rule; a prompt with no one else gets none.
  */
 function withOthers(f: Finisher, composed: ScenePrompt, tags: readonly string[]): { tags: string[]; locked: string[] } {
   const others = othersPlan(f.args).tags
@@ -1170,9 +1048,7 @@ interface Finisher {
   filter: NearDuplicateFilter
   sceneById: Map<number, Scene>
   situationOf: Map<number, string>
-  /** Requests that need company, kept in a one-person prompt: prompts each was in. */
   lonely: Map<string, number>
-  /** With selected poses: the scenes the pack used and the steps it took. */
   pose: PoseTally | null
   cond: ConditionRun | null
 }
@@ -1180,9 +1056,7 @@ interface Finisher {
 interface PoseTally {
   plan: PosePlan
   used: Set<number>
-  /** Prompts whose base scene an earlier prompt already used. */
   reused: number
-  /** Selected pose -> prompts it was imposed on (a scene without it). */
   imposed: Map<string, number>
 }
 
@@ -1197,7 +1071,6 @@ function finisher(pool: ScenePool, args: ScenePackArgs, seen: Set<string>, filte
   }
 }
 
-/** Notes a prompt made from `composed` in a phase of `kind`: a scene used again, a pose imposed. */
 function tallyPose(f: Finisher, kind: PhaseKind, composed: ScenePrompt): void {
   const tally = f.pose
   if (!tally) return
@@ -1213,10 +1086,7 @@ function tallyPose(f: Finisher, kind: PhaseKind, composed: ScenePrompt): void {
   })
 }
 
-/**
- * The issues of a finished pack of `made` of `count` prompts: dropped requests, requests that needed
- * company, then what the selected poses could not give.
- */
+/** The issues of a finished pack of `made` of `count` prompts. */
 function packIssues(f: Finisher, made: number, count: number): ScenePackIssue[] {
   const plan = requestPlan(f.args)
   const issues = [...plan.dropped, ...othersIssues(f)]
@@ -1234,12 +1104,7 @@ function packIssues(f: Finisher, made: number, count: number): ScenePackIssue[] 
   return issues
 }
 
-/**
- * One composed scene as a finished pack prompt, or null when dropped: ownership and "Never include"
- * come out of the scene; the cleaner runs with header and identity locked; redundant tags go (a longer
- * tag already says them, fixed ones included); dangling references go; "Always add" goes first; then
- * the exact and near-duplicate filter.
- */
+/** One composed scene as a finished pack prompt, or null when dropped: ownership and "Never include" come out, the cleaner runs with header and identity locked, then redundancy, "Always add" and the duplicate filters. */
 function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const { args } = f
   const plan = requestPlan(args)
@@ -1259,8 +1124,7 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const company = withOthers(f, composed, displaced)
   const cleaned = args.clean(company.tags, company.locked)
   if (!cleaned) return null
-  // The last pass shared with Classic: a generic tag next to a qualified form gives way to it (a request
-  // never does), as do tags that need company in a one-person prompt and references to nothing. A cast's
+  // The last pass shared with Classic: a generic tag next to a qualified form gives way (a request never does). A cast's
   // blocks are different people, so one's "long hair" isn't redundant with another's "very long hair".
   const kept = coherentPromptTags(cleaned.split(',').map((tag) => tag.trim()).filter(Boolean), {
     keep: company.locked,
@@ -1272,7 +1136,6 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const prompt = finalizePackPrompt(kept.join(', '), alwaysAddFor(front, composed.locked, peopleFor(args, baseScene)))
   if (!prompt || f.seen.has(prompt) || !f.filter.tryAccept(prompt)) return null
   f.seen.add(prompt)
-  // A request that needs company stays in a one-person prompt; the pack says so.
   if (args.requests) {
     const finalTags = prompt.split(',').map((tag) => tag.trim()).filter(Boolean)
     loneCompanyTags(finalTags, args.overrides).forEach((tag) => {
@@ -1310,7 +1173,6 @@ interface Phase {
   count: number
   kind: PhaseKind
   seed: number
-  /** The phase's own mix: reusing scenes swaps their parts, as Remix does. */
   mix?: 'remix'
 }
 
@@ -1346,13 +1208,11 @@ function scenesInPlay(pool: ScenePool, disabled: readonly string[] | undefined):
 const idsOf = (scenes: readonly Scene[]): Set<number> => new Set(scenes.map((scene) => scene.postId))
 
 /**
- * The phases of a pack of `count`, in order. Plain: the pool (split for picked scenes), a few more
- * prompts than asked so the duplicate filter has room, preferred posts first. With selected poses, a
- * ladder (each step taken goes to `issues`):
- *  1. scenes with every selected pose, once each (preferred first);
- *  2. those that made a prompt, REUSES_PER_SCENE more times with other parts, as Remix does;
- *  3. only when the missing poses can be imposed (a plain posture): other scenes, most selected poses first;
- *  4. nothing more: the pack is short. A pose that needs a scene with it is never imposed.
+ * The phases of a pack of `count`, in order. Plain: the pool (split for picked scenes), a few more prompts
+ * than asked so the duplicate filter has room. With selected poses, a ladder (each step goes to `issues`):
+ * scenes with every selected pose, once each; those again, REUSES_PER_SCENE more times with other parts;
+ * for a plain posture only, other scenes with the pose imposed; then the pack is short.
+ * A pose that needs a scene with it is never imposed.
  */
 function packPlan(pool: ScenePool, args: ScenePackArgs, count: number): PackPlan {
   const overGenerate = Math.min(Math.max(count * 2, count + 4), MAX_PACK_OVERGENERATE)
@@ -1363,7 +1223,6 @@ function packPlan(pool: ScenePool, args: ScenePackArgs, count: number): PackPlan
   const add = (phasePool: ScenePool, phaseCount: number, kind: PhaseKind, mix?: 'remix') =>
     phases.push({ pool: phasePool, count: phaseCount, kind, seed: args.seed + phases.length, ...(mix ? { mix } : {}) })
   if (!selection && removed.size === 0 && preferred.size === 0) {
-    // With picked scenes, the posts that have them come first (see sceneIdeaPhases).
     ;(sceneIdeaPhases(pool, args.sceneIdea?.core) ?? [pool]).forEach((phasePool) => add(phasePool, overGenerate, 'scene'))
     return { phases, pose: null }
   }
@@ -1433,9 +1292,7 @@ type VariantSource = 'scene' | 'donor' | 'library' | 'imposed'
 
 interface ConditionTally {
   from: Record<VariantSource, number>
-  /** Prompts whose donor met only some of the tags (the rest went in as typed). */
   partial: number
-  /** Different variants in the pack (the tags lent or kept, as a set). */
   values: Set<string>
 }
 
@@ -1451,17 +1308,13 @@ interface ConditionRun {
   places: ConditionQueue | null
   outfitTally: ConditionTally
   placeTally: ConditionTally
-  /** Every scene by post id (the pool's own and the donors'), for the swaps a composed prompt records. */
   byId: Map<number, Scene>
-  /** The pieces of each garment of the outfit slot asked for (garmentPieces), measured on those scenes. */
   pieces: Map<string, Set<string>>
   /** The variants of the last prompt finishWithConditions made, until the pack keeps it (commitVariant). */
   last: { outfit: VariantOption; place: VariantOption } | null
 }
 
-/** Most donors tried for one prompt before the condition's tag goes in as typed. */
 const MAX_CONDITION_TRIES = 16
-/** Most places tried with each outfit. */
 const MAX_PLACE_TRIES = 3
 
 /** Every clothing slot: the region a library style takes (the whole outfit). */
@@ -1473,16 +1326,12 @@ function layered(value: readonly string[], garments: readonly string[], override
   return layersOver(value, garments, overrides, relations ? (garment) => requiredBy(relations, garment) : undefined, (garment) => pieces?.get(garment) ?? none).length > 0
 }
 
-/** The pool a pack takes its scenes from: without the posts that only lend (`donorPosts`). */
 function basesOf(pool: ScenePool, args: ScenePackArgs): ScenePool {
   const donors = args.donorPosts ?? []
   return donors.length > 0 ? withoutScenes(pool, new Set(donors)) : pool
 }
 
-/**
- * `scene` with every other name of a condition (ScenePackArgs.conditionAliases) written as the
- * condition, qualified forms too ("red qipao" -> "red china dress"), so a post tagged with an alias meets it.
- */
+/** `scene` with other names of a condition (conditionAliases) written as the condition, qualified forms too ("red qipao" -> "red china dress"). */
 function conditionNames(args: ScenePackArgs, wearing: readonly string[], where: readonly string[]): (scene: Scene) => Scene {
   const canonical = new Map<string, string>()
   for (const [tag, names] of Object.entries(args.conditionAliases ?? {})) {
@@ -1521,7 +1370,6 @@ function conditionNames(args: ScenePackArgs, wearing: readonly string[], where: 
   }
 }
 
-/** The conditions of `args` with their donors from the whole pool (donor posts and every composition), or null. */
 function conditionRun(pool: ScenePool, args: ScenePackArgs): ConditionRun | null {
   if (!hasConditions(args)) return null
   const { wearing, where, styles } = requestPlan(args).conditions
@@ -1595,7 +1443,6 @@ function sceneOfPrompt(run: ConditionRun, composed: ScenePrompt): Scene | null {
 
 interface VariantOption {
   donor: Scene | null
-  /** The tags it lends or keeps for the condition ([] for the tag as typed). */
   value: string[]
   source: VariantSource
   partial: boolean
@@ -1603,7 +1450,6 @@ interface VariantOption {
 
 const AS_IT_IS: VariantOption = { donor: null, value: [], source: 'scene', partial: false }
 
-/** The ways one prompt of `base` may meet the outfit condition, in the order to try them. */
 function outfitOptions(run: ConditionRun, base: Scene, args: ScenePackArgs): VariantOption[] {
   if (!run.outfits || !run.region) return [AS_IT_IS]
   const own = regionTags(base.units.outfit, run.region, args.overrides)
@@ -1617,14 +1463,11 @@ function outfitOptions(run: ConditionRun, base: Scene, args: ScenePackArgs): Var
     source: isLibraryDonor(scene) ? 'library' : 'donor',
     partial: run.wearing.length > 0 && metCount(value, run.wearing) < run.wearing.length,
   }))
-  // The scene's own variant again, then the tag as typed.
   if (ownMeets && run.outfits.isUsed(own)) options.push({ donor: null, value: own, source: 'scene', partial: false })
   options.push({ donor: null, value: [], source: 'imposed', partial: false })
-  // A full variant before a partial one.
   return [...options.filter((o) => !o.partial), ...options.filter((o) => o.partial)]
 }
 
-/** The ways one prompt of `base` may meet the place condition, in the order to try them. */
 function placeOptions(run: ConditionRun, base: Scene): VariantOption[] {
   if (!run.places) return [AS_IT_IS]
   const own = base.units.place
@@ -1638,10 +1481,7 @@ function placeOptions(run: ConditionRun, base: Scene): VariantOption[] {
   return [...options.filter((o) => !o.partial), ...options.filter((o) => o.partial)]
 }
 
-/**
- * `base` meeting the conditions in try order: each outfit variant with each place variant,
- * skipping one that contradicts what stays of the scene (lendingClashes).
- */
+/** `base` meeting the conditions in try order, skipping a variant that contradicts what stays (lendingClashes). */
 function* conditionScenes(f: Finisher, base: Scene): Generator<{ scene: Scene; outfit: VariantOption; place: VariantOption }> {
   const run = f.cond!
   const { args } = f
@@ -1688,10 +1528,7 @@ function tallyVariant(queue: ConditionQueue | null, tally: ConditionTally, optio
   }
 }
 
-/**
- * One composed scene as a finished prompt meeting the conditions: the first variant (conditionScenes)
- * whose prompt passes finishOne, or null. A library outfit's id goes to `outfitId`.
- */
+/** One composed scene as a finished prompt meeting the conditions: the first variant whose prompt passes finishOne, or null. */
 function finishWithConditions(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const run = f.cond!
   const base = sceneOfPrompt(run, composed)
@@ -1728,7 +1565,6 @@ function acceptShown(run: ConditionRun, tags: readonly string[]): void {
   for (const { value } of run.places?.ordered() ?? []) accept(run.places, value)
 }
 
-/** The pack keeps the last prompt finishWithConditions made: its variants count as used. */
 function commitVariant(run: ConditionRun): void {
   if (!run.last) return
   tallyVariant(run.outfits, run.outfitTally, run.last.outfit)
@@ -1736,17 +1572,13 @@ function commitVariant(run: ConditionRun): void {
   run.last = null
 }
 
-/**
- * True when the last prompt took a condition's tag as typed while variants that fully meet it are
- * unused (none fitted this scene). The pack keeps such a prompt for last and tries other scenes first.
- */
+/** True when the last prompt took a condition's tag as typed while variants that fully meet it are unused; the pack keeps such a prompt for last. */
 function typedTooSoon(run: ConditionRun): boolean {
   if (!run.last) return false
   const unused = (queue: ConditionQueue | null) => !!queue && queue.ordered().some((entry) => entry.group < 10)
   return (run.last.outfit.source === 'imposed' && unused(run.outfits)) || (run.last.place.source === 'imposed' && unused(run.places))
 }
 
-/** A composed scene as a pack prompt: through the conditions when the pack has some (its variants count as used). */
 function finishItem(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   if (!f.cond) return finishOne(f, composed)
   const prompt = finishWithConditions(f, composed)
@@ -1754,13 +1586,9 @@ function finishItem(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   return prompt
 }
 
-/** A prompt a pack with conditions set aside (typedTooSoon), with what it needs to be kept later. */
 interface Deferred { prompt: PackPrompt; kind: PhaseKind; composed: ScenePrompt; last: ConditionRun['last'] }
 
-/**
- * The pack's next prompt from `composed`, or null: with conditions, one that took a tag as typed while
- * variants were left goes to `deferred` instead (keepDeferred adds them at the end if the pack is short).
- */
+/** The pack's next prompt from `composed`, or null; one that took a tag as typed while variants remained goes to `deferred` (keepDeferred adds them if the pack is short). */
 function packItem(f: Finisher, composed: ScenePrompt, kind: PhaseKind, deferred: Deferred[]): PackPrompt | null {
   if (!f.cond) return finishOne(f, composed)
   const prompt = finishWithConditions(f, composed)
@@ -1774,7 +1602,6 @@ function packItem(f: Finisher, composed: ScenePrompt, kind: PhaseKind, deferred:
   return prompt
 }
 
-/** Adds the set-aside prompts while the pack is short of `count`. */
 function keepDeferred(f: Finisher, prompts: PackPrompt[], deferred: readonly Deferred[], count: number): void {
   for (const item of deferred) {
     if (prompts.length >= count) break
@@ -1803,10 +1630,7 @@ function conditionIssues(run: ConditionRun | null): ScenePackIssue[] {
 
 const oneAxis = (args: ScenePackArgs): OneAxis | null => (args.changes && args.changes !== 'scene' ? args.changes : null)
 
-/**
- * The args a one-axis pack composes with: Faithful, and the option that would take the axis from the
- * scenes off ("Only the outfit" takes the clothes, "Only the place" the place).
- */
+/** The args a one-axis pack composes with: Faithful, with the option that would take the axis from the scenes turned off. */
 function axisArgs(args: ScenePackArgs, axis: OneAxis): ScenePackArgs {
   const { settings } = args
   return {
@@ -1820,17 +1644,14 @@ function axisArgs(args: ScenePackArgs, axis: OneAxis): ScenePackArgs {
   }
 }
 
-/** A prompt's tags as the scenes spell them (the cleaner may escape brackets). */
 const promptTagsOf = (prompt: string): string[] =>
   prompt.split(',').map((tag) => normalizeTagForPack(tag.replace(/\\/g, ''))).filter(Boolean)
 
 interface AxisBase {
   scene: Scene
-  /** The phase of the plain pack it comes from: 'imposed' when a selected posture is imposed on it. */
   kind: PhaseKind
 }
 
-/** The base the user picked (`baseScene`), when usable: in the pool, not removed, able to take the selected poses. */
 function pickedBase(pool: ScenePool, args: ScenePackArgs): AxisBase | null {
   const id = args.baseScene
   if (id === undefined || (args.removedScenes ?? []).includes(id)) return null
@@ -1843,10 +1664,9 @@ function pickedBase(pool: ScenePool, args: ScenePackArgs): AxisBase | null {
 }
 
 /**
- * The plain pack's first scene (Faithful, same args), preferring scenes with the selected poses.
- * Every prompt repeats the base, so one whose prompt contradicts a request ("smile" on "from behind")
- * is passed over (lendingClashes), as is one hiding the face when the expression changes (showsFace);
- * when all are, the first. Null, with the plain pack's issues, when it makes none.
+ * The plain pack's first scene (Faithful, same args), preferring scenes with the selected poses. Every prompt
+ * repeats the base, so one that contradicts a request (lendingClashes) or hides the face when the expression
+ * changes (showsFace) is passed over; when all are, the first. Null when the plain pack makes none.
  */
 function defaultBase(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: number): { base: AxisBase | null; issues: ScenePackIssue[] } {
   const plain: ScenePackArgs = { ...args, changes: undefined, baseScene: undefined }
@@ -1871,11 +1691,7 @@ function defaultBase(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count:
   return first ? { base: first, issues: [] } : { base: null, issues: packIssues(f, 0, count) }
 }
 
-/**
- * True when a donor's prompt (`tags`) keeps the rest of the base's prompt (`base`) off the axis:
- * nothing missing, nothing new, except a base-scene tag (`composed`) the base's prompt dropped
- * because its axis unit already said it ("armpits" next to "presenting own armpit").
- */
+/** True when a donor's prompt keeps the rest of the base's prompt off the axis: nothing missing or new, except a base-scene tag the base's prompt dropped because its axis unit already said it. */
 function sameRest(tags: readonly string[], base: readonly string[], onAxis: ReadonlySet<string>, composed: ReadonlySet<string>): boolean {
   const mine = new Set(tags.filter((tag) => !onAxis.has(tag)))
   const theirs = new Set(base.filter((tag) => !onAxis.has(tag)))
@@ -1883,28 +1699,23 @@ function sameRest(tags: readonly string[], base: readonly string[], onAxis: Read
 }
 
 interface AxisRunOptions {
-  /** Keep this base (a reroll keeps the pack's). */
   base?: number
-  /** Don't make the base's own prompt (a reroll). */
   skipBase?: boolean
   usedDonors?: ReadonlySet<number>
-  /** Prompts the pack already has: their values of the axis aren't repeated. */
   usedPrompts?: readonly string[]
 }
 
 interface AxisRun {
   base: AxisBase | null
-  /** The pack's prompts one at a time: the base as it is, then one per donor that passes. */
   prompts: Generator<{ prompt: PackPrompt; donor: Scene | null }>
   issues: (made: number, count: number) => ScenePackIssue[]
 }
 
 /**
- * A one-axis pack, prompt by prompt, from the picked base or the plain pack's first scene. Donors:
- * scenes in play with something on the axis that canLend; with a request on the axis, only those
- * that already have it. Tried in DonorQueue order, skipped when:
- *  - its value of the axis is already in the pack;
- *  - its unit clashes with what stays of the base (lendingClashes);
+ * A one-axis pack, prompt by prompt, from the picked base or the plain pack's first scene. Donors: scenes
+ * in play with something on the axis that canLend (with a request on the axis, only those that have it),
+ * in DonorQueue order, skipped when:
+ *  - its value of the axis is already in the pack, or its unit clashes with what stays (lendingClashes);
  *  - anything off the axis changed once finished (the donor would have been patched, not lent);
  *  - its axis tags repeat another prompt's (the near-duplicate filter is off: every prompt shares the base).
  */
@@ -1980,8 +1791,7 @@ function axisRun(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: num
       }
       return canLend(scene, donor, axis, axis === 'place' ? [] : plan.where)
     }
-    // Donors under a condition on the axis: every scene that can meet it (canLend decides) plus, for an outfit, the library's.
-    // Scenes are read as the conditions read them (their other names written as the condition).
+    // Donors under a condition on the axis: every scene that can meet it (canLend), plus the library's for an outfit, read as the conditions read them.
     const inPlay = scenesInPlay(pool, a.disabledSituations).map((s) => (onAxisCond ? cond!.byId.get(s.postId) ?? s : s))
     const playing = new Set(inPlay.map((s) => s.postId))
     const extra = onAxisCond
@@ -2026,7 +1836,6 @@ function axisRun(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: num
     }
   }
 
-  /** The requests on the axis, by role or slot. */
   const onAxis = plan.imposed.filter((tag) => {
     switch (plan.roleOf.get(tag)) {
       case 'select': return axis === 'pose'
@@ -2061,17 +1870,9 @@ function rerollAxisPrompt(pool: ScenePool, prompts: readonly PackPrompt[], index
   return next.done ? null : next.value.prompt
 }
 
-/**
- * A pack of `args.count` prompts from `pool`. `shortBy`: how many are missing (Faithful makes at
- * most one prompt per scene); `issues`: what was asked and not met.
- */
 // ── The user's spelling and the scenes' ──────────────────────────────────────
 
-/**
- * The engine's view of `args` in the scenes' spelling (spelling.ts), so every comparison sees one
- * tag. The prompt keeps the user's words for tags asked for exactly (`exact`); tags met in any
- * form are the scene's. Issues name the user's tags.
- */
+/** The engine's view of `args` in the scenes' spelling (spelling.ts); the prompt keeps the user's words for tags asked for exactly (`exact`), and issues name the user's tags. */
 interface SpellingView {
   args: ScenePackArgs
   /** Scenes' spelling -> the user's, for the tags written back into prompts. */
@@ -2122,7 +1923,6 @@ function spellingView(args: ScenePackArgs): SpellingView {
   return view
 }
 
-/** A prompt tag as a key: escapes off, pack form. */
 const promptKey = (tag: string) => normalizeTagForPack(tag.replace(/\\/g, ''))
 
 function inUserSpelling(prompt: PackPrompt, view: SpellingView): PackPrompt {
@@ -2152,6 +1952,7 @@ function resultInUserSpelling(result: ScenePackResult, view: SpellingView): Scen
   return { ...result, prompts: result.prompts.map((p) => inUserSpelling(p, view)), issues: issuesInUserSpelling(result.issues, view) }
 }
 
+/** A pack of `args.count` prompts from `pool`. `shortBy`: prompts missing; `issues`: what was asked and not met. */
 export function generateScenePack(pool: ScenePool, args: ScenePackArgs): ScenePackResult {
   const view = spellingView(args)
   return resultInUserSpelling(generateSpelled(pool, view.args), view)
@@ -2160,7 +1961,6 @@ export function generateScenePack(pool: ScenePool, args: ScenePackArgs): ScenePa
 /** Where packSteps may pause: 'pause' always, 'slice' once a slice of work is spent; 'start' restarts the slice clock. */
 type PackStep = 'pause' | 'start' | 'slice'
 
-/** The pack, prompt by prompt, yielding where the async run may let the page breathe. */
 function* packSteps(pool: ScenePool, args: ScenePackArgs): Generator<PackStep, ScenePackResult> {
   const count = Math.max(0, Math.floor(args.count))
   if (count === 0) return { prompts: [], shortBy: 0, issues: [] }
@@ -2209,15 +2009,11 @@ function generateSpelled(pool: ScenePool, args: ScenePackArgs): ScenePackResult 
 }
 
 export interface AsyncControl {
-  /** Lets the page breathe; called between prompts once a slice of work is done. */
   pause: () => Promise<void>
-  /** True once a newer request replaced this one: the work stops and resolves to null. */
   cancelled: () => boolean
-  /** Milliseconds of work between pauses (default 12). */
   slice?: number
 }
 
-/** generateSpelled in slices: pauses between prompts so the page stays responsive; null when cancelled. */
 async function generateSpelledAsync(
   pool: ScenePool,
   args: ScenePackArgs,
@@ -2238,29 +2034,21 @@ async function generateSpelledAsync(
   }
 }
 
-/** A scene a pack can be made from, for the interface's sheet of scenes (sceneCandidates). */
 export interface SceneCandidate {
   postId: number
   preview?: string
-  /** Who is in it; null for an open count. */
   people: PackPeople | null
   /** Has every selected pose (or a qualified form); true when none selected. False: a plain posture would be imposed. */
   hasPose: boolean
   preferred: boolean
   situation?: string
   invented?: boolean
-  /** One-axis pack: 'base' for the base scene, 'donor' for a scene that lends the axis. */
   axisRole?: 'base' | 'donor'
   /** A library outfit donor (one-axis outfit pack with a condition): its id; `postId` is then -1 - outfitId, with no post or preview. */
   outfitId?: number
 }
 
-/**
- * The scenes a pack would be made from, in the order it first uses them (same pool and args as
- * generateScenePack); its length is how many different scenes can show ("41 scenes fit").
- * Honors `args.removedScenes`. Composes every pool scene once (ms each): call on pool/args change, not per render.
- * One-axis packs: the base first (`axisRole: 'base'`), then the donors in use order.
- */
+/** The scenes a pack would be made from, in first-use order (same pool and args as generateScenePack); its length is how many scenes can show. Composes every pool scene once (ms each): call on pool/args change, not per render. */
 export function sceneCandidates(pool: ScenePool, args: ScenePackArgs): SceneCandidate[] {
   args = spellingView(args).args
   pool = packScenes(pool, args)
@@ -2333,11 +2121,7 @@ function restrictPool(pool: ScenePool, allowed: ReadonlySet<number>): ScenePool 
   }
 }
 
-/**
- * A new prompt for row `index`: an unused scene of the same situation, then of any enabled one
- * (Remix may reuse scenes with other swaps once all are used); null when nothing new is left.
- * One-axis packs: the base with an unused donor and a new axis value (also on the base's own row).
- */
+/** A new prompt for row `index`: an unused scene of the same situation, then of any enabled one (Remix may reuse scenes with other swaps); null when nothing is left. One-axis packs: the base with an unused donor and a new axis value. */
 function rerollSpelled(pool: ScenePool, prompts: readonly PackPrompt[], index: number, args: ScenePackArgs): PackPrompt | null {
   pool = packScenes(pool, args)
   const current = prompts[index]
@@ -2396,7 +2180,6 @@ export async function generateScenePackAsync(pool: ScenePool, args: ScenePackArg
   return result && resultInUserSpelling(result, view)
 }
 
-/** rerollSpelled with the pack's prompts read back in the scenes' spelling; the new prompt is written in the user's. */
 export function rerollScenePrompt(pool: ScenePool, prompts: readonly PackPrompt[], index: number, args: ScenePackArgs): PackPrompt | null {
   const view = spellingView(args)
   if (view.exact.size === 0) return rerollSpelled(pool, prompts, index, view.args)

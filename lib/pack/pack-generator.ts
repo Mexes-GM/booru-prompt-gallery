@@ -16,26 +16,18 @@ import {
 } from "../tag-taxonomy"
 import { splitTags, splitCommaSeparatedTags, joinTags } from "../utils/tag-utils"
 
-/** Mode of tag collection for a variation axis: individual tags vs card-cohesive bundles. */
 export type AxisTagMode = 'individual' | 'bundle'
 
-/** Maximum values per axis allowed in "Min tags" slider when sampling individual tags. */
 export const MAX_MIN_TAGS_SLIDER = 30
 
-/** Maximum values per axis allowed in "Min packs" slider when sampling card tag bundles. */
 export const MAX_MIN_PACKS_SLIDER = 10
 
 /** Hard ceiling on prompts one generation can emit (slider max, promptCount clamp). */
 export const MAX_PACK_PROMPTS = 100
 
-/**
- * Internal ceiling for the over-generate pass only (use-pack-mode.ts regenerate): raw candidates go up to
- * `promptCount * 3` so dedupe and cleaning can reject some and still reach `promptCount`. Above
- * MAX_PACK_PROMPTS so the 3x has room at the max; never user-facing.
- */
+/** Over-generate ceiling (use-pack-mode.ts regenerate): raw candidates go up to `promptCount * 3` so dedupe and cleaning can reject some and still reach it; never user-facing. */
 export const MAX_PACK_OVERGENERATE = MAX_PACK_PROMPTS * 3
 
-/** The variation axes exposed (see lib/tag-taxonomy.ts); re-exported for existing call sites. */
 export { PACK_AXES }
 
 /** Below this many sampled values, top up an axis pool with curated fallbacks. */
@@ -68,11 +60,7 @@ function normalizedTagList(tagString: string | undefined): string[] {
   return splitTags(tagString).map(normalizeTagForPack).filter(Boolean)
 }
 
-/**
- * Classifies a post's tags (character + general, meta-filtered) into category buckets. Character tags
- * are known characters, so they land in `appearance`. Copyright and artist tags are dropped: a series
- * or artist name the classifier doesn't know could land in any axis.
- */
+/** Classifies a post's tags (character + general, meta-filtered) into category buckets. Character tags land in `appearance`; copyright and artist tags are dropped (an unknown name could land in any axis). */
 export function classifyPostForPack(
   post: BooruPost,
   tagOverrides: Record<string, string> = {}
@@ -91,12 +79,7 @@ export function classifyPostForPack(
   return classifyTags(allTags, tagOverrides, charTags)
 }
 
-/**
- * Filters an `appearance` list down to one character tag, `characterTags[0]`, dropping the other
- * character tags and keeping non-character ones. classifyPostForPack folds every character tag into
- * `appearance`, so a multi-character base post would lock all those names into every prompt.
- * `characterTags` must be the list classifyPostForPack used. No-op with 0 or 1.
- */
+/** Filters an `appearance` list down to `characterTags[0]`, keeping non-character tags: classifyPostForPack folds every character tag into `appearance`, so a multi-character base post would lock all those names into every prompt. `characterTags` must be the list it used. No-op with 0 or 1. */
 export function filterAppearanceForPrimaryCharacter(
   appearanceTags: string[],
   characterTags: string[]
@@ -107,11 +90,7 @@ export function filterAppearanceForPrimaryCharacter(
   return appearanceTags.filter((tag) => tag === primary || !others.has(tag))
 }
 
-/**
- * Candidate values for one axis from the loaded posts, ranked by frequency (ties keep first-seen order),
- * deduped, capped at `limit`. The cap is not a performance guard (ENUMERATE_THRESHOLD and sampleCombination
- * handle large pools); it is high so loading more posts gives more variety.
- */
+/** Candidate values for one axis from the loaded posts, ranked by frequency (ties keep first-seen order), deduped, capped at `limit`. The cap is high on purpose: more posts give more variety. */
 export function extractAxisValues(
   posts: BooruPost[],
   category: TagCategory,
@@ -121,7 +100,6 @@ export function extractAxisValues(
   return extractAxisValuesWithCounts(posts, category, tagOverrides, limit).map((v) => v.value)
 }
 
-/** Ranks per-value counts into {value, count}[]: descending, ties by first-seen order, capped at `limit`. Shared by the single- and all-category extractors. */
 function rankAxisCounts(
   counts: Map<string, number>,
   firstSeen: Map<string, number>,
@@ -143,14 +121,12 @@ function rankAxisCounts(
     })
 }
 
-/** Natural log of a post's width / height, or null when the provider gave no size. */
 export function postAspectLog(post: BooruPost): number | null {
   return post.width && post.height && post.width > 0 && post.height > 0
     ? Math.log(post.width / post.height)
     : null
 }
 
-/** Median aspect ratio (width / height) of a list of log aspect ratios. */
 export function medianAspect(logs: number[]): number {
   const sorted = [...logs].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
@@ -167,10 +143,7 @@ function pushAspect(target: Map<string, number[]>, value: string, log: number | 
 
 type AxisCount = { value: string; count: number; aspect?: number }
 
-/**
- * Counts, per category, the keys `keysOf` gives each post's tags (classifying each post once), ranked by
- * rankAxisCounts. With `withAspects`, each value also gets `aspect`: the median width / height of its posts.
- */
+/** Counts, per category, the keys `keysOf` gives each post's tags (classifying each post once); `withAspects` adds each value's median width / height. */
 function tallyAxes(
   posts: BooruPost[],
   categories: readonly TagCategory[],
@@ -205,13 +178,11 @@ function tallyAxes(
 /** Each tag once per post, so one post can't inflate a tag's frequency. */
 const uniqueTags = (tags: string[]): Iterable<string> => new Set(tags)
 
-/** All tags of the category on a post as one bundle (e.g. an outfit), keyed order-insensitively. */
 function bundleKeys(tags: string[]): string[] {
   const key = canonicalizeBundleTags(tags)
   return key ? [key] : []
 }
 
-/** Same as extractAxisValues but also returns each value's cross-post frequency count (for `axisWeights` sampling). */
 export function extractAxisValuesWithCounts(
   posts: BooruPost[],
   category: TagCategory,
@@ -221,7 +192,6 @@ export function extractAxisValuesWithCounts(
   return tallyAxes(posts, [category], tagOverrides, limit, uniqueTags, false)[category]!
 }
 
-/** extractAxisValuesWithCounts for several categories, classifying each post once; each value also gets `aspect`. */
 export function extractAllAxisValuesWithCounts(
   posts: BooruPost[],
   categories: readonly TagCategory[],
@@ -231,14 +201,12 @@ export function extractAllAxisValuesWithCounts(
   return tallyAxes(posts, categories, tagOverrides, limit, uniqueTags, true)
 }
 
-/** Canonical bundle string: normalized, deduped, sorted alphabetically for deterministic matching. */
 export function canonicalizeBundleTags(tags: string[]): string {
   const normalized = Array.from(new Set(tags.map(normalizeTagForPack).filter(Boolean)))
   normalized.sort()
   return normalized.join(", ")
 }
 
-/** Candidate bundles for one axis, deduped canonically and ranked by frequency. */
 export function extractAxisBundlesWithCounts(
   posts: BooruPost[],
   category: TagCategory,
@@ -248,7 +216,6 @@ export function extractAxisBundlesWithCounts(
   return tallyAxes(posts, [category], tagOverrides, limit, bundleKeys, false)[category]!
 }
 
-/** extractAxisBundlesWithCounts for several categories, classifying each post once; each bundle also gets `aspect`. */
 export function extractAllAxisBundlesWithCounts(
   posts: BooruPost[],
   categories: readonly TagCategory[],
@@ -258,7 +225,6 @@ export function extractAllAxisBundlesWithCounts(
   return tallyAxes(posts, categories, tagOverrides, limit, bundleKeys, true)
 }
 
-// Seeded RNG (mulberry32): deterministic sampling for tests / reproducibility.
 export function createSeededRng(seed: number): () => number {
   let a = seed >>> 0
   return function () {
@@ -279,7 +245,6 @@ export function shuffle<T>(arr: T[], rng: () => number): T[] {
   return out
 }
 
-/** Cartesian product of lists (raw values, or per-axis picks when axisMinCounts > 1). */
 function cartesian<T>(lists: T[][]): T[][] {
   return lists.reduce<T[][]>(
     (acc, list) => {
@@ -317,10 +282,7 @@ function combinations<T>(values: T[], k: number): T[][] {
 /** Largest combination space enumerated exhaustively; above it, sample randomly (bounds memory and time). */
 const ENUMERATE_THRESHOLD = 5000
 
-/**
- * C(n, k) without building the combinations, saturating at `cap + 1`, so generatePackPrompts can pick
- * enumerate vs sample without an OOM (C(40, 20) ≈ 1.4e11). Same edge cases as `combinations`.
- */
+/** C(n, k) without building the combinations, saturating at `cap + 1`, so the caller can pick enumerate vs sample without an OOM (C(40, 20) ≈ 1.4e11). */
 function combinationCount(n: number, k: number, cap = Number.MAX_SAFE_INTEGER): number {
   if (k <= 0 || k >= n) return 1
   const kk = Math.min(k, n - k)
@@ -332,7 +294,7 @@ function combinationCount(n: number, k: number, cap = Number.MAX_SAFE_INTEGER): 
   return Math.round(result)
 }
 
-/** Picks `k` distinct values uniformly without enumerating C(n, k) (partial Fisher-Yates). Same edge cases as `combinations`: k <= 0 empty, k >= n the whole pool. */
+/** Picks `k` distinct values uniformly without enumerating C(n, k) (partial Fisher-Yates); same edge cases as `combinations`. */
 function sampleCombination<T>(values: T[], k: number, rng: () => number): T[] {
   if (k <= 0) return []
   if (k >= values.length) return values.slice()
@@ -356,11 +318,7 @@ function applyTemperature(weights: number[], temperature: number): number[] {
   })
 }
 
-/**
- * Picks `k` distinct values without replacement, biased by `weights` (same order as `values`), without
- * enumerating C(n, k). Efraimidis-Spirakis: key `rng()^(1/weight)`, take the k largest. Falls back to
- * uniform sampleCombination when weights are absent, empty or all non-positive.
- */
+/** Picks `k` distinct values without replacement, biased by `weights`, without enumerating C(n, k): Efraimidis-Spirakis (key `rng()^(1/weight)`, take the k largest); uniform when weights are absent or all non-positive. */
 function sampleWeightedCombination<T>(
   values: T[],
   k: number,
@@ -377,7 +335,6 @@ function sampleWeightedCombination<T>(
     const w = Number.isFinite(weights[i]) && weights[i] > 0 ? weights[i] : 1e-9
     // rng() is in [0, 1): clamp away from exactly 0.
     const u = Math.max(rng(), Number.EPSILON)
-    // u^(1/w): a higher weight pushes the key toward 1.
     const key = Math.pow(u, 1 / w)
     return { value, key }
   })
@@ -386,56 +343,34 @@ function sampleWeightedCombination<T>(
 }
 
 interface GeneratePackPromptsArgs {
-  /** Constant tags shared by every prompt (already display-normalized). */
   lockedTags: string[]
   axes: Partial<Record<TagCategory, string[]>>
-  /** How many prompts to emit (clamped to MAX_PACK_PROMPTS and to the space). */
   count: number
-  /** Minimum distinct values sampled per axis category (default 1), clamped to the axis's pool size. */
   axisMinCounts?: Partial<Record<TagCategory, number>>
-  /** Per-axis sampling weights (category -> value -> weight, e.g. counts from extractAxisValuesWithCounts); missing entries weigh 1, omitted means uniform. */
   axisWeights?: Partial<Record<TagCategory, Record<string, number>>>
   /** Temperature on axisWeights (`weight^(1/temperature)`): 1 as-is, > 1 flatter, < 1 sharper. No effect without axisWeights. */
   weightTemperature?: number
-  /** Global weight map (lowercase keys); applied when isGlobalWeightsEnabled. */
   globalWeights?: Record<string, number>
   isGlobalWeightsEnabled?: boolean
-  /** Deterministic sampling when provided. Defaults to Math.random. */
   rng?: () => number
-  /** Hard ceiling override (defaults to MAX_PACK_PROMPTS). */
   maxPrompts?: number
-  /** Tag overrides mapping tag names to category or category:subcategory for slot constraint enforcement. */
   tagOverrides?: Record<string, string>
-  /**
-   * Every prompt must contain a tag passing this test (e.g. explicit for an Explicit source). A selection
-   * without one gets a pick swapped for a passing value of the same axis (pose first), or is dropped.
-   * Ignored when the base already passes or no axis has a passing value.
-   */
+  /** Every prompt must contain a tag passing this test (e.g. explicit for an Explicit source): otherwise a pick is swapped for a passing value of the same axis (pose first), or the selection is dropped. Ignored when the base already passes or no axis has one. */
   requiredTag?: (tag: string) => boolean
   /** Values with a tag passing this test are never sampled (a bundle is dropped whole, see withoutForbiddenTags). The base (`lockedTags`) is left alone. */
   forbiddenTag?: (tag: string) => boolean
-  /**
-   * Measured tag relations (lib/tag-relations.ts), default the loaded ones. With them each axis only draws
-   * values that don't contradict the base or earlier draws, and a value that requires a tag brings it (or
-   * isn't drawn when it can't be added). Without them the conflict resolver cleans up after.
-   */
+  /** Measured tag relations (lib/tag-relations.ts), default the loaded ones: each axis draws only values that don't contradict the base or earlier draws, and a value that requires a tag brings it. Without them the conflict resolver cleans up after. */
   relations?: TagRelations | null
-  /** The pack's content rating, for the measured exclusions. */
   rating?: RelationRating | null
-  /** Categories set to Off: a value that requires a tag of one of these isn't drawn. */
   offCategories?: readonly TagCategory[]
-  /** Tags the user excluded: a value that requires one isn't drawn. */
   userExcluded?: (tag: string) => boolean
-  /** Most milliseconds of work (default DEFAULT_GENERATION_BUDGET_MS): the prompts made by then are returned. */
   budgetMs?: number
 }
 
 /** Work budget of one generatePackPrompts call: a pathological setup returns what it has instead of freezing the page. */
 const DEFAULT_GENERATION_BUDGET_MS = 4000
-/** Values an axis looks at per place before leaving it empty. */
 const MAX_CANDIDATES_PER_PICK = 60
 
-/** What compatible sampling checks a candidate against. */
 interface Compatibility {
   relations: TagRelations
   context: { people: number; rating?: RelationRating | null }
@@ -465,7 +400,6 @@ function clashes(c: Compatibility, tags: readonly string[], chosen: readonly str
   return tags.some((tag) => chosen.some((other) => excludes(c.relations, other, tag, c.context)))
 }
 
-/** The exclusions of `tags`, kept up to date as more are chosen. */
 function exclusionsOf(c: Compatibility, tags: readonly string[]): ExclusionSet {
   const set = new ExclusionSet(c.relations, c.context)
   tags.forEach((tag) => set.add(tag))
@@ -490,7 +424,6 @@ function requirements(c: Compatibility, tags: readonly string[], present: readon
   return added
 }
 
-/** All of `values` in a weighted random order (the keys of sampleWeightedCombination). */
 function weightedOrder<T>(values: T[], weights: number[] | undefined, rng: () => number): T[] {
   const usable = !!weights && weights.length === values.length && weights.some((w) => w > 0)
   return values
@@ -504,24 +437,17 @@ function weightedOrder<T>(values: T[], weights: number[] | undefined, rng: () =>
 
 export interface PackPrompt {
   prompt: string
-  /** The sampled axis values that produced it (post-conflict-resolution). */
   values: string[]
-  /** Map of tag -> slot ("category:subcategory") for UI diff highlighting. */
   tagSlots?: Record<string, string>
-  /** Suggested generation size, from the source posts' proportions (lib/pack/prompt-resolution.ts). */
   width?: number
   height?: number
-  /** Id of the library outfit the clothing came from (Pack Mode's "From the outfit library"). */
   outfitId?: number
   /** Scenes engine: the post the scene was built on, its situation, every post a part came from; `invented`: written by the scene model (no post, no image). */
   scene?: { postId: number; preview?: string; situation?: string; donors?: number[]; invented?: boolean }
-  /** Scenes engine: the rating of the scene the prompt was built on (the highest of the posts it took parts from). */
   sceneRating?: 'g' | 's' | 'q' | 'e'
-  /** One character per prompt (lib/pack/cast-turns.ts): the character tag this prompt is for. */
   character?: string
 }
 
-/** Whether a candidate tag satisfies the slot constraints against already-accepted tags (lib/tag-taxonomy.ts). */
 export function checkSlotConstraints(
   candidateTag: string,
   existingTags: string[],
@@ -572,7 +498,6 @@ export function checkSlotConstraints(
   return true
 }
 
-/** Per-slot state: locked slots are constant (from the base card), muted slots are simply off. */
 interface SlotState {
   lockedSlots: ReadonlySet<string>
   mutedSlots: ReadonlySet<string>
@@ -610,7 +535,6 @@ export interface SlotGroup {
   values: string[]
 }
 
-/** Groups an axis's values by slot, in taxonomy order, with the unslotted group last. */
 export function groupValuesBySlot(
   category: TagCategory,
   values: string[],
@@ -632,7 +556,6 @@ export function groupValuesBySlot(
   return Array.from(bySlot, ([slot, vals]) => ({ slot, values: vals })).sort((a, b) => rank(a.slot) - rank(b.slot))
 }
 
-/** Distinct values per prompt each slot allows, with the shared budgets (SLOT_GROUP_CONSTRAINTS). */
 function budgetedTotal(perSlot: ReadonlyMap<string, number>): number {
   let total = 0
   const budgeted = new Set<string>()
@@ -650,18 +573,13 @@ function budgetedTotal(perSlot: ReadonlyMap<string, number>): number {
   return total
 }
 
-/** Most values one prompt can take from a category whose every slot is full. */
 export function categoryCapacity(category: TagCategory): number {
   const perSlot = new Map<string, number>()
   for (const slot of slotsOf(category)) perSlot.set(slot, SLOT_CONSTRAINTS[slot]?.maxCount ?? 1)
   return budgetedTotal(perSlot)
 }
 
-/**
- * Most distinct values one prompt can take from these groups under SLOT_CONSTRAINTS / SLOT_GROUP_CONSTRAINTS;
- * the "Min tags" slider and Chaotic preset top out here. Unslotted values (slots load after the posts) fill
- * at most the room the category has left.
- */
+/** Most distinct values one prompt can take from these groups under the slot constraints; the "Min tags" slider and Chaotic preset top out here. Unslotted values fill at most the room the category has left. */
 export function maxValuesPerPrompt(groups: SlotGroup[], category?: TagCategory): number {
   const perSlot = new Map<string, number>()
   let unslotted = 0
@@ -677,17 +595,12 @@ export function maxValuesPerPrompt(groups: SlotGroup[], category?: TagCategory):
   return slotted + Math.min(unslotted, room)
 }
 
-/** Axis values with no tag passing `forbidden`. A bundle with one is dropped whole, not trimmed: it is one post's cohesive set, and trimmed values missing from the weight map would sample at the fallback weight of 1, far above the normalized ones around them. */
+/** Axis values with no tag passing `forbidden`. A bundle with one is dropped whole, not trimmed: trimmed values missing from the weight map would sample at weight 1, far above the normalized ones. */
 export function withoutForbiddenTags(values: string[], forbidden: (tag: string) => boolean): string[] {
   return values.filter((value) => !splitCommaSeparatedTags(value).some(forbidden))
 }
 
-/**
- * Generates up to `count` distinct pack prompts: lockedTags + `axisMinCounts[category]` sampled values per
- * active axis (default 1; 0 deactivates the axis; clamped to the pool size), conflict-resolved. Global weights
- * apply afterwards; distinctness is enforced on the final string. A combination space under
- * ENUMERATE_THRESHOLD is enumerated and shuffled (exhaustive, stable); otherwise sampled randomly.
- */
+/** Generates up to `count` distinct pack prompts: lockedTags + `axisMinCounts[category]` sampled values per active axis (default 1; 0 deactivates; clamped to the pool), conflict-resolved, then global weights; distinctness is enforced on the final string. A space under ENUMERATE_THRESHOLD is enumerated and shuffled, else sampled. */
 export function generatePackPrompts(args: GeneratePackPromptsArgs): PackPrompt[] {
   // Never longer than the work budget, however the pools and minimums are set.
   const deadline = Date.now() + (args.budgetMs ?? DEFAULT_GENERATION_BUDGET_MS)
@@ -698,10 +611,7 @@ export function generatePackPrompts(args: GeneratePackPromptsArgs): PackPrompt[]
   }
 }
 
-/**
- * `generatePackPrompts` in slices: pauses between attempts so the page keeps
- * responding, stops at the work budget, and resolves to null when cancelled.
- */
+/** `generatePackPrompts` in slices: pauses between attempts so the page keeps responding, stops at the work budget, resolves to null when cancelled. */
 export async function generatePackPromptsAsync(
   args: GeneratePackPromptsArgs,
   control: { pause: () => Promise<void>; cancelled: () => boolean; slice?: number }
@@ -749,7 +659,6 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
     new Set(lockedTags.map(normalizeTagForPack).filter(Boolean))
   )
 
-  // Each active axis contributes a pick of k distinct values per prompt (k = requested minimum, clamped to the pool, floor 1).
   // The k-combinations are never materialized: C(poolSize, k) explodes (C(40, 20) ≈ 1.4e11) and crashed the tab.
   // Count them (capped), then enumerate if the space is small or sample random subsets.
   const activeAxes = PACK_AXES.map((cat) => {
@@ -783,8 +692,7 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
     ? {
         relations,
         context: { people: peopleIn(normalizedLocked) >= 2 ? 2 : 1, rating },
-        // "1girl" says one girl, not that she's alone: with "1boy", or a pool of group
-        // scenes, she isn't. Only "solo", with no head count of more than one, does.
+        // "1girl" doesn't say alone ("1boy", group scenes): only "solo" with no head count above one does.
         onePerson: normalizedLocked.includes("solo") && peopleIn(normalizedLocked) <= 1,
         off: new Set(offCategories),
         userExcluded,
@@ -804,16 +712,13 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
   const theoreticalMax = activeAxes.reduce((acc, axis) => acc * axis.comboCount, 1)
   const target = Math.min(targetCap, theoreticalMax)
 
-  // Whether any axis carries real weights: decides weighted ordering vs a plain shuffle below.
   const hasWeights = activeAxes.some((axis) => axis.weights !== undefined)
 
-  // Enumerate only when the whole space is small (then every per-axis comboCount is small too).
   let selections: string[][][]
   if (theoreticalMax <= ENUMERATE_THRESHOLD) {
     const pools = activeAxes.map((axis) => combinations(axis.vals, axis.k))
     if (hasWeights) {
-      // Order full selections by an Efraimidis-Spirakis key (as sampleWeightedCombination), over the enumerated
-      // space; an axis's weight is the sum of its picked values' weights (neutral without weights).
+      // Order selections by an Efraimidis-Spirakis key over the enumerated space; an axis's weight is the sum of its picked values' weights.
       const valueWeight = (cat: number, value: string): number => {
         const axis = activeAxes[cat]
         if (!axis.weights) return 1
@@ -834,7 +739,6 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
     } else {
       selections = shuffle(cartesian(pools), rng)
     }
-    // Measured relations: leave out selections whose values contradict the base or each other.
     if (compat) {
       const coherent = selections.filter((picked) => {
         const chosen = exclusionsOf(compat, normalizedLocked)
@@ -885,7 +789,6 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
     let flatValues = picked.flat()
     let withSets: string[] = []
     if (compat) {
-      // What the picks require comes with them (a full set's like its own tags, see requirements); a pick whose requirement can't come isn't used.
       const looseTags = flatValues.filter((v) => !v.includes(",")).flatMap(tagsOfValue)
       const setTags = flatValues.filter((v) => v.includes(",")).flatMap(tagsOfValue)
       const needed = requirements(compat, looseTags, [...normalizedLocked, ...setTags])
@@ -904,9 +807,8 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
     results.push(built)
   }
 
-  // Measured relations: each axis draws, in weighted random order, only values that don't contradict the base and
-  // earlier draws or require a tag that can't be added; an axis where nothing fits falls back to a plain draw (the resolver
-  // cleans up). An axis looks at MAX_CANDIDATES_PER_PICK values per place at most; a place where nothing fits stays empty.
+  // Measured relations: each axis draws, in weighted random order, only values compatible with the base and earlier draws; an axis where nothing fits falls back to a plain draw.
+  // Looks at MAX_CANDIDATES_PER_PICK values per place at most; a place where nothing fits stays empty.
   const sampleCompatible = (c: Compatibility): string[][] => {
     const chosen = [...normalizedLocked]
     const blocked = exclusionsOf(c, normalizedLocked)
@@ -933,7 +835,6 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
       yield
     }
   } else {
-    // Very large space: draw a random k-subset per axis directly, weighted when the axis has weights.
     const maxTries = target * 40
     let tries = 0
     while (results.length < target && tries < maxTries && !stop()) {
@@ -949,7 +850,7 @@ function* packPromptSteps(args: GeneratePackPromptsArgs, stop: () => boolean): G
   return results
 }
 
-/** Combines base + sampled values into one conflict-resolved, optionally weighted prompt; null if empty. Smart Tag Exclusion runs against the locked base, then incrementally among the picks, plus slot constraints. */
+/** Combines base + sampled values into one conflict-resolved, optionally weighted prompt; null if empty. Smart Tag Exclusion runs against the locked base, then among the picks, plus slot constraints. */
 function buildPrompt(
   lockedTags: string[],
   pickedValues: string[],
@@ -957,12 +858,10 @@ function buildPrompt(
   isGlobalWeightsEnabled: boolean,
   tagOverrides?: Record<string, string>,
   rating?: RelationRating | null,
-  /** Tags a full set brought along (its requirements): free of the slot limits, like the set's own. */
   setRequirements: ReadonlySet<string> = new Set()
 ): PackPrompt | null {
   const lockedSet = new Set(lockedTags.map(normalize))
 
-  // Unpack bundles into tags, tracking which picked value each came from.
   const itemToTags = new Map<string, string[]>()
   const flatPickedTags: string[] = []
 
@@ -980,12 +879,9 @@ function buildPrompt(
     }
   }
 
-  // Pass 1: Smart Tag Exclusion: drop values that contradict the locked base.
   const { validTags: validAgainstBase } = resolveTagConflicts(lockedTags, flatPickedTags, { rating })
 
-  // Full sets each tag came from. Tags of one set appeared together on a real post, so they are not checked
-  // against each other and the slot limits (a guess for loose tags that never met) don't apply; relations and
-  // hand rules still check them against the base and the other values.
+  // Tags of one full set appeared together on a real post: they aren't checked against each other nor the slot limits; relations and hand rules still check them against the base and other values.
   const setsOf = new Map<string, Set<string>>()
   for (const [item, tags] of itemToTags) {
     if (!item.includes(",")) continue
@@ -1003,11 +899,9 @@ function buildPrompt(
     return false
   }
 
-  // Pass 2: incremental contradiction check across the remaining tags, plus slot constraints for loose tags.
   const validTags: string[] = []
   const contextTags = [...lockedTags]
-  // One checker for the whole prompt, and one per full set holding everything but that set's own tags; kept
-  // tags join them, so a candidate isn't re-checked against every rule and tag.
+  // One checker for the whole prompt and one per full set (everything but its own tags); kept tags join them, so a candidate isn't re-checked against every rule.
   const checker = new ConflictChecker(lockedTags, { rating })
   const checkerOutside = new Map<string, ConflictChecker>()
   for (const item of itemToTags.keys()) if (item.includes(",")) checkerOutside.set(item, new ConflictChecker(lockedTags, { rating }))
@@ -1046,7 +940,6 @@ function buildPrompt(
   }
   if (!prompt) return null
 
-  // Report surviving picked values (bundle values and single tags) so downstream learning can resolve them.
   const survivingValues = new Set<string>()
   for (const item of pickedValues) {
     const itemTags = itemToTags.get(item) ?? []
