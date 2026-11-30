@@ -1,16 +1,18 @@
 "use client"
 
-/**
- * Bottom site footer: About / Privacy / Terms links and the copyright line.
- * Purely static — no props, no local state.
- */
+const LINKS = [
+  { href: "/about", label: "About" },
+  { href: "/privacy", label: "Privacy policy" },
+  { href: "/terms", label: "Terms of service" },
+]
+
 export function GalleryFooter() {
   return (
     <footer className="mt-12 py-8 border-t border-border/40">
       <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-sm:pointer-coarse:gap-1 sm:gap-8 text-sm text-muted-foreground">
-        <a href="/about" className="pointer-coarse:px-2 pointer-coarse:py-3 hover:text-primary-text transition-colors">About</a>
-        <a href="/privacy" className="pointer-coarse:px-2 pointer-coarse:py-3 hover:text-primary-text transition-colors">Privacy policy</a>
-        <a href="/terms" className="pointer-coarse:px-2 pointer-coarse:py-3 hover:text-primary-text transition-colors">Terms of service</a>
+        {LINKS.map(({ href, label }) => (
+          <a key={href} href={href} className="pointer-coarse:px-2 pointer-coarse:py-3 hover:text-primary-text transition-colors">{label}</a>
+        ))}
         <span>&copy; {new Date().getFullYear()} Booru Prompt Gallery</span>
       </div>
     </footer>

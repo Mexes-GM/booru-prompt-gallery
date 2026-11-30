@@ -19,9 +19,9 @@ const ReversePromptParserModal = dynamic(() => loadReversePromptParserModal().th
 const GlobalWeightsModal = dynamic(() => loadGlobalWeightsModal().then(m => m.GlobalWeightsModal), { ssr: false, loading: () => null })
 const SupportModal = dynamic(() => import("@/components/support-modal").then(m => m.SupportModal), { ssr: false, loading: () => null })
 
-/** False until `open` is first true, then true for good: each dialog's code
- *  loads on first use, and the dialog stays mounted to animate closed. */
-function useOpenedOnce(open: boolean): boolean {
+/** False until `open` is first true, then true for good: code-split dialogs
+ *  load on first use and stay mounted to animate closed. */
+export function useOpenedOnce(open: boolean): boolean {
   const [opened, setOpened] = useState(open)
   if (open && !opened) setOpened(true)
   return opened || open
@@ -30,12 +30,10 @@ function useOpenedOnce(open: boolean): boolean {
 interface GalleryModalsProps {
   onTeachSuccess: () => void
 
-  // Quick Teach (gamified, image-free tag classification) modal
   isQuickTeachOpen: boolean
   setIsQuickTeachOpen: (open: boolean) => void
   tagOverrides: Record<string, string>
 
-  // Global weights modal
   isGlobalWeightsModalOpen: boolean
   setIsGlobalWeightsModalOpen: (open: boolean) => void
   globalWeights: Record<string, number>
@@ -43,28 +41,19 @@ interface GalleryModalsProps {
   onRemoveGlobalWeight: (tag: string) => void
   onClearGlobalWeights: () => void
   onGlobalWeightChange: (tag: string, weight: number) => void
-  /** Pause or resume the weights from inside their dialog. */
   onGlobalWeightsEnabledChange?: (enabled: boolean) => void
 
-  // Reverse prompt parser modal
   isReverseParserModalOpen: boolean
   setIsReverseParserModalOpen: (open: boolean) => void
   onImportRawPrompt: (prompt: string) => void
 
-  // Folder delete confirmation
   folderToDelete: { id: string; name: string } | null
   setFolderToDelete: (folder: { id: string; name: string } | null) => void
   onConfirmDeleteFolder: () => void
 }
 
-/**
- * Groups all the "floating" modals/dialogs owned by PromptGallery that aren't
- * tied to a specific always-visible panel: the tag-teaching modal, the
- * global tag weights modal, the reverse prompt
- * parser modal, the one-time donation appeal, and the folder-delete
- * confirmation dialog. Pure composition — all state and handlers are owned
- * by the caller and passed in explicitly (SupportModal is self-triggered).
- */
+/** PromptGallery's floating dialogs; the caller owns all their state
+ *  (SupportModal triggers itself). */
 export function GalleryModals({
   onTeachSuccess,
   isQuickTeachOpen,
