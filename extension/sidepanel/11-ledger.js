@@ -85,7 +85,6 @@ function ledgerTransition(jobId, state, evidence) {
   job.updatedAt = Date.now();
   job.history.push({ state, at: Date.now(), evidence: evidence || undefined });
   console.log(`[Ledger] ${jobId} → ${state}${evidence ? ` ${JSON.stringify(evidence)}` : ""}`);
-  batchTallyDirty = true;
   persistLedger();
   return job;
 }
@@ -110,11 +109,6 @@ function ledgerTally() {
   }
   return tally;
 }
-
-/** Set whenever a transition happens; cleared once the UI has been notified,
- *  so notifyIframe doesn't need to recompute ledgerTally() on every call that
- *  doesn't actually change it (updateQueueUI runs frequently). */
-let batchTallyDirty = false;
 
 /**
  * Exports the full ledger as plain JSON-serializable objects. Sent to the React
@@ -263,8 +257,4 @@ function ledgerWatchdogTick() {
 function startLedgerWatchdog() {
   if (ledgerWatchdogTimer) return;
   ledgerWatchdogTimer = setInterval(ledgerWatchdogTick, WATCHDOG_INTERVAL_MS);
-}
-
-function stopLedgerWatchdog() {
-  if (ledgerWatchdogTimer) { clearInterval(ledgerWatchdogTimer); ledgerWatchdogTimer = null; }
 }
