@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * The setup guide for Send to ComfyUI: one task per screen, from "what you
- * need" to a passed test. It reopens on the first step that isn't done, and
- * the install and publish steps watch ComfyUI on their own while they are on
- * screen, so the user never has to press "Check again". Loaded on demand.
- */
+// The setup guide reopens on the first step that isn't done; the install and publish steps poll ComfyUI while on screen.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, ExternalLink, Loader2, Monitor, MonitorSmartphone, Puzzle } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -24,7 +19,6 @@ import {
 } from "@/lib/comfyui/bridge"
 import { DEFAULT_COMFY_PORT } from "@/lib/comfyui/url"
 import { checkNodesAgainstObjectInfo } from "@/lib/comfyui/import"
-import type { ComfyPanelReason } from "@/lib/comfyui/panel-request"
 import { nodeTitle } from "@/lib/comfyui/role-choices"
 import { detectRoles } from "@/lib/comfyui/roles"
 import { copyText, COPIED_TITLE, COPY_FAILED_TITLE } from "@/lib/clipboard"
@@ -64,7 +58,6 @@ import {
   type TestJob,
 } from "./comfyui-setup-parts"
 
-/** How often the install and publish steps ask ComfyUI again while on screen. */
 const POLL_MS = 3000
 /** How long "Found it" stays before the guide moves on. */
 const FOUND_PAUSE_MS = 1600
@@ -78,13 +71,10 @@ const STEP_TITLE: Record<SetupStepId, string> = {
   done: "You're all set",
 }
 
-// --- Small parts ------------------------------------------------------------------
-
 function Lead({ children }: { children: ReactNode }) {
   return <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{children}</p>
 }
 
-/** The progress strip: one segment per numbered step. */
 function Progress({ step }: { step: SetupStepId }) {
   const index = NUMBERED_STEPS.indexOf(step)
   const done = step === "done"
@@ -117,7 +107,6 @@ function Progress({ step }: { step: SetupStepId }) {
   )
 }
 
-/** A disclosure: a quiet button that shows more below it. */
 function Disclosure({ label, defaultOpen = false, children }: { label: string; defaultOpen?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
   const id = useId()
@@ -215,8 +204,6 @@ function Notice({ tone, title, children }: { tone: "problem" | "ok"; title: stri
   )
 }
 
-// --- Steps ----------------------------------------------------------------------------
-
 function StartStep({ device }: { device: DeviceSupport }) {
   return (
     <div className="flex flex-col gap-5">
@@ -250,7 +237,6 @@ function StartStep({ device }: { device: DeviceSupport }) {
   )
 }
 
-/** The live connection card on the install step. */
 function InstallStatus({ diagnosis, url }: { diagnosis: Diagnosis | null; url: string }) {
   const lowMotion = useLowMotion()
   const state = installState(diagnosis)
@@ -287,7 +273,6 @@ function InstallStatus({ diagnosis, url }: { diagnosis: Diagnosis | null; url: s
   )
 }
 
-/** The Manager route, the way most people install nodes. */
 const INSTALL_STEPS: { key: string; text: ReactNode }[] = [
   { key: "open", text: <>Open <strong className="font-semibold">Manager</strong>, then <strong className="font-semibold">Custom Nodes Manager</strong>.</> },
   { key: "search", text: <>Search for <strong className="font-semibold">{BRIDGE_MANAGER_NAME}</strong> and click <strong className="font-semibold">Install</strong>.</> },
@@ -307,8 +292,7 @@ function InstallStep({
   onFound: () => void
 }) {
   const ok = diagnosis?.state === "ok"
-  // Moving on by itself only makes sense when the user saw it fail first:
-  // coming Back to an already-working step must not bounce them forward.
+  // Only auto-advance after the user saw it fail, so going Back to a working step doesn't bounce forward.
   const [sawProblem, setSawProblem] = useState(!ok)
   if (!ok && !sawProblem) setSawProblem(true)
   const latest = useRef(onFound)
@@ -654,14 +638,9 @@ function DoneStep({ workflowName, enabled }: { workflowName: string | null; enab
   )
 }
 
-// --- Guide ----------------------------------------------------------------------------
-
 interface ComfyUISetupWizardProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Why a Send button opened it. The guide already opens on the step that fixes it. */
-  reason?: ComfyPanelReason | null
-  /** Gets focus back when the guide closes. */
   returnFocusTo?: HTMLElement | null
   /** Start on this step instead of the first one not done ("Run setup again"). */
   startAt?: SetupStepId
@@ -679,8 +658,7 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
   const test = useTestJob(url, activeWorkflow, options, open)
   useRememberPassedTest(settings, test, activeWorkflow)
 
-  // The step is picked once the first check is in (or right away when told
-  // where to start), so a working setup doesn't flash the earlier steps.
+  // Picked once the first check is in, so a working setup doesn't flash the earlier steps.
   const initialStep = startAt ?? (device !== "ok" ? "start" : null)
   const [step, setStep] = useState<SetupStepId | null>(initialStep)
   const [showGraph, setShowGraph] = useState(false)
@@ -699,7 +677,7 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
   const current = step ?? "start"
   const headingRef = useRef<HTMLHeadingElement>(null)
 
-  // Each new step: focus its heading (screen readers hear where they are) and record it.
+  // Each new step focuses its heading so screen readers hear where they are.
   const firstFocus = useRef(true)
   useEffect(() => {
     if (!open || step === null) return
@@ -712,14 +690,12 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
     headingRef.current?.scrollIntoView({ block: "nearest" })
   }, [open, step])
 
-  // The install step keeps checking while it is on screen and the tab is visible.
   const install = installState(diagnosis)
   usePollWhileVisible(reachable && current === "install" && install.poll, POLL_MS, () => void refreshComfyStatus(url))
 
   const index = NUMBERED_STEPS.indexOf(current)
   const go = (next: SetupStepId) => {
-    // Opening the prompt step shows the graph when there is something to pick
-    // there. Read fresh settings: a workflow picked a moment ago isn't in this render yet.
+    // Fresh settings: a workflow picked a moment ago isn't in this render yet.
     if (next === "prompt") setShowGraph(graphNeeded(getComfyUISettings().activeWorkflow))
     setStep(next)
   }
@@ -752,8 +728,7 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
 
   const wide = current === "prompt" && showGraph && !!activeWorkflow
 
-  // A passed test swaps the Cancel button for Run again, which drops focus:
-  // hand it to Next, the one thing left to do on this step.
+  // A passed test swaps Cancel for Run again, which drops focus: hand it to Next.
   const nextRef = useRef<HTMLButtonElement>(null)
   const passedNow = current === "test" && test.passed
   useEffect(() => {
