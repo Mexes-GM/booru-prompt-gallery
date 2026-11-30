@@ -1,15 +1,9 @@
-// Recovery for stale-build chunk failures ("version skew").
-//
-// A tab opened on an older deployment still references chunk hashes from that
-// build. After a new deploy (or a Vercel <-> Netlify failover, which serves a
-// different build), lazily-loaded chunks 404 and Next throws a ChunkLoadError
-// the first time the user opens something that wasn't loaded yet (e.g. the
-// settings panel). Retrying in place can't help — only a full reload picks up
-// the new build's manifest.
+// Version skew: after a deploy (or a Vercel/Netlify failover, a different build) a tab
+// opened on the old build gets 404s for lazy chunks. Only a full reload picks up the new
+// manifest.
 
 const RELOAD_KEY = "chunk_reload_at"
-// If we already reloaded this recently and it still fails, the chunk is
-// genuinely broken: stop reloading and let the error UI show.
+// Still failing right after a reload means the chunk is really broken: show the error.
 const RELOAD_COOLDOWN_MS = 30_000
 
 export function isChunkLoadError(error: unknown): boolean {
@@ -26,11 +20,7 @@ export function isChunkLoadError(error: unknown): boolean {
   )
 }
 
-/**
- * Reload the page once to pick up the current build. Returns true when a
- * reload was triggered, false when one already happened within the cooldown
- * (caller should fall back to its normal error handling).
- */
+/** True when it reloaded; false within the cooldown (handle the error normally). */
 export function reloadForChunkError(): boolean {
   if (typeof window === "undefined") return false
   try {
