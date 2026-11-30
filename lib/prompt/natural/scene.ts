@@ -89,12 +89,12 @@ export interface Scene {
 }
 
 /** Per tag, the share of solo posts carrying it: [woman, man, woman adult, man adult]. */
-export type GenderAffinity = Record<string, readonly [number, number, number, number]>
+type GenderAffinity = Record<string, readonly [number, number, number, number]>
 
 /** Per character, how often each general tag appears on its posts (0-1): { "hatsune miku": { "twintails": 0.83 } }. */
 export type CharacterTraits = Record<string, Record<string, number>>
 
-export interface BuildSceneOptions {
+interface BuildSceneOptions {
   traits?: CharacterTraits
   /** Defaults to the bundled GENDER_AFFINITY; `{}` leaves only the tags and rules. */
   genderAffinity?: GenderAffinity
@@ -778,7 +778,7 @@ type PersonSlots = Partial<Record<SceneSlot, string[]>>
  * Costume posts attribute only hair, eyes and body by profile; genderswap posts only hair
  * and eyes. Ambiguous tags stay shared.
  */
-export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity: GenderAffinity = GENDER_AFFINITY): void {
+function attributeTraits(scene: Scene, traits: CharacterTraits, affinity: GenderAffinity = GENDER_AFFINITY): void {
   const people = scene.people
   if (people.length < 2) return
   // The rating picks the sample ("nipples" lean male in general posts, female in adult ones).

@@ -1,10 +1,6 @@
 /**
- * Scene -> English sentences, one group per aspect of the image. Renderers pick
- * the groups they need and decide what stays as tags.
- *
- * `raw` collects every tag that no phrase rule could place. Renderers keep those
- * tags verbatim (nothing is dropped) and report them, which is the gap the
- * phrase dictionary has to close.
+ * Scene -> English sentences, one group per aspect of the image. `raw` collects
+ * the tags no phrase rule could place; renderers keep those verbatim.
  */
 import type { Scene, SceneSlot } from "./scene"
 import {
@@ -58,22 +54,12 @@ import { canonicalTag, canonicalWord } from "./relations"
 import { describeLayout, describeStyle } from "./style"
 
 /**
- * How a dictionary phrase plugs into a sentence: "is" continues "She is ___",
- * "with" continues "..., with ___", "has" continues "She has ___", "wears"
- * continues "She wears ___", "framing" continues "The image is ___", "scene" is
- * a noun phrase for the atmosphere, or for a place or object ("a potted plant").
- * `{pos}` stands for the possessive pronoun. "keep" marks a tag with no phrase
- * ("military", "costume switch"): it stays a tag instead of "She wears a military".
- * "none" marks a tag nothing in a picture shows ("netorare", "sexy", "crossover"):
- * the scene drops it like a meta tag.
+ * How a dictionary phrase plugs into a sentence: "She is ___", "..., with ___", "She has ___",
+ * "She wears ___", "The image is ___" (framing), or a noun phrase ("scene"). `{pos}` is the
+ * possessive pronoun. "keep" leaves the tag as a tag; "none" drops it (nothing a picture shows).
  */
 export type PhraseKind = "is" | "with" | "has" | "wears" | "framing" | "scene" | "keep" | "none"
-/**
- * `who` and `partner` say who does an act and to whom when the picture has
- * several people (see people.ts `roleAct`); without them the act is everyone's.
- * `slot` ("clothing:accents") comes with tags the taxonomy has no slot for, so
- * the scene knows where they go.
- */
+/** `who`/`partner`: who does an act to whom (`roleAct`). `slot`: placement for tags the taxonomy lacks. */
 export interface PhraseEntry { kind: PhraseKind; text: string; who?: ActWho; partner?: ActPartner; slot?: string }
 export type PhraseDictionary = Record<string, PhraseEntry>
 
@@ -84,18 +70,15 @@ export interface SceneProse {
   identity: string
   /** One sentence per character with attributed traits ("Hatsune Miku has aqua hair…"). */
   characters: string[]
-  /**
-   * The same for unnamed people and groups ("The man is muscular.", "One of the
-   * women is dark-skinned."): body and clothing details, worth less than the pose.
-   */
+  /** The same for unnamed people and groups ("One of the women is dark-skinned."). */
   people: string[]
   body: string
   clothing: string
   held: string
   pose: string
-  /** The pose sentence cut to its first actions, for when the whole one does not fit the word budget. */
+  /** The pose sentence cut to its first actions, for tight word budgets. */
   poseShort: string
-  /** The outfit sentence cut to its main garments, for the same reason. */
+  /** The outfit sentence cut to its main garments. */
   clothingShort: string
   setting: string
   lighting: string
@@ -107,27 +90,18 @@ export interface SceneProse {
   raw: string[]
   /** Phrases left out by `compact` to keep the prose short. */
   omitted: number
-  /** The sentences above that say one thing of one subject, for the renderer to join (SubjectClause). */
   clauses: SubjectClause[]
 }
 
-/**
- * One sentence of the body, clothing, held or extras sections, kept as its
- * parts so adjacent sentences about the same subject can be joined
- * ("She has X, wears Y, and holds Z.") without reading the finished text back.
- */
+/** One sentence kept as parts, so the renderer can join "She has X, wears Y, and holds Z.". */
 export interface SubjectClause {
-  /** The sentence as written on its own. */
   text: string
   subject: string
-  /**
-   * Only clauses with the same key join. The main subject's share one; each
-   * "One of them" sentence has its own, as two of them may be two people.
-   */
+  /** Only clauses with the same key join; each "One of them" sentence has its own (it may be another person). */
   key: string
-  /** Two clauses with the same verb never join ("has X, and has Y"); "shown" ("is shown with") only ends one. */
+  /** Two clauses with the same verb never join; "shown" ("is shown with") only ends one. */
   verb: "is" | "has" | "wears" | "holds" | "shown"
-  /** The clause without its subject: "wears a red sweater". */
+  /** "wears a red sweater". */
   predicate: string
   /** What follows ", with": only the last clause of a joined sentence may have it. */
   tail?: string
@@ -151,14 +125,12 @@ const BODY_VISIBLE = new Set([
   "back", "shoulders", "abs", "ribs", "feet", "toes", "groin", "pussy", "penis", "anus", "testicles",
 ])
 const SPECIES_RE = / (girl|boy)$/
-// Demographic tags without a phrase. A kind of person is what the subject is
-// ("an erune", "a priest"); these few say how the subject is drawn. The rest
-// ("genderswap", "age difference") stay raw details rather than "She has a genderswap".
+// Demographic tags without a phrase; other unphrased ones (except person nouns) stay raw.
 const DEMOGRAPHIC_WORDING: Record<string, string> = { "aged up": "drawn older than usual", manly: "manly", mature: "mature" }
 const PERSON_NOUN_RE = /\b(girl|boy|woman|man|adult|priest|nun|femboy|twink|bishounen|anthro|erune|draph|harvin|elf|draconequus)$/
 const RELATIONS = new Set([
   "siblings", "sisters", "brothers", "twins", "couple", "friends", "mother and daughter", "father and daughter", "mother and son", "brother and sister", "husband and wife",
-  // How they compare: a relation between them, not a trait each one has ("They have a size difference").
+  // Comparisons are relations, not a trait each one has.
   "size difference", "height difference", "age difference", "interracial",
 ])
 // "They are ___": the singular ones need an article, the comparisons a wording.
@@ -171,11 +143,8 @@ const RELATION_WORDING: Record<string, string> = {
 }
 
 /**
- * Held and carried items, each said once. "holding X" names the item; a kind
- * replaces its generic word ("holding gun" + "handgun" -> "a handgun", "weapon"
- * next to "knife" goes); a placement joins its item ("umbrella over shoulder" ->
- * "a parasol over her shoulder") instead of adding a second one. `wording` writes
- * an item (its dictionary phrase, or the tag with its article).
+ * Held and carried items, each said once: a kind replaces its generic word ("holding gun" +
+ * "handgun" -> "a handgun"), and a placement joins its item ("a parasol over her shoulder").
  */
 function describeItems(
   tags: string[],
@@ -196,7 +165,7 @@ function describeItems(
     const item = kept.has(name) ? name : others.find((o) => kept.has(o) && isKind(o, name))
     if (item) heldSet.add(item)
   }
-  // A bare "holding" with no "holding X" says the items are in hand: "holding" + "basket" -> "holding a basket".
+  // A bare "holding" with no "holding X" puts the items in hand.
   if (holdsSomething && !heldSet.size) for (const o of others) if (kept.has(o)) heldSet.add(o)
   // "parasol" held next to "white umbrella" is one white parasol (mergeThings).
   const things = mergeThings([...heldSet, ...others.filter((o) => kept.has(o) && !heldSet.has(o))].map((tag) => ({ tag, text: wording(tag), several: true })))
@@ -227,12 +196,7 @@ const NOUN_SLOTS = new Set<SceneSlot>(["hair", "eyes", "anatomy", ...CLOTHING_OR
 // Accessories come several to a person (two kinds of hair ornament are two); garments and body parts one of each.
 const SEVERAL_SLOTS = new Set<SceneSlot>(["accents", "headwear", "eyewear"])
 
-/**
- * The dictionary as other boorus' spellings read it: "boobs" or "big ass" have no
- * phrase of their own, so they say what the Danbooru tag's phrase says ("breasts",
- * "large buttocks"); see canonicalTag. The tag itself stays as given, so rules
- * that know the spelling ("femboy") still apply.
- */
+/** Other boorus' spellings ("boobs") borrow the Danbooru tag's phrase; the tag itself stays as given. */
 function withSpellingPhrases(phrases: PhraseDictionary, tags: string[]): PhraseDictionary {
   const borrowed: PhraseDictionary = {}
   for (const tag of tags) {
@@ -251,11 +215,7 @@ function tagSlots(scene: Scene): Map<string, SceneSlot> {
   return slotOf
 }
 
-/**
- * The tags the prose puts into words, which is what may leave out a tag they
- * imply (dropImplied): a tag only listed raw ("Additional details: ...") must
- * not hide the plainer tag it implies.
- */
+/** Tags the prose puts into words: only these may hide a tag they imply (dropImplied). */
 function sayableTags(scene: Scene, phrases: PhraseDictionary, p: Pronouns): string[] {
   const said = [...scene.camera.framing, ...scene.camera.angle, ...scene.camera.gaze]
   for (const slots of [scene.slots, ...scene.assigned.map((a) => a.slots)]) {
@@ -269,8 +229,8 @@ function sayableTags(scene: Scene, phrases: PhraseDictionary, p: Pronouns): stri
 }
 
 const OUTFIT_ADJECTIVES = new Set(["sleeveless", "strapless", "backless", "see-through", "off shoulder", "off-shoulder", "single off shoulder", "highleg", "open clothes", "torn clothes", "wet clothes", "taut clothes"])
+// "Her outfit is ___".
 const OUTFIT_WORDING: Record<string, string> = {
-  // "Her outfit is ___": how it is worn, not a kind of outfit.
   "single off shoulder": "worn off one shoulder",
   "off shoulder": "worn off the shoulders",
   "off-shoulder": "worn off the shoulders",
@@ -287,7 +247,7 @@ const BEING_STATES: Record<string, string> = {
   "no bra": "not wearing a bra",
   "no panties": "not wearing panties",
 }
-// "hood down", "sleeves rolled up": a garment in a state, phrased as "with her hood down".
+// "hood down", "sleeves rolled up": phrased as "with her hood down".
 const WORN_STATE_RE = / (up|down|aside|removed|tucked in|rolled up|lift|pull|around neck)$/
 // Parts of a garment ("long sleeves", "sailor collar") come after the garments, so a short list keeps the skirt.
 const GARMENT_PART_RE = /(^|\s)(sleeves?|collar|cuffs?|hood|buttons|pockets?|zipper|trim|lining|neckline|hem)$/
@@ -325,8 +285,7 @@ const EFFECTS_RE = /^(depth of field|bokeh|blurry|blurry background|blurry foreg
 
 function pronounsFor(scene: Scene): Pronouns {
   const people = scene.girls + scene.boys + scene.others
-  // The count tags are the most reliable signal: several character tags can
-  // describe one person (cosplay, costume variants).
+  // Count tags first: several character tags can be one person (cosplay, costume variants).
   if (people > 1) return PRONOUNS.their
   if (people === 1) return scene.boys === 1 ? PRONOUNS.his : scene.girls === 1 ? PRONOUNS.her : PRONOUNS.their
   if (scene.characters.length > 1) return PRONOUNS.their
@@ -342,10 +301,7 @@ function countPhrase(n: number, noun: string, plural = `${noun}s`): string {
 
 const SPECIES_ADJECTIVES = new Set(["busty", "slim", "skinny", "fat", "thick", "cute", "tall", "small", "tiny", "little", "tanned", "beautiful", "bearded", "round", "goth", "girly", "muscle", "teen", "teenage", "young", "alt"])
 
-/**
- * One person's "grey-skinned girl", "vampire girl" and "busty girl" are one
- * noun ("a grey-skinned, busty vampire girl"), not three people.
- */
+/** "grey-skinned girl", "vampire girl", "busty girl" -> "a grey-skinned, busty vampire girl". */
 function speciesPhrase(species: string[]): string {
   const heads = new Set(species.map((t) => t.split(" ").pop()!))
   if (species.length < 2 || heads.size > 1 || species.some((t) => t.includes(" and "))) return joinList(species.map(withArticle))
@@ -355,7 +311,7 @@ function speciesPhrase(species: string[]): string {
   return withArticle([adjectives, ...modifiers.filter((m) => !isAdjective(m)), ...heads].filter(Boolean).join(" "))
 }
 
-// Tags that make the other people in the picture versions of the one named character.
+// The other people are versions of the one named character.
 const SELF_RE = /^(dual persona|selfcest|multiple persona|clone|time paradox)$/
 
 /** How many versions of the one named character the picture shows ("dual persona"), or 0. */
@@ -400,10 +356,7 @@ function subjectPhrase(scene: Scene, species: string[]): string {
   return appositive ? `${subject}, ${appositive}` : subject
 }
 
-/**
- * `plural`: the hair of several people. Two lengths there are two people's
- * ("long and short hair"), not one "long purple hair, short hair".
- */
+/** `plural`: several people's hair, where two lengths are two people's ("long and short hair"). */
 function hairTraits(hair: string[], plural = false): string[] {
   const lengths = HAIR_LENGTHS.filter((l) => hair.includes(`${l} hair`))
   const severalLengths = plural && lengths.length > 1
@@ -437,12 +390,7 @@ function eyeTraits(eyes: string[]): string[] {
 // "unworn panties", and the card's merged "satin stained unworn panties".
 const UNWORN_RE = /^(.*?)\bunworn (.+)$/
 
-/**
- * How a clothing-slot tag reads. Not every one is a garment she "wears": the
- * dictionary phrases details and states ("long sleeves", "{pos} shoulders bare")
- * as "with", states of the person ("crossdressing") as "is", and marks the ones
- * with no phrase to "keep" as tags; an unworn garment is taken off.
- */
+/** How a clothing-slot tag reads: worn, "with" (details and states), "is" (crossdressing) or kept as a tag. */
 function clothingPhrase(tag: string, possessive: string, entry: PhraseEntry | undefined): { kind: "wears" | "with" | "is" | "keep"; text: string } {
   const unworn = tag.match(UNWORN_RE)
   if (unworn) return { kind: "with", text: `${possessive} ${unworn[1]}${unworn[2]} taken off` }
@@ -472,11 +420,7 @@ function articleForScenery(tag: string): string {
   return withArticle(tag)
 }
 
-/**
- * `phrases` is the generated phrase dictionary (public/natural-prompt-phrases.json).
- * It is passed in rather than imported so the browser can load it lazily.
- * Hand-written wording in english.ts wins over it; the generic rules come last.
- */
+/** `phrases` is passed in so the browser can load it lazily. Hand-written wording in english.ts wins over it. */
 export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {}, options: { compact?: boolean } = {}): SceneProse {
   const slotOf = tagSlots(scene)
   const phrases = withSpellingPhrases(givenPhrases, [...slotOf.keys(), ...scene.camera.framing, ...scene.camera.angle, ...scene.camera.gaze])
@@ -493,13 +437,9 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   const sameThing = (items: { tag: string; text: string }[], plural: boolean) => (plural
     ? items.map((i) => i.text)
     : mergeSameThing(items.map((i) => ({ ...i, several: SEVERAL_SLOTS.has(slotOf.get(i.tag) ?? "anatomy") }))))
-  // Lists are built in priority order (the taxonomy slot order), so `compact`
-  // keeps the first items of each and counts what it leaves out.
+  // Lists are in priority order, so `compact` keeps the first items of each.
   let omitted = 0
-  // Phrases already written in an earlier section ("completely naked" in the body,
-  // then "completely nude" for the outfit). Words Danbooru aliases count as one
-  // ("naked" and "nude", "curvaceous" and "curvy"), and so do body and figure, as
-  // the dictionary writes both ("a curvy body", "a curvy figure").
+  // Phrases already written in an earlier section; aliased words ("naked"/"nude") and body/figure count as one.
   const said: string[] = []
   const sameAs = (text: string) => ` ${text.split(" ").map(canonicalWord).join(" ").replace(/\bbody\b/g, "figure")} `
   const tidy = (items: string[], max: number) => {
@@ -526,11 +466,10 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   }
   // Places, objects and creatures read a "scene" phrase as the noun itself.
   const nounPhrase = (tag: string) => (phrases[tag]?.kind === "scene" ? dictionary(tag)!.text : undefined)
-  // Medium and style first: some style-slot tags describe the outfit or the setting instead.
+  // First: some style-slot tags describe the outfit or the setting instead.
   const styleParts = describeStyle(slot("style"), slot("layout"))
   const elsewhere = (kind: "being" | "prop" | "mood") => styleParts.elsewhere.filter((e) => e.kind === kind).map((e) => e.text)
 
-  // Identity: name or count, species, cosplay, hair and eyes.
   // A trait one person was given ("light-skinned male") already says the shared one ("light skin").
   const saidOfSomeone = impliedTags(scene.assigned.flatMap((a) => Object.values(a.slots).flat()).filter((t): t is string => !!t))
   const anatomyAll = dropImplied([...(scene.slots.demographics ?? []).filter((t) => t !== "no humans"), ...(scene.slots.anatomy ?? [])], sayable).filter((t) => !saidOfSomeone.has(t))
@@ -538,13 +477,11 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   // A shared "long hair" says nothing once a character owns "very long hair".
   const ownedTraits = scene.assigned.flatMap((a) => [...(a.slots.hair ?? []), ...(a.slots.eyes ?? [])])
   const notOwned = (tag: string) => !ownedTraits.some((o) => o.endsWith(` ${tag}`) || o.startsWith(`${tag} `))
-  // With a woman and a man, a trait the tags give to nobody is not everyone's ("They have
-  // animal ears" would give them to a human man too): "One of them has ..." says no more than the tags.
+  // With a woman and a man, a trait given to nobody is "One of them"'s, not everyone's.
   const open = p.plural && scene.girls > 0 && scene.boys > 0
   const Someone = open ? "One of them" : Subject
   const [someoneIs, someoneHas, someoneWears] = open ? ["is", "has", "wears"] : [is, has, wears]
   const clauses: SubjectClause[] = []
-  /** A sentence of the main subject ("subject") or of "One of them" when `open`, recorded for the renderer. */
   const clause = (who: "subject" | "someone", verb: SubjectClause["verb"], predicate: string, tail: string[] = []) => {
     const subject = who === "someone" ? Someone : Subject
     const key = who === "someone" && open ? `someone ${clauses.length}` : "subject"
@@ -572,16 +509,13 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     ? `${subject}${identityTraits.length ? `, with ${joinList(identityTraits)}` : ""}`
     : identityTraits.length ? `A figure with ${joinList(identityTraits)}` : ""
 
-  // Traits attributed to one person (attributeTraits), named or not ("The man"):
-  // one sentence each, with that person's possessive and verbs. What is visible
-  // ("The man's penis is visible.") goes with the body, at its lower priority.
+  // One sentence per person given traits; what is visible goes with the body, at its lower priority.
   const described = scene.assigned.map(({ character, slots }) => {
     const possessive = possessivePronoun(character)
     const [isVerb, hasVerb, wearVerb, holdVerb] = character.plural ? ["are", "have", "wear", "hold"] : ["is", "has", "wears", "holds"]
     const own = (tag: string) => phrases[tag]?.text.replace(/\{pos\}/g, possessive)
-    // Gendered tags read as adjectives (below), whatever slot they are in.
+    // Gendered tags ("muscular male") read as adjectives, whatever slot they are in.
     const of = (s: SceneSlot) => dropImplied(slots[s] ?? [], sayable).filter((t) => !genderedTraits(t).length)
-    // "muscular male", "embarrassed female": the adjective, whichever slot the tag is in.
     const genderedOwn = Object.values(slots).flat().filter((t): t is string => !!t)
       .flatMap((t) => genderedTraits(t).map((g) => g.trait)).filter((t) => !HAIR_COLOR_RE.test(t))
     const isList: string[] = []
@@ -591,7 +525,7 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     for (const t of dropImplied([...(slots.demographics ?? []), ...(slots.anatomy ?? [])], sayable)) {
       if (genderedTraits(t).length) continue
       const phrase = phrases[t]
-      // "reptile girl", "a mature woman": what the person is, not something they have.
+      // "reptile girl": what the person is, not something they have.
       if (SPECIES_RE.test(t)) isList.push(withArticle(t))
       else if (phrase?.kind === "is") isList.push(own(t)!)
       else if (phrase?.kind === "with") withList.push(own(t)!)
@@ -602,7 +536,6 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     }
     const wearing: { tag: string; text: string }[] = []
     for (const t of CLOTHING_ORDER.flatMap(of)) {
-      // "leotard aside": how a garment is worn ("with her leotard aside"), not another garment.
       if (WORN_STATE_RE.test(t)) { withList.push(wornState(t, possessive, phrases[t])); continue }
       const c = clothingPhrase(t, possessive, phrases[t])
       if (c.kind === "wears") wearing.push({ tag: t, text: c.text })
@@ -635,15 +568,14 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   })
   const characters = described.filter((d) => d.named && d.text).map((d) => d.text)
 
-  // Body. Relations ("couple", "husband and wife") are filed in several slots, or none.
+  // Relations ("couple") are filed in several slots, or none.
   const relationTags = [...new Set([...anatomyAll, ...Object.values(scene.slots).flat(), ...scene.unclassified])]
     .filter((t): t is string => !!t && RELATIONS.has(t))
   const relations = dropImplied(relationTags).map((t) => RELATION_WORDING[t] ?? t)
   const speciesSet = new Set(species)
   const anatomy = anatomyAll.filter((t) => !speciesSet.has(t) && !RELATIONS.has(t))
 
-  // A gendered tag nobody could be given ("dark-skinned female" among several women)
-  // describes one of them, not all: "One of the women is dark-skinned."
+  // A gendered tag nobody could be given describes one of them: "One of the women is dark-skinned."
   const roles = p.plural ? sceneRoles(scene) : null
   const oneOf = new Map<string, { role: Role; traits: string[] }>()
   // "curvy female", "muscular male": the adjective is the description; "blonde female" repeats the hair.
@@ -709,14 +641,13 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     ...described.map((d) => d.visible),
   ].filter(Boolean).join(" ")
 
-  // Clothing: garments, then how the outfit is worn.
   const clothingTags = dropImplied(CLOTHING_ORDER.flatMap((s) => scene.slots[s] ?? []), sayable)
   const states = clothingTags.filter(isClothingState)
   const worn = clothingTags.filter((t) => !isClothingState(t) && WORN_STATE_RE.test(t))
   const adjectives = states.filter((t) => OUTFIT_ADJECTIVES.has(t)).map((t) => OUTFIT_WORDING[t] ?? t.replace(/ clothes$/, ""))
   const beings = [...states.filter((t) => BEING_STATES[t]).map((t) => BEING_STATES[t]), ...elsewhere("being")]
   const showing = states.filter((t) => !OUTFIT_ADJECTIVES.has(t) && !BEING_STATES[t] && !bareState(t, "")).map((t) => (/cutout$/.test(t) ? withArticle(t) : t))
-  // "bare shoulders": the body, said with the outfit ("..., with her shoulders bare").
+  // "bare shoulders" is said with the outfit ("..., with her shoulders bare").
   const wornPhrases = [...worn.map((t) => wornState(t, p.possessive, phrases[t])), ...states.flatMap((t) => bareState(t, p.possessive) ?? [])]
   const garments: { tag: string; text: string }[] = []
   for (const tag of clothingTags) {
@@ -741,12 +672,10 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     beingList.length ? clause("subject", "is", `${is} ${joinList(beingList)}`) : "",
     showingList.length ? `The outfit shows ${joinList(showingList)}.` : "",
   ].filter(Boolean).join(" ")
-  // The main garments, for when the whole outfit does not fit the word budget: better than no outfit.
   const clothingShort = garmentList.length > 3 || (garmentList.length && wornList.length)
     ? noOne ? `The image shows ${joinList(garmentList.slice(0, 3))}.` : clause("someone", "wears", `${someoneWears} ${joinList(garmentList.slice(0, 3))}`)
     : ""
 
-  // Held and carried items, each said once (see describeItems).
   const holdsSomething = POSE_ORDER.some((s) => scene.slots[s]?.includes("holding"))
   const items = describeItems([...(scene.slots.weapon ?? []), ...(scene.slots.handheld ?? [])], p.possessive, sayable, (t) => nounPhrase(t) ?? withArticle(t), holdsSomething)
   const heldList = tidy(items.held, 2)
@@ -756,7 +685,7 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     looseList.length ? clause("subject", "has", `${has} ${joinList(looseList)}`) : "",
   ].filter(Boolean).join(" ")
 
-  // Pose, expression and gaze in one sentence.
+  // Pose, expression and gaze share one sentence.
   const statesOut: string[] = []
   const withs: string[] = []
   const extraFraming: string[] = []
@@ -766,18 +695,17 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   // A pair tag filed elsewhere ("clothed female nude male") already says what "clothed sex" would.
   const impliedElsewhere = impliedTags(Object.values(scene.slots).flat().filter((t): t is string => !!t))
   const poseTags = dropImplied([...POSE_ORDER.flatMap((s) => scene.slots[s] ?? []), ...(scene.slots.expression ?? [])], sayable).filter((t) => !impliedElsewhere.has(t))
-  // Acts with a known subject ("The man is performing oral sex on the woman"), one sentence per person.
+  // Acts with a known subject, one sentence per person.
   const acts = new Map<string, { role: Role; states: string[]; withs: string[] }>()
   for (const tag of poseTags) {
     if (tag === "holding" || RELATIONS.has(tag)) continue
-    // "embarrassed female": an adjective for that person, not "an embarrassed woman".
     if (gendered(tag, statesOut)) continue
     const phrased = phrases[tag]?.kind === "keep" ? undefined : phrases[tag]
-    // A phrase that needs more people than the picture has ("between two partners" with two women) describes another picture.
+    // A phrase needing more people than the picture has describes another picture.
     if (phrased && peopleNamed(phrased.text) > (roles?.count ?? 1)) { raw.push(tag); continue }
     // With several people, a pairing tag ("human on anthro": "an anthropomorphic partner") only says who is there.
     if (roles && phrased?.kind === "with" && onlyPartners(phrased.text)) continue
-    // Said of everyone, an act on someone else adds a person ("They are standing behind another person"): it is one of theirs.
+    // Said of everyone, an act on someone else would add a person: it is one of theirs.
     const asAct = roles && phrased && !phrased.who && namesPartner(phrased.text) ? { ...phrased, who: "doer" as const, partner: "anyone" as const } : phrases[tag]
     const act = roleAct(tag, asAct, roles)
     if (act) {
@@ -800,8 +728,7 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     if (!ruled) { raw.push(tag); continue }
     posed.push({ tag, kind: ruled.kind, text: ruled.text })
   }
-  // Two people can be one lying and one standing, but not both at once: poses one body
-  // cannot hold together go to different people ("One of them ..., and another ...").
+  // Poses one body cannot hold together go to different people ("One of them ..., and another ...").
   const groups = roles ? splitPoses(posed) : []
   const apart = new Set(groups.length > 1 && groups.length <= roles!.count ? groups.flat() : [])
   // A face is one person's: with a woman and a man, an expression the tags give to nobody is "one of them"'s.
@@ -835,9 +762,8 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     const verb = role.plural ? "are" : "is"
     const doing = tidy(done, 2)
     const extra = tidy(shown, 1)
-    // "One of the men" is nobody in particular: two of his acts may be two men's,
-    // so each is its own clause ("One of the men is A, one is B, and one is C"),
-    // but never more clauses than there are people: two women's three acts stay one sentence.
+    // "One of the men" is nobody in particular, so each act is its own clause ("..., one is B, and one is C"),
+    // but never more clauses than there are people.
     const pool = role.pool === "female" ? scene.girls : role.pool === "male" ? scene.boys : roles?.count ?? 0
     const clauses = [...doing.map((d) => `${verb} ${d}`), ...extra.map((e) => `${verb} shown with ${e}`)]
     if (!role.person && clauses.length > 1 && clauses.length <= pool) {
@@ -849,7 +775,6 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   })
   pose = [pose, faceSentence, posesApart, ...actSentences].filter(Boolean).join(" ")
 
-  // Setting.
   const sceneryTags = dropImplied([...(scene.slots.setting ?? []), ...(scene.slots.props ?? [])], sayable)
   const atmosphere = slot("atmosphere")
   const adverbs = sceneryTags.filter((t) => ADVERB_PLACES.has(t))
@@ -879,7 +804,6 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   }
   const setting = settingParts.join(" ")
 
-  // Lighting and effects.
   const lightingAdjectives = atmosphere.filter((t) => / lighting$/.test(t)).map((t) => t.slice(0, -9))
   const effects = atmosphere.filter((t) => EFFECTS_RE.test(t))
   const moodTags = atmosphere.filter((t) => !TIME_PHRASES[t] && !/ lighting$/.test(t) && !EFFECTS_RE.test(t))
@@ -903,7 +827,6 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     effectList.length ? `The image has ${joinList(effectList)}.` : "",
   ].filter(Boolean).join(" ")
 
-  // Camera.
   // A framing the angle already says goes ("a first-person view", "seen from a first-person point of view").
   const anglePhrases = scene.camera.angle.map((t) => anglePhrase(t, dictionary(t)?.text))
   const framings = [...dropImplied(scene.camera.framing, sayable).map((t) => framingPhrase(t, dictionary(t)?.text)), ...extraFraming]
@@ -917,11 +840,9 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
     ? `The image is ${framingText}${angle.length ? `, ${joinList(angle)}` : ""}.`
     : angle.length ? `The image is ${joinList(angle)}.` : ""
 
-  // Style (see style.ts), layout and other elements.
   const style = styleParts.sentence
   raw.push(...styleParts.raw)
-  // In a furry picture the animal tags are the people's own species ("arctic fox, canid,
-  // canine"), not more creatures: the most specific says what they are, the ranks say nothing more.
+  // In a furry picture the animal tags are the people's own species, not more creatures; taxon ranks say nothing.
   const sceneTags = [...scene.subjectTags, ...Object.values(scene.slots).flat()].filter((t): t is string => !!t)
   const furry = sceneTags.some((t) => FURRY_RE.test(t))
   const animalTags = slot("animal")

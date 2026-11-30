@@ -1,21 +1,10 @@
 /**
- * Output profiles. Each one turns a scene into the prompt format a model
- * family was trained on:
- *
- * - anima: tags for identity, body, outfit and background (Danbooru vocabulary
- *   is what Anima anchors on), followed by a short prose block for the
- *   subject, pose, expression and framing, which tags express poorly.
- *   Tag order follows the model card: safety, count, character, series,
- *   @artist, general tags.
- * - flux2: prose only, no quality or artist tags. By default it stays within
- *   BFL's recommended 30-80 words: lists are capped and whole sentences are
- *   dropped by priority (subject, action, outfit, place, body, light, camera,
- *   style). `maxWords: null` turns the limit off and keeps every detail.
- *   Krea 2 also wants full sentences and reads up to 512 tokens: same format.
- * - moss: the same prose with a longer budget. MOSS-Image was trained on VLM
- *   captions (long ones average ~235 tokens) and its prompt-enhancer skill asks
- *   for cohesive prose without quality tags; Danbooru tags and @artist work
- *   poorly there, so names are written out.
+ * Output profiles, one per model family:
+ * - anima: tags (in the model card's order: safety, count, character, series, @artist,
+ *   general) followed by a short prose block for what tags express poorly.
+ * - flux2: prose only, within BFL's recommended 80 words by default; sentences are dropped
+ *   by priority. Krea 2 reads the same format.
+ * - moss: the same prose with a longer budget, like MOSS-Image's long VLM captions.
  */
 import type { Scene, SceneSlot } from "./scene"
 import { describeScene, type PhraseDictionary, type SceneProse, type SubjectClause } from "./prose"
@@ -42,11 +31,8 @@ const ANIMA_TAG_SLOTS: SceneSlot[] = [
   "weapon", "handheld", "setting", "props", "atmosphere", "animal", "style", "layout",
 ]
 
-/**
- * "Random outfit" sentences, tied to the subject: "A blue cardigan ..." reads
- * "She wears a blue cardigan ...", "The outfit includes" reads "Her outfit includes".
- */
-export function outfitSentences(description: string | undefined, pronouns: Pronouns): string {
+/** "Random outfit" sentences tied to the subject: "A blue cardigan ..." -> "She wears a blue cardigan ...". */
+function outfitSentences(description: string | undefined, pronouns: Pronouns): string {
   const text = description?.trim()
   if (!text) return ""
   const Possessive = capitalize(pronouns.possessive)
@@ -82,7 +68,7 @@ export function renderAnima(scene: Scene, options: { qualityTags?: string[]; phr
     ...scene.unclassified,
   ].map(escapeTag)
 
-  // Prose: who, what they do, how it is framed. Anima wants at least two sentences.
+  // Anima wants at least two sentences.
   const sentences = [
     prose.identity ? `${capitalize(prose.identity)}.` : "",
     // Anima's card asks for each character to be described separately.
@@ -112,18 +98,15 @@ function sentencesOf(text: string): string[] {
 }
 
 /** BFL's recommended upper bound for a medium-length FLUX.2 prompt. */
-export const FLUX2_DEFAULT_MAX_WORDS = 80
+const FLUX2_DEFAULT_MAX_WORDS = 80
 /** About the length of MOSS-Image's long training captions (~235 tokens). */
-export const MOSS_DEFAULT_MAX_WORDS = 180
+const MOSS_DEFAULT_MAX_WORDS = 180
 
 export interface ProseOptions {
   /** Opening words ("An anime-style illustration"); defaults to what the style tags say (style.ts). */
   medium?: string
   phrases?: PhraseDictionary
-  /**
-   * Word budget. Defaults to the profile's own (FLUX2_DEFAULT_MAX_WORDS,
-   * MOSS_DEFAULT_MAX_WORDS); `null` turns the limit off and keeps every detail.
-   */
+  /** Defaults to the profile's own; `null` turns the limit off. */
   maxWords?: number | null
   /** "Random outfit" sentences, said instead of the outfit sentence built from tags. */
   outfitDescription?: string
@@ -150,23 +133,18 @@ const bagKinds = (text: string) => BAG_KINDS.filter(([, re]) => re.test(text)).m
 
 function renderProse(scene: Scene, options: ProseOptions, defaultMaxWords: number): RenderResult {
   const withDescription = renderProseWith(scene, options, defaultMaxWords, options.outfitDescription)
-  // An outfit cut to its first sentences reads as if the rest weren't worn:
-  // when the description doesn't fit whole, the tag-built outfit (every
-  // garment, less detail) is said instead.
+  // A cut outfit reads as if the rest weren't worn, so one that doesn't fit whole gives way to the tag-built one.
   if (!withDescription.outfitCut) return withDescription.result
   return renderProseWith(scene, options, defaultMaxWords, undefined).result
 }
 
 function renderProseWith(scene: Scene, options: ProseOptions, defaultMaxWords: number, outfitDescription: string | undefined) {
   const maxWords = options.maxWords === null ? Infinity : options.maxWords ?? defaultMaxWords
-  // Full detail when it fits, or when leaving out minor sentences is enough;
-  // otherwise cap every list first, then drop sentences.
-  // The outfit's own sentences replace the tag-built one.
+  // Full detail when it fits, or when leaving out minor sentences is enough; else cap lists, then drop sentences.
   const withOutfit = (p: SceneProse): SceneProse => {
     const outfit = outfitSentences(outfitDescription, p.pronouns)
     if (!outfit) return p
-    // The outfit's bag is already in its sentences: "She has a brown handbag." would say
-    // it twice. Only the same kind of bag goes; a held basket stays next to a handbag.
+    // A held bag of a kind the outfit already names would be said twice.
     const outfitBags = new Set(bagKinds(outfit))
     const held = outfitBags.size
       ? sentencesOf(p.held).filter((s) => !bagKinds(s).some((k) => outfitBags.has(k))).join(" ")
@@ -187,15 +165,12 @@ function renderProseWith(scene: Scene, options: ProseOptions, defaultMaxWords: n
   return { result: { text, rawTags: prose.raw, omitted: prose.omitted + sentences.length - kept.size }, outfitCut }
 }
 
-// Most clauses, and words, in one joined sentence: past that it reads as a list of lists.
 const MAX_JOINED_CLAUSES = 3
 const MAX_JOINED_WORDS = 30
 
 /**
- * Adjacent kept sentences about the same subject become one ("She has X,
- * wears Y, and holds Z.") rather than a run of "She ... She ...". It runs after
- * fitBudget on whole sentences, so what is said and what is left out stay the
- * same: two sentences joined have as many words, three have one fewer.
+ * Adjacent kept sentences about the same subject become one ("She has X, wears Y, and holds Z.").
+ * Runs after fitBudget, so joining never changes what is said.
  */
 function joinSameSubject(texts: string[], clauses: SubjectClause[]): string[] {
   const byText = new Map<string, SubjectClause>()
@@ -220,11 +195,7 @@ function joinSameSubject(texts: string[], clauses: SubjectClause[]): string[] {
   return out
 }
 
-/**
- * "She has X, wears Y, and holds Z, with W.": the comma before "and" parts the
- * clauses, as lists inside them have none. Two clauses need it only when the
- * first is a list ("has A, B and C, and wears D", but "has A and wears D").
- */
+/** "She has X, wears Y, and holds Z, with W."; two clauses take the comma only when the first is a list. */
 function joinedSentence(group: SubjectClause[]): string {
   if (group.length === 1) return group[0].text
   const last = group[group.length - 1]
@@ -235,15 +206,11 @@ function joinedSentence(group: SubjectClause[]): string {
 
 function proseSections(prose: SceneProse, medium: string): { id?: string; text: string; priority: number; short?: string }[] {
   const opening = prose.identity ? `${medium} of ${prose.identity}.` : `${medium}.`
-  // Output order reads naturally; `priority` decides what survives the budget.
-  // `short` stands in for a section's first sentence when that one does not fit.
+  // Output order reads naturally; `priority` decides what survives the budget, `short` replaces a first sentence that does not fit.
   return [
     { text: opening, priority: 0 },
-    // Who has which trait matters as much as who is there.
     { text: prose.characters.join(" "), priority: 0.5 },
-    // Unnamed people's own details ("The woman has large breasts") matter less than what is happening.
     { text: prose.people.join(" "), priority: 1.5 },
-    // A long pose sentence is cut to its first actions rather than lost.
     { text: prose.pose, priority: 1, short: prose.poseShort },
     { text: prose.body, priority: 4 },
     { id: "clothing", text: prose.clothing, priority: 2, short: prose.clothingShort },
@@ -259,11 +226,7 @@ function proseSections(prose: SceneProse, medium: string): { id?: string; text: 
 
 interface BudgetSentence { text: string; order: number; index: number; priority: number; words: number; short?: string; cut?: boolean }
 
-/**
- * Greedy by priority: a sentence that does not fit is skipped (or cut to its
- * short form, marked `cut`); a shorter later one may still fit. `sentences` stay
- * in output order.
- */
+/** Greedy by priority: a sentence that does not fit is skipped or cut to its short form; a later one may still fit. */
 function fitBudget(sections: { text: string; priority: number; short?: string }[], maxWords: number): { sentences: BudgetSentence[]; kept: Set<BudgetSentence> } {
   const sentences: BudgetSentence[] = sections.flatMap((section, order) =>
     sentencesOf(section.text).map((text, index) => ({ text, order, index, priority: section.priority, words: wordCount(text), short: index === 0 ? section.short : undefined })),
