@@ -2286,17 +2286,20 @@ export function sceneCandidates(pool: ScenePool, args: ScenePackArgs): SceneCand
   const selection = plan.pose?.selection ?? null
   return order.flatMap((id) => {
     const scene = f.sceneById.get(id)
-    if (!scene) return []
-    return [{
-      postId: id,
-      preview: scene.preview,
-      people: scene.people ? { girls: scene.people.girls, boys: scene.people.boys } : null,
-      hasPose: !selection || poseFit(scene, selection) === 'all',
-      preferred: preferred.has(id),
-      situation: f.situationOf.get(id),
-      ...(scene.invented ? { invented: true } : {}),
-    }]
+    return scene ? [candidateOf(scene, selection, preferred, f.situationOf.get(id))] : []
   })
+}
+
+function candidateOf(scene: Scene, selection: PoseSelection | null, preferred: ReadonlySet<number>, situation: string | undefined): SceneCandidate {
+  return {
+    postId: scene.postId,
+    preview: scene.preview,
+    people: scene.people ? { girls: scene.people.girls, boys: scene.people.boys } : null,
+    hasPose: !selection || poseFit(scene, selection) === 'all',
+    preferred: preferred.has(scene.postId),
+    situation,
+    ...(scene.invented ? { invented: true } : {}),
+  }
 }
 
 function axisCandidates(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: number): SceneCandidate[] {
@@ -2311,13 +2314,7 @@ function axisCandidates(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, cou
   for (const item of run.prompts) {
     const scene = item.donor ?? base
     list.push({
-      postId: scene.postId,
-      preview: scene.preview,
-      people: scene.people ? { girls: scene.people.girls, boys: scene.people.boys } : null,
-      hasPose: !selection || poseFit(scene, selection) === 'all',
-      preferred: preferred.has(scene.postId),
-      situation: situationOf.get(scene.postId),
-      ...(scene.invented ? { invented: true } : {}),
+      ...candidateOf(scene, selection, preferred, situationOf.get(scene.postId)),
       axisRole: item.donor ? 'donor' : 'base',
       ...(item.donor && isLibraryDonor(item.donor) ? { outfitId: item.donor.outfitId } : {}),
     })
