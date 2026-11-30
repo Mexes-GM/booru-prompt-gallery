@@ -17,9 +17,9 @@ import { isWebKitOnly } from "./setup-steps"
 import { normalizeComfyUrl } from "./url"
 
 // The address check lives in ./url so settings code can use it without this client.
-export { DEFAULT_COMFY_PORT, normalizeComfyUrl } from "./url"
+export { normalizeComfyUrl } from "./url"
 
-export const DEFAULT_TIMEOUT_MS = 8000
+const DEFAULT_TIMEOUT_MS = 8000
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 

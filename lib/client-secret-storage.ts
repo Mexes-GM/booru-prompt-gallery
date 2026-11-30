@@ -1,20 +1,8 @@
 /**
- * Encrypted client-side storage helper for sensitive values (API keys, tokens).
- *
- * Threat model: this protects against casual plaintext exposure — anyone
- * glancing at localStorage/sessionStorage in DevTools, a browser-storage
- * backup/sync tool, or a log accidentally capturing storage contents no
- * longer sees the raw key. It does NOT protect against an attacker who can
- * already execute arbitrary JS in the page (a real XSS): that attacker can
- * call the same `crypto.subtle` APIs and decrypt anything this module can.
- * There is no user-supplied master password in this app, so there is no
- * secret an XSS payload couldn't also reach. Defense against that class of
- * attack is CSP / not having an XSS in the first place, not client storage
- * encryption — see hooks/use-llm-settings.ts's security-model comment.
- *
- * This exists to satisfy the "don't store secrets in clear text" bar (CodeQL
- * js/clear-text-storage-of-sensitive-data) with a real encryption step,
- * rather than reversible obfuscation like base64.
+ * AES-GCM encryption for secrets kept in browser storage (API keys, tokens). It guards
+ * against casual plaintext exposure (DevTools, storage backups, logs), not against XSS:
+ * script in the page can decrypt anything this module can. It meets CodeQL's
+ * clear-text-storage rule with real encryption rather than base64.
  */
 
 const ENCRYPTION_KEY_STORAGE = "_cst_k"
@@ -35,13 +23,7 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return bytes
 }
 
-/**
- * Gets (or lazily creates) the AES-GCM key used to encrypt values in this
- * browser profile. The raw key material is persisted in localStorage as a
- * non-extractable-looking blob under a separate key so it survives across
- * sessionStorage-scoped values (which are cleared on tab close) — the key
- * itself is not treated as a "remembered" user preference.
- */
+/** The key lives in localStorage, so it outlives sessionStorage-scoped values. */
 async function getOrCreateKey(): Promise<CryptoKey> {
   if (cachedKeyPromise) return cachedKeyPromise
 
@@ -56,10 +38,8 @@ async function getOrCreateKey(): Promise<CryptoKey> {
         localStorage.setItem(ENCRYPTION_KEY_STORAGE, bytesToBase64(raw))
       }
     } catch {
-      // Storage unavailable (private mode, quota, etc.) — use an ephemeral
-      // in-memory key. Values encrypted this way won't survive a reload,
-      // which degrades gracefully (caller sees decryption fail and treats
-      // it as "no stored value").
+      // No storage: an in-memory key. After a reload decryption fails, which callers
+      // read as "nothing stored".
       raw = crypto.getRandomValues(new Uint8Array(32))
     }
     return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])

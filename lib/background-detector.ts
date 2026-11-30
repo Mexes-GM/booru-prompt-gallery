@@ -6,9 +6,7 @@ import { extractColorsFromTags, getDominantColor, getCoherentBackgroundColors, g
 import { splitCommaSeparatedTags } from "./utils/tag-utils";
 import { selectDetailedPreset, type BackgroundContext, type MatchStrictness } from "./background-context";
 
-// ─── Expanded Background Tag Detection ──────────────────────────────────────
-
-export const SIMPLE_BG_TAGS = new Set([
+const SIMPLE_BG_TAGS = new Set([
   // Color backgrounds (all BACKGROUND_COLORS + more)
   "white background", "black background", "grey background", "gray background",
   "blue background", "red background", "green background", "yellow background",
@@ -27,8 +25,7 @@ export const SIMPLE_BG_TAGS = new Set([
   "no background", "empty background", "blank background",
 ]);
 
-// Massively expanded detailed background keywords (200+ Danbooru tags)
-export const DETAILED_BG_KEYWORDS = [
+const DETAILED_BG_KEYWORDS = [
   // Sky & celestial
   "scenery", "landscape", "sky", "cloud", "clouds", "cloudy sky",
   "blue sky", "starry sky", "night sky", "moon", "full moon", "crescent moon",
@@ -84,22 +81,16 @@ export const DETAILED_BG_KEYWORDS = [
   "vending machine", "poster", "graffiti", "mural",
 ];
 
-// ─── New: Background Remove Granularity ────────────────────────────────────
-
-
 export interface BackgroundAnalysis {
   type: 'simple' | 'detailed' | 'mixed' | 'unknown';
   backgroundTags: string[];
 }
 
+const isSimpleBgTag = (lowerTag: string) => SIMPLE_BG_TAGS.has(lowerTag) || lowerTag.endsWith(' background');
+
 export function isBackgroundTag(tag: string): boolean {
   const lowerTag = tag.toLowerCase().trim();
-  
-  if (SIMPLE_BG_TAGS.has(lowerTag)) return true;
-  if (lowerTag.endsWith(' background')) return true;
-  if (DETAILED_BG_KEYWORDS.includes(lowerTag)) return true;
-  
-  return false;
+  return isSimpleBgTag(lowerTag) || DETAILED_BG_KEYWORDS.includes(lowerTag);
 }
 
 export function analyzeBackground(tags: string[]): BackgroundAnalysis {
@@ -109,29 +100,11 @@ export function analyzeBackground(tags: string[]): BackgroundAnalysis {
 
   for (const tag of tags) {
     const lowerTag = tag.toLowerCase().trim();
-    
-    let isBg = false;
-    let isSimple = false;
-    let isDetailed = false;
-    
-    // Simple background detection: explicit set OR ends with 'background'
-    if (SIMPLE_BG_TAGS.has(lowerTag) || lowerTag.endsWith(' background') || lowerTag === 'monochrome') {
-      hasSimple = true;
-      isBg = true;
-      isSimple = true;
-    }
-    
-    // Detailed background detection: keyword match
-    if (DETAILED_BG_KEYWORDS.includes(lowerTag)) {
-      hasDetailed = true;
-      isBg = true;
-      isDetailed = true;
-    }
-    
-    // Store with classification metadata via extended string (backward-compatible)
-    if (isBg) {
-      backgroundTags.push(tag);
-    }
+    const isSimple = isSimpleBgTag(lowerTag);
+    const isDetailed = DETAILED_BG_KEYWORDS.includes(lowerTag);
+    hasSimple ||= isSimple;
+    hasDetailed ||= isDetailed;
+    if (isSimple || isDetailed) backgroundTags.push(tag);
   }
 
   let type: BackgroundAnalysis['type'] = 'unknown';
@@ -142,24 +115,20 @@ export function analyzeBackground(tags: string[]): BackgroundAnalysis {
   return { type, backgroundTags };
 }
 
-// ─── New: Classify a tag as simple or detailed background ──────────────────
-function isSimpleBgTag(tag: string): boolean {
-  const lowerTag = tag.toLowerCase().trim();
-  return SIMPLE_BG_TAGS.has(lowerTag) || lowerTag.endsWith(' background') || lowerTag === 'monochrome';
+/** Appends the tags not already present (case-insensitive), in order. */
+function appendMissing(target: string[], additions: readonly string[]) {
+  additions.forEach(rt => {
+    if (!target.some(t => t.toLowerCase() === rt.toLowerCase())) {
+      target.push(rt);
+    }
+  });
 }
 
-function isDetailedBgTag(tag: string): boolean {
-  const lowerTag = tag.toLowerCase().trim();
-  return DETAILED_BG_KEYWORDS.includes(lowerTag) && !isSimpleBgTag(tag);
-}
-
-// ─── Expanded: Random Background Options ──────────────────────────────────
 export interface RandomBackgroundOptions {
   patternsEnabled?: boolean;
   includeGradients?: boolean;
 }
 
-// ─── New: Procedural Gradient Generation ──────────────────────────────────
 const COOL_GRADIENT_COMBOS: [string, string][] = [
   ["blue", "purple"], ["blue", "cyan"], ["blue", "pink"],
   ["purple", "pink"], ["purple", "orange"], ["pink", "orange"],
@@ -196,7 +165,6 @@ function generateGradientBackground(
   return [`${combo[0]} background`, `${combo[1]} background`, style];
 }
 
-// ─── Core Processing ────────────────────────────────────────────────────────
 export function processBackgroundTags(
   tags: string[],
   mode: BackgroundMode,
@@ -206,10 +174,9 @@ export function processBackgroundTags(
   detailedBackgroundsList?: string[][],
   seed?: number,
   /**
-   * Scene context for 'detailed_random'. Derive it ONCE per post (see
-   * deriveBackgroundContext) and pass the same value to every pipeline
-   * rendering that post, or the pure and display copies can disagree on which
-   * background they picked. Omitted = the old uniform-random behaviour.
+   * Scene context for 'detailed_random': derive it once per post and pass the same value
+   * to every pipeline rendering that post, or they can pick different backgrounds.
+   * Omitted = uniform random.
    */
   context?: BackgroundContext,
   /** How strictly the context above gates the pick. Defaults to 'balanced'. */
@@ -217,22 +184,15 @@ export function processBackgroundTags(
 ): string[] {
   if (mode === 'keep') return tags;
 
-  // Deterministic RNG when a seed is provided (e.g. post.id) so that the same
-  // card always yields the same random background, and so that independent
-  // callers (pure vs. display pipelines) produce IDENTICAL output. Falls back
-  // to Math.random when no seed is given.
+  // Seeded (post id) so a card always gets the same background in every pipeline.
   const rng: () => number = seed !== undefined ? seededRandom(seed) : Math.random;
 
   const analysis = analyzeBackground(tags);
 
-  // Early return if no background tags detected AND mode isn't force_simple/random
   if (analysis.backgroundTags.length === 0 && !['force_simple', 'remove_all', 'random', 'detailed_random'].includes(mode)) return tags;
 
-  // Filter out background tags based on granularity
   let newTags: string[];
-  
   if (mode === 'remove_all' || mode === 'force_simple' || mode === 'random' || mode === 'detailed_random') {
-    // Full removal + scenery filter
     const backgroundTagSet = new Set(analysis.backgroundTags);
     newTags = tags.filter(tag => !backgroundTagSet.has(tag));
     newTags = newTags.filter(tag => classifyTag(tag, tagOverrides) !== 'scenery');
@@ -240,46 +200,29 @@ export function processBackgroundTags(
     newTags = [...tags];
   }
 
-  // If forcing simple, inject the replacement tags
   if (mode === 'force_simple') {
-    const replTags = splitCommaSeparatedTags(replacementTags);
-    replTags.forEach(rt => {
-      if (!newTags.some(t => t.toLowerCase() === rt.toLowerCase())) {
-        newTags.push(rt);
-      }
-    });
+    appendMissing(newTags, splitCommaSeparatedTags(replacementTags));
   }
 
-  // Detailed random mode: generate unique detailed background
   if (mode === 'detailed_random' && detailedBackgroundsList && detailedBackgroundsList.length > 0) {
     const pickedTags = selectDetailedPreset(detailedBackgroundsList, context, rng, matchStrictness);
-    pickedTags?.forEach(rt => {
-      if (!newTags.some(t => t.toLowerCase() === rt.toLowerCase())) {
-        newTags.push(rt);
-      }
-    });
+    if (pickedTags) appendMissing(newTags, pickedTags);
   }
 
-  // Random mode: generate unique backgrounds per card
   if (mode === 'random') {
     const generatedTags: string[] = [];
-    
-    // 1. Color Theory Detection
+
+    // A color coherent with the post's own, then maybe a gradient, then a pattern or medium.
     const colors = extractColorsFromTags(newTags);
     const dominantColor = getDominantColor(colors);
     const coherentColors = getCoherentBackgroundColors(dominantColor);
-    
-    // Pick a random coherent color
     const pickedColor = getRandomElement(coherentColors, rng);
-    
-    // Base background tag
     if (pickedColor) {
       generatedTags.push(`${pickedColor} background`);
     } else {
       generatedTags.push("simple background");
     }
 
-    // 2. Gradient check
     if (randomOptions?.includeGradients !== false) {
       const gradient = generateGradientBackground(dominantColor, rng);
       if (gradient) {
@@ -287,7 +230,6 @@ export function processBackgroundTags(
       }
     }
 
-    // 3. Pattern or medium
     if (randomOptions?.patternsEnabled && rng() > 0.5) {
       const pattern = getRandomElement(BACKGROUND_DICTIONARY.patterns, rng);
       if (pattern) generatedTags.push(pattern);
@@ -296,14 +238,7 @@ export function processBackgroundTags(
       if (medium) generatedTags.push(medium);
     }
 
-    // Ensure we don't exceed 3 tags
-    const finalGenerated = generatedTags.slice(0, 3);
-    
-    finalGenerated.forEach(rt => {
-      if (!newTags.some(t => t.toLowerCase() === rt.toLowerCase())) {
-        newTags.push(rt);
-      }
-    });
+    appendMissing(newTags, generatedTags.slice(0, 3));
   }
 
   return newTags;

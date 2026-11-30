@@ -22,7 +22,7 @@ export const BRIDGE_PUBLISH_STEP =
   "In ComfyUI, click Use in Booru Prompt Gallery in the top bar, next to Run, or find it in the File menu."
 
 /** The add-on's id in the ComfyUI registry (comfy-cli and Manager). */
-export const BRIDGE_REGISTRY_ID = "comfyui-booru-prompt-gallery"
+const BRIDGE_REGISTRY_ID = "comfyui-booru-prompt-gallery"
 
 /** Install with comfy-cli. */
 export const BRIDGE_CLI_COMMAND = `comfy node install ${BRIDGE_REGISTRY_ID}`

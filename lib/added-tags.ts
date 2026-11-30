@@ -1,42 +1,29 @@
 /**
- * Loader for the "added tags" dataset: for each Danbooru post, the clothing,
- * scenery and framing tags its image shows but the post isn't tagged with
- * (https://huggingface.co/datasets/Mexes/danbooru-added-tags, CC BY 4.0).
+ * Loader for the "added tags" dataset: per Danbooru post, the clothing, scenery and
+ * framing tags its image shows but the post lacks
+ * (https://huggingface.co/datasets/Mexes/danbooru-added-tags, CC BY 4.0). Imported
+ * dynamically only; any failure leaves the prompt as it was.
  *
- * Layout: `tags.json` is the list of tag names (a tag's id is its position)
- * and `shards/<floor(block/1000)>/<block>.json`, with block = floor(id/1000),
- * maps `String(id - block*1000)` to that post's tag ids. A post with no added
- * tags is absent; a block with no posts doesn't exist (404).
+ * `tags.json` lists the names (id = position); `shards/<floor(block/1000)>/<block>.json`,
+ * block = floor(id/1000), maps `String(id - block*1000)` to tag ids. Empty blocks 404.
  *
- * This module is only imported dynamically (see hooks/use-dataset-tags.ts), so
- * none of it ships in the initial bundle. Everything is best-effort: any
- * failure leaves the card's prompt as it was.
+ * Cached per block in memory (shared by concurrent cards) and 30 days in IndexedDB. The Hub
+ * sends no Cache-Control and rate-limits per IP: at most 6 requests at once, nothing for
+ * 5 minutes after a 429, other failures remembered a minute per block.
  *
- * Caching, from cheapest to most expensive:
- * - memory: one promise per block for the whole page, so concurrent cards on
- *   the same block share one request;
- * - IndexedDB: tags.json and every block fetched in the last 30 days, capped
- *   (oldest evicted), so a return visit makes no requests at all;
- * - network: at most 6 requests at a time. The Hub sends no Cache-Control, so
- *   the browser cache can't be relied on, and it rate-limits per IP: after a
- *   429 nothing is requested for 5 minutes. Other failures are remembered for a
- *   minute per block so cards that remount don't retry in a loop.
- *
- * The Hub's resolve URL redirects to a URL holding the dataset's commit. Blocks
- * record that commit; a block from a newer commit than the cached tags.json
- * refreshes tags.json once, and if the list changed, cached blocks are dropped
- * (their ids point into the old list).
+ * Blocks record the dataset commit from the resolved URL; one newer than the cached
+ * tags.json refreshes it once, dropping cached blocks if the list changed.
  */
 
 export const DEFAULT_ADDED_TAGS_URL = "https://huggingface.co/datasets/Mexes/danbooru-added-tags/resolve/main"
 /** Highest post id the dataset covers. */
-export const ADDED_TAGS_MAX_POST_ID = 11_581_021
+const ADDED_TAGS_MAX_POST_ID = 11_581_021
 
 export const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
-export const MAX_CACHED_BLOCKS = 1500
-export const MAX_CONCURRENT_REQUESTS = 6
+const MAX_CACHED_BLOCKS = 1500
+const MAX_CONCURRENT_REQUESTS = 6
 export const RATE_LIMIT_PAUSE_MS = 5 * 60 * 1000
-export const FAILURE_RETRY_MS = 60 * 1000
+const FAILURE_RETRY_MS = 60 * 1000
 
 type BlockData = Record<string, number[]>
 
@@ -70,11 +57,11 @@ export function resolveBaseUrl(raw: string | undefined): string {
   return trimmed || DEFAULT_ADDED_TAGS_URL
 }
 
-export function isCoveredPostId(postId: number): boolean {
+function isCoveredPostId(postId: number): boolean {
   return Number.isInteger(postId) && postId >= 1 && postId <= ADDED_TAGS_MAX_POST_ID
 }
 
-export function blockOf(postId: number): number {
+function blockOf(postId: number): number {
   return Math.floor(postId / 1000)
 }
 
@@ -261,7 +248,7 @@ function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 /** IndexedDB store (same pattern as lib/pack/pool-cache.ts); null where IndexedDB is unavailable. */
-export function createIndexedDbStore(now: () => number = Date.now): AddedTagsStore | null {
+function createIndexedDbStore(now: () => number = Date.now): AddedTagsStore | null {
   if (typeof indexedDB === "undefined") return null
   let dbPromise: Promise<IDBDatabase | null> | null = null
   const openDb = () => {

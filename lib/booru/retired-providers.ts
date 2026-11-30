@@ -27,7 +27,7 @@ export function canonicalProvider(provider: string): string {
 }
 
 /** An image URL on a retired provider's CDN, moved to its replacement's; other URLs unchanged. */
-export function migrateRetiredImageUrl(url: string): string {
+function migrateRetiredImageUrl(url: string): string {
   if (!url) return url
   try {
     const parsed = new URL(url)
