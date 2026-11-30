@@ -32,14 +32,11 @@ interface InteractivePromptProps {
   imageTags?: readonly string[]
 }
 
-/** Hint on tags that the added-tags dataset put in the prompt. */
 const IMAGE_TAG_HINT = "Added from the image, not on the original post"
 
 const matchKey = (text: string) => text.replace(/\\/g, "").replace(/_/g, " ").toLowerCase().trim()
 
-// Right-click to copy only exists with a mouse, so the hint is offered (as a
-// description, not part of the tag's name) on fine-pointer devices only.
-// One shared media query for every tag on the page.
+// Right-click to copy needs a mouse: the hint is offered on fine pointers only.
 const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)"
 const subscribeFinePointer = (onChange: () => void) => {
   const mq = window.matchMedia(FINE_POINTER_QUERY)
@@ -49,12 +46,8 @@ const subscribeFinePointer = (onChange: () => void) => {
 const getFinePointer = () => window.matchMedia(FINE_POINTER_QUERY).matches
 const getFinePointerServer = () => false
 
-const buildPrompt = (tags: TagData[]): string => {
-  return tags.map(tag => {
-    if (tag.weight === 1.0) return tag.text
-    return `(${tag.text}:${tag.weight.toFixed(1)})`
-  }).join(", ")
-}
+const buildPrompt = (tags: TagData[]): string =>
+  tags.map(tag => (tag.weight === 1.0 ? tag.text : `(${tag.text}:${tag.weight.toFixed(1)})`)).join(", ")
 
 export const InteractivePrompt = React.memo(function InteractivePrompt({
   initialPrompt,
@@ -75,30 +68,18 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
       setTags([])
       return
     }
-    const splitTags = initialPrompt.split(',').filter(t => t.trim())
-
-    // Use shared parser
-    const parsed = splitTags.map((t, i) => {
+    const parsed = initialPrompt.split(',').filter(t => t.trim()).map((t, i) => {
       const { text, weight } = parseTagString(t)
-      return {
-        id: `tag-${i}-${text}`,
-        text,
-        weight
-      }
+      return { id: `tag-${i}-${text}`, text, weight }
     })
     setTags(parsed)
   }, [initialPrompt])
 
   const handleCommit = useCallback((id: string, newWeight: number) => {
     setTags(prevTags => {
-      const nextTags = prevTags.map(t => {
-        if (t.id !== id) return t
-        return { ...t, weight: newWeight }
-      })
+      const nextTags = prevTags.map(t => (t.id === id ? { ...t, weight: newWeight } : t))
       onUpdate(buildPrompt(nextTags))
-      if (onWeightChange) {
-        onWeightChange(id.replace(/^tag-\d+-/, ''), newWeight)
-      }
+      onWeightChange?.(id.replace(/^tag-\d+-/, ''), newWeight)
       return nextTags
     })
   }, [onUpdate, onWeightChange])
@@ -111,9 +92,7 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
     onPromoteToGlobal?.(tagText, weight)
   }, [onPromoteToGlobal])
 
-  // Roving tabindex: the prompt is one Tab stop (the last tag that had focus)
-  // and the arrow keys move between its tags, so a card's prompt costs one
-  // Tab instead of one per tag on the way to its Copy button.
+  // Roving tabindex: the prompt is one Tab stop and the arrow keys move between tags.
   const [activeIndex, setActiveIndex] = useState(0)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tabStopIndex = activeIndex < tags.length ? activeIndex : 0
@@ -123,8 +102,7 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
   }, [])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    // Keys pressed inside a tag's popover bubble here through the React tree
-    // (it's portaled); only the tags themselves move the focus.
+    // Keys from a tag's (portaled) popover bubble here too; only tags move focus.
     const target = e.target as HTMLElement
     if (!target.hasAttribute("data-prompt-tag")) return
     const items = Array.from(containerRef.current?.querySelectorAll<HTMLElement>("[data-prompt-tag]") ?? [])
@@ -153,9 +131,7 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
     >
       <TooltipProvider>
         {tags.map((tag, i) => {
-          // Check if this tag is globally weighted
-          // Only consider it "Global" (purple) if the weight is NOT 1.0
-          // A global weight of 1.0 is treated as "pass-through" or "neutral"
+          // A global weight of 1.0 is neutral, not "global".
           const globalVal = globalWeights[tag.text.toLowerCase()]
           const isGlobal = globalVal !== undefined && globalVal !== 1.0
 
@@ -205,13 +181,11 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
 interface PromptTagProps {
   tag: TagData
   index: number
-  /** The one tag of the prompt that Tab lands on. */
   isTabStop: boolean
   onFocusTag: (index: number) => void
   onCommit: (id: string, weight: number) => void
   isEditable: boolean
   isGlobal: boolean
-  /** Added from the image by the added-tags dataset. */
   fromImage?: boolean
   onPromoteTag?: (text: string, weight: number) => void
   canPromote?: boolean
@@ -236,7 +210,6 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
   const copyTag = useCallback(async () => {
     try {
       await copyText(tag.text)
-      
       track('dynamic_tag_copied')
 
       if (triggerRef.current) {
@@ -255,7 +228,6 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
     }
   }, [tag.text])
 
-  // Sync draft weight when tag changes externally
   useEffect(() => {
     setDraftWeight(tag.weight)
   }, [tag.weight])
@@ -264,12 +236,8 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
     setIsOpen(open)
     if (open) {
       track('dynamic_tag_clicked')
-    }
-    if (!open) {
-      // Commit on close
-      if (draftWeight !== tag.weight) {
-        onCommit(tag.id, draftWeight)
-      }
+    } else if (draftWeight !== tag.weight) {
+      onCommit(tag.id, draftWeight)
     }
   }
 
@@ -280,21 +248,16 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
     })
   }
 
-  // Determine what text to show: live draft if open, stable prop if closed
-  // We use tag.weight (committed) for the trigger text to prevent layout shift (dancing) while editing
+  // The committed weight, not the draft, so the text doesn't shift while editing.
   const currentWeight = tag.weight
-  const showWeight = currentWeight !== 1.0
-  const currentText = showWeight ? `(${tag.text}:${currentWeight})` : tag.text
-  // Display-only: unescape booru parens/brackets (e.g. "\(alien stage\)" -> "(alien stage)").
-  // The copied/committed value keeps the escapes (currentText / tag.text) for correct prompt syntax.
+  const isModified = currentWeight !== 1.0
+  const isHeavy = currentWeight > 1.0
+  const currentText = isModified ? `(${tag.text}:${currentWeight})` : tag.text
+  // Display-only unescape of booru parens/brackets; copied values keep the escapes.
   const displayText = currentText.replace(/\\([()[\]])/g, "$1")
   const spokenText = tag.text.replace(/\\([()[\]])/g, "$1")
   const copyHint = finePointer ? "Right-click to copy" : undefined
 
-  const isModified = currentWeight !== 1.0
-  const isHeavy = currentWeight > 1.0
-
-  // Text colors
   let textClass = "text-foreground"
   if (isGlobal) {
     textClass = "text-primary-text font-medium"
@@ -304,7 +267,6 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
       : "text-destructive-text font-medium"
   }
 
-  // Backgrounds
   let bgClass = "hover:bg-muted"
   if (isOpen) {
     bgClass = "bg-muted shadow-sm ring-1 ring-ring/20 font-semibold"
@@ -336,9 +298,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
               : { scale: 1 }
           }
           transition={{ duration: 0.45, ease: "easeOut" }}
-          onClick={(e) => {
-            e.stopPropagation()
-          }}
+          onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -347,8 +307,6 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault()
-              // Let Radix PopoverTrigger handle the keyboard interaction
-              // Radix automatically adds click handlers when using asChild
               handleOpenChange(!isOpen)
             }
           }}
@@ -443,10 +401,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 hover:text-info-text hover:bg-info-soft"
-                onClick={() => {
-                  setDraftWeight(1.0)
-                  // Keep open
-                }}
+                onClick={() => setDraftWeight(1.0)}
                 disabled={draftWeight === 1.0}
                 aria-label="Reset weight"
                 title="Reset weight"
@@ -467,16 +422,8 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                         : "text-primary-text hover:text-primary-text hover:bg-primary/10"
                     )}
                     onClick={() => {
-                      // If currently global, toggle OFF by setting weight to 1.0 (which removes it in the handler)
-                      // If NOT global, toggle ON by setting weight to current draftWeight
-                      let targetWeight = isGlobal ? 1.0 : draftWeight
-
-                      // UX Enhancement: If user promotes a tag that is currently 1.0, 
-                      // assume they want to increase it to 1.1 to make it visible/active as a global weight
-                      if (!isGlobal && targetWeight === 1.0) {
-                        targetWeight = 1.1
-                      }
-
+                      // 1.0 removes the global weight; promoting a 1.0 tag sets 1.1 so it shows.
+                      const targetWeight = isGlobal ? 1.0 : draftWeight === 1.0 ? 1.1 : draftWeight
                       onPromoteTag?.(tag.text, targetWeight)
                       setIsOpen(false)
                     }}
@@ -502,7 +449,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 <Copy className="h-3 w-3 mr-2" />
                 Copy tag
               </Button>
-              
+
               {onSearchTag && (
                 <Button
                   variant="ghost"

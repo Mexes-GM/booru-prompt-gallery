@@ -18,7 +18,6 @@ import {
     CommandInput,
     CommandItem,
     CommandList,
-    CommandSeparator,
 } from "@/components/ui/command"
 import {
     Dialog,
@@ -61,7 +60,6 @@ export function SaveFavoriteButton({
     const [isCreating, setIsCreating] = useState(false)
     const lowMotion = useLowMotion()
 
-    // Modal state
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [newFolderName, setNewFolderName] = useState("")
     const [newFolderIcon, setNewFolderIcon] = useState<string>("Folder")
@@ -85,14 +83,8 @@ export function SaveFavoriteButton({
         setIsCreating(false)
     }
 
-    const handleSelectFolder = (folderId: string | null) => {
-        onToggleFavorite(folderId)
-        // Multi-select behavior: we do not close the popover
-    }
-
     return (
         <div className={`flex items-stretch shadow-sm rounded-full ${className}`}>
-            {/* Main Action Button */}
             <Button
                 variant="secondary"
                 className={`touch-hit touch-hit-up relative rounded-none rounded-l-full h-8 px-2.5 transition-all ${isFavorited
@@ -118,7 +110,6 @@ export function SaveFavoriteButton({
                 </motion.div>
             </Button>
 
-            {/* Board Selector */}
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <Button
@@ -128,9 +119,7 @@ export function SaveFavoriteButton({
                             : "bg-background/80 hover:bg-background/95 text-muted-foreground hover:text-foreground border-border/50"
                             }`}
                         aria-label="Choose favorite folders"
-                        onClick={(e) => {
-                            e.stopPropagation()
-                        }}
+                        onClick={(e) => e.stopPropagation()}
                     >
                         <motion.div
                             whileHover={lowMotion ? undefined : { y: 2 }}
@@ -154,13 +143,13 @@ export function SaveFavoriteButton({
                         folders={folders}
                         selectedFolderIds={selectedFolderIds}
                         isFavorited={isFavorited}
-                        onSelectFolder={handleSelectFolder}
+                        // Multi-select: picking a folder keeps the popover open.
+                        onSelectFolder={onToggleFavorite}
                         onOpenCreateModal={handleOpenCreateModal}
                     />
                 </PopoverContent>
             </Popover>
 
-            {/* Create Folder Modal */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="sm:max-w-[400px]">
                     <DialogHeader>
@@ -179,24 +168,22 @@ export function SaveFavoriteButton({
                         <div className="flex flex-col gap-2">
                             <Label>Icon</Label>
                             <div className="grid grid-cols-8 gap-2 mt-1">
-                                {Object.keys(iconMap).map(iconName => {
-                                    return (
-                                        <motion.div
-                                            key={iconName}
-                                            whileHover={lowMotion ? undefined : { scale: 1.1 }}
-                                            whileTap={{ scale: 0.9 }}
+                                {Object.keys(iconMap).map(iconName => (
+                                    <motion.div
+                                        key={iconName}
+                                        whileHover={lowMotion ? undefined : { scale: 1.1 }}
+                                        whileTap={{ scale: 0.9 }}
+                                    >
+                                        <Button
+                                            variant={newFolderIcon === iconName ? "default" : "outline"}
+                                            size="icon"
+                                            className={`h-9 w-9 w-full ${newFolderIcon === iconName ? "bg-mode-favorites hover:bg-mode-favorites/90 text-mode-favorites-foreground border-none shadow-md" : ""}`}
+                                            onClick={() => setNewFolderIcon(iconName)}
                                         >
-                                            <Button
-                                                variant={newFolderIcon === iconName ? "default" : "outline"}
-                                                size="icon"
-                                                className={`h-9 w-9 w-full ${newFolderIcon === iconName ? "bg-mode-favorites hover:bg-mode-favorites/90 text-mode-favorites-foreground border-none shadow-md" : ""}`}
-                                                onClick={() => setNewFolderIcon(iconName)}
-                                            >
-                                                {renderIcon(iconName, { className: "h-4 w-4" })}
-                                            </Button>
-                                        </motion.div>
-                                    )
-                                })}
+                                            {renderIcon(iconName, { className: "h-4 w-4" })}
+                                        </Button>
+                                    </motion.div>
+                                ))}
                             </div>
                         </div>
                     </div>
@@ -254,60 +241,21 @@ function FolderPopoverContent({
                 </CommandEmpty>
                 <CommandItem value="clear-hover" className="hidden" aria-hidden="true" />
                 <CommandGroup heading="All folders">
-                    <CommandItem
+                    <FolderOption
                         value="Uncategorized"
+                        isSelected={selectedFolderIds.length === 0 && isFavorited}
                         onSelect={() => onSelectFolder(null)}
-                        className={`flex items-center gap-2 cursor-pointer py-1.5 rounded-md m-0.5 transition-colors 
-                                        ${selectedFolderIds.length === 0 && isFavorited ? "bg-primary/15 text-primary-text hover:bg-primary/25 data-[selected=true]:bg-primary/25" : "hover:bg-accent hover:text-accent-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"}
-                                    `}
-                    >
-                        <div className={`w-6 h-6 rounded-md flex items-center justify-center ${selectedFolderIds.length === 0 && isFavorited ? "bg-primary/20" : "bg-muted"}`}>
-                            <Folder className={`h-3 w-3 ${selectedFolderIds.length === 0 && isFavorited ? "text-primary-text" : "text-muted-foreground"}`} />
-                        </div>
-                        <span className="flex-1 font-medium text-xs">Uncategorized</span>
-                        <AnimatePresence>
-                            {selectedFolderIds.length === 0 && isFavorited && (
-                                <motion.div
-                                    initial={{ scale: 0.95, opacity: 0 }}
-                                    animate={{ scale: 1, opacity: 1 }}
-                                    exit={{ scale: 0.95, opacity: 0 }}
-                                    transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                                >
-                                    <Check className="h-3 w-3 text-primary-text" />
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </CommandItem>
-                    {folders.map((folder) => {
-                        const isSelected = selectedFolderIdSet.has(folder.id) && isFavorited;
-                        return (
-                            <CommandItem
-                                key={folder.id}
-                                value={folder.name}
-                                onSelect={() => onSelectFolder(folder.id)}
-                                className={`flex items-center gap-2 cursor-pointer py-1.5 rounded-md m-0.5 transition-colors 
-                                                ${isSelected ? "bg-primary/15 text-primary-text hover:bg-primary/25 data-[selected=true]:bg-primary/25" : "hover:bg-accent hover:text-accent-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"}
-                                            `}
-                            >
-                                <div className={`w-6 h-6 rounded-md flex items-center justify-center ${isSelected ? "bg-primary/20" : "bg-muted"}`}>
-                                    {renderIcon(folder.icon, { className: `h-3 w-3 ${isSelected ? "text-primary-text" : "text-muted-foreground"}` })}
-                                </div>
-                                <span className="flex-1 font-medium text-xs truncate">{folder.name}</span>
-                                <AnimatePresence>
-                                    {isSelected && (
-                                        <motion.div
-                                            initial={{ scale: 0.95, opacity: 0 }}
-                                            animate={{ scale: 1, opacity: 1 }}
-                                            exit={{ scale: 0.95, opacity: 0 }}
-                                            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                                        >
-                                            <Check className="h-3 w-3 text-primary-text" />
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
-                            </CommandItem>
-                        );
-                    })}
+                    />
+                    {folders.map((folder) => (
+                        <FolderOption
+                            key={folder.id}
+                            value={folder.name}
+                            icon={folder.icon}
+                            isSelected={selectedFolderIdSet.has(folder.id) && isFavorited}
+                            onSelect={() => onSelectFolder(folder.id)}
+                            truncate
+                        />
+                    ))}
                 </CommandGroup>
             </CommandList>
             <div className="p-1 border-t">
@@ -315,14 +263,51 @@ function FolderPopoverContent({
                     size="sm"
                     variant="ghost"
                     className="w-full h-8 rounded-md justify-start flex items-center gap-2 text-xs font-semibold"
-                    onClick={() => {
-                        onOpenCreateModal(searchQuery) /* pre-fill */
-                    }}
+                    onClick={() => onOpenCreateModal(searchQuery)}
                 >
                     <Plus className="h-3 w-3" />
                     Create folder
                 </Button>
             </div>
         </Command>
+    )
+}
+
+function FolderOption({
+    value,
+    icon,
+    isSelected,
+    onSelect,
+    truncate = false,
+}: {
+    value: string
+    icon?: string | null
+    isSelected: boolean
+    onSelect: () => void
+    truncate?: boolean
+}) {
+    return (
+        <CommandItem
+            value={value}
+            onSelect={onSelect}
+            className={`flex items-center gap-2 cursor-pointer py-1.5 rounded-md m-0.5 transition-colors ${isSelected ? "bg-primary/15 text-primary-text hover:bg-primary/25 data-[selected=true]:bg-primary/25" : "hover:bg-accent hover:text-accent-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"}`}
+        >
+            <div className={`w-6 h-6 rounded-md flex items-center justify-center ${isSelected ? "bg-primary/20" : "bg-muted"}`}>
+                {renderIcon(icon, { className: `h-3 w-3 ${isSelected ? "text-primary-text" : "text-muted-foreground"}` })}
+            </div>
+            <span className={`flex-1 font-medium text-xs${truncate ? " truncate" : ""}`}>{value}</span>
+            <AnimatePresence>
+                {isSelected && (
+                    <motion.div
+                        initial={{ scale: 0.95, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.95, opacity: 0 }}
+                        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                    >
+                        <Check className="h-3 w-3 text-primary-text" />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </CommandItem>
     )
 }
