@@ -1,12 +1,6 @@
 /**
- * Plain vs. detailed background coherence for Pack Mode. A generated prompt
- * shouldn't say "white background" and also put the character in a classroom,
- * next to a table, or under fireworks.
- *
- * Location-vs-location is already covered by the slot constraints
- * (scenery:setting allows one tag per prompt); this adds what they miss:
- * a plain background against scenery props, sky/weather elements, and scene
- * tags whose slot isn't known.
+ * Plain vs. detailed background coherence: a prompt shouldn't say "white background" and also place the
+ * character in a classroom or under fireworks. Complements the slot constraints (one scenery:setting per prompt).
  */
 import { getTagSlotFromOverrides } from "../tag-taxonomy"
 import { isBackgroundTag } from "../background-detector"
@@ -21,13 +15,11 @@ const SKY_EXACT = new Set([
   "moon", "full moon", "crescent moon", "sun", "sunset", "sunrise", "aurora", "rainbow", "horizon", "rain",
 ])
 
-/** "white background", "simple background", "gradient background"… — a backdrop with no scene. */
 export function isPlainBackgroundTag(tag: string): boolean {
   const t = tag.toLowerCase().replace(/_/g, " ").trim()
   return t === "monochrome background" || PLAIN_BACKGROUND_RE.test(t)
 }
 
-/** A tag that puts the character somewhere: a location, scenery props, sky/weather. */
 export function isSceneTag(tag: string, tagOverrides?: Record<string, string>): boolean {
   const t = tag.toLowerCase().replace(/_/g, " ").trim()
   if (isPlainBackgroundTag(t)) return false
@@ -39,12 +31,7 @@ export function isSceneTag(tag: string, tagOverrides?: Record<string, string>): 
   return false
 }
 
-/**
- * A tag about the picture's surroundings, plain or not: location, props, sky,
- * weather, light, and any background ("white background", "blurry background").
- * A tag with a known slot outside scenery counts only when it names a background,
- * so "sun hat" or "star earrings" never do.
- */
+/** A tag about the picture's surroundings, plain or not. A known slot outside scenery counts only when it names a background ("sun hat" never does). */
 export function isEnvironmentTag(tag: string, tagOverrides?: Record<string, string>): boolean {
   const t = tag.toLowerCase().replace(/_/g, " ").trim()
   if (t.endsWith(" background") || isPlainBackgroundTag(t)) return true
@@ -53,7 +40,6 @@ export function isEnvironmentTag(tag: string, tagOverrides?: Record<string, stri
   return isSceneTag(t, tagOverrides) || SKY_RE.test(t)
 }
 
-/** True when `candidate` would pair a plain backdrop with a scene (either way round). */
 export function conflictsWithBackground(
   candidate: string,
   existingTags: readonly string[],

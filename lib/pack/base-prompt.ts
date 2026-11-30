@@ -1,11 +1,4 @@
-/**
- * Classifies a free-text pasted prompt into Pack Mode's tag-category buckets
- * — the "From my prompt" base (see the design spec
- * `docs/superpowers/specs/2026-09-27-pack-mode-simplification-design.md` §3).
- * Produces the exact same shape `classifyPostForPack` does for a base card,
- * so the rest of usePackMode (lockedTags, axis toggles) treats both bases
- * identically.
- */
+/** Classifies a pasted prompt into Pack Mode's tag-category buckets, in the same shape `classifyPostForPack` gives a base card. */
 import type { TagCategory } from '../tag-classifier'
 import { classifyTags } from '../tag-classifier'
 import { splitCommaSeparatedTags } from '../utils/tag-utils'

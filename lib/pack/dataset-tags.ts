@@ -1,16 +1,8 @@
 /**
- * Pack Mode's side of the added-tags dataset: Danbooru posts in the pool get
- * the clothing, scenery and framing tags their image shows but they aren't
- * tagged with, appended to their tag_string. Everything downstream (slot
- * classification, scene permanence, blocked themes, conflict resolution,
- * cleaning) then reads them like the post's own tags.
- *
- * The pool cache (pool-cache.ts) keeps the posts as fetched; tags are added
- * when the pool is read, so turning the setting off leaves no trace in it.
- *
- * The network never holds a pack up: prefetchPoolDatasetTags waits at most a
- * time budget, then the pack is built with whatever arrived. Requests still in
- * flight finish in the background and serve the next pack.
+ * Pack Mode's side of the added-tags dataset: Danbooru posts in the pool get the clothing, scenery and framing tags
+ * their image shows but aren't tagged with, appended to tag_string so everything downstream reads them as the post's own.
+ * Tags are added when the pool is read (the pool cache keeps posts as fetched), so turning the setting off leaves no trace.
+ * The network never holds a pack up: prefetchPoolDatasetTags waits at most a time budget; late requests serve the next pack.
  */
 import type { BooruPost } from "../booru/types"
 import { peekDatasetTags, requestDatasetTags, wantsDatasetTags, type DatasetTagsFetcher } from "../dataset-tags-cache"
@@ -37,15 +29,10 @@ export function withDatasetTags(post: BooruPost, tags: readonly string[] | undef
   return { ...post, tag_string: post.tag_string ? `${post.tag_string} ${extra.join(" ")}` : extra.join(" ") }
 }
 
-// One enriched copy per post object and tag list, so repeated reads of the
-// pool hand out the same objects (memoized consumers stay put).
+// One enriched copy per post object and tag list, so memoized consumers get stable objects.
 const enrichedCopies = new WeakMap<BooruPost, { tags: readonly string[]; post: BooruPost }>()
 
-/**
- * The pool with dataset tags added to every post that has some loaded already.
- * Never requests anything; with the setting off or on another booru it returns
- * `posts` untouched.
- */
+/** The pool with dataset tags added to every post that has some loaded. Never requests; with the setting off or on another booru it returns `posts` untouched. */
 export function enrichPoolPosts(
   posts: BooruPost[],
   enabled: boolean,
@@ -72,12 +59,9 @@ export function enrichPoolPosts(
 }
 
 /**
- * Asks for the dataset tags of the pool's posts not loaded yet (up to
- * POOL_DATASET_MAX_POSTS, in pool order) and resolves once they're all in or
- * `budgetMs` has passed, whichever comes first. Resolves at once with the
- * setting off, on another booru, or when every post is already known; requests
- * during a rate-limit pause fail straight away, so it doesn't wait then either.
- * Resolves to how many posts were looked up in time.
+ * Asks for the dataset tags of the pool's posts not loaded yet (up to POOL_DATASET_MAX_POSTS, in pool order); resolves when
+ * all are in or `budgetMs` passes. Resolves at once when disabled, on another booru or all known; requests during a
+ * rate-limit pause fail fast. Resolves to how many posts were looked up in time.
  */
 export async function prefetchPoolDatasetTags(
   posts: BooruPost[],

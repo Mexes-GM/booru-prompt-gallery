@@ -1,12 +1,7 @@
 /**
- * Invented scenes: scenes the scene model (lib/scene-model/) writes for the
- * pack's character, added to the pool next to the real posts.
- *
- * Each one becomes a post-shaped donor (negative id, `_invented`, no image)
- * whose tag_string is the generated scene, so it goes through exactly what a
- * real post goes through: extraction by slot, permanence, the block list,
- * the conflict resolver and the cleaner. What the pool learns from its posts
- * (how many carry a tag, which tags are names) comes from real posts only.
+ * Invented scenes: scenes the scene model (lib/scene-model/) writes for the pack's character, added to the pool next
+ * to real posts as post-shaped donors (negative id, `_invented`, no image) so they go through the same extraction,
+ * permanence, block list, resolver and cleaner. What the pool learns from its posts (tag counts, names) comes from real posts only.
  */
 import type { BooruPost } from '../../booru/types'
 import { normalizeTagForPack } from '../pack-generator'
@@ -19,18 +14,13 @@ const INVENTED_SCENES_SHARE = 0.25
 export const MIN_INVENTED_SCENES = 8
 export const MAX_INVENTED_SCENES = 30
 
-/** How many invented scenes a pool of `realPosts` posts gets. */
 export function inventedSceneCount(realPosts: number): number {
   return Math.min(MAX_INVENTED_SCENES, Math.max(MIN_INVENTED_SCENES, Math.round(INVENTED_SCENES_SHARE * realPosts)))
 }
 
 export const isInventedPost = (post: Pick<BooruPost, '_invented'>): boolean => post._invented === true
 
-/**
- * The rating of each of `count` scenes: the pack's ratings shared out as the
- * real posts are (largest remainder), or the lowest allowed rating when no
- * post has one of them.
- */
+/** The rating of each of `count` scenes: the pack's ratings shared out as the real posts are (largest remainder), or the lowest allowed rating when no post has one. */
 export function ratingPlan(postRatings: readonly string[], allowed: readonly SceneRating[], count: number): SceneRating[] {
   if (count <= 0 || allowed.length === 0) return []
   const counts = new Map<SceneRating, number>(allowed.map((r) => [r, 0]))
@@ -78,11 +68,7 @@ export function bodyTraits(identity: readonly string[]): string[] {
   return BODY_RULES.filter(([, test]) => tags.some(test)).map(([name]) => name).slice(0, 4)
 }
 
-/**
- * The series of the pack's characters: the base card's copyright field when there is
- * one, else the series most of the pool's posts with one of the characters list
- * (at least half of them).
- */
+/** The series of the pack's characters: the base card's copyright field, else the series at least half of the pool's posts with one of the characters list. */
 export function seriesOf(cardCopyrights: string | undefined, posts: readonly BooruPost[], characters: readonly string[]): string[] {
   const own = (cardCopyrights ?? '').split(/\s+/).filter(Boolean)
   if (own.length > 0) return own.slice(0, 3)
@@ -100,7 +86,6 @@ export function seriesOf(cardCopyrights: string | undefined, posts: readonly Boo
   return best && best[1] * 2 >= withCharacter ? [best[0]] : []
 }
 
-/** Booru spelling: spaces become underscores. */
 const fieldTag = (tag: string) => tag.trim().replace(/\s+/g, '_')
 
 export interface InventedSceneSpec {
@@ -109,10 +94,7 @@ export interface InventedSceneSpec {
   people: string[]
 }
 
-/**
- * The model's conditions for one scene of the pack. `characters` and `series` are
- * the pack's (booru names); none means an original character.
- */
+/** The model's conditions for one scene; `characters` and `series` are the pack's (booru names), none meaning an original character. */
 export function inventedSceneSpec(input: {
   rating: SceneRating
   people: PackPeople
@@ -137,11 +119,7 @@ export function inventedSceneSpec(input: {
 
 let nextInventedId = -1
 
-/**
- * An invented scene as a post: negative id (never a real post's), no image or
- * link, the count tags first, then the scene. The characters and series it was
- * written for fill the typed fields, as a real post of them would.
- */
+/** An invented scene as a post: negative id (never a real post's), no image or link, count tags first; its characters and series fill the typed fields. */
 export function inventedPost(spec: InventedSceneSpec, tags: readonly string[]): BooruPost {
   const id = nextInventedId--
   const conditions = spec.conditions

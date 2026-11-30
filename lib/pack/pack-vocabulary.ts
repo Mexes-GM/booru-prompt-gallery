@@ -1,12 +1,7 @@
 /**
- * Pack Mode's tag vocabulary (`/pack-vocabulary.json`, built from the tags
- * database): the most-used approved
- * tags of each taxonomy slot with their post counts. It tops up sparse pools
- * (usePackAxisFallbacks) and says how common a tag is anywhere, which is what
- * tells a character's own traits from what everyone has (characterTagBaseline).
- *
- * Fetched once and cached, like the tag relations: synchronous code reads it
- * through loadedPackVocabulary() once it's in.
+ * Pack Mode's tag vocabulary (`/pack-vocabulary.json`): the most-used approved tags of each taxonomy slot with post
+ * counts. Tops up sparse pools (usePackAxisFallbacks) and says how common a tag is (characterTagBaseline).
+ * Fetched once and cached; synchronous code reads it through loadedPackVocabulary().
  */
 
 /** [tag, post_count, nsfw flag]. */
@@ -17,7 +12,6 @@ export type PackVocabulary = Record<string, VocabularyEntry[]>
 let loaded: PackVocabulary | null = null
 let loading: Promise<PackVocabulary | null> | null = null
 
-/** The vocabulary once loaded, else null. */
 export function loadedPackVocabulary(): PackVocabulary | null {
   return loaded
 }
@@ -51,12 +45,7 @@ export function setLoadedPackVocabulary(vocabulary: PackVocabulary | null): void
   loaded = vocabulary
 }
 
-/**
- * How common each tag is on pictures of one person: its post count over the
- * count of `solo`, capped at 1. A character's traits are measured on their solo
- * posts, so this is the rate to hold them against. Tags too rare for the
- * vocabulary are absent: the caller treats them as rare.
- */
+/** How common each tag is on one person's pictures: post count over `solo`'s, capped at 1. Tags too rare for the vocabulary are absent (callers treat them as rare). */
 export type TagBaseline = ReadonlyMap<string, number>
 
 const baselines = new WeakMap<PackVocabulary, TagBaseline | null>()
@@ -76,7 +65,6 @@ export function tagBaselineOf(vocabulary: PackVocabulary | null): TagBaseline | 
   return out
 }
 
-/** The baseline of the loaded vocabulary, or null before it loads. */
 export function loadedTagBaseline(): TagBaseline | null {
   return tagBaselineOf(loaded)
 }

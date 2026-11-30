@@ -39,7 +39,6 @@ export interface Situation {
   previews: string[]
 }
 
-/** How many people (by gender) the scenes of a pack must have. */
 export interface PackPeople {
   girls: number
   boys: number
@@ -60,45 +59,31 @@ export interface ScenePoolStats {
   incompatible: number
   scenes: number
   situations: number
-  /** Composition the scenes were filtered to and where it came from. */
   composition: PackPeople | null
   compositionSource: 'identity' | 'option' | 'pool' | 'none'
   /** Every exact composition among the scenes that passed the quality threshold, most scenes first. */
   compositions: Array<{ people: PackPeople; scenes: number }>
-  /** Of `scenes`, how many are invented (lib/pack/scene/invented.ts). */
   invented: number
 }
 
 export interface ScenePool {
   scenes: Scene[]
-  /**
-   * Every scene that passed the quality threshold, of any composition (`stats.compositions` counts
-   * them): where a requested pose looks for its compositions (poseCompositions). Missing in pools
-   * built by hand; `scenes` then stands in.
-   */
+  /** Every scene that passed the quality threshold, of any composition: where a requested pose looks for its compositions. Missing in hand-built pools; `scenes` then stands in. */
   allScenes?: Scene[]
-  /** Largest first, "other" last. */
   situations: Situation[]
   stats: ScenePoolStats
 }
 
 export type ScenePoolContext = Omit<SceneContext, 'poolSupport' | 'poolPlace' | 'poolSources' | 'poolShare' | 'looksLikeName'> & {
   minStateTags?: number
-  /** Tags of the character; its people-count tags (`1girl`, `solo`) decide which scenes fit. */
   identity?: readonly string[]
   /** Composition to use when the identity declares no count. Without it, the most frequent one of the pool. */
   people?: PackPeople
-  /**
-   * Work kept from earlier pools of the same source (createScenePoolCache): a post whose scene
-   * would come out the same is not read again. The pool is the same with or without it.
-   */
+  /** Work kept from earlier pools of the same source (createScenePoolCache): unchanged posts are not re-read. The pool is identical with or without it. */
   cache?: ScenePoolCache
 }
 
-/**
- * People of a pack from the count tags of its identity: `1girl, solo` is one girl and no
- * boys, `1girl, 1boy` one of each. Null when the identity declares no count, or an open one.
- */
+/** People of a pack from its identity's count tags ("1girl, 1boy" is one of each). Null when none is declared, or an open one. */
 export function compositionOfIdentity(identity: readonly string[]): PackPeople | null {
   let girls = 0
   let boys = 0
@@ -120,7 +105,6 @@ function wordSuffixes(tag: string): string[] {
   return words.map((_, i) => words.slice(i).join(' '))
 }
 
-/** Exact compositions of `scenes` with their scene counts, most scenes first (ties keep first-seen order). */
 export function compositionsOf(scenes: readonly Scene[]): Array<{ people: PackPeople; scenes: number }> {
   const counts = new Map<string, { people: PackPeople; scenes: number }>()
   for (const scene of scenes) {
@@ -137,9 +121,7 @@ export function buildScenePool(posts: BooruPost[], poolCtx: ScenePoolContext): S
   const { cache, ...ctx } = poolCtx
   cache?.startBuild(posts.length)
   const minState = ctx.minStateTags ?? DEFAULT_MIN_STATE_TAGS
-  // Invented scenes go through every step, but only real posts are counted and only real
-  // posts are evidence of what a tag is (support, names, places): a scene the model
-  // wrote must not vouch for a tag.
+  // Invented scenes go through every step but are not counted and are not evidence of what a tag is (support, names, places).
   const real = (list: readonly BooruPost[]) => list.filter((post) => !isInventedPost(post)).length
   const stats: ScenePoolStats = {
     posts: real(posts), blocked: 0, notIllustration: 0, nearDuplicates: 0, unextractable: 0, belowQuality: 0,
@@ -218,18 +200,12 @@ export function buildScenePool(posts: BooruPost[], poolCtx: ScenePoolContext): S
 }
 
 /**
- * Situations: groups a person would make by hand (standing, sitting, lying, from behind,
- * close-up, holding an umbrella, an act). Candidate tags say how the body is or what it
- * does (the pose slots), how the picture is framed, or what is held ("holding umbrella").
- * Not candidates: a bare "holding", and the source's theme (a tag at least SITUATION_THEME_SHARE of
- * the scenes carry tells none of them apart). Measured on real pools, leaving the gesture
- * or physiological slots out made "other" much larger and cut posture variety, so they
- * stay candidates; they never name a group (situationName) unless they say what happens. Each candidate scores
- * (unassigned scenes that have it) x ln(N / scenes of the pool that have it). The best tag
- * makes a situation with its unassigned scenes; this repeats until no tag covers
- * MIN_SITUATION_SHARE of the pool or MAX_SITUATIONS exist, first with what happens in the
- * scenes, then with framings for the scenes left. The rest is "other".
- * Deterministic: ties go to the tag seen first.
+ * Situations: groups a person would make by hand (posture, framing, what is held, an act). Candidates are the pose slots,
+ * framings and "holding X", not a bare "holding" nor the source's theme (a tag on SITUATION_THEME_SHARE of the scenes tells
+ * none apart). Gesture and physiological slots stay candidates (dropping them inflated "other" and cut posture variety)
+ * but only name a group when they say what happens. Greedy: the tag with the best (unassigned scenes with it) x
+ * ln(N / scenes with it) makes a situation, until none covers MIN_SITUATION_SHARE or MAX_SITUATIONS exist; actions
+ * first, then framings. The rest is "other". Ties go to the tag seen first.
  */
 export function groupSituations(scenes: Scene[], overrides: Record<string, string> = {}): Situation[] {
   const isCandidate = (tag: string) => {
@@ -298,18 +274,15 @@ function toSituation(id: string, label: string[], members: Scene[]): Situation {
   }
 }
 
-/** Slots of the tags that make a group: how the body is or what it does. */
 const KEY_SLOTS = new Set(['pose:posture', 'pose:kinetic', 'pose:combat', 'pose:interaction', 'pose:physiological', 'pose:gesture'])
 /** Slots that can name a group: those, and a hand gesture as the second word. */
 const DESCRIPTIVE_SLOTS = new Set(['pose:posture', 'pose:kinetic', 'pose:combat', 'pose:interaction', 'pose:gesture'])
 /** Camera tags that are a framing ("from above", "upper body"), not a gaze or an effect. */
 const FRAMING_RE = /^(from (above|below|behind|side|the side)|upper body|lower body|full body|cowboy shot|portrait|close-up|wide shot|dutch angle|head out of frame|feet out of frame|pov)$/
-/** What a scene's character holds: "holding umbrella" groups, a bare "holding" doesn't. */
 const HELD_RE = /^holding .+/
 /** Verbs that only mean something with their object. */
 const BARE_VERBS = new Set(['holding', 'carrying', 'riding', 'wielding'])
 
-/** Tags of a scene that can make or name its group. */
 const situationTags = (scene: Scene): string[] => [
   ...scene.units.skeleton,
   ...scene.units.camera,
@@ -326,19 +299,13 @@ function overlaps(a: string, b: string): boolean {
   return wa.includes(wb) || wb.includes(wa)
 }
 
-/** Tags of the group by how many of its scenes carry them, most first (ties keep first-seen order). */
 function byFrequency(members: Scene[], pick: (scene: Scene) => string[]): string[] {
   const counts = new Map<string, number>()
   for (const scene of members) new Set(pick(scene)).forEach((tag) => counts.set(tag, (counts.get(tag) ?? 0) + 1))
   return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([tag]) => tag)
 }
 
-/**
- * A situation's readable name: what happens in it (posture, action, interaction,
- * gesture), then its framing, then its location. The tag that grouped the scenes
- * leads when it is one of those; an effect or a symbol ("sweat", "squeans") never
- * names a group. Two tags at most, and not a name an earlier group already has.
- */
+/** A situation's readable name: posture, action, interaction or gesture, then framing, then location. Two tags at most, and not a name an earlier group has. */
 function situationName(
   members: Scene[],
   tag: string,
@@ -359,7 +326,6 @@ function situationName(
   const leads = DESCRIPTIVE_SLOTS.has(slotOf(tag) ?? '') || FRAMING_RE.test(tag) || HELD_RE.test(tag)
   const candidates = Array.from(new Set([...(leads ? [tag] : []), ...descriptive, ...framing, ...setting].filter(usable)))
   if (candidates.length === 0) return [tag]
-  // The group's own tag leads; the second word adds something it doesn't already say.
   const pairs: string[][] = []
   candidates.forEach((a, i) => {
     candidates.slice(i + 1).forEach((b) => {

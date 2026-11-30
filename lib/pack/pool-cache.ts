@@ -1,12 +1,7 @@
 /**
- * Persistent, growing cache of the posts Pack Mode samples from — one entry
- * per source (provider + rating + search tags), kept in IndexedDB so that
- * reopening Pack Mode on a known source is instant and every session adds a
- * few new posts on top instead of starting from zero.
- *
- * Only the tag fields sampling needs are stored, plus the small preview's URL
- * (the scenes engine shows each prompt's source post), so a post is ~1-2 KB. Everything here is best-effort: private windows, blocked
- * storage or quota errors just behave like an empty cache.
+ * Persistent, growing cache of the posts Pack Mode samples from: one IndexedDB entry per source (provider + rating +
+ * search tags), so reopening a known source is instant. Only the tag fields sampling needs are stored, plus the preview
+ * URL (~1-2 KB a post). Best-effort: private windows, blocked storage or quota errors behave like an empty cache.
  */
 import type { BooruPost, BooruProvider } from "../booru/types"
 
@@ -25,8 +20,7 @@ interface SlimPost {
   c: string
   m?: string
   r: string
-  /** Copyright and artist tags, so sampling can leave them out. Absent on
-   *  posts saved before they were stored; a re-fetch replaces those. */
+  /** Copyright and artist tags. Absent on posts saved before they were stored; a re-fetch replaces those. */
   p?: string
   a?: string
   /** Image size, for per-prompt resolution. Absent on older entries, same as p/a. */
@@ -124,19 +118,14 @@ export async function loadPoolCache(key: string): Promise<BooruPost[]> {
     const record = await requestToPromise<CacheRecord | undefined>(
       db.transaction(STORE, "readonly").objectStore(STORE).get(key)
     )
-    // Posts saved before previews were stored would show no picture: they're left
-    // out, and seeding fetches fresh copies of them as the pool fills up again.
+    // Posts saved before previews were stored would show no picture: left out; seeding refetches them.
     return record ? record.posts.filter((p) => p.v !== undefined).map(fromSlim) : []
   } catch {
     return []
   }
 }
 
-/**
- * Merges `posts` into the source's cached posts (new ones first, deduped by
- * id, capped), bumps its recency, then evicts the oldest sources over the cap.
- * Returns how many posts the source now holds.
- */
+/** Merges `posts` into the source's cached posts (new first, deduped by id, capped), bumps its recency, evicts the oldest sources over the cap. Returns how many posts the source now holds. */
 export async function savePoolCache(key: string, posts: BooruPost[]): Promise<number> {
   try {
     const db = await openDb()

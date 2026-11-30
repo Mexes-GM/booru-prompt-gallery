@@ -1,15 +1,11 @@
 /**
- * A requested garment or place as a condition (SceneRequests.conditions): every prompt meets it with
- * a variant of its own. The variant comes, in order, from the prompt's scene when it already meets
- * it, from another scene (a donor) that lends the part of its outfit or its place that meets it,
- * from an outfit of the library, and last from the tag as typed.
+ * A requested garment or place as a condition (SceneRequests.conditions): every prompt meets it with a variant of its own,
+ * taken in order from the prompt's scene when it already meets it, from a donor scene that lends the part of its outfit
+ * or its place, from an outfit of the library, and last from the tag as typed.
  *
- * What a donor lends for a garment is the part of its outfit the garment takes: the tags of the body
- * slots the garment occupies (its own and those the taxonomy says it can't share a prompt with,
- * SLOT_CONSTRAINTS) and the qualified forms of the garment. The rest of the outfit stays the
- * scene's. What the picture shows of the body goes with the clothes of the torso: when the lent part
- * covers the torso (an outfit, a top or a bottom), the donor's exposure comes with it; otherwise the
- * scene keeps its own. A place is lent whole.
+ * A donor lends the part of its outfit the garment takes: tags of the body slots the garment occupies (SLOT_CONSTRAINTS)
+ * and qualified forms of the garment. When the lent part covers the torso (outfit, top or bottom) the donor's exposure
+ * comes with it; otherwise the scene keeps its own. A place is lent whole.
  *
  * Pure; the pack is built in scene-pack.ts.
  */
@@ -31,7 +27,6 @@ export function slotsTakenBy(tag: string, overrides: Record<string, string>): st
   return constraint && constraint.maxCount === 1 ? [slot, ...(constraint.incompatibleWith ?? [])] : []
 }
 
-/** The part of an outfit some garments take, and whether it covers the torso. */
 export interface GarmentRegion {
   garments: readonly string[]
   /** Clothing slots the garments occupy (one-piece slots and their incompatible ones; a headwear's own slot). */
@@ -40,14 +35,11 @@ export interface GarmentRegion {
   torso: boolean
 }
 
-/** Every clothing slot of the taxonomy. */
 export const CLOTHING_SLOTS: ReadonlySet<string> = new Set(['clothing:outfit', 'clothing:top', 'clothing:bottom', 'clothing:underwear', 'clothing:legwear', 'clothing:footwear', 'clothing:headwear', 'clothing:eyewear', 'clothing:accents'])
 
 /**
- * The region of `garments`: every slot each takes (slotsTakenBy), plus the own slot of a garment of
- * a one-piece slot that isn't a body slot (headwear, eyewear). A garment of a slot that holds several
- * (accessories) takes no slot: only its own qualified forms are its part. A garment of the outfit
- * slot (a dress, a uniform, a swimsuit) is the whole outfit: its region is every clothing slot.
+ * The region of `garments`: every slot each takes (slotsTakenBy), plus the own slot of a one-piece non-body slot (headwear,
+ * eyewear). A garment of a multi-item slot (accessories) takes no slot. An outfit-slot garment (dress, uniform) is the whole outfit.
  */
 export function garmentRegion(garments: readonly string[], overrides: Record<string, string>): GarmentRegion {
   const slots = new Set<string>()
@@ -62,11 +54,7 @@ export function garmentRegion(garments: readonly string[], overrides: Record<str
   return { garments, slots, torso: Array.from(slots).some((slot) => TORSO_SLOTS.has(slot)) }
 }
 
-/**
- * True when `tag` of an outfit belongs to `region`: its slot is one the region takes, it is a form
- * of one of the garments ("white bikini"), or, for a region of the torso, it is a clothing tag
- * without a slot (whose part of the body nothing says).
- */
+/** True when `tag` of an outfit belongs to `region`: its slot is one the region takes, it is a form of a garment, or (torso region) it is a clothing tag without a slot. */
 export function inRegion(tag: string, region: GarmentRegion, overrides: Record<string, string>): boolean {
   if (region.garments.some((garment) => isQualifiedVariant(tag, garment))) return true
   const info = getTagSlotFromOverrides(tag, overrides)
@@ -76,16 +64,10 @@ export function inRegion(tag: string, region: GarmentRegion, overrides: Record<s
 
 /** Words of a clothing tag that name a part or a detail of a garment, or clothes in general, not a garment. */
 const DETAIL_WORDS = new Set(['sleeve', 'collar', 'lapel', 'button', 'cutout', 'neckline', 'strap', 'hem', 'frill', 'trim', 'pocket', 'zipper', 'halter', 'clothes', 'clothing', 'print'])
-/** Cut and exposure words filed with the garments ("off shoulder", "halterneck", "sleeveless"). */
 const CUT_RE = /^(off[- ]shoulder|halterneck|highleg|backless|.+less)$/
 const stem = (word: string) => (word.endsWith('ies') ? `${word.slice(0, -3)}y` : word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word)
 
-/**
- * True for a tag filed with the garments that isn't a piece someone wears: exposure and cut
- * ("bare shoulders", "sleeveless", "off shoulder"), a detail of a garment ("long sleeves", "sailor
- * collar"), clothes in general ("see-through clothes", "striped clothes"). The same notion the bench's
- * contradiction measure uses.
- */
+/** True for a tag filed with the garments that isn't a piece someone wears: exposure and cut, a garment detail, clothes in general. Same notion as the bench's contradiction measure. */
 function isGarmentDetail(tag: string): boolean {
   if (/^(bare|no) /.test(tag) || CUT_RE.test(tag)) return true
   return tag.split(/[ -]/).some((word) => DETAIL_WORDS.has(stem(word)))
@@ -97,27 +79,21 @@ function isPieceOf(tag: string, garment: string): boolean {
   return tag.split(' ').some((word) => stem(word) === head)
 }
 
-/** The head word of a garment tag, as garments are compared: "white apron" -> "apron", "pleated skirts" -> "skirt". */
 const garmentHead = (tag: string): string => stem(tag.slice(tag.lastIndexOf(' ') + 1))
 
 /**
- * Share of the outfits wearing a garment of the outfit slot (a uniform, a maid outfit) that must carry
- * a piece (by head word) for it to be one of the garment's own pieces rather than a layer over it.
- * Measured on the theme posts of 26 garments (ENG-7): every core piece of a costume is at 30 % or more
- * (school uniform's serafuku 30, police uniform's skirt 42, santa costume's dress 50, maid's apron 71,
- * playboy bunny's leotard 83), and every layer seen over a swimsuit or a dress is below it (a jacket
- * over a bikini 15, a shirt over a one-piece swimsuit 28).
+ * Share of the outfits wearing an outfit-slot garment that must carry a piece (by head word) for it to be the garment's own
+ * piece rather than a layer over it. Measured on 26 garments: core pieces of a costume are at 30 % or more (school uniform's
+ * serafuku 30, maid's apron 71), layers over a swimsuit or dress below it (jacket over a bikini 15, shirt over a swimsuit 28).
  */
 const PIECE_SHARE = 0.3
 /** Outfits that must wear the garment before its pieces are measured: with fewer, it has none. */
 export const MIN_PIECE_SUPPORT = 10
 
 /**
- * The pieces of a garment of the outfit slot, measured on `outfits` (the outfit units of the scenes a
- * pack has, its donors included): the head words of the outfit, top and bottom garments that at least
- * PIECE_SHARE of the outfits wearing it (or a form of it) carry. A costume is its pieces: a maid
- * outfit's apron and dress, a school uniform's shirt and skirt. Empty for a garment of another slot,
- * or with fewer than MIN_PIECE_SUPPORT outfits wearing it.
+ * The pieces of an outfit-slot garment, measured on `outfits` (the scenes a pack has, donors included): head words of
+ * outfit, top and bottom garments that at least PIECE_SHARE of the outfits wearing it carry (a maid outfit's apron and
+ * dress). Empty for another slot or with fewer than MIN_PIECE_SUPPORT outfits wearing it.
  */
 export function garmentPieces(garment: string, outfits: ReadonlyArray<readonly string[]>, overrides: Record<string, string>): Set<string> {
   if (getTagSlotFromOverrides(garment, overrides)?.slot !== 'clothing:outfit') return new Set()
@@ -135,12 +111,10 @@ export function garmentPieces(garment: string, outfits: ReadonlyArray<readonly s
 }
 
 /**
- * The tags of an outfit (`tags`) worn over or instead of a requested garment it has: whole garments
- * of a body slot the garment takes ("tied shirt", "sarong" with a "bikini"), other than the garment's
- * forms and pieces, what the measured relations say it requires ("swimsuit" for "bikini"), and
- * details or cuts. The taxonomy says one piece holds those slots, so such an outfit contradicts the
- * request: the condition takes it from no scene and no donor. A piece of a costume (`pieces`) is not
- * a layer: an apron with a maid outfit is the outfit.
+ * The tags of an outfit (`tags`) worn over or instead of a requested garment it has: whole garments of a body slot the
+ * garment takes ("tied shirt" with a "bikini"), other than its forms and pieces, what the measured relations say it
+ * requires ("swimsuit" for "bikini"), and details or cuts. One piece holds those slots, so such an outfit contradicts the
+ * request. A piece of a costume (`pieces`) is not a layer: an apron with a maid outfit is the outfit.
  */
 export function layersOver(
   tags: readonly string[],
@@ -167,22 +141,16 @@ export function layersOver(
   })
 }
 
-/** How many of `tags` `list` has, each itself or a qualified form. */
 export function metCount(list: readonly string[], tags: readonly string[]): number {
   return tags.filter((tag) => list.some((have) => isQualifiedVariant(have, tag))).length
 }
 
-/** True when `list` has every one of `tags` (itself or a qualified form). */
 export const meetsAll = (list: readonly string[], tags: readonly string[]): boolean => metCount(list, tags) === tags.length
 
-/** The tags of `outfit` in `region`: what a scene lends, or gives up, for the garments. */
 export const regionTags = (outfit: readonly string[], region: GarmentRegion, overrides: Record<string, string>): string[] =>
   outfit.filter((tag) => inRegion(tag, region, overrides))
 
-/**
- * `base` wearing `donor`'s part of the outfit for `region` (the rest of the outfit stays the base's),
- * with the donor's exposure when the region covers the torso; rated as the higher of the two.
- */
+/** `base` wearing `donor`'s part of the outfit for `region`, with the donor's exposure when the region covers the torso; rated as the higher of the two. */
 export function lendOutfitPart(base: Scene, donor: Scene, region: GarmentRegion, overrides: Record<string, string>): Scene {
   const units: SceneUnits = { ...base.units }
   units.outfit = [
@@ -196,9 +164,7 @@ export function lendOutfitPart(base: Scene, donor: Scene, region: GarmentRegion,
 const LEVEL = { g: 0, s: 1, q: 2, e: 3 } as const
 const higherRating = (a: Scene, b: Scene): Scene['rating'] => (LEVEL[b.rating] > LEVEL[a.rating] ? b.rating : a.rating)
 
-/** An outfit of the library (ScenePackArgs.outfitLibrary) as a scene that lends only its clothes. */
 interface LibraryDonor extends Scene {
-  /** The library outfit's id (PackPrompt.outfitId). */
   outfitId: number
   style?: string
 }
@@ -213,14 +179,12 @@ export function libraryDonor(outfit: { outfitId: number; tags: readonly string[]
 
 export const isLibraryDonor = (scene: Scene): scene is LibraryDonor => scene.postId < 0 && 'outfitId' in scene
 
-/** A comparable key for a lent value. */
 export const valueKey = (tags: readonly string[]): string => Array.from(new Set(tags)).sort().join('|')
 
 /**
- * Donors in the order a pack tries them for each prompt, without taking them out: by group (the
- * pack's own scenes, then scenes of the condition's searches, then library outfits; partial donors
- * after full ones), then the one whose value is farthest from every value already in the pack, ties
- * in a seeded order. A value accepted for a prompt is never lent again.
+ * Donors in the order a pack tries them per prompt, without taking them out: by group (pack's own scenes, scenes of the
+ * condition's searches, library outfits; partial after full), then farthest from every value already in the pack, ties in
+ * a seeded order. A value accepted for a prompt is never lent again.
  */
 export class ConditionQueue {
   private readonly nearest = new Map<number, number>()

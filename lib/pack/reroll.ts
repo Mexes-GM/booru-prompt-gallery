@@ -1,21 +1,12 @@
-/**
- * Pure "re-roll one prompt" core for Pack Mode (§6 of the design spec
- * `docs/superpowers/specs/2026-09-27-pack-mode-simplification-design.md`).
- * Picks the first candidate that isn't an exact or near-duplicate of any of
- * the OTHER currently-shown prompts, so a re-roll never introduces a
- * duplicate row elsewhere in the results list.
- */
+/** Re-roll one prompt: picks the first candidate that is not an exact or near-duplicate of the other shown prompts. */
 import type { PackPrompt } from './pack-generator'
 import { NearDuplicateFilter, DEFAULT_SIMILARITY_THRESHOLD } from './prompt-similarity'
 
 /**
  * @param candidates Raw output of generatePackPrompts (pre-clean).
- * @param others The current prompts' text, EXCLUDING the one being replaced.
- * @param clean Wraps cleanSyntheticPrompt: raw tags in, cleaned prompt (or
- *   null if the cleaner rejected it) out.
- * @param lockedTags Ignored when comparing similarity — same reasoning as
- *   regenerate's own NearDuplicateFilter (a large shared base shouldn't drown
- *   out the part that actually varies).
+ * @param others The current prompts' text, excluding the one being replaced.
+ * @param clean Raw tags in, cleaned prompt (null if rejected) out.
+ * @param lockedTags Ignored when comparing similarity, as in regenerate's NearDuplicateFilter.
  */
 export function pickReplacement(
   candidates: PackPrompt[],

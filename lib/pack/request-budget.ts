@@ -1,28 +1,16 @@
 /**
- * One pack's request budget: every request its source sends (the first page of each search,
- * the later pages, the page counts), all searches and ratings together, for as long as the
- * pack's source runs. A change of plan doesn't start a new budget.
- *
- * The caps keep the page caps they replace, counted in requests: a page of a search is one
- * request per rating the source asks for, so each cap is its old page count times the
- * plan's ratings (requestCaps). No pack goes past what the page caps allowed, and a
- * one-rating pack doesn't get twice the pages of a two-rating one.
- *  - Automatic: what the pack loads by itself. The page cap was 15 pages, plus the
- *    page-range probes it didn't count (8 or 9 per search and rating). A typical pack stops
- *    well before: its first pages and one or two more are enough.
- *    The page-range requests (Danbooru/Aibooru page counts, and the binary search when a count
- *    is missing) are left out of it: the page caps never counted them either, and counting
- *    them would leave a one-rating pack fewer pages than before.
- *  - Session: past it, "Find more scenes" stops too. The session cap was 35 pages. Every
- *    request counts in it, page-range requests included.
- *
+ * One pack's request budget: every request its source sends, across all searches and ratings, for as long as the
+ * pack's source runs; a change of plan doesn't start a new one. Caps are the old page caps counted in requests
+ * (a page is one request per rating), so they scale with the plan's ratings (requestCaps).
+ *  - Automatic: what the pack loads by itself; page-range requests (page counts, binary search) are not counted.
+ *  - Session: past it, "Find more scenes" stops too; every request counts, page-range included.
  * Pure: a small store with subscribe/getSnapshot for useSyncExternalStore.
  */
 import { MAX_RATINGS } from "./source-plan"
 
-/** Old AUTO_PAGE_CAP: requests the pack loads by itself, per rating. */
+/** Requests the pack loads by itself, per rating. */
 export const AUTO_REQUESTS_PER_RATING = 15
-/** Old MAX_SESSION_PAGE_LOADS: requests by hand and by itself together, per rating. */
+/** Requests by hand and by itself together, per rating. */
 export const SESSION_REQUESTS_PER_RATING = 35
 
 interface RequestCaps {
@@ -30,7 +18,7 @@ interface RequestCaps {
   session: number
 }
 
-/** The caps of a source that asks for `ratings` ratings (1..MAX_RATINGS). The one place they are worked out. */
+/** Caps for a source asking for `ratings` ratings (1..MAX_RATINGS); the one place they are worked out. */
 export function requestCaps(ratings: number): RequestCaps {
   const r = Math.min(MAX_RATINGS, Math.max(1, Math.floor(ratings) || 1))
   return { auto: AUTO_REQUESTS_PER_RATING * r, session: SESSION_REQUESTS_PER_RATING * r }
@@ -45,7 +33,6 @@ export class PackRequestBudget {
   private rangeCount = 0
   private readonly listeners = new Set<() => void>()
 
-  /** Requests sent so far. */
   get spent(): number {
     return this.spentCount
   }
@@ -55,7 +42,6 @@ export class PackRequestBudget {
     return this.rangeCount
   }
 
-  /** Counts `n` requests sent; `range` for page-range requests. */
   record(n = 1, kind: "page" | "range" = "page"): void {
     if (n <= 0) return
     this.spentCount += n

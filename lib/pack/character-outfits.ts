@@ -1,14 +1,10 @@
 /**
- * A character's outfits: the one they usually wear and their official alternate
- * outfits by name ("Bunny", "School uniform"). public/character-outfits/ is
- * sharded like the trait profiles (lib/prompt/natural-traits.ts): the same
- * traitShard function over the Danbooru name, and the same alias map, so a name
- * from any booru reaches its shard.
+ * A character's outfits: the one they usually wear and their official alternates by name. public/character-outfits/
+ * is sharded like the trait profiles (lib/prompt/natural-traits.ts): same traitShard over the Danbooru name, same alias map.
  *
  *   <shard>.json  { "<danbooru name>": { "d"?: [tags], "o"?: [["Bunny", [tags]], …] } }
  *
- * Tags use spaces. A missing shard, a failed request or a character the data
- * doesn't have all mean the same: no outfits (the option isn't offered).
+ * Tags use spaces. A missing shard, failed request or unknown character all mean: no outfits.
  */
 import { traitShard, traitShardFile } from '../prompt/natural-traits'
 import { normalizeTagForPack } from './pack-generator'
@@ -34,7 +30,6 @@ type ShardData = Record<string, { d?: unknown; o?: unknown }>
 const tagList = (value: unknown): string[] =>
   Array.isArray(value) ? Array.from(new Set(value.filter((t): t is string => typeof t === 'string').map(normalizeTagForPack).filter(Boolean))) : []
 
-/** One character's entry of a shard, or null when it has no usable outfit. */
 export function parseCharacterOutfits(entry: unknown): CharacterOutfits | null {
   if (!entry || typeof entry !== 'object') return null
   const e = entry as { d?: unknown; o?: unknown }
@@ -58,10 +53,7 @@ export function outfitTags(outfits: CharacterOutfits | null | undefined, name: s
   return (chosen ?? outfits.usual ?? outfits.official[0])?.tags ?? []
 }
 
-/**
- * The outfit a character wears for a saved pick: the pick while they have it, else
- * their usual outfit ('') or, with none, their most drawn official outfit.
- */
+/** The outfit a character wears for a saved pick: the pick if they still have it, else their usual one ('') or their most drawn official one. */
 export function chosenOutfit(outfits: CharacterOutfits, picked: string | undefined): string {
   if (picked && outfits.official.some((o) => o.name === picked)) return picked
   return outfits.usual ? '' : outfits.official[0]?.name ?? ''
@@ -91,10 +83,7 @@ function loadShard(shard: number, fetcher: typeof fetch): Promise<ShardData> {
   return task
 }
 
-/**
- * The outfits of a character (pack-normalized name), each shard fetched once per page.
- * Null when there are none or the shard can't be read.
- */
+/** Outfits of a character (pack-normalized name), each shard fetched once per page; null when none or unreadable. */
 export async function loadCharacterOutfits(
   name: string,
   aliases: Readonly<Record<string, string>> = {},

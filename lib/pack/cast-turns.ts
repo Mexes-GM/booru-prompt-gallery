@@ -1,23 +1,17 @@
 /**
- * One character per prompt, in turn (PackBrief.castMode 'turns'): who each prompt is for, and the
- * pack made as one run of the scenes engine per character. Each run is the pack of only that
- * character (their identity, outfit and composition, lib/pack/brief-pack.ts briefPackArgs on
- * turnBriefs) with their share of the prompts and a seed of its own; the scenes one run used stay
- * out of the next ones, so two characters don't get the same scene while the pool has others.
- * The runs' prompts are then put back in turn order.
- *
- * Pure apart from the engine it calls; the React side is hooks/use-pack-brief-scenes.ts.
+ * One character per prompt, in turn (PackBrief.castMode 'turns'): the pack is one run of the scenes engine per character,
+ * each the pack of only that character (lib/pack/brief-pack.ts briefPackArgs on turnBriefs) with their share of the
+ * prompts and a seed of their own. Scenes one run used stay out of the next ones, so two characters don't get the
+ * same scene while the pool has others. The runs' prompts are then put back in turn order. Pure apart from the engine it calls.
  */
 import type { PackPrompt } from './pack-generator'
 import type { ScenePool } from './scene/scene-pool'
 import { generateScenePackAsync, type AsyncControl, type ScenePackArgs, type ScenePackIssue, type ScenePackResult } from './scene-pack'
 
 /**
- * The character of each of `rows` (the rows a run fills, in order), so that every character has an
- * even share of the whole pack, the rows `kept` (locked, with the character they already show)
- * counted in, and they alternate: each row goes to the character with the fewest rows so far, a
- * tie to the next one in turn from the row's position. 10 rows and 3 characters: 4, 3 and 3,
- * as A B C A B C A B C A.
+ * The character of each of `rows` (the rows a run fills), so every character has an even share of the whole pack
+ * (the `kept` locked rows counted in) and they alternate: each row goes to the character with the fewest rows so
+ * far, a tie to the next one in turn from the row's position. 10 rows, 3 characters: A B C A B C A B C A.
  */
 export function assignTurns(rows: readonly number[], characters: readonly string[], kept: readonly (string | undefined)[] = []): string[] {
   const n = characters.length
@@ -36,7 +30,6 @@ export function assignTurns(rows: readonly number[], characters: readonly string
   })
 }
 
-/** How many prompts each character has in `order`, in the order the characters first come. */
 export function turnShares(order: readonly string[]): Array<{ character: string; share: number }> {
   const out: Array<{ character: string; share: number }> = []
   for (const c of order) {
@@ -50,7 +43,6 @@ export function turnShares(order: readonly string[]): Array<{ character: string;
 /** A seed of its own for the run of the `index`-th character, from the pack's seed. */
 export const turnSeed = (seed: number, index: number): number => (index === 0 ? seed : (seed ^ Math.imul(index, 0x9e3779b1)) >>> 0)
 
-/** One character's run: the pool of their composition and the engine's arguments for a pack of only them. */
 interface TurnRun {
   character: string
   pool: ScenePool
@@ -68,13 +60,10 @@ function scenesOf(prompt: PackPrompt, oneAxis: boolean): number[] {
 }
 
 /**
- * The pack of one character per prompt: each character's run (`runFor`) with their share of `order`
- * (the character of each prompt, assignTurns), one after another. A run leaves out the scenes the
- * runs before it used; when that leaves it short, it runs again without leaving them out and keeps
- * whichever made more prompts (a small pool then shares scenes between characters rather than
- * coming out short). Every prompt says whose it is (`character`). The prompts come back in `order`;
- * a character with fewer prompts than their share leaves the rest to the others' in the same order
- * (the pack is then short by as many). Null when cancelled.
+ * The pack of one character per prompt: each character's run (`runFor`) with their share of `order` (assignTurns), one
+ * after another. A run leaves out the scenes earlier runs used; when that leaves it short, it reruns without that and
+ * keeps whichever made more prompts. Prompts come back in `order` and say whose they are (`character`); a short
+ * character's places go to the others' prompts in the same order, so the pack is short by as many. Null when cancelled.
  */
 export async function generateTurnsAsync(
   order: readonly string[],
@@ -115,11 +104,7 @@ export async function generateTurnsAsync(
 
 const peopleKey = (p: { girls: number; boys: number }) => `${p.girls}/${p.boys}`
 
-/**
- * The runs' issues as one pack's: one entry per request and kind, as a single run reports them.
- * Counts of prompts add up; counts of scenes are the largest a run saw (they share the pool); a
- * pack that came out short says how many prompts the whole pack has (`made`).
- */
+/** The runs' issues as one pack's: one entry per request and kind. Prompt counts add up; scene counts take the largest a run saw (they share the pool); a short pack reports the whole pack's prompts (`made`). */
 export function mergeTurnIssues(runs: ReadonlyArray<readonly ScenePackIssue[]>, made: number): ScenePackIssue[] {
   const out: ScenePackIssue[] = []
   const keyOf = (issue: ScenePackIssue): string => {

@@ -1,19 +1,13 @@
-/**
- * What the character chips (lib/pack/scene-pack.ts's chip model, shared with Scenes)
- * mean for Classic's prompts: which tags every prompt keeps, which never appear, and
- * where a trait added by hand is shown.
- */
+/** What the character chips (scene-pack.ts's chip model, shared with Scenes) mean for Classic's prompts: kept tags, never tags, where an added trait is shown. */
 import type { TagCategory } from '../tag-classifier'
 import { PACK_AXES } from '../tag-taxonomy'
 import { splitCommaSeparatedTags } from '../utils/tag-utils'
 import type { ChipState } from './scene-pack'
 
 /**
- * The tags every Classic prompt keeps. `defaults` is what the categories say (Keep, a
- * kept part, signature accessories); a chip the user pinned joins them whatever its
- * category says, one they dashed leaves them, and traits added by hand are pinned unless dashed.
- * A category on Keep wins over a dash (`inKeptCategory`): nothing would pick the tag
- * there, so its chip stays pinned until the category varies again, when the dash is back.
+ * The tags every Classic prompt keeps: `defaults` (what the categories say) plus pinned chips, minus dashed ones;
+ * added traits are pinned unless dashed. A category on Keep wins over a dash (`inKeptCategory`): nothing would
+ * pick the tag there, so its chip stays pinned until the category varies again.
  */
 export function classicKeptTags(
   defaults: readonly string[],
@@ -29,11 +23,7 @@ export function classicKeptTags(
   return Array.from(new Set(kept.filter(Boolean)))
 }
 
-/**
- * Pool values without the tags no prompt may have: a single tag goes, a full set
- * stays without it (the rest still belongs together). Returns the values and, for
- * each, the value it came from (to keep its sampling weight).
- */
+/** Pool values without the tags no prompt may have: a single tag goes, a full set stays without it. `originOf` maps each value to the one it came from (to keep its sampling weight). */
 export function withoutNeverTags(values: readonly string[], isNever: (tag: string) => boolean): { values: string[]; originOf: Map<string, string> } {
   const originOf = new Map<string, string>()
   const out: string[] = []
@@ -49,10 +39,7 @@ export function withoutNeverTags(values: readonly string[], isNever: (tag: strin
   return { values: out, originOf }
 }
 
-/**
- * Pinned tags that contradict another pinned tag, each with the one it clashes with:
- * `reasonOf(tag, others)` is the conflict resolver's reason ("Conflicts with 'sitting'").
- */
+/** Pinned tags that contradict another pinned tag, each with the one it clashes with (from the resolver's reason). */
 export function pinnedConflicts(
   pinned: readonly string[],
   candidates: Iterable<string>,
@@ -71,10 +58,7 @@ export function addedTraitCategory(tag: string, taxonomyCategory: string, home: 
   return (PACK_AXES as readonly string[]).includes(taxonomyCategory) ? (taxonomyCategory as TagCategory) : home ?? 'appearance'
 }
 
-/**
- * Added traits the user dashed (a scene idea's optional tags), by the category row they
- * show in: Classic offers them to that category's sampling instead of every prompt.
- */
+/** Added traits the user dashed (a scene idea's optional tags), by category row: Classic offers them to that category's sampling instead of every prompt. */
 export function dashedAddedByCategory(
   added: readonly string[],
   choiceOf: (tag: string) => ChipState | undefined,
@@ -88,11 +72,7 @@ export function dashedAddedByCategory(
   return out
 }
 
-/**
- * Pool values that can still vary: a value whose every tag each prompt keeps already
- * (pinned from the pool, the base or Always add) would only take a pick and add
- * nothing, so it leaves the pool. A full set with one kept tag stays.
- */
+/** Pool values that can still vary: one whose every tag each prompt already keeps would only waste a pick, so it leaves the pool. A full set with one kept tag stays. */
 export function withoutKeptValues(values: readonly string[], isKept: (tag: string) => boolean): string[] {
   return values.filter((value) => {
     const tags = value.includes(',') ? splitCommaSeparatedTags(value) : [value]
@@ -100,10 +80,7 @@ export function withoutKeptValues(values: readonly string[], isKept: (tag: strin
   })
 }
 
-/**
- * What typing `text` into a category's pool adds: one value per comma-separated tag,
- * or, for a pool of full sets, the whole text as one set.
- */
+/** What typing `text` into a pool adds: one value per tag, or one whole set for a pool of full sets. */
 export function poolEntriesFromInput(text: string, mode: 'individual' | 'bundle'): string[] {
   if (mode === 'bundle') {
     const set = splitCommaSeparatedTags(text)

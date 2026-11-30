@@ -1,17 +1,13 @@
 /**
- * Picking several characters at once for a pack: the most posted ones overall, or the ones of a
- * series, by gender, as a random draw from the top or most popular first.
+ * Picking several characters at once for a pack: the most posted overall or of a series, by gender, as a random draw
+ * from the top or most popular first.
  *
- * The characters come from a static index (public/character-index.json): every character the app
- * has a trait profile for (public/natural-traits/), with their series, how many posts they have,
- * their gender and, where Rule34 calls them something else, Rule34's name. Picking makes no
- * request, works the same on every site, and every character it gives can be drawn from their
- * profile without searching for their look (lib/pack/source-plan.ts MAX_LOOK_SEARCHES).
+ * Source: a static index (public/character-index.json) of every character with a trait profile (public/natural-traits/):
+ * series, post count, gender and Rule34's name where it differs. Picking makes no request, works on every site, and its
+ * characters need no look search (lib/pack/source-plan.ts MAX_LOOK_SEARCHES).
  *
- * Content rule: the index file leaves out every character the data marks as young (characterAllowed,
- * with the trait data, when the file is built). Reading it checks only each name and series against
- * the blocked themes. It also holds only known characters of a series (isKnownCharacter): no
- * original characters, no player's stand-ins.
+ * Content rule: the file leaves out characters the data marks as young (characterAllowed, at build time); reading it only
+ * checks each name and series against the blocked themes. It holds only known characters (isKnownCharacter).
  *
  * Pure: no React, no requests.
  */
@@ -24,7 +20,6 @@ const CHARACTER_INDEX_URL = '/character-index.json'
 const CHARACTER_INDEX_VERSION = 1
 
 export interface IndexedCharacter {
-  /** Danbooru's name, pack-normalized ("raiden shogun"). */
   tag: string
   /** The series they are from ("genshin impact"); null only in an index written by hand. */
   series: string | null
@@ -36,20 +31,16 @@ export interface IndexedCharacter {
 }
 
 export interface CharacterIndex {
-  /** Most posted first. */
   characters: IndexedCharacter[]
-  /** Every series with characters in the index, most posted first. */
   series: SeriesEntry[]
 }
 
 export interface SeriesEntry {
   name: string
-  /** Characters of the series in the index. */
   characters: number
   posts: number
 }
 
-/** The file as stored: short rows, series by index. */
 export interface StoredCharacterIndex {
   version: number
   /** Where the data comes from, for whoever opens the file. */
@@ -59,37 +50,24 @@ export interface StoredCharacterIndex {
   characters: Array<[string, number, number, string] | [string, number, number, string, string]>
 }
 
-// ── Content rule ──────────────────────────────────────────────────────────────
-
 interface CharacterFacts {
   tag: string
   series?: string | null
-  /** Tags the data says most of their posts carry (their core tags). */
   coreTags?: readonly string[]
-  /** Their trait profile: tag -> share of their posts. */
   profile?: Readonly<Record<string, number>>
-  /**
-   * Share of their posts Danbooru tags as drawing someone young of their gender ("loli" for a girl,
-   * "shota" for a boy, the larger of the two when the gender is unknown).
-   */
+  /** Share of their posts Danbooru tags as drawing someone young of their gender ("loli" for a girl, "shota" for a boy; the larger when unknown). */
   youngShare?: number
 }
 
-/** Least share of a character's posts a blocked tag must have in their profile to leave them out. */
 const BLOCKED_PROFILE_SHARE = 0.1
 
-/**
- * Least `youngShare` that leaves a character out. Low on purpose: the characters drawn as young
- * reach it, and so do a few adults who are drawn small; leaving those out costs a pack nothing.
- */
+/** Least `youngShare` that leaves a character out. Low on purpose: it also catches a few adults drawn small, which costs a pack nothing. */
 export const YOUNG_SHARE = 0.015
 
 /**
- * False for a character the data marks as young: a name or series that is a blocked theme
- * (lib/pack/scene/blocked.ts: "loli", "child", "young"...), a blocked tag among the tags most of
- * their posts carry or on at least BLOCKED_PROFILE_SHARE of them in their profile, or a
- * `youngShare` of at least YOUNG_SHARE. There is no age field in any of the data: a character
- * none of these mark is let through.
+ * False for a character the data marks as young: a blocked-theme name or series, a blocked tag among their core tags or
+ * on at least BLOCKED_PROFILE_SHARE of their posts, or `youngShare` of at least YOUNG_SHARE. No data has an age field:
+ * a character none of these mark is let through.
  */
 export function characterAllowed(facts: CharacterFacts): boolean {
   if (isBlockedTheme(facts.tag) || (facts.series && isBlockedTheme(facts.series))) return false
@@ -101,24 +79,14 @@ export function characterAllowed(facts: CharacterFacts): boolean {
   return true
 }
 
-// ── Known characters ──────────────────────────────────────────────────────────
-
-/**
- * A player's stand-in: a role the game or series gives the viewer ("admiral (kancolle)", "doctor
- * (arknights)", "trainer (umamusume)"), drawn as anyone. Not a character with a look of their own.
- */
+/** A player's stand-in: a role the game gives the viewer ("admiral (kancolle)"), drawn as anyone, with no look of its own. */
 const STAND_IN_RE = /^(admiral|doctor|trainer|commander|producer|captain|protagonist|sensei|master|player|manager)( \([^)]*\))+$/
 
-/**
- * True for a character of a known series with a look of their own: not an original character (no
- * series, or "original"), and not a player's stand-in. The index keeps only these.
- */
+/** True for a character of a known series with a look of their own: not original, not a player's stand-in. */
 export function isKnownCharacter(tag: string, series: string | null | undefined): boolean {
   if (!series || series === 'original') return false
   return !STAND_IN_RE.test(tag)
 }
-
-// ── Reading the index ─────────────────────────────────────────────────────────
 
 const ROLE_OF: Record<string, CastRole> = { g: 'girl', b: 'boy' }
 
@@ -152,7 +120,6 @@ export function readCharacterIndex(raw: unknown): CharacterIndex | null {
 
 let indexTask: Promise<CharacterIndex | null> | null = null
 
-/** The index, fetched once per page life. Null when it can't be read. */
 export function loadCharacterIndex(fetcher: typeof fetch = fetch): Promise<CharacterIndex | null> {
   indexTask ??= fetcher(CHARACTER_INDEX_URL)
     .then((res) => (res.ok ? res.json() : null))
@@ -164,13 +131,7 @@ export function loadCharacterIndex(fetcher: typeof fetch = fetch): Promise<Chara
   return indexTask
 }
 
-// ── Series lookup ─────────────────────────────────────────────────────────────
-
-/**
- * Series whose name matches what was typed, best first: the whole name, then a name starting with
- * it, then one with a word starting with it ("impact" finds "genshin impact"); within each, the most
- * posted. Underscores and case don't matter. Empty under two letters.
- */
+/** Series whose name matches the query, best first: whole name, prefix, word prefix ("impact" finds "genshin impact"), then most posted. Empty under two letters. */
 export function findSeries(index: Pick<CharacterIndex, 'series'>, query: string, limit = 8): SeriesEntry[] {
   const q = normalizeTagForPack(query)
   if (q.length < 2) return []
@@ -189,8 +150,6 @@ export function findSeries(index: Pick<CharacterIndex, 'series'>, query: string,
     .map((x) => x.entry)
 }
 
-// ── Picking ───────────────────────────────────────────────────────────────────
-
 export type CastSource = { kind: 'popular' } | { kind: 'series'; series: string }
 export type CastGender = 'girls' | 'boys' | 'any'
 export type CastOrder = 'random' | 'popular'
@@ -202,10 +161,7 @@ interface CastQuery {
   exclude?: readonly string[]
 }
 
-/**
- * The characters a query can pick from, most posted first. "Any" gender keeps those whose gender
- * the data doesn't know; Girls and Boys only those it knows to be one.
- */
+/** The characters a query can pick from, most posted first. "Any" keeps those of unknown gender too; Girls and Boys only those known to be one. */
 export function castCandidates(index: Pick<CharacterIndex, 'characters'>, query: CastQuery): IndexedCharacter[] {
   const excluded = new Set((query.exclude ?? []).map(normalizeTagForPack))
   const series = query.source.kind === 'series' ? normalizeTagForPack(query.source.series) : null
@@ -220,9 +176,8 @@ export function castCandidates(index: Pick<CharacterIndex, 'characters'>, query:
 export const drawReach = (count: number): number => Math.max(24, count * 3)
 
 /**
- * `count` of the candidates (most posted first): the first ones ('popular'), or a random draw from
- * the top drawReach(count) ('random'), the same for the same seed. Either way they come back most
- * posted first: the first characters of a pack are the ones whose look is read from their posts.
+ * `count` of the candidates (most posted first): the first ones ('popular') or a seeded random draw from the top
+ * drawReach(count) ('random'). Either way they come back most posted first: a pack's first characters get their look read from their posts.
  */
 export function drawCast(candidates: readonly IndexedCharacter[], count: number, order: CastOrder, seed: number): IndexedCharacter[] {
   const n = Math.max(0, Math.min(Math.floor(count), candidates.length))
@@ -244,7 +199,6 @@ export function siteCharacterName(character: Pick<IndexedCharacter, 'tag' | 'rul
   return provider === 'rule34' && character.rule34 ? character.rule34 : character.tag
 }
 
-/** The characters as the pack takes them: their name on the pack's site and their gender. */
 export function castMembers(picked: readonly IndexedCharacter[], provider: BooruProvider): Array<{ tag: string; role: CastRole | null }> {
   return picked.map((c) => ({ tag: siteCharacterName(c, provider), role: c.role }))
 }
