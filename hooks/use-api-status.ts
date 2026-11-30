@@ -119,8 +119,3 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
   }
 }
 
-// Simplified hook for components that only need the state
-export function useApiStatusSimple() {
-  const { apiStatus } = useApiStatus()
-  return apiStatus
-}
