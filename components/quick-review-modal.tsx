@@ -8,15 +8,16 @@ import {
   QuickFlowWelcomeScreen,
   QuickFlowSummaryScreen,
   QuickFlowStatBlock,
+  QuickFlowTopBar,
+  QuickFlowEmptyState,
+  QuickFlowWikiLink,
+  QuickFlowSkipUndo,
   type QuickFlowPhase,
 } from "@/components/quick-flow-modal"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   ClipboardCheck,
   Sparkles,
-  Loader2,
-  Undo2,
-  SkipForward,
   Check,
   X,
   Wrench,
@@ -25,11 +26,9 @@ import {
   Mountain,
   Smile,
   Tag as TagIcon,
-  BookOpenText,
   ArrowRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProviderWikiUrl } from "@/lib/constants"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { toastError } from "@/lib/toast-error"
 import {
@@ -384,19 +383,14 @@ function PlayingScreen({
 
   return (
     <div className="flex flex-col h-[80vh] max-h-[640px]">
-      <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
-        <div className="flex items-center gap-1.5 text-sm flex-wrap">
-          <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
-          <Badge variant="secondary" className="font-mono text-success-text">{approvedCount} approved</Badge>
-          <Badge variant="secondary" className="font-mono text-destructive-text">{rejectedCount} rejected</Badge>
-          {correctedCount > 0 && (
-            <Badge variant="secondary" className="font-mono text-warning-text">{correctedCount} corrected</Badge>
-          )}
-        </div>
-        <Button variant="ghost" size="sm" onClick={onFinish} className="h-7 text-xs text-muted-foreground active:scale-[0.96] transition-transform duration-150">
-          Finish
-        </Button>
-      </div>
+      <QuickFlowTopBar badgesClassName="flex items-center gap-1.5 text-sm flex-wrap" onFinish={onFinish}>
+        <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
+        <Badge variant="secondary" className="font-mono text-success-text">{approvedCount} approved</Badge>
+        <Badge variant="secondary" className="font-mono text-destructive-text">{rejectedCount} rejected</Badge>
+        {correctedCount > 0 && (
+          <Badge variant="secondary" className="font-mono text-warning-text">{correctedCount} corrected</Badge>
+        )}
+      </QuickFlowTopBar>
 
       <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6 relative overflow-hidden">
         <span className="sr-only" aria-live="polite" role="status">
@@ -438,25 +432,7 @@ function PlayingScreen({
                 </Badge>
               </div>
 
-              {!isCorrecting && (
-                <Button
-                  asChild
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground active:scale-[0.96] transition-transform duration-150"
-                >
-                  <a
-                    href={getProviderWikiUrl("danbooru", tagName)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <BookOpenText className="w-3.5 h-3.5" />
-                    Look up on Booru Wiki
-                  </a>
-                </Button>
-              )}
+              {!isCorrecting && <QuickFlowWikiLink tag={tagName} />}
 
               {isCorrecting && (
                 <div className="w-full flex flex-col gap-2 pt-1">
@@ -485,23 +461,13 @@ function PlayingScreen({
               )}
             </motion.div>
           ) : (
-            <motion.div
+            <QuickFlowEmptyState
               key="loading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center gap-3 text-muted-foreground"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-8 h-8 animate-spin" />
-                  <span className="text-sm">Loading pending suggestions…</span>
-                </>
-              ) : error ? (
-                <span className="text-sm text-center max-w-xs">{error}</span>
-              ) : (
-                <span className="text-sm">All caught up — no pending suggestions left!</span>
-              )}
-            </motion.div>
+              isLoading={isLoading}
+              error={error}
+              loadingText="Loading pending suggestions…"
+              doneText="All caught up — no pending suggestions left!"
+            />
           )}
         </AnimatePresence>
 
@@ -531,18 +497,13 @@ function PlayingScreen({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 p-4 pt-0 shrink-0">
-            <Button type="button" variant="secondary" size="sm" disabled={!suggestion || isLocked} onClick={onSkip} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
-              <SkipForward className="w-3.5 h-3.5" />
-              Skip
-              <kbd className="ml-1 text-[10px] font-mono opacity-60">Space</kbd>
-            </Button>
-            <Button type="button" variant="secondary" size="sm" disabled={!canUndo} onClick={onUndo} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
-              <Undo2 className="w-3.5 h-3.5" />
-              Undo
-              <kbd className="ml-1 text-[10px] font-mono opacity-60">Z</kbd>
-            </Button>
-          </div>
+          <QuickFlowSkipUndo
+            className="flex items-center gap-2 p-4 pt-0 shrink-0"
+            skipDisabled={!suggestion || isLocked}
+            undoDisabled={!canUndo}
+            onSkip={onSkip}
+            onUndo={onUndo}
+          />
         </>
       )}
     </div>

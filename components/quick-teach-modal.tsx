@@ -8,21 +8,20 @@ import {
   QuickFlowWelcomeScreen,
   QuickFlowSummaryScreen,
   QuickFlowStatBlock,
+  QuickFlowTopBar,
+  QuickFlowEmptyState,
+  QuickFlowWikiLink,
+  QuickFlowSkipUndo,
   type QuickFlowPhase,
 } from "@/components/quick-flow-modal"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   GraduationCap,
   Sparkles,
-  Loader2,
-  Undo2,
-  SkipForward,
-  BookOpenText,
   CheckCircle2,
   ArrowLeft,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProviderWikiUrl } from "@/lib/constants"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { toastError } from "@/lib/toast-error"
 import {
@@ -442,20 +441,10 @@ function PlayingScreen({
 }: PlayingScreenProps) {
   return (
     <div className="flex flex-col h-[85vh] max-h-[720px] overflow-y-auto">
-      <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
-        <div className="flex items-center gap-2 text-sm">
-          <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
-          <Badge variant="secondary" className="font-mono text-primary-text">{suggestedCount} classified</Badge>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onFinish}
-          className="h-7 text-xs text-muted-foreground active:scale-[0.96] transition-transform duration-150"
-        >
-          Finish
-        </Button>
-      </div>
+      <QuickFlowTopBar badgesClassName="flex items-center gap-2 text-sm" onFinish={onFinish}>
+        <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
+        <Badge variant="secondary" className="font-mono text-primary-text">{suggestedCount} classified</Badge>
+      </QuickFlowTopBar>
 
       <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 gap-4 relative overflow-y-auto">
         <span className="sr-only" aria-live="polite" role="status">
@@ -517,42 +506,10 @@ function PlayingScreen({
                 </div>
               )}
 
-              <Button
-                asChild
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground active:scale-[0.96] transition-transform duration-150 mt-1"
-              >
-                <a
-                  href={getProviderWikiUrl("danbooru", card.tag)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <BookOpenText className="w-3.5 h-3.5" />
-                  Look up on Booru Wiki
-                </a>
-              </Button>
+              <QuickFlowWikiLink tag={card.tag} className="mt-1" />
             </motion.div>
           ) : (
-            <motion.div
-              key="loading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center gap-3 text-muted-foreground"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-8 h-8 animate-spin" />
-                  <span className="text-sm">Fetching tags for review…</span>
-                </>
-              ) : error ? (
-                <span className="text-sm text-center max-w-xs">{error}</span>
-              ) : (
-                <span className="text-sm">All caught up for now!</span>
-              )}
-            </motion.div>
+            <QuickFlowEmptyState key="loading" isLoading={isLoading} error={error} loadingText="Fetching tags for review…" doneText="All caught up for now!" />
           )}
         </AnimatePresence>
 
@@ -663,32 +620,13 @@ function PlayingScreen({
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center gap-2 p-4 pt-1 shrink-0">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!card || isLocked}
-          onClick={onSkip}
-          className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150"
-        >
-          <SkipForward className="w-3.5 h-3.5" />
-          Skip
-          <kbd className="ml-1 text-[10px] font-mono opacity-60">Space</kbd>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!canUndo}
-          onClick={onUndo}
-          className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150"
-        >
-          <Undo2 className="w-3.5 h-3.5" />
-          Undo
-          <kbd className="ml-1 text-[10px] font-mono opacity-60">Z</kbd>
-        </Button>
-      </div>
+      <QuickFlowSkipUndo
+        className="flex items-center gap-2 p-4 pt-1 shrink-0"
+        skipDisabled={!card || isLocked}
+        undoDisabled={!canUndo}
+        onSkip={onSkip}
+        onUndo={onUndo}
+      />
     </div>
   )
 }

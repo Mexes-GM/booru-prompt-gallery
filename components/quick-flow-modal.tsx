@@ -9,7 +9,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { PartyPopper } from "lucide-react"
+import { motion } from "framer-motion"
+import { BookOpenText, Loader2, PartyPopper, SkipForward, Undo2 } from "lucide-react"
+import { getProviderWikiUrl } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
 export type QuickFlowPhase = "welcome" | "playing" | "summary"
@@ -156,6 +158,90 @@ export function QuickFlowStatBlock({ value, label, highlight }: { value: number;
     <div className={cn("rounded-lg border p-3 flex flex-col items-center gap-0.5", highlight ? "border-primary/40 bg-primary/5" : "bg-muted/30")}>
       <span className={cn("text-2xl font-bold tabular-nums", highlight && "text-primary-text")}>{value}</span>
       <span className="text-[10px] text-muted-foreground uppercase tracking-wide">{label}</span>
+    </div>
+  )
+}
+
+export function QuickFlowTopBar({ badgesClassName, onFinish, children }: { badgesClassName: string; onFinish: () => void; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
+      <div className={badgesClassName}>{children}</div>
+      <Button variant="ghost" size="sm" onClick={onFinish} className="h-7 text-xs text-muted-foreground active:scale-[0.96] transition-transform duration-150">
+        Finish
+      </Button>
+    </div>
+  )
+}
+
+/** The stage's content while there is no card: loading, an error, or nothing left. */
+export function QuickFlowEmptyState({ isLoading, error, loadingText, doneText }: { isLoading: boolean; error: string | null; loadingText: string; doneText: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="flex flex-col items-center gap-3 text-muted-foreground"
+    >
+      {isLoading ? (
+        <>
+          <Loader2 className="w-8 h-8 animate-spin" />
+          <span className="text-sm">{loadingText}</span>
+        </>
+      ) : error ? (
+        <span className="text-sm text-center max-w-xs">{error}</span>
+      ) : (
+        <span className="text-sm">{doneText}</span>
+      )}
+    </motion.div>
+  )
+}
+
+export function QuickFlowWikiLink({ tag, className }: { tag: string; className?: string }) {
+  return (
+    <Button
+      asChild
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn("h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground active:scale-[0.96] transition-transform duration-150", className)}
+    >
+      <a
+        href={getProviderWikiUrl("danbooru", tag)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <BookOpenText className="w-3.5 h-3.5" />
+        Look up on Booru Wiki
+      </a>
+    </Button>
+  )
+}
+
+export function QuickFlowSkipUndo({
+  className,
+  skipDisabled,
+  undoDisabled,
+  onSkip,
+  onUndo,
+}: {
+  className: string
+  skipDisabled: boolean
+  undoDisabled: boolean
+  onSkip: () => void
+  onUndo: () => void
+}) {
+  return (
+    <div className={className}>
+      <Button type="button" variant="secondary" size="sm" disabled={skipDisabled} onClick={onSkip} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
+        <SkipForward className="w-3.5 h-3.5" />
+        Skip
+        <kbd className="ml-1 text-[10px] font-mono opacity-60">Space</kbd>
+      </Button>
+      <Button type="button" variant="secondary" size="sm" disabled={undoDisabled} onClick={onUndo} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
+        <Undo2 className="w-3.5 h-3.5" />
+        Undo
+        <kbd className="ml-1 text-[10px] font-mono opacity-60">Z</kbd>
+      </Button>
     </div>
   )
 }
