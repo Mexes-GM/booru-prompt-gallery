@@ -6,12 +6,7 @@ export const metadata: Metadata = {
   description: "A pocket version of Booru Prompt Gallery optimized for browser sidebars.",
 }
 
-/**
- * The root layout's theme bootstrap (lib/theme/theme-bootstrap.ts) already
- * applies the resolved theme before paint; this adds the `extension-mode`
- * class up front too, so the pocket UI inside the sidebar iframe opens with
- * its compact layout instead of flashing the full one.
- */
+// Adds `extension-mode` before paint so the sidebar iframe doesn't flash the full layout.
 const extensionModeBootstrap = `(function () {
   try {
     document.documentElement.classList.add("extension-mode");

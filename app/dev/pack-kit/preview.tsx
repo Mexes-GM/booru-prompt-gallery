@@ -1,8 +1,7 @@
 "use client"
 
-// Vista previa del kit de Pack: cada pieza en cada estado, y abajo la ficha completa en
-// 343 px y 560 px con estado local. Los textos de esta página (fuera de los componentes)
-// son internos.
+// Pack kit preview: every piece in every state, then the full card at 343 px and
+// 560 px with local state. This page's own text (outside the components) is internal.
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTheme } from "next-themes"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -98,7 +97,7 @@ function startBrief(): PackBrief {
   return addNever(b, "smile")
 }
 
-// ── Montaje de la página ──────────────────────────────────────────────────────────
+// ── Page layout ──────────────────────────────────────────────────────────────────
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -140,7 +139,7 @@ function ThemeSwitch() {
   )
 }
 
-// ── Ficha completa con estado local ───────────────────────────────────────────────
+// ── Full card with local state ──────────────────────────────────────────────────
 
 interface Row {
   key: string
@@ -415,7 +414,7 @@ function Playground() {
   )
 }
 
-// ── Página ───────────────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────────
 
 const FIT_STATES: FitState[] = [
   { kind: "finding", found: 9 },

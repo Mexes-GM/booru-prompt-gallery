@@ -13,10 +13,7 @@ export async function healthHandler(
   request: Request,
   env: Env
 ): Promise<Response> {
-  // ponytail: per-IP rate limit (WORKER_LIMITS.health). Health check hits Supabase;
-  // without a limit it's a trivial DoS vector. This endpoint never touches
-  // donmai, so a pure in-memory limiter is enough — no Redis commands spent
-  // (Fase 5, redis-optimization-plan.md).
+  // Hits Supabase, so it needs a limit; in memory is enough (no booru origin).
   const clientIp = getClientIp(request)
   if (!memoryRateLimit(`health:${clientIp}`, WORKER_LIMITS.health.perIp.max, WORKER_LIMITS.health.perIp.windowS * 1000)) {
     return errorResponse('Too many health check requests', 429, {

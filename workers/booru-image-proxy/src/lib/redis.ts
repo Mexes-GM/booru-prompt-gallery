@@ -1,8 +1,7 @@
 import { Env } from '../types'
 import { logger } from '../logger'
 
-// In-memory fallback for when Redis is not configured (local dev)
-// For production, always use Upstash Redis.
+// In-memory fallback for when Redis is not configured (local dev).
 const memoryStore = new Map<string, { value: string; expiresAt: number }>()
 
 function redisAvailable(env: Env): boolean {
@@ -17,13 +16,10 @@ function makeUpstashToken(env: Env): string {
   return env.UPSTASH_REDIS_REST_TOKEN!
 }
 
-// Fail fast when Upstash is unhealthy. Incident 2026-10: the free tier's
-// monthly command quota ran out; Upstash kept answering GETs but rejected
-// every write with 400 "max requests limit exceeded". coalesce() read the
-// failed lock SET as "another request holds the lock" and every cache miss
-// polled for 5.1s before fetching — all searches got ~6s slower. After any
-// failed call this isolate stops using Redis for REDIS_COOLDOWN_MS, so routes
-// take their no-Redis path (direct fetch, no shared rate limit) right away.
+// Fail fast when Upstash is unhealthy: with the quota exhausted it still answers
+// GETs but rejects writes, and coalesce() would read each failed lock SET as a
+// held lock and poll for 5s. After any failed call this isolate skips Redis for
+// REDIS_COOLDOWN_MS, so routes take their no-Redis path.
 const REDIS_TIMEOUT_MS = 2_000
 const REDIS_COOLDOWN_MS = 60_000
 let redisDownUntil = 0
@@ -181,8 +177,7 @@ class UpstashRedis implements Redis {
   }
 
   async incrWithExpire(key: string, expireSeconds: number): Promise<number> {
-    // Atomic INCR + EXPIRE via Lua — 1 Redis command instead of 2. TTL only on
-    // creation (fixed window) — see MERGED_RATELIMIT_SCRIPT in constants.ts.
+    // Fixed window: TTL only on creation (see MERGED_RATELIMIT_SCRIPT).
     const script = 'local n = redis.call("INCR", KEYS[1]) if n == 1 or redis.call("TTL", KEYS[1]) == -1 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end return n'
     const result = await this.eval(script, [key], [String(expireSeconds)])
     return parseInt(String(result ?? '0')) || 0

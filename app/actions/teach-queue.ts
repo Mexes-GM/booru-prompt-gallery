@@ -47,10 +47,7 @@ async function checkIsAdmin(): Promise<boolean> {
   }
 }
 
-/**
- * Fetches the next batch of tags in `needs_review` from `auto_suggest_tags`,
- * prioritized by popularity (`post_count DESC`).
- */
+/** Next batch of `needs_review` tags from `auto_suggest_tags`, most popular first. */
 export async function fetchTeachQueue(
   options: FetchTeachQueueOptions = {}
 ): Promise<{ success: boolean; items: TeachQueueItem[]; error?: string }> {
@@ -58,8 +55,7 @@ export async function fetchTeachQueue(
     const limit = Math.min(Math.max(options.limit ?? 15, 1), 50)
     const excludeSet = new Set((options.excludeNames ?? []).map(n => n.toLowerCase().trim().replace(/ /g, '_')))
 
-    // Query a larger batch to allow in-memory deduplication against excludeNames
-    // and against tags already approved in `tags`
+    // Over-fetch: excluded and already-approved tags are filtered out in memory.
     const fetchLimit = limit * 2 + Math.min(excludeSet.size, 100)
 
     const { data, error } = await supabaseAdmin
@@ -78,9 +74,7 @@ export async function fetchTeachQueue(
       return { success: true, items: [] }
     }
 
-    // `auto_suggest_tags.status` lags behind `tags`: a tag approved through the
-    // suggestions flow can still read `needs_review` here. Skip those so the
-    // queue doesn't ask people to re-classify settled tags.
+    // `auto_suggest_tags.status` lags behind `tags`: skip tags already approved there.
     const { data: approvedRows } = await supabaseAdmin
       .from('tags')
       .select('name')
@@ -118,9 +112,8 @@ export async function fetchTeachQueue(
 }
 
 /**
- * Handles classification submissions.
- * - If caller is ADMIN: directly applies approved classification to auto_suggest_tags and tags.
- * - If caller is REGULAR USER: creates a pending suggestion in tag_suggestions for admin review.
+ * Admin: applies the classification directly to auto_suggest_tags and tags.
+ * Anyone else: creates a pending suggestion in tag_suggestions.
  */
 export async function submitTeachClassification(
   tagName: string,
@@ -142,8 +135,7 @@ export async function submitTeachClassification(
       return { success: false, message: `Invalid subcategory '${subcategory}' for category '${category}'` }
     }
 
-    // Same write guard as submitTagSuggestions: artist/copyright/character/meta
-    // never become rows in `tags`. On a lookup failure the guard lets it through.
+    // Same write guard as submitTagSuggestions (lets through on lookup failure).
     const guard = await filterWritableTagNames(supabaseAdmin, [tagName])
     if (guard.rejected.length > 0) {
       return {
@@ -152,9 +144,7 @@ export async function submitTeachClassification(
       }
     }
 
-    // `auto_suggest_tags.name` is underscored; `tags.name` uses the space-form
-    // storage convention. Writing the underscored name into `tags` minted
-    // duplicates of rows that already existed (`one_eye_closed` / `one eye closed`).
+    // `auto_suggest_tags.name` is underscored; `tags.name` is space-form.
     const autoName = tagName.toLowerCase().trim().replace(/ /g, '_')
     const storageName = toStorageTagName(tagName)
     if (!storageName) {
@@ -162,7 +152,6 @@ export async function submitTeachClassification(
     }
     const isAdmin = await checkIsAdmin()
 
-    // 1. Admin direct approval path
     if (isAdmin) {
       const { error: autoError } = await supabaseAdmin
         .from('auto_suggest_tags')
@@ -210,11 +199,10 @@ export async function submitTeachClassification(
       return { success: true, wasAutoApproved: true }
     }
 
-    // 2. Community user path: create a pending suggestion for admin review
     const headersList = await headers()
     const ip = getClientIp(headersList, 'unknown')
 
-    // Ensure row exists in tags to satisfy foreign key tag_suggestions.tag_id -> tags.id
+    // The tag row must exist for the tag_suggestions.tag_id foreign key.
     let tagId: string | null = null
     const { data: existingTag } = await supabaseAdmin
       .from('tags')
@@ -243,10 +231,9 @@ export async function submitTeachClassification(
       tagId = newTag.id
     }
 
-    // The pending-uniqueness index doesn't include the subcategory, so a pending
-    // row for the same tag + category blocks the insert even when the
-    // subcategory differs. Only hand back its id (which Undo would delete) when
-    // it's an exact match.
+    // The pending-uniqueness index ignores subcategory, so a pending row for the
+    // same tag + category blocks the insert. Only return its id (Undo deletes it)
+    // on an exact match.
     const { data: existingPending } = await supabaseAdmin
       .from('tag_suggestions')
       .select('id, suggested_subcategory')
@@ -261,7 +248,6 @@ export async function submitTeachClassification(
       return { success: true, suggestionId: isExactMatch ? existingPending.id : null, wasAutoApproved: false }
     }
 
-    // Insert pending suggestion
     const row = {
       tag_id: tagId,
       current_category: (context?.currentCategory as TagCategory) || 'other',
@@ -281,9 +267,7 @@ export async function submitTeachClassification(
       ;({ data: insertedSuggestion, error: insertError } = await insertRow(row))
     }
 
-    // Unique violation: another pending suggestion for this tag landed first
-    // (concurrent submit, or a stricter index). The tag is already queued for
-    // review, so treat it as a no-op rather than an error.
+    // Unique violation: another pending suggestion landed first; already queued, so a no-op.
     if (insertError?.code === '23505') {
       return { success: true, suggestionId: null, wasAutoApproved: false }
     }
@@ -304,11 +288,7 @@ export async function submitTeachClassification(
   }
 }
 
-/**
- * Reverts a previously classified tag during an Undo action.
- * If wasAutoApproved: reverts production tables to needs_review.
- * If user pending suggestion: removes the pending suggestion row.
- */
+/** Undo: restores the previous tag state (admin path) or deletes the pending suggestion. */
 export async function revertTeachClassification(
   tagName: string,
   options?: {
@@ -319,8 +299,7 @@ export async function revertTeachClassification(
 ): Promise<{ success: boolean; message?: string }> {
   try {
     if (options?.wasAutoApproved) {
-      // Server actions are publicly callable: without this, anyone could pass
-      // wasAutoApproved + an arbitrary previousState and rewrite production tags.
+      // Publicly callable: without this anyone could rewrite production tags via previousState.
       if (!(await checkIsAdmin())) {
         return { success: false, message: 'Unauthorized' }
       }
@@ -362,8 +341,6 @@ export async function revertTeachClassification(
       return { success: true }
     }
 
-    // Community suggestion rollback: delete the pending suggestion, scoped to
-    // the submitter's IP / user id so a leaked id can't delete someone else's.
     if (options?.suggestionId) {
       return await revertOwnPendingSuggestion(options.suggestionId)
     }

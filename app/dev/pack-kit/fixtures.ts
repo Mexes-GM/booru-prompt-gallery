@@ -1,7 +1,7 @@
-// Datos de ejemplo escritos a mano para la vista previa del kit de Pack. Solo contenido seguro.
+// Hand-written sample data for the Pack kit preview. Safe content only.
 import type { CharacterInfo, ExampleBrief, TagSuggestion } from "@/components/prompt-gallery/pack"
 
-/** Taxonomía mínima para que addTag mande cada tag a su hueco. */
+/** Minimal taxonomy so addTag files each tag in its slot. */
 export const OVERRIDES: Record<string, string> = {
   "tifa lockhart": "other:character",
   "yor briar": "other:character",
@@ -53,7 +53,7 @@ const KIND: Record<string, string> = {
   creature: "Creature",
 }
 
-// Recuentos inventados, solo para ver cómo se alinean.
+// Made-up counts, only to check alignment.
 export const SUGGESTION_POOL: TagSuggestion[] = Object.entries(OVERRIDES).map(([name, slot], i) => ({
   name,
   kind: KIND[slot.split(":")[0]],
@@ -75,7 +75,7 @@ export const CHARACTER_INFO: Record<string, CharacterInfo> = {
 
 export const OFFICIAL_OUTFITS = ["Advent Children", "Remake", "Sporty dress"]
 
-/** Escenas de ejemplo: ids estables y números de post creíbles. */
+/** Sample scenes: stable ids and plausible post numbers. */
 export function makeScenes(count: number, offset = 0): { id: string; postId: number }[] {
   return Array.from({ length: count }, (_, i) => {
     const n = i + offset
@@ -101,7 +101,7 @@ export const EXAMPLES: ExampleBrief[] = [
   { id: "tifa", parts: ["Tifa Lockhart", "bikini", "princess carry", "with 1 boy"] },
 ]
 
-/** Las fichas de ejemplo como texto pegado, para repartirlas con briefFromPrompt. */
+/** The sample cards as pasted text, to split with briefFromPrompt. */
 export const EXAMPLE_PROMPTS: Record<string, string> = {
   frieren: "frieren, witch hat, reading, library",
   yor: "yor briar, sun hat, beach",

@@ -4,7 +4,7 @@ import { PROVIDER_URLS, PROVIDER_REFERERS } from '../../constants'
 import type { ProviderEnv } from '../factory'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '../../../logger'
-import { decodeTagEntities, toTagLookupKey } from '../tag-lookup'
+import { decodeTagEntities, toTagLookupKey } from '../../../../../../lib/booru/tag-lookup'
 import { UpstreamError } from '../../upstream'
 
 interface Rule34TagInfo {
@@ -28,18 +28,11 @@ interface Rule34PostResponse {
   tag_info?: Rule34TagInfo[]
 }
 
-// ---------------------------------------------------------------------------
-// Rule34's own tag types.
-//
-// With `fields=tag_info` every post carries the type Rule34 gives each of its
-// tags, at no extra request. They file the names neither category table knows
-// yet: a new artist (`zynox`) or a character tagged "name_(series)"
-// (`sugar_(fortnite)`), which otherwise reached the prompt as content. Only the
-// name types are taken: Rule34's `metadata` also holds visual tags (`pinup`,
-// `jack-o_pose`), so meta stays with the curated tables. Kept per isolate for
-// an hour, so a later enrich() of the same posts (the favorites batch) still
-// has them.
-// ---------------------------------------------------------------------------
+// Rule34's own tag types (`fields=tag_info`, no extra request) file names the
+// category tables don't know yet, like a new artist or a "name_(series)"
+// character. Only name types are taken: Rule34's `metadata` also holds visual
+// tags (`pinup`). Kept per isolate for an hour so a later enrich() of the same
+// posts (the favorites batch) still has them.
 const RULE34_NAME_CATEGORIES: Record<string, number> = { artist: 1, copyright: 3, character: 4 }
 const TYPE_CACHE_TTL_MS = 60 * 60 * 1000
 const TYPE_CACHE_MAX = 50_000

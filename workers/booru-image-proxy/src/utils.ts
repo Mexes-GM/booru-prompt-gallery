@@ -1,4 +1,3 @@
-// Allowed origins for CORS
 export const ALLOWED_ORIGINS = [
   'https://booru-prompt-gallery.com',
   'https://www.booru-prompt-gallery.com',
@@ -8,10 +7,8 @@ export const ALLOWED_ORIGINS = [
   'http://localhost:3001',
 ]
 
-// Preview deployments of THIS project only. Vercel preview hosts end with the
-// team slug and Netlify deploy previews end with "--<site>", both unique to our
-// accounts — unlike a bare ".vercel.app"/".netlify.app" suffix, which any third
-// party could deploy under and then spend our API/AI quota cross-origin.
+// This project's preview deployments only: a bare ".vercel.app"/".netlify.app"
+// suffix would let any third party spend our API/AI quota cross-origin.
 const VERCEL_PREVIEW_PREFIX = 'danbooru-prompt-gallery-'
 const VERCEL_PREVIEW_SUFFIX = '-mexecution3-1312s-projects.vercel.app'
 const NETLIFY_PREVIEW_SUFFIX = '--booru-prompt-gallery.netlify.app'
@@ -27,7 +24,6 @@ export function isAllowedOrigin(url: string | null): boolean {
   return host === 'localhost' || host === '127.0.0.1'
 }
 
-// Security headers applied to all responses
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -42,11 +38,8 @@ export function getCorsHeaders(origin: string | null): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    // NOTE: 'User-Agent' is a forbidden request header per the Fetch spec;
-    // no browser JS can ever send it, so it must NOT be listed here.
-    // Listing it causes Firefox to include it in preflight checks and then
-    // fail CORS validation. The worker sets User-Agent on its own outbound
-    // requests to booru APIs server-side, which is completely separate.
+    // Never list 'User-Agent' (a forbidden request header): Firefox then
+    // includes it in preflights and fails CORS validation.
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Expose-Headers': 'Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Type, X-RateLimit-Daily-Remaining',
     'Access-Control-Max-Age': '86400', // Cache preflight for 24h
@@ -94,10 +87,7 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/**
- * Maps `items` through `fn` with at most `limit` calls in flight — used to
- * keep fan-out to a provider polite instead of firing everything at once.
- */
+/** Maps `items` through `fn` with at most `limit` calls in flight. */
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
   limit: number,
