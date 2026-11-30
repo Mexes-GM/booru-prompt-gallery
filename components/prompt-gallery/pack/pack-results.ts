@@ -12,7 +12,7 @@ import type { PromptFormat } from "@/lib/prompt/prompt-format"
 import { userPreferences } from "@/lib/storage"
 import { BUILDER_TEXT } from "./pack-text"
 
-export interface PromptBody {
+interface PromptBody {
   text: string
   /** The converter couldn't load: the text is the tags. */
   failed: boolean
