@@ -1,18 +1,6 @@
-// Web Vitals debug instrumentation (P0 of the performance plan).
-//
-// Dev / flag-gated ONLY. This module is loaded via a dynamic import guarded by
-// `process.env.NEXT_PUBLIC_PERF_DEBUG === "1"` (see instrumentation-client.ts),
-// so when the flag is unset the import is dead-code-eliminated and ships zero
-// bytes to production.
-//
-// It uses the native PerformanceObserver API (no `web-vitals` dependency) to
-// surface attribution that the synthetic traces could not pin down:
-//   - layout-shift: each shift's score AND the DOM nodes that moved (the CLS
-//     culprits), plus a CSS-path so you can find them in source.
-//   - largest-contentful-paint: the LCP element and its timing.
-//   - event / first-input: INP candidates with the interaction target.
-//
-// Read the live summary at any time from the console: `window.__perfDebug()`.
+// Web Vitals attribution (layout-shift culprits, the LCP element, INP targets) with CSS
+// paths to find them in source. Only imported when NEXT_PUBLIC_PERF_DEBUG === "1", so
+// production ships none of it. Live summary in the console: `window.__perfDebug()`.
 
 type ShiftRecord = {
   value: number
@@ -41,8 +29,7 @@ interface PerfDebugState {
   inputs: InpRecord[]
 }
 
-// Build a short, human-readable CSS path for a node so culprits are findable
-// in source (id > data-testid > tag.class chain, truncated).
+// Short CSS path: up to 4 levels of tag.class, stopping at an id.
 function cssPath(node: Node | null): string {
   const el = node as Element | null
   if (!el || el.nodeType !== 1) return "(non-element)"
@@ -85,10 +72,8 @@ export function initWebVitalsDebug(): void {
     inputs: [],
   }
 
-  // Expose a live summary getter on window for ad-hoc inspection.
   ;(window as unknown as { __perfDebug?: () => PerfDebugState }).__perfDebug = () => state
 
-  // --- Cumulative Layout Shift (with source attribution) ---
   try {
     const clsObserver = new PerformanceObserver((list) => {
       for (const entry of list.getEntries() as (PerformanceEntry & {
@@ -107,9 +92,7 @@ export function initWebVitalsDebug(): void {
           selectors,
           at: Math.round(entry.startTime),
         })
-        // Only surface meaningful shifts to avoid console spam.
         if (entry.value >= 0.01) {
-           
           console.warn(
             `[web-vitals] layout-shift +${entry.value.toFixed(4)} (CLS=${state.cls.toFixed(
               4,
@@ -124,7 +107,6 @@ export function initWebVitalsDebug(): void {
     /* layout-shift not supported */
   }
 
-  // --- Largest Contentful Paint ---
   try {
     const lcpObserver = new PerformanceObserver((list) => {
       const entries = list.getEntries() as (PerformanceEntry & {
@@ -140,7 +122,6 @@ export function initWebVitalsDebug(): void {
         selector: cssPath(last.element ?? null),
         url: last.url || undefined,
       }
-       
       console.warn(
         `[web-vitals] LCP=${state.lcp.value}ms element:`,
         state.lcp.selector,
@@ -152,7 +133,6 @@ export function initWebVitalsDebug(): void {
     /* lcp not supported */
   }
 
-  // --- Interaction to Next Paint (INP) candidates ---
   try {
     const inpObserver = new PerformanceObserver((list) => {
       for (const entry of list.getEntries() as (PerformanceEntry & {
@@ -169,7 +149,6 @@ export function initWebVitalsDebug(): void {
         state.inputs.push(rec)
         if (!state.worstInp || rec.duration > state.worstInp.duration) {
           state.worstInp = rec
-           
           console.warn(
             `[web-vitals] INP candidate ${rec.duration}ms (${rec.name}) target:`,
             rec.selector,
