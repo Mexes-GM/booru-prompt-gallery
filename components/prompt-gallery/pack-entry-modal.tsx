@@ -1,14 +1,9 @@
 "use client"
 
 /**
- * Pack Mode's entry point (design spec §2.1) — replaces PackSetupModal as the
- * mandatory first step. The choices: the character the current search is
- * about (when there is one), a character typed by name, a base card from the
- * gallery, or an existing prompt. Nothing is fetched from here; "From a card"
- * just closes this and leaves the gallery in "pick a base" mode, while "From a
- * character" and "From my prompt" switch this same dialog to their own view.
- * A character base needs no card: their look is what most of their posts show.
- * Several names make a group: the first is the base, the others join its cast.
+ * Pack Mode's entry point: the search's character, a character typed by name, a card or a prompt.
+ * Nothing is fetched from here; "From a card" leaves the gallery in "pick a base" mode. Several
+ * names make a group: the first is the base, the others join its cast.
  */
 import { useCallback, useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
@@ -26,28 +21,24 @@ import { TagAutocompleteTextarea } from "./tag-autocomplete-textarea"
 
 export interface PackEntryModalProps {
   isOpen: boolean
-  /** Initial value for the "From my prompt" textarea (usePreferences.getLastPackBasePrompt()). */
+  /** Initial value for the "From my prompt" textarea. */
   initialPrompt: string
-  /** Opens straight into the prompt-editing view instead of the choice
-   *  screen — used by the builder's "Edit" button on an existing prompt base. */
+  /** Opens straight into the prompt view (the builder's "Edit" on a prompt base). */
   startInPromptView?: boolean
   onChooseCard: () => void
   onSubmitPrompt: (text: string) => void
   onCancel: () => void
-  /** The one character the current search is about, if any: offered as a base with no card. */
+  /** The one character the current search is about, if any. */
   searchCharacter?: string | null
   /** The search's tags a pack can use; the search is offered when there are any, or a character. */
   searchTags?: readonly string[]
   onChooseSearch?: () => void
-  /** "From a character": the typed characters, with spaces ("hatsune miku"); the first is the base, the others its group. */
+  /** The typed characters, with spaces ("hatsune miku"); the first is the base. */
   onSubmitCharacters: (characters: string[]) => void
-  /** "Open in the classic builder": the start goes to the classic builder instead of the new one. */
+  /** "Open in the classic builder". */
   classic?: boolean
   onClassicChange?: (classic: boolean) => void
-  /**
-   * "Add several at once": characters picked by popularity or series, one per prompt, in the new
-   * builder (not offered while the classic builder is chosen). `provider`: the site, for its names.
-   */
+  /** "Add several at once", in the new builder only. `provider`: the site, for its names. */
   onSubmitCast?: (members: CastMember[]) => void
   provider?: BooruProvider
 }
@@ -60,8 +51,8 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
   const [addingCharacter, setAddingCharacter] = useState(true)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
 
-  // Reset to the right screen (and the remembered prompt) every time the
-  // modal is (re)opened, so a previous "Back" doesn't leak into the next use.
+  // Reset the screen every time it opens, so a previous "Back" doesn't leak into the next use.
+
   /* eslint-disable react-hooks/set-state-in-effect -- mirrors external state
      (the modal's open/closed prop and the last-remembered prompt from
      storage) into local UI state on open, not derived from render inputs. */

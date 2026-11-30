@@ -1,11 +1,9 @@
 "use client"
 
 /**
- * Guided tour of the Pack Builder. Rendered INSIDE the builder's dialog, not
- * with react-joyride like MainTour: a modal Radix Dialog blocks pointer events
- * and traps focus outside its content, so a tooltip portalled to <body> would
- * be unclickable. Targets are marked with `data-pack-tour="<id>"`; steps whose
- * target isn't on screen (e.g. no category set to Vary) are skipped.
+ * Guided tour of the classic builder. Rendered inside the builder's dialog, not with react-joyride:
+ * a modal Radix Dialog blocks pointer events outside its content, so a tooltip portalled to <body>
+ * would be unclickable. Steps whose `data-pack-tour` target isn't on screen are skipped.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { ArrowLeft, ArrowRight, Ban, Blocks, Clapperboard, Database, Dices, Image as ImageIcon, Layers, ListChecks, Lock, Package, Pin, Shirt, Shuffle, SlidersHorizontal, UserRound, Users, X } from "lucide-react"
@@ -13,10 +11,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 export const PACK_TOUR_STORAGE_KEY = "pack_builder_tour_done"
-/**
- * Set once the "source moved to the header" hint has shown. Only people who
- * already finished the tour see that hint; a first visit gets the tour instead.
- */
+/** Set once the source chip's hint has shown; a first visit gets the tour instead. */
 export const PACK_SOURCE_HINT_STORAGE_KEY = "pack_source_hint_seen"
 
 interface TourStep {
@@ -34,11 +29,7 @@ interface TourStep {
 /** Event the tour's anchor category row listens to, to open its subcategory list. */
 export const PACK_TOUR_OPEN_PARTS_EVENT = "pack-tour:open-parts"
 
-/**
- * Opens the anchor row's subcategory list. An idempotent "open" event rather
- * than clicking the toggle: effects can run twice (StrictMode), and two clicks
- * would close it again. It stays open afterwards — that's what was just shown.
- */
+/** An idempotent "open" event rather than a click on the toggle: effects can run twice (StrictMode). */
 function expandParts() {
   window.dispatchEvent(new Event(PACK_TOUR_OPEN_PARTS_EVENT))
 }
@@ -196,10 +187,9 @@ const STEPS: TourStep[] = [
   },
 ]
 
-/** Pack method the tour describes: the per-category builder (Classic) or real scenes (Scenes). */
 type PackTourMethod = "classic" | "scenes"
 
-/** The Scenes tour, in the order the panel is used. `castSize`: characters the pack names. */
+/** The Scenes tour, in the order the panel is used. */
 function sceneSteps(castSize: number): TourStep[] {
   return [
     {
@@ -280,11 +270,9 @@ const PAD = 6
 
 interface Rect { top: number; left: number; width: number; height: number }
 
-/** `data-pack-tour` targets currently present in `container` — call when starting the tour. */
+/** `data-pack-tour` targets on screen in `container`, read when the tour starts. */
 export function findPackTourTargets(container: HTMLElement | null, method: PackTourMethod = "classic"): string[] {
   if (!container) return []
-  // Only targets actually on screen: below lg, one of the Setup/Prompts tabs is hidden; in
-  // Scenes, a pool with no scenes yet has no situations to point at.
   return stepsFor(method, 1).flatMap((s) => {
     const el = s.target ? container.querySelector(`[data-pack-tour="${s.target}"]`) : null
     return s.target && el && el.getClientRects().length > 0 ? [s.target] : []
@@ -294,11 +282,10 @@ export function findPackTourTargets(container: HTMLElement | null, method: PackT
 interface PackBuilderTourProps {
   /** The dialog content element the tour is laid out in. */
   containerRef: RefObject<HTMLElement | null>
-  /** Targets present when the tour started (findPackTourTargets); other steps are skipped. */
+  /** Other steps are skipped. */
   availableTargets: string[]
-  /** Which method's tour to show (default Classic). */
   method?: PackTourMethod
-  /** Characters the pack names: the Scenes tour mentions a cast in its Characters step. */
+  /** The Scenes tour mentions a cast in its Characters step. */
   castSize?: number
   onClose: () => void
 }
@@ -335,8 +322,7 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
     setRect({ top: top - PAD, left: r.left - c.left - PAD, width: r.width + PAD * 2, height: Math.max(0, bottom - top) + PAD * 2 })
   }, [containerRef, step])
 
-  // Ready the UI for the step, bring the target into view, then measure
-  // (again shortly after, once expansions and smooth scrolling settle).
+  // Measured again once expansions and smooth scrolling settle.
   useLayoutEffect(() => {
     const container = containerRef.current
     step?.prepare?.()
@@ -384,8 +370,8 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
     return () => window.removeEventListener("keydown", onKey, true)
   }, [next, back, onClose])
 
-  // Card placement: below the target, else above, else beside it (tall
-  // targets like the results column), else overlapping its bottom edge.
+  // Below the target, else above, else beside it, else overlapping its bottom edge.
+
   const cardStyle = useMemo(() => {
     if (!rect) {
       const width = Math.min(WELCOME_WIDTH, box.width - GAP * 2)
