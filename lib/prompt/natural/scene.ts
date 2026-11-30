@@ -1,15 +1,8 @@
 /**
- * Booru tags -> structured scene, the intermediate representation every
- * natural-language renderer reads from.
- *
- * Deterministic and dependency-free: no model call, no network. Each input tag
- * ends up in exactly one place (a scene slot, `unclassified`, or `dropped`), so
- * a renderer can prove it lost nothing and the eval can measure coverage.
- *
- * Slots come from the 33-slot taxonomy (`lib/tag-taxonomy.ts`) through the same
- * `overrides` dictionary the rest of the app uses (tag -> "category:subcategory").
- * Character, series and artist names come from the post's own tag fields, which
- * the booru already separates, instead of being guessed.
+ * Booru tags -> structured scene, the representation every natural-language
+ * renderer reads. Deterministic; each input tag ends up in exactly one place (a
+ * slot, `unclassified` or `dropped`), so nothing is lost silently. Slots come
+ * from the taxonomy via the app's `overrides` (tag -> "category:subcategory").
  */
 import { getTagSlotFromOverrides, TAG_SUBCATEGORIES } from "@/lib/tag-taxonomy"
 import { HAIR_COLOR_RE, isClothingState, splitHairCompound } from "./english"
@@ -26,9 +19,9 @@ export interface NaturalPromptInput {
   artists?: string[]
   /** Booru rating letter: g, s, q or e. */
   rating?: string
-  /** General tags `resolveNames` read as character names: still worth looking up, in case the taxonomy files them otherwise. */
+  /** General tags `resolveNames` read as character names. */
   inferredNames?: string[]
-  /** The single subject's outfit in sentences ("Random outfit"); see renderers.ts. */
+  /** The single subject's outfit in sentences ("Random outfit"). */
   outfitDescription?: string
 }
 
@@ -39,20 +32,16 @@ export interface SceneCharacter {
   tag: string
   /** Display name without qualifiers ("Kashima"), or how to call someone unnamed ("the woman"). */
   name: string
-  /** When the count tags, a "(male)" qualifier or the trait profile tell (see `assignGenders`). */
+  /** See `assignGenders`. */
   gender?: "female" | "male"
-  /** Someone the count tags say is there but no character tag names ("the woman"). */
+  /** Counted by the count tags but named by no character tag ("the woman"). */
   generic?: boolean
   /** Several unnamed people of one gender, described together ("the women"). */
   plural?: boolean
   /** The futanari of a post with no man: the male anatomy is hers. */
   futa?: boolean
-  /** How many people an unnamed entry stands for. */
   count?: number
-  /**
-   * An unnamed woman or man who may be one of the named characters (whose gender
-   * is unknown): takes only what gender alone decides, never a profile's traits.
-   */
+  /** May be one of the named characters of unknown gender: takes only what gender alone decides. */
   standIn?: boolean
 }
 
@@ -68,19 +57,19 @@ export interface Scene {
   others: number
   /** Count and costume tags (1girl, solo, cosplay...), kept verbatim for tag renderers. */
   subjectTags: string[]
-  /** Quality and score tags from AI-generated prompts (masterpiece, score_9...); tag renderers keep them. */
+  /** Quality and score tags from AI-generated prompts (masterpiece, score_9...). */
   quality: string[]
   /** One entry per person: costume variants of the same character are merged. */
   characters: SceneCharacter[]
-  /** Every character tag as given, costume variants included (tag renderers keep them). */
+  /** Every character tag as given, costume variants included. */
   characterTags: string[]
   /** Characters someone is dressed as ("x (cosplay)" tags), not extra people. */
   cosplayAs: string[]
   /** Series names for prose ("Pokemon", not "Nintendo and Pokemon"; never "Original" or "Patreon"). */
   series: string[]
-  /** The series of the characters in `cosplayAs`, when the named characters' own qualifiers tell them apart. */
+  /** The series of the characters in `cosplayAs`. */
   cosplaySeries: string[]
-  /** Copyright tags as given, less sites and misfiled text tags (tag renderers keep them). */
+  /** Copyright tags as given, less sites and misfiled text tags. */
   copyrightTags: string[]
   artists: string[]
   rating?: string
@@ -91,54 +80,27 @@ export interface Scene {
   unclassified: string[]
   /** Tags removed on purpose (meta tags such as highres or commentary). */
   dropped: string[]
-  /**
-   * Everyone a trait can belong to: the named characters, then the unnamed people
-   * the count tags leave ("the woman", "the men"). Empty for one person.
-   */
+  /** The named characters, then the unnamed people the count tags leave. Empty for one person. */
   people: SceneCharacter[]
-  /**
-   * Traits moved out of `slots` to the person they belong to (see
-   * `attributeTraits`), in `people` order. Empty with fewer than two people.
-   */
+  /** Traits moved out of `slots` to their owner (`attributeTraits`), in `people` order. */
   assigned: { character: SceneCharacter; slots: Partial<Record<SceneSlot, string[]>> }[]
-  /**
-   * The card's joined tags ("black elbow grey gloves") by each tag they were split
-   * back into ("black gloves"): the prose reads the tags, tag renderers keep the card's.
-   */
+  /** Split tag ("black gloves") -> the card's joined tag ("black elbow grey gloves") it came from. */
   joinedTags: Record<string, string>
 }
 
-/**
- * Per tag, the share of a woman's and of a man's solo posts that carry it, in
- * general and in adult posts: [woman, man, woman adult, man adult].
- */
+/** Per tag, the share of solo posts carrying it: [woman, man, woman adult, man adult]. */
 export type GenderAffinity = Record<string, readonly [number, number, number, number]>
 
-/**
- * Per character, how often each general tag appears on its posts (0-1), e.g.
- * { "hatsune miku": { "twintails": 0.83, "aqua hair": 0.51 } }. Built from
- * Danbooru's related tags (scripts/natural-prompt-eval/traits/).
- */
+/** Per character, how often each general tag appears on its posts (0-1): { "hatsune miku": { "twintails": 0.83 } }. */
 export type CharacterTraits = Record<string, Record<string, number>>
 
 export interface BuildSceneOptions {
-  /** Per-character profiles for attributing hair, eyes, body and outfit tags between named characters. */
   traits?: CharacterTraits
-  /** Generic gender profiles (defaults to the bundled GENDER_AFFINITY); `{}` leaves only the tags and rules. */
+  /** Defaults to the bundled GENDER_AFFINITY; `{}` leaves only the tags and rules. */
   genderAffinity?: GenderAffinity
-  /**
-   * Character tag -> canonical tag, for boorus that tag one character under
-   * several names (Rule34 posts carry both "kasumi (pokemon)" and "misty (pokemon)").
-   * Names with the same canonical tag are one person.
-   */
+  /** Character tag -> canonical tag ("kasumi (pokemon)" -> "misty (pokemon)"): same canonical tag, one person. */
   characterAliases?: Record<string, string>
-  /**
-   * The phrase dictionary. Its entries are reviewed tag by tag, so a tag the
-   * taxonomy has no slot for goes where its phrase reads (see `phraseSlot`), and
-   * where a tag's phrase cannot be said in its taxonomy slot's sentence ("halo"
-   * filed under the atmosphere but phrased as something a person has), the
-   * phrase decides the slot (see `slotForPhrase`).
-   */
+  /** Reviewed per tag, so a phrase can place a tag the taxonomy misfiles or lacks (`phraseSlot`, `slotForPhrase`). */
   phrases?: PhraseDictionary
 }
 
@@ -158,21 +120,16 @@ const COUNT_WORDS = new Set([
   // Rule34 pairing and species-scope tags ("straight" there means a man and a woman).
   "male/female", "female/female", "male/male", "human", "human only", "hetero", "straight", "humanoid only",
 ])
-// Words that say nothing alone, left when a pasted prompt splits a tag ("no", "on", "after", "black").
-// The taxonomy files some of them ("hair", "large"), but alone they still say nothing.
+// Words that say nothing alone, left when a pasted prompt splits a tag (even if the taxonomy files them).
 const STRAY_WORD_RE = /^(no|on|off|in|at|of|after|before|with|without|and|or|the|a|an|used|implied|parted|blunt|short|long|large|small|big|black|white|grey|gray|red|blue|green|yellow|purple|pink|brown|orange|hair|eyes|pupils)$/
-// Other boorus' spellings of a Danbooru tag, read as the Danbooru one.
 const SPELLINGS: Record<string, string> = { indoor: "indoors", outdoor: "outdoors" }
 // Plurals that name another thing ("glasses" are not several glass), never swapped.
 const OWN_PLURALS = new Set(["glasses", "sunglasses", "shorts", "pants", "boxers", "briefs", "tights", "balls", "arms", "goods"])
 
 /**
- * The known tag an unknown one is a spelling of, as other boorus write tags:
- * without an apostrophe ("hand on anothers chin"), with a space for a hyphen,
- * as one word ("succubustail"), or with the head noun in the other number
- * ("body marking" -> "body markings"; only in tags of several words, where the
- * number does not change what the tag is). Null unless exactly one tag that
- * `isKnown` accepts matches; of its spellings, a `preferred` one wins.
+ * The known tag an unknown one is another booru's spelling of: no apostrophe
+ * ("anothers"), space for hyphen, one word ("succubustail"), or the head noun in
+ * the other number (multi-word tags only). Null unless exactly one tag matches.
  */
 function knownSpelling(tag: string, isKnown: (tag: string) => boolean, preferred: (tag: string) => boolean): string | null {
   const words = tag.split(" ")
@@ -185,7 +142,7 @@ function knownSpelling(tag: string, isKnown: (tag: string) => boolean, preferred
   }
   words.forEach((word, i) => {
     if (/^[a-z]{3,}s$/.test(word)) candidates.push(replace(i, `${word.slice(0, -1)}'s`))
-    // One word for two: "wideeyed" -> "wide-eyed", "crosssection" -> "cross-section".
+    // "wideeyed" -> "wide-eyed", "crosssection" -> "cross-section".
     if (/^[a-z]{7,}$/.test(word)) {
       for (let cut = 3; cut <= word.length - 3; cut++) {
         for (const rest of [word.slice(cut), word.slice(cut - 1)]) {
@@ -202,8 +159,7 @@ function knownSpelling(tag: string, isKnown: (tag: string) => boolean, preferred
   return same.size === 1 ? found.find(preferred) ?? found[0] : null
 }
 
-// Rule34 pairings ("futa with female", "male on futa"): who is in the picture, like
-// the count tags. A futanari counts as a girl, as "1futa" does.
+// Rule34 pairings ("futa with female") count people; a futanari counts as a girl, as "1futa" does.
 const PAIRING_RE = /^(futa|futanari|female|male|girl|boy)s? (with|on|x) (futa|futanari|female|male|girl|boy)s?$|^(futa|futanari) only$/
 
 interface PeopleCount { girls: number; boys: number; others: number }
@@ -228,8 +184,7 @@ function countsIn(tag: string): PeopleCount | null {
   return people
 }
 
-// "duo", "trio": how many people there are, whoever they are. A floor, not a sum:
-// "1girl, 1boy, duo" are two people.
+// A floor, not a sum: "1girl, 1boy, duo" are two people.
 const GROUP_SIZES: Record<string, number> = { duo: 2, trio: 3 }
 
 /** People a group tag says are there beyond what the count tags name ("1girl, duo" -> 1). */
@@ -252,8 +207,7 @@ const COSTUME_WORDS = new Set(["cosplay", "alternate costume", "official alterna
 // Placeholders some boorus file as character tags ("anonymous male"): they name nobody.
 const PLACEHOLDER_CHARACTER_RE = /^(anon|anonymous( (character|female|male|person))?|(background|unknown|unnamed) (character|characters|female|male)|original characters?|oc|you|npc|someone else's oc)$/
 
-// Framing tags that the taxonomy stores outside pose:camera (e.g. "upper body"
-// is filed under appearance:anatomy) still belong to the camera.
+// Framing tags the taxonomy files outside pose:camera ("upper body" under anatomy).
 const FRAMING_RE = /(^|\s)(shot|portrait|close-up|upper body|lower body|full body|out of frame|wide shot|profile)$/
 const ANGLE_RE = /^(from (above|below|side|behind|outside)|dutch angle|pov|straight-on|sideways|upside-down|fisheye|foreshortening|perspective)$/
 const GAZE_RE = /^(looking |eye contact|facing |looking$)/
@@ -264,8 +218,7 @@ const QUALITY_RE = /^(masterpiece|best quality|high quality|good quality|normal 
 const META_RE = /(commentary|translat|request|^bad |md5|duplicate|revision|third-party|^highres$|^absurdres$|^lowres$|resolution|^tagme$|^check |^official art$|^variant set$|^image sample$|^paid reward)/
 // Character profile fields the taxonomy files as body traits: nothing to draw ("She has a blood type").
 const PROFILE_RE = /^(blood type( [a-z]+)?|zodiac sign)$/
-// Symbols and text drawn over the picture, whatever slot the taxonomy gives them
-// ("text bubble" under the atmosphere, "heart" as a body part): "The image includes ...".
+// Symbols and text drawn over the picture, whatever slot the taxonomy gives them.
 const GRAPHIC_RE = /^(heart|hearts|(speech|text|thought) bubbles?|text box|spoken (heart|question mark|exclamation mark|ellipsis|musical note))$/
 // The taxonomy files halos ("red halo", "mechanical halo") under the atmosphere; a halo floats above someone's head.
 const HALO_RE = /(^|\s)halo$/
@@ -284,10 +237,7 @@ const ROMAN_RE = /^(i{1,3}|iv|vi{0,3}|ix|xi{0,3}|xiv|xvi{0,3})$/
 // Japanese honorifics stay lowercase after their hyphen: "Dan'in-san", "Kobayashi-san".
 const HONORIFIC_RE = /^(san|chan|kun|sama|senpai|sensei|tan|dono)$/
 
-/**
- * "spy x family" -> "Spy x Family", "fate/grand order" -> "Fate/Grand Order",
- * "final fantasy vii" -> "Final Fantasy VII", "pokemon x and y" -> "Pokemon X and Y".
- */
+/** "spy x family" -> "Spy x Family", "fate/grand order" -> "Fate/Grand Order", "pokemon x and y" -> "Pokemon X and Y". */
 export function titleCase(text: string): string {
   const words = text.split(" ")
   return words
@@ -308,9 +258,7 @@ function qualifier(tag: string): string | null {
   return m && !/^(cosplay|costume|swimsuit|young|adult|alternate|human|male|female)\b/.test(m[1]) ? m[1] : null
 }
 
-// Copyright tags that name no franchise: an original character or an independent
-// VTuber, the site a post was published on, text in the picture that taxonomies
-// file as a copyright, and plain words Rule34 types as a series ("under", "series").
+// Copyright tags that name no franchise: originals, publishing sites, misfiled text tags, Rule34 stray words.
 const NOT_A_FRANCHISE_RE = /^(original|indie virtual youtuber|patreon|fanbox|pixiv fanbox|pixiv|fantia|gumroad|ko-fi|subscribestar|onlyfans|boosty|twitter|deviantart|newgrounds|tumblr|instagram|youtube|twitch|tiktok|discord|copyright name|copyright logo|character name|artist name|company name|series|under)$/
 // Of those, the real tags that tag renderers keep.
 const NO_FRANCHISE_TAGS = new Set(["original", "indie virtual youtuber"])
@@ -320,11 +268,7 @@ const COMPANY_RE = /^(nintendo|game freak|the pokemon company|sega|sonic team|ca
 // Character qualifiers that are kinds, not series: "little red riding hood (fairy tale character)".
 const GENERIC_QUALIFIER_RE = /^(fairy tale( character)?|folklore|mythology|legend|real life|original|oc|vtuber|mascot|meme)$/
 
-/**
- * A character qualifier as a series: "kancolle" in "kashima (kancolle)". The
- * taxonomy rarely files the short forms, so an unknown one counts; one it files
- * as anything else (Rule34's "draco malfoy (redteneri)" names an artist) does not.
- */
+/** "kancolle" in "kashima (kancolle)": an unknown qualifier counts, one filed as anything else (an artist) does not. */
 function isSeriesQualifier(qualifier: string, overrides: Record<string, string>): boolean {
   if (GENERIC_QUALIFIER_RE.test(qualifier) || NOT_A_FRANCHISE_RE.test(qualifier)) return false
   const kind = overrides[qualifier] ?? overrides[qualifier.replace(/ /g, "_")]
@@ -360,12 +304,7 @@ function fallbackSlot(tag: string, category?: string): SceneSlot | null {
 
 const BODY_SLOTS = new Set<SceneSlot>(["anatomy", "demographics"])
 
-/**
- * Where a tag goes when its phrase cannot be said in its slot's sentence, or
- * null to keep the slot: "close-up focused on the breasts" (filed under
- * anatomy) is framing, "a red halo above her head" (filed under the
- * atmosphere) is something she has, "tiger ears" (filed as headwear) too.
- */
+/** Where a tag goes when its phrase cannot be said in its slot's sentence ("tiger ears" filed as headwear), or null. */
 function slotForPhrase(slot: SceneSlot, kind: PhraseKind | undefined): SceneSlot | "framing" | null {
   if (!kind) return null
   const body = BODY_SLOTS.has(slot)
@@ -374,7 +313,7 @@ function slotForPhrase(slot: SceneSlot, kind: PhraseKind | undefined): SceneSlot
   if (kind === "scene" && (body || clothing)) return "atmosphere"
   if (kind === "has" && (clothing || slot === "atmosphere")) return "anatomy"
   if (kind === "wears" && (body || slot === "atmosphere")) return "accents"
-  // Places have no phrases of their own: one written as an action is a pose ("arm rest").
+  // A place written as an action is a pose ("arm rest").
   if ((kind === "is" || kind === "with") && (slot === "props" || slot === "setting")) return "posture"
   return null
 }
@@ -383,11 +322,9 @@ function slotForPhrase(slot: SceneSlot, kind: PhraseKind | undefined): SceneSlot
 const NOUN_SLOTS = new Set<string>(["setting", "props", "weapon", "handheld", "animal", "layout"])
 
 /**
- * Where a tag the taxonomy has no slot for goes, from its phrase entry. The kind
- * decides which sentences can read the phrase ("wears" is clothing, "framing" the
- * camera); the slot the phrase pass gave the tag, when it fits that kind, picks
- * among them. Hair and eye sentences are built from colour and length words, so
- * other traits go with the body. A noun phrase ("a robot") is what someone is.
+ * Slot for a tag the taxonomy lacks, from its phrase: the kind picks the sentences that can
+ * read it, the entry's own slot picks among them. Hair and eye sentences only take colour and
+ * length words, so other traits go with the body; a noun phrase ("a robot") is what someone is.
  */
 function phraseSlot(entry: PhraseEntry | undefined): SceneSlot | "framing" | "gaze" | null {
   if (!entry) return null
@@ -413,8 +350,7 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
   const artistTags = new Set((input.artists ?? []).map(normalizeTag))
   const characterSet = new Set(characterTags)
 
-  // Danbooru tags both the cosplayer and the character being cosplayed, and
-  // each costume variant separately; neither is an extra person.
+  // Neither the cosplayed character nor a costume variant is an extra person.
   const cosplayNames = new Set(input.general.map(normalizeTag).flatMap((t) => {
     const m = t.match(COSPLAY_RE)
     return m ? [displayName(m[1])] : []
@@ -459,9 +395,8 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
   const seenSpellings = new Set<string>()
   const entryOf = (tag: string) => overrides[tag] ?? overrides[tag.replace(/ /g, "_")]
   const isKnownTag = (tag: string) => !!entryOf(tag)
-  // A "keep" entry says the tag has no phrase on purpose: it is no wording.
   const phraseOf = (tag: string) => (options.phrases?.[tag]?.kind === "keep" ? undefined : options.phrases?.[tag])
-  // A spelling is worth reading as another tag only if that tag says something: not a name.
+  // A respelling only counts when it reaches a tag that describes something, not a name.
   const describes = (tag: string) => {
     const kind = entryOf(tag)
     return kind ? !/^other:(artist|character|copyright)$/.test(kind) : !!phraseOf(tag)
@@ -475,9 +410,8 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
     for (const part of parts ?? []) scene.joinedTags[part] = tag
     return parts ?? [raw]
   })
-  // Rule34's "boobs", "tits" and "breasts" are one Danbooru tag (relations.ts): it is said
-  // once, in Danbooru's spelling when the post has it. A lone spelling the taxonomy knows
-  // stays as it is ("femboy"); one it does not know reads as the Danbooru tag ("anthro" -> "furry").
+  // Aliases ("boobs", "tits") are said once, in Danbooru's spelling when the post has it; a lone
+  // alias the taxonomy knows stays ("femboy"), an unknown one reads as the Danbooru tag.
   const canonicalOf = (tag: string) => SPELLINGS[tag] ?? canonicalTag(tag, isKnownTag)
   const spelling = new Map<string, string>()
   for (const raw of general) {
@@ -501,8 +435,7 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
     // Providers without split tag fields mix names into the general list.
     if (characterSet.has(tag) || copyrightTags.has(tag) || artistTags.has(tag)) continue
 
-    // Boorus that tag both "1girl" and "1girls" would double the count, so each
-    // gender keeps the largest number seen instead of a sum.
+    // Max, not sum: some posts carry both "1girl" and "1girls".
     const counts = countsIn(tag)
     if (counts) {
       scene.girls = Math.max(scene.girls, counts.girls)
@@ -525,8 +458,7 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
       scene.quality.push(raw.trim().toLowerCase().startsWith("score_") ? raw.trim().toLowerCase() : tag)
       continue
     }
-    // The dictionary's verdict that a picture cannot show it (a premise, a judgment, a lone
-    // word left from a split tag) beats any slot: "netorare", "sexy", "crossover", "no".
+    // Things a picture cannot show ("netorare", "sexy", "crossover") are dropped whatever their slot.
     if (options.phrases?.[tag]?.kind === "none" || STRAY_WORD_RE.test(tag)) { scene.dropped.push(tag); continue }
 
     if (FRAMING_RE.test(tag)) { scene.camera.framing.push(tag); continue }
@@ -536,32 +468,25 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
     if (GRAPHIC_RE.test(tag)) { push(scene, "layout", tag); continue }
     if (HALO_RE.test(tag) && !tag.startsWith("no ")) { push(scene, "anatomy", tag); continue }
 
-    // Another booru's spelling of a known tag ("body marking") is read as that tag,
-    // in the taxonomy's spelling when it has one ("dark-skinned female", not "dark skinned female").
     const spelled = !entryOf(tag) && !phraseOf(tag) ? knownSpelling(tag, describes, (t) => !!entryOf(t)) : null
     if (spelled && seen.has(spelled)) { scene.dropped.push(given); continue }
     if (spelled) { seen.add(spelled); tag = spelled }
     const exact = entryOf(tag)
-    // The phrase dictionary knows tags the taxonomy left without a slot ("makeup",
-    // "girl on top"); its placement is a judgment about this tag, so it beats the guesses below.
+    // A phrase entry is a judgment about this tag, so it beats the guesses below.
     const phrased = exact ? null : phraseSlot(phraseOf(tag))
     if (phrased === "framing" || phrased === "gaze") { scene.camera[phrased].push(tag); continue }
     if (phrased) { push(scene, phrased, tag); continue }
-    // Hand-written tags ("lying on stomach") are not in the taxonomy; the suffix
-    // fallback would file them by their last word (stomach -> anatomy), so a tag
-    // that starts with a verb is read as a pose instead.
+    // Unknown tags starting with a verb ("lying on stomach") are poses, not filed by their last word.
     if (!overrides[tag] && /^[a-z]+ing\b/.test(tag) && !/^(earring|ring|string|wing|ceiling|building|clothing|stocking)s?\b/.test(tag)) {
       push(scene, "posture", tag)
       continue
     }
     const slot = getTagSlotFromOverrides(tag, overrides)
-    // A name slot reached through the suffix fallback is a guess ("sakura haruno"
-    // ends in an artist's name), so only an exact match may drop the tag.
+    // A name slot from the suffix fallback is a guess, so only an exact match may drop the tag.
     if (slot?.category === "other" && !exact) {
       scene.unclassified.push(tag)
       continue
     }
-    // Text in the picture and sites filed as a copyright ("copyright logo", "patreon") say nothing to draw.
     if (slot?.category === "other" && (slot.subcategory === "meta" || slot.subcategory === "artist" || (slot.subcategory === "copyright" && NOT_A_FRANCHISE_RE.test(tag) && !NO_FRANCHISE_TAGS.has(tag)))) {
       scene.dropped.push(tag)
       continue
@@ -580,7 +505,6 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
       continue
     }
     if (slot?.subcategory === "demographics") {
-      // "1girl" and friends were handled above; what is left (e.g. "furry female") describes the subject.
       push(scene, "demographics", tag)
       continue
     }
@@ -607,12 +531,7 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
   return scene
 }
 
-/**
- * "black elbow grey gloves" -> ["black gloves", "elbow gloves", "grey gloves"]:
- * the card's tag cleanup joins two-word tags that share a noun; the prose needs
- * the tags back to tell what each implies. Null unless the joined tag is unknown
- * and every piece is a known tag.
- */
+/** "black elbow grey gloves" -> ["black gloves", "elbow gloves", "grey gloves"], when every piece is a known tag. */
 function splitMergedTag(tag: string, isKnown: (tag: string) => boolean): string[] | null {
   const words = tag.split(" ")
   if (words.length < 3 || isKnown(tag)) return null
@@ -622,12 +541,9 @@ function splitMergedTag(tag: string, isKnown: (tag: string) => boolean): string[
 }
 
 /**
- * The named characters plus the unnamed people the count tags leave: in a
- * "1girl, 1boy" post naming only her, "the man" (or "the boy", see personNoun).
- * When a named character's gender is unknown, who is left is a guess: each
- * gender none of the named is known to have gets a stand-in ("the woman" may be
- * her), which only takes what gender alone decides. A post with a futanari and
- * no man gets "the futanari", the one the male anatomy belongs to.
+ * The named characters plus the unnamed people the count tags leave ("the man"). With a
+ * named character of unknown gender, each gender none of the named has gets a stand-in.
+ * A post with a futanari and no man gets "the futanari", who owns the male anatomy.
  */
 function scenePeople(scene: Scene): SceneCharacter[] {
   if (scene.girls + scene.boys + scene.others < 2 && scene.characters.length < 2) return []
@@ -657,10 +573,7 @@ function hasFuta(scene: Scene): boolean {
   return [...scene.subjectTags, ...(scene.slots.demographics ?? []), ...(scene.slots.anatomy ?? []), ...scene.unclassified].some((t) => FUTA_RE.test(t))
 }
 
-// 1boy over 1girl in a character's solo posts, where the count tag is the
-// character itself: 0 for women, high for men. Across all posts it is often the
-// partner (a man drawn with a woman, a woman almost always drawn with a man), so
-// that fallback needs a much clearer ratio.
+// Thresholds on 1boy over 1girl. Across all posts the count tag is often the partner, so that needs a clearer ratio.
 const SOLO = { male: 0.9, female: 0.6 }
 const ALL_POSTS = { male: 2, female: 0.5 }
 
@@ -673,11 +586,8 @@ function genderRatio(profile: Record<string, number> | undefined): { ratio: numb
 }
 
 /**
- * Gender per character, for the pronoun in its own sentence and for which
- * traits it can own. Single-gender posts decide it outright. In mixed posts a
- * "(male)" qualifier, else the profile (`genderRatio`): when every person is
- * named and has solo data, the highest ratios are the boys; otherwise only clear
- * ratios count, and the rest stay unknown.
+ * Single-gender posts decide outright; else a "(male)" qualifier, else the profile: with
+ * everyone named and solo data, the highest ratios are the boys; otherwise only clear ratios count.
  */
 function assignGenders(scene: Scene, traits: CharacterTraits = {}): void {
   const single = scene.others > 0 ? null : scene.boys === 0 && scene.girls > 0 ? "female" : scene.girls === 0 && scene.boys > 0 ? "male" : null
@@ -705,17 +615,13 @@ function nameKey(name: string): string {
   return name.toLowerCase().replace(/o[uh](?![aeiou])/g, "o").replace(/uu/g, "u").split(" ").sort().join(" ")
 }
 
-/**
- * "Marceline" and "Marceline the Vampire Queen", "Hinata" and "Uzumaki Hinata":
- * one name's words all in the other, in any order or romanisation.
- */
+/** "Hinata" and "Uzumaki Hinata": one name's words all in the other, in any order or romanisation. */
 function similarNames(a: string, b: string): boolean {
   const [x, y] = [nameKey(a).split(" "), nameKey(b).split(" ")]
   const [short, long] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)]
   return short.every((w) => long.has(w))
 }
 
-// A gender the profile leaves no doubt about (1boy over 1girl in the character's solo posts).
 const CLEAR_SOLO = { male: 5, female: 0.2 }
 
 function profileGender(tag: string, traits: CharacterTraits | undefined): "female" | "male" | undefined {
@@ -736,25 +642,10 @@ function exactCount(scene: Scene, postTags: Set<string>): boolean {
 }
 
 /**
- * One person per name, and no more people than the count tags allow.
- *
- * - Certainly one person: the alias map, and the same words in another order or
- *   romanisation ("Retsu Unohana" and "Unohana Retsu").
- * - Similar names ("Hinata", "Hyuuga Hinata", "Jeanne d'Arc Alter") may be two
- *   people, so they merge only while the post has more names than people, in all
- *   or of one gender (two women's names in a "1girl, 1boy" post); with too many
- *   names of one gender, so do two of that gender that share a name.
- * - Names still left over on a post with an exact count are not extra people:
- *   Danbooru tags Surtr next to her counterpart Laevatain on a solo picture, or a
- *   companion robot. The best-known ones are kept (never a mascot named after
- *   another character, then a trait profile, the one that fits the tags best,
- *   the first); see `peopleInPicture`. The rest stay in `characterTags` for tag
- *   renderers.
- *
- * Each merged person keeps the canonical tag, or else one with a trait profile.
- * `characterTags` loses the spellings merged away ("ichigo kurosaki" next to
- * "kurosaki ichigo", "assaultron" next to "assaultron (fallout)"); costume
- * variants ("kazami yuuka (pc-98)") and the tag they vary stay.
+ * One person per name, and no more people than the count tags allow. Aliases and reordered
+ * names are always one person; similar names merge only while there are more names than
+ * people (overall or per gender). Names left over on an exact count are dropped by
+ * `peopleInPicture`. `characterTags` loses spellings merged away but keeps costume variants.
  */
 function resolvePeople(scene: Scene, options: BuildSceneOptions, postTags: Set<string>): void {
   const aliases = options.characterAliases ?? {}
@@ -774,8 +665,7 @@ function resolvePeople(scene: Scene, options: BuildSceneOptions, postTags: Set<s
     const [ga, gb] = [genderOf(a), genderOf(b)]
     return (!ga || !gb || ga === gb) && a.some((x) => b.some((y) => similarNames(x.name, y.name)))
   }
-  // With more women's (or men's) names than women, two of them sharing a name are
-  // one person: "Hyuuga Hinata" and her married name "Uzumaki Hinata".
+  // With too many names of one gender, two sharing a name are one person ("Hyuuga Hinata", "Uzumaki Hinata").
   const sharesName = (a: SceneCharacter[], b: SceneCharacter[]) => {
     const gender = genderOf(a)
     if (!gender || gender !== genderOf(b) || !overfull(gender)) return false
@@ -797,7 +687,6 @@ function resolvePeople(scene: Scene, options: BuildSceneOptions, postTags: Set<s
     ? peopleInPicture(groups, people, capacity, genderOf, (g) => {
       // Someone's mascot or companion is named after them: "kronie (ouro kronii)".
       if (g.some((c) => named.has(c.tag.match(/\(([^)]+)\)$/)?.[1] ?? ""))) return -1
-      // A trait profile (a character known well enough to have one), then how well it fits the tags.
       const profiles = g.map((c) => options.traits?.[c.tag]).filter((p): p is Record<string, number> => !!p)
       const fit = Math.max(0, ...profiles.map((p) => [...postTags].reduce((sum, t) => sum + (p[t] ?? 0), 0)))
       return profiles.length ? 1 + fit / (fit + 1) : 0
@@ -815,11 +704,8 @@ function resolvePeople(scene: Scene, options: BuildSceneOptions, postTags: Set<s
 }
 
 /**
- * Which of more names than people are the people. One person: the best-scored
- * name. Several: the names of a known gender fill that gender's places, and the
- * places left go to the others by score; when a gender has more known names than
- * places, or the scores tie where the cut falls, the tags do not tell who is
- * extra (counts often leave out monsters and mascots), so every name stays.
+ * Which of more names than people are the people: known genders fill their places, the rest
+ * go by score. When a gender overflows or scores tie at the cut, every name stays.
  */
 function peopleInPicture<T>(
   groups: T[],
@@ -844,11 +730,7 @@ function sameSeries(qualifier: string, series: string): boolean {
   return series === qualifier || series.startsWith(`${qualifier} `) || series.startsWith(`${qualifier}:`) || series.endsWith(` ${qualifier}`)
 }
 
-/**
- * "Gentildonna from Umamusume, cosplaying as Mash Kyrielight from Fate/Grand
- * Order": the series a named character's qualifier gives is hers, the others
- * are the costume's.
- */
+/** The series a named character's qualifier gives is hers; the others are the costume's. */
 function splitCosplaySeries(scene: Scene): void {
   if (!scene.cosplayAs.length || scene.series.length < 2) return
   const own = scene.series.filter((s) => scene.characters.some((c) => { const q = qualifier(c.tag); return !!q && sameSeries(q, s.toLowerCase()) }))
@@ -865,58 +747,41 @@ const ATTRIBUTABLE_SLOTS: SceneSlot[] = [
 ]
 const ATTRIBUTABLE = new Set(ATTRIBUTABLE_SLOTS)
 const CLOTHING_SLOTS = new Set<SceneSlot>(["outfit", "top", "bottom", "underwear", "legwear", "footwear", "headwear", "eyewear", "accents"])
-// A trait goes to a person when it appears on at least MIN_SHARE of their posts
-// and MIN_RATIO times more often than for the next one.
+// A trait goes to a person when on at least MIN_SHARE of their posts and MIN_RATIO times the next one's.
 const MIN_SHARE = 0.15
 const MIN_RATIO = 1.5
 // With a named character we know nothing about, a trait could be theirs: ask for more.
 const MIN_SHARE_WITH_UNKNOWN = 0.3
-// A tag goes to the woman or the man on the gender profiles alone when one's solo
-// posts carry it at least GENDER_MIN_SHARE of the time and GENDER_RATIO times more
-// often than the other's ("bikini", "beard"); a gap of 2x ("short hair") is a
-// tendency, left to the profiles.
+// Gender profiles alone decide a tag ("bikini", "beard") at these thresholds; a 2x gap is left to the profiles.
 const GENDER_MIN_SHARE = 0.005
 const GENDER_RATIO = 4
 // Below one post in the sample: a share of 0 only means "not seen".
 const GENDER_FLOOR = 0.001
-// Genitals, nipples and the like: a character's profile counts the partner's too
-// (a male character's posts carry "nipples" and "pussy" from the women he appears
-// with), so only gender decides who has them.
+// A character's profile counts the partner's anatomy too, so only gender decides who has these.
 const SEXUAL_ANATOMY_RE = /\b(penis(es)?|pussy|vulva|vagina|labia|clitoris|testicles|balls|scrotum|anus|nipples?|areolae?|pubic hair|erection|foreskin|genitals|crotch|cameltoe|cum|sperm)\b|^heart$/
 // Traits only one gender can own; a profile's "breasts" share for a male character is his partners'.
 const FEMALE_ONLY_RE = /\b(breasts?|cleavage|underboob|sideboob|female)\b/
 const MALE_ONLY_RE = /\b(male|pectorals|beard|facial hair|mustache|stubble)\b/
-// Gendered tags that say one person is nude ("nude male") or furry ("furry female", "anthro female").
+// Prefixes of gendered tags ("nude male", "anthro female").
 const NUDE_RE = /^(nude|naked|completely nude)$/
 const FURRY_TRAIT_RE = /^(furry|anthro|kemono)$/
-// The animal parts of an anthro body.
 const ANIMAL_BODY_RE = /\b(animal ears|(?:cat|dog|fox|wolf|rabbit|bunny|horse|cow|mouse|bear|tiger|lion) (?:ears|tail)|fur|tail|paws?|pawpads|paw pads|muzzle|snout|whiskers)\b/
 
 type PersonSlots = Partial<Record<SceneSlot, string[]>>
 
 /**
- * Booru tags are one flat list, so "aqua hair, blonde hair" or "large breasts,
- * large penis" do not say who has which. A tag goes to one of `scene.people`
- * when the evidence is clear, in this order:
- * 1. the tag says whose it is ("muscular male", "dark-skinned female");
- * 2. it belongs to one gender: the gender profiles (solo posts of a woman and of
- *    a man) show it far more often on one, or, for tags they do not list, a rule
- *    does (sexual anatomy, typically female garments);
- * 3. one person's profile carries it far more often than the others': a
- *    character's trait profile ("aqua hair" for Hatsune Miku), or the gender
- *    profile for someone unnamed.
- * Gender settles it only when one person (or one group) has that gender, and a
- * trait the gender profiles give to women stays open when a named man's own
- * profile carries it (a long-haired male character). Sexual anatomy goes by
- * gender only. Costume posts (cosplay, alternate costume) attribute only hair,
- * eyes and body by profile, since the outfit is not the character's usual one;
- * genderswap posts only hair and eyes. Ambiguous tags stay shared.
+ * Booru tags do not say who has which trait. A tag goes to one of `scene.people` when the
+ * evidence is clear, in this order: the tag names its gender ("muscular male"); the gender
+ * profiles or rules give it to one gender; one person's profile carries it far more often.
+ * Gender settles it only when one person (or group) has that gender, and not when a named
+ * person of the other gender's profile carries it. Sexual anatomy goes by gender only.
+ * Costume posts attribute only hair, eyes and body by profile; genderswap posts only hair
+ * and eyes. Ambiguous tags stay shared.
  */
 export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity: GenderAffinity = GENDER_AFFINITY): void {
   const people = scene.people
   if (people.length < 2) return
-  // The rating picks the sample: "nipples" in general posts are a shirtless man's,
-  // in adult ones mostly a woman's. Without a rating both count.
+  // The rating picks the sample ("nipples" lean male in general posts, female in adult ones).
   const rating = scene.rating === "q" || scene.rating === "e" ? "adult" : scene.rating ? "general" : "any"
   const genderShare = (tag: string, gender: "female" | "male") => {
     const row = affinity[tag]
@@ -935,8 +800,7 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
   const share = (person: SceneCharacter, tag: string) =>
     person.generic ? (person.gender ? genderShare(tag, person.gender) : 0) : traits[person.tag]?.[tag] ?? 0
   const known = (person: SceneCharacter) => !!person.generic || !!traits[person.tag]
-  // In a post with a man, what several women share by gender ("breasts" with
-  // three named girls) is said of them together: "The girls have breasts."
+  // In a post with a man, what several women share by gender is said of them together.
   const mixed = scene.girls > 0 && scene.boys > 0
   const groups = new Map<"female" | "male", SceneCharacter>()
   const groupOf = (gender: "female" | "male") => {
@@ -951,6 +815,12 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
   const genderswap = postTags.some((t) => t.startsWith("genderswap"))
   const profileSlots = new Set(genderswap ? ATTRIBUTABLE_SLOTS.slice(0, 2) : costume ? ATTRIBUTABLE_SLOTS.slice(0, 3) : ATTRIBUTABLE_SLOTS)
 
+  const clearlyMost = (candidates: SceneCharacter[], tag: string, minShare: number): SceneCharacter | null => {
+    const [best, second] = candidates
+      .map((person) => ({ person, share: share(person, tag) }))
+      .sort((a, b) => b.share - a.share)
+    return best && best.share >= minShare && best.share >= MIN_RATIO * (second?.share ?? 0) ? best.person : null
+  }
   const byProfile = (tag: string, slot: SceneSlot, candidates: SceneCharacter[]): SceneCharacter | null => {
     if (!profileSlots.has(slot)) return null
     const pool = candidates.filter((p) => !p.standIn)
@@ -958,26 +828,14 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
     if (profiled.length < 2) return null
     const minShare = profiled.length < pool.length ? MIN_SHARE_WITH_UNKNOWN : MIN_SHARE
     const excluded = FEMALE_ONLY_RE.test(tag) ? "male" : MALE_ONLY_RE.test(tag) ? "female" : null
-    const [best, second] = profiled
-      .filter((person) => !excluded || person.gender !== excluded)
-      .map((person) => ({ person, share: share(person, tag) }))
-      .sort((a, b) => b.share - a.share)
-    return best && best.share >= minShare && best.share >= MIN_RATIO * (second?.share ?? 0) ? best.person : null
+    return clearlyMost(profiled.filter((person) => !excluded || person.gender !== excluded), tag, minShare)
   }
-
   // The named character of unknown gender whose profile clearly carries a tag, if one does.
-  const claimant = (tag: string, slot: SceneSlot): SceneCharacter | null => {
-    if (!profileSlots.has(slot)) return null
-    const [best, second] = people
-      .filter((p) => !p.generic && !p.gender && traits[p.tag])
-      .map((person) => ({ person, share: share(person, tag) }))
-      .sort((a, b) => b.share - a.share)
-    return best && best.share >= MIN_SHARE && best.share >= MIN_RATIO * (second?.share ?? 0) ? best.person : null
-  }
+  const claimant = (tag: string, slot: SceneSlot): SceneCharacter | null =>
+    profileSlots.has(slot) ? clearlyMost(people.filter((p) => !p.generic && !p.gender && traits[p.tag]), tag, MIN_SHARE) : null
 
-  // What another tag of the post says about one gender: "dark-skinned male" makes "dark skin"
-  // his; with "clothed female nude male" the clothes are hers; with "furry female" and a human
-  // partner the animal ears and fur are hers.
+  // Other tags' gender hints: "dark-skinned male" makes "dark skin" his; "clothed female nude male"
+  // makes the clothes hers; "furry female" with a human partner makes the animal parts hers.
   const gendered = postTags.flatMap((t) => genderedTraits(t).map((g) => ({ ...g, tag: t })))
   const impliedFor = new Map<string, Gender>()
   for (const g of gendered) for (const t of impliedBy(g.tag)) if (!genderedTraits(t).length) impliedFor.set(t, g.gender)
@@ -989,7 +847,7 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
     if (impliedFor.has(tag)) return impliedFor.get(tag)!
     if (furryGender && ANIMAL_BODY_RE.test(tag)) return furryGender
     if (clothedGender && CLOTHING_SLOTS.has(slot) && !isClothingState(tag)) return clothedGender
-    // What someone is ("milf", "bat girl") says whose it is, like "muscular male".
+    // What someone is ("milf", "bat girl") names their gender, like "muscular male".
     if (slot === "demographics" || slot === "anatomy") return ruleGender(tag) && /\b(girl|woman|boy|man|milf|gilf|dilf|mother|mom|mommy|father|dad|daddy|wife|husband)$/.test(tag) ? ruleGender(tag) : null
     return null
   }
@@ -999,8 +857,7 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
     const fromTag = named.length === 1 ? named[0].gender : hintGender(tag, slot)
     // Other slots (expression, pose) only hand out tags that name their person ("embarrassed female").
     if (!fromTag && !ATTRIBUTABLE.has(slot)) return null
-    // "bare shoulders", "sleeveless": how the outfit is worn, not an item someone owns
-    // (but "sideboob" or "cleavage" can only be the woman's).
+    // How the outfit is worn ("sleeveless") is no item someone owns, unless gendered ("cleavage").
     if (!fromTag && isClothingState(tag) && !ruleGender(tag)) return null
     const sexual = slot === "anatomy" && SEXUAL_ANATOMY_RE.test(tag)
     // With crossdressing in the post, a dress says nothing about who wears it.
@@ -1012,20 +869,17 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
       let pool = gender === "futa" ? people.filter((p) => p.futa) : people.filter((p) => p.gender === gender && !(fromTag && p.futa))
       // A futanari has the male anatomy too: hers when there is no man, nobody's in particular otherwise.
       if (gender === "male" && futa && (sexual || ruleGender(tag) === "male")) pool = scene.boys === 0 ? people.filter((p) => p.futa) : []
-      // A named man's profile carrying a women's tendency ("long hair") may be his own;
-      // carrying "sideboob" or "bikini" it is his partners', as with sexual anatomy.
+      // A named man's profile carrying "long hair" may be his own; carrying "bikini" it is his partners'.
       const oneSex = sexual || ruleGender(tag) === gender || (gender === "female" ? FEMALE_ONLY_RE : MALE_ONLY_RE).test(tag)
       const inPool = new Set(pool)
       const ownedByOther = !!byData && !oneSex && people.some((p) => !inPool.has(p) && !p.generic && (traits[p.tag]?.[tag] ?? 0) >= MIN_SHARE)
       if (!ownedByOther) {
-        // A stand-in is the last resort: a named character of unknown gender whose
-        // profile carries the trait ("large breasts" on Nagiha's posts) is likelier hers.
+        // A stand-in is the last resort after a named character of unknown gender whose profile carries it.
         if (pool.length === 1 && pool[0].standIn && !sexual) return claimant(tag, slot) ?? pool[0]
         if (pool.length === 1) return pool[0]
         if (pool.length === 0) return null
         const one = sexual || fromTag ? null : byProfile(tag, slot, pool)
-        // "dark-skinned female" among several women describes one of them, not the group,
-        // and so does a kind of person ("futanari"): only shared traits go to the group.
+        // "dark-skinned female" or "futanari" among several women is one of them: only shared traits go to the group.
         const personal = !!fromTag || slot === "demographics" || FUTA_RE.test(tag)
         return one ?? (mixed && !personal && gender !== "futa" ? groupOf(gender) : null)
       }
@@ -1049,10 +903,8 @@ export function attributeTraits(scene: Scene, traits: CharacterTraits, affinity:
 }
 
 /**
- * Every named character but one has a hair (or eye) colour of their own: the
- * colours left over are that one's. Otherwise "Sandrone has brown hair" would
- * follow a shared "with purple hair" that reads as hers too. Unnamed partners
- * never take them: the tags rarely describe the man drawn with a named woman.
+ * When every named character but one has a hair (or eye) colour, the leftover colours are that
+ * one's, so a shared colour does not read as everyone's. Unnamed partners never take them.
  */
 function giveLeftoverColors(scene: Scene, owners: Map<SceneCharacter, PersonSlots>): void {
   const named = scene.people.filter((p) => !p.generic)
@@ -1089,10 +941,7 @@ function characterByBaseName(base: string, overrides: Record<string, string>): s
   return index.get(base) ?? null
 }
 
-/**
- * "(smile:1.2)" -> "smile", "((smile))" -> "smile". Only wrapping brackets go:
- * the qualifier in "2d_(artwork)" is part of the tag.
- */
+/** "(smile:1.2)" -> "smile", "((smile))" -> "smile"; "2d_(artwork)" keeps its qualifier. */
 function stripWeight(piece: string): string {
   let text = piece.trim()
   const opening = text.match(/^[([{]+/)?.[0].length ?? 0
@@ -1101,10 +950,8 @@ function stripWeight(piece: string): string {
 }
 
 /**
- * Splits a pasted prompt ("1girl, sakura haruno, (smile:1.2), @artist") into the
- * fields a post would carry. Weights are removed; names are found by exact tag,
- * by swapped given/family name ("sakura haruno" -> "haruno sakura"), or by base
- * name ("tsunade" -> "tsunade (naruto)").
+ * Splits a pasted prompt ("1girl, sakura haruno, (smile:1.2), @artist") into post fields.
+ * Names are found by exact tag, swapped given/family name, or base name ("tsunade" -> "tsunade (naruto)").
  */
 export function splitPromptTags(
   prompt: string,
@@ -1129,9 +976,7 @@ export function splitPromptTags(
     // The original spelling goes on, so score tags keep their underscores.
     else input.general.push(cleaned)
   }
-  // Guesses run last so they can check the series the prompt names: a base-name
-  // match whose series is not among them ("lifeguard" -> "lifeguard (lilo & stitch)"
-  // in an Overwatch prompt) is a coincidence, not the character.
+  // Guesses run last: a base-name match from a series the prompt does not name is a coincidence.
   const series = new Set(input.copyrights)
   for (const { tag, cleaned } of unknown) {
     const words = tag.split(" ")
@@ -1144,9 +989,9 @@ export function splitPromptTags(
   return input
 }
 
-// Character qualifiers that name a kind of creature, not one person: "pokemon (species)".
+// "pokemon (species)" is a kind of creature, not one person.
 const KIND_QUALIFIER_RE = /^(species|race|creature)$/
-// Words that make a category of the series they go with: "generation 5 pokemon", "legendary pokemon", "countryhumans oc".
+// "generation 5 pokemon", "legendary pokemon", "countryhumans oc".
 const CATEGORY_WORD_RE = /^(generation|gen|\d+|legendary|mythical|fossil|starter|oc|ocs|characters?|protagonists?)$/
 
 /** "generation 5 pokemon" in a Pokemon post: the series' words plus category words only. */
@@ -1161,18 +1006,12 @@ function isSeriesCategory(tag: string, series: string[]): boolean {
 }
 
 /**
- * Names read from the post itself, where its fields fall short (Rule34 leaves
- * some name tags untyped, and types some kinds of creature as characters):
- * - with `inferNames`, an unknown general tag qualified by one of the post's
- *   series or another character's ("sugar (fortnite)", "capri (edgerunners)"),
- *   or by an artist (Rule34 names original characters "robot commander
- *   (bingbingzi)"), is a character. Leave it off for boorus whose posts carry
- *   their own character field: there such a tag is an item ("excalibur (fate/stay night)");
- * - a "character" that is a kind ("pokemon (species)") or a category of the
- *   series ("generation 5 pokemon") is a general tag;
- * - an unknown general tag that spells a character the post names another way
- *   ("retsu unohana" for "unohana retsu", "assaultron" for "assaultron (fallout)")
- *   or is one word of that name ("hyuuga") is that name again and goes.
+ * Fixes name fields where the booru's typing falls short (Rule34):
+ * - with `inferNames`, an unknown general tag qualified by the post's series, another character's
+ *   or an artist ("sugar (fortnite)") is a character. Off for boorus with a real character field,
+ *   where such a tag is an item ("excalibur (fate/stay night)");
+ * - a "character" that is a kind ("pokemon (species)") or a series category is a general tag;
+ * - an unknown general tag that respells a named character, or is one word of the name, goes.
  */
 export function resolveNames(input: NaturalPromptInput, overrides: Record<string, string>, options: { inferNames?: boolean } = {}): NaturalPromptInput {
   const inferNames = options.inferNames ?? true
