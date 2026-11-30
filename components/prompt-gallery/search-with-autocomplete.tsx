@@ -93,7 +93,6 @@ export function SearchWithAutocomplete({
             onSearch()
             setIsOpen(false)
         }}
-        disableVanish={true}
         className={className}
       />
       
