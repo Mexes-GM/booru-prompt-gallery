@@ -17,7 +17,7 @@ const FeatureIntroDialog = dynamic(() => loadDialog().then((m) => m.FeatureIntro
 export const FEATURE_INTRO_RELEASE = "10.9"
 const FEATURE_INTRO_EXTRA_MINORS = 1
 /** The first video's poster: the one the dialog opens on, fetched while it waits to open. */
-export const FEATURE_INTRO_POSTER = FEATURE_VIDEOS[0].poster
+const FEATURE_INTRO_POSTER = FEATURE_VIDEOS[0].poster
 
 const SEEN_KEY = "feature_intro_seen"
 

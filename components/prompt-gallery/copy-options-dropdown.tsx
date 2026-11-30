@@ -13,7 +13,7 @@ import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
 import { cn } from "@/lib/utils"
 import type { ReactNode } from "react"
 
-export interface CopyOptionsDropdownProps {
+interface CopyOptionsDropdownProps {
   classifiedTags: ClassifiedTags
   onCopyCategory: (category: TagCategory) => void
   disabled?: boolean

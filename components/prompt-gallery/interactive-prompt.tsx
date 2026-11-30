@@ -33,7 +33,7 @@ interface InteractivePromptProps {
 }
 
 /** Hint on tags that the added-tags dataset put in the prompt. */
-export const IMAGE_TAG_HINT = "Added from the image, not on the original post"
+const IMAGE_TAG_HINT = "Added from the image, not on the original post"
 
 const matchKey = (text: string) => text.replace(/\\/g, "").replace(/_/g, " ").toLowerCase().trim()
 

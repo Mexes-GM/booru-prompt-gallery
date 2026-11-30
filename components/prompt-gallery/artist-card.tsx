@@ -29,7 +29,7 @@ const PROVIDER_LABELS: Record<string, string> = {
     floofgens: "Floofgens",
 }
 
-export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
+function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
     const [imageError, setImageError] = useState(false)
 
     const displayName = artist.artistTag.replace(/_/g, " ")

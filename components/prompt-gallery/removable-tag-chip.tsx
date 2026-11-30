@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import type { TagCategory } from '@/lib/tag-classifier'
 import { CATEGORY_CHIP_CLASS } from './category-chip-styles'
 
-export interface RemovableTagChipProps {
+interface RemovableTagChipProps {
   text: string
   category: TagCategory
   onRemove: () => void

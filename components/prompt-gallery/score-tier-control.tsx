@@ -36,7 +36,7 @@ const TIER_TEXT_STYLES: Record<ScoreTier, string> = {
   best: "text-warning-text",
 }
 
-export interface ScoreTierControlProps {
+interface ScoreTierControlProps {
   value: ScoreTier
   onChange: (value: ScoreTier) => void
   onCommit: (value: ScoreTier) => void
