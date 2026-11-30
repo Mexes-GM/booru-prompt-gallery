@@ -1,24 +1,14 @@
-// Provider base URLs
-export const PROVIDER_URLS = {
-  DANBOORU: 'https://danbooru.donmai.us',
-  AIBOORU: 'https://aibooru.online',
-  RULE34: 'https://api.rule34.xxx',
-  RULE34_WEB: 'https://rule34.xxx',
-  E621: 'https://e621.net',
-  E926: 'https://e926.net',
-  FLOOFGENS: 'https://floofgens.net',
-  GELBOORU: 'https://gelbooru.com',
-} as const
+// Shared with the app; the Danbooru helpers below take the Worker's `env`
+// instead of `process.env`.
+import { APP_CONTACT_URL, USER_AGENT, PROVIDER_REFERERS } from '../../../../lib/constants'
 
-// ---------------------------------------------------------------------------
-// Outbound identity — SINGLE place every booru request gets its User-Agent.
-//
-// Danbooru asks API clients to send a descriptive User-Agent, and e621 requires
-// one with a way to contact the operator. The contact URL lets admins reach us
-// instead of blanket-blocking the traffic. Mirror of lib/constants.ts (Next).
-// ---------------------------------------------------------------------------
-export const APP_CONTACT_URL = 'https://booru-prompt-gallery.com'
-export const USER_AGENT = `Boorugallery/10.0 (+${APP_CONTACT_URL})`
+export {
+  PROVIDER_URLS,
+  PROVIDER_REFERERS,
+  USER_AGENT,
+  isAllowedImageHost,
+  isMediaContentType,
+} from '../../../../lib/constants'
 
 export function getDanbooruUserAgent(username?: string): string {
   return username
@@ -48,44 +38,6 @@ export function danbooruApiHeaders(env: {
     headers['Authorization'] = `Basic ${btoa(`${env.DANBOORU_USERNAME}:${env.DANBOORU_API_KEY}`)}`
   }
   return headers
-}
-
-// ---------------------------------------------------------------------------
-// Image hosts — the ONLY hosts the image proxy and the download route fetch.
-//
-// Deliberately CDN/file hosts only: API/site hosts (danbooru.donmai.us,
-// gelbooru.com, e621.net, api.rule34.xxx) are excluded so neither route can be
-// turned into a generic proxy for provider API pages (which would also relay
-// our Danbooru credentials). Hosts match exactly, except Rule34's file
-// subdomains which match by suffix.
-// ---------------------------------------------------------------------------
-const IMAGE_HOSTS = [
-  'cdn.donmai.us',
-  'cdn.aibooru.download',
-  'static1.e621.net',
-  'static1.e926.net',
-  'static1.floofgens.net',
-  'img1.gelbooru.com', 'img2.gelbooru.com', 'img3.gelbooru.com',
-  'img4.gelbooru.com', 'img5.gelbooru.com', 'video-cdn1.gelbooru.com',
-  'video-cdn2.gelbooru.com', 'video-cdn3.gelbooru.com', 'video-cdn4.gelbooru.com',
-]
-// Rule34 serves files from a rotating set of subdomains (wimg., us., api-cdn.,
-// ws-cdn-video., ...) — the suffix is kept, but the API host is excluded below.
-const IMAGE_HOST_SUFFIXES = ['.rule34.xxx']
-const NON_IMAGE_HOSTS = new Set(['api.rule34.xxx', 'rule34.xxx', 'www.rule34.xxx'])
-
-export function isAllowedImageHost(hostname: string): boolean {
-  const host = hostname.toLowerCase()
-  if (NON_IMAGE_HOSTS.has(host)) return false
-  if (IMAGE_HOSTS.includes(host)) return true
-  return IMAGE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
-}
-
-/** True for a Content-Type the image/download routes may relay. */
-export function isMediaContentType(contentType: string | null): boolean {
-  if (!contentType) return false
-  const type = contentType.split(';')[0].trim().toLowerCase()
-  return type.startsWith('image/') || type.startsWith('video/')
 }
 
 /** Anti-hotlink Referer to send with an image fetch from `hostname`. */
@@ -132,12 +84,3 @@ export const COST_RATELIMIT_SCRIPT = `
   end
   return {user, global}
 `
-
-export const PROVIDER_REFERERS: Record<string, string> = {
-  DANBOORU: `${PROVIDER_URLS.DANBOORU}/`,
-  AIBOORU: `${PROVIDER_URLS.AIBOORU}/`,
-  RULE34: `${PROVIDER_URLS.RULE34_WEB}/`,
-  E621: `${PROVIDER_URLS.E621}/`,
-  FLOOFGENS: `${PROVIDER_URLS.FLOOFGENS}/`,
-  GELBOORU: `${PROVIDER_URLS.GELBOORU}/`,
-}

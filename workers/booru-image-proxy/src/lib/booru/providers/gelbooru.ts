@@ -4,7 +4,7 @@ import { PROVIDER_URLS, PROVIDER_REFERERS } from '../../constants'
 import type { ProviderEnv } from '../factory'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '../../../logger'
-import { decodeTagEntities } from '../tag-lookup'
+import { decodeTagEntities } from '../../../../../../lib/booru/tag-lookup'
 import { UpstreamError } from '../../upstream'
 
 // ── Direct / relay switch ───────────────────────────────────────────────

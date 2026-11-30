@@ -3,7 +3,7 @@ import { USER_AGENT } from '../constants'
 import { fetchUpstream, UpstreamError } from '../upstream'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '../../logger'
-import { resolveTagCategories, toTagLookupKey } from './tag-lookup'
+import { resolveTagCategories, toTagLookupKey } from '../../../../../lib/booru/tag-lookup'
 
 // ---------------------------------------------------------------------------
 // Per-isolate tag-category cache.

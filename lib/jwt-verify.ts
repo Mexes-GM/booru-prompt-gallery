@@ -6,12 +6,7 @@
 //  - Asymmetric signing keys (ES256 / RS256) — verified against the project's
 //    public JWKS (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), fetched once
 //    and cached in module scope.
-//
-// Before this existed, only HS256 was accepted, so rotating the project to
-// asymmetric keys would have silently dropped every signed-in user to the
-// anonymous rate-limit tier. Mirrored in
-// workers/booru-image-proxy/src/lib/jwt-verify.ts (the Worker can't import
-// from the app's lib/).
+// Dependency-free: the Cloudflare Worker imports this file too.
 //
 // Returns the token's `sub` (user id) or null. Never throws.
 // ---------------------------------------------------------------------------
