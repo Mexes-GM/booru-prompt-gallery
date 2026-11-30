@@ -3,10 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export const runtime = 'edge'
 
-// Cache health check results for 10 minutes at the CDN level.
-// This prevents external monitors from triggering excessive
-// outbound requests / Supabase round-trips that could trip rate limits
-// or add unnecessary Active CPU on Vercel Fluid Compute.
+// CDN-cached so external monitors don't trigger a Supabase round-trip per ping.
 const CACHE_HEADERS = {
   'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=120',
   'CDN-Cache-Control': 'public, s-maxage=600',
@@ -16,8 +13,6 @@ export async function GET() {
   const startTime = Date.now()
 
   try {
-    // Check Supabase connectivity (our actual backend dependency)
-    // instead of hammering external booru APIs.
     const { data, error } = await supabaseAdmin
       .from('booru_posts_cache')
       .select('post_id')

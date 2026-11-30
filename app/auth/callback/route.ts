@@ -7,13 +7,10 @@ export async function GET(request: Request) {
   const error = searchParams.get('error')
   const errorDescription = searchParams.get('error_description')
 
-  // if "next" is in param, use it as the redirect URL
   const next = searchParams.get('next') ?? '/'
 
-  // Expected, user-caused auth outcomes that are NOT actionable bugs. These are
-  // skipped instead of logged as errors so they don't bury real failures in
-  // the function logs. Examples: link opened on another device, expired
-  // magic link, double-clicked link, Supabase 30s rate-limit.
+  // User-caused outcomes (other device, expired or reused link, 30s rate limit)
+  // aren't logged, so they don't bury real failures.
   const isExpectedAuthError = (msg: string | null | undefined): boolean => {
     if (!msg) return false
     const m = msg.toLowerCase()
@@ -31,12 +28,9 @@ export async function GET(request: Request) {
     )
   }
 
-  // Validate redirect target to prevent open redirects
-  // Only allow relative paths starting with / and not // (protocol relative)
-  const isValidRedirect = next.startsWith('/') && !next.startsWith('//')
-  const redirectTo = isValidRedirect ? next : '/'
+  // Open-redirect guard: only relative paths, not protocol-relative "//".
+  const redirectTo = next.startsWith('/') && !next.startsWith('//') ? next : '/'
 
-  // If there's an error from Supabase, redirect to error page with details
   if (error) {
     const description = errorDescription || error
     if (!isExpectedAuthError(description)) {
@@ -56,17 +50,13 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${origin}${redirectTo}`)
     }
 
-    // Expected user-caused outcomes (expired/used link, PKCE mismatch across
-    // devices, rate limit) are not logged.
     if (!isExpectedAuthError(exchangeError.message)) {
       console.error("[auth_code_exchange]", exchangeError)
     }
-    // Redirect to error page with specific error details
     const errorUrl = new URL(`${origin}/auth/auth-code-error`)
     errorUrl.searchParams.set('error_description', exchangeError.message || 'Failed to exchange code for session')
     return NextResponse.redirect(errorUrl.toString())
   }
 
-  // return the user to an error page with instructions
   return NextResponse.redirect(`${origin}/auth/auth-code-error`)
 }
