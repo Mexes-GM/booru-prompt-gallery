@@ -16,7 +16,8 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { BUILDER_SWITCH_TEXT } from "./pack/builder-switch"
-import { Check, Package, Shuffle, Copy, CopyCheck, X, Dices, Pencil, Loader2, RefreshCw, AlertTriangle, Database, HelpCircle, ChevronDown, MoreHorizontal, LogOut, Eraser, Brain, Layers, Plus, UserRound } from "lucide-react"
+import { Check, Package, Shuffle, Copy, CopyCheck, X, Dices, Pencil, Loader2, RefreshCw, AlertTriangle, Database, HelpCircle, ChevronDown, MoreHorizontal, LogOut, Eraser, Brain, Layers, Plus, UserRound, type LucideIcon } from "lucide-react"
+
 import { BooruPost } from '@/lib/booru/types'
 import { TagCategory } from '@/lib/tag-classifier'
 import { MAX_PACK_PROMPTS, PACK_AXES, type PackPrompt, type AxisTagMode, type SlotGroup } from '@/lib/pack/pack-generator'
@@ -25,7 +26,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useLowMotion } from '@/hooks/use-low-motion'
 import { useCopyFeedback } from '@/hooks/use-copy-feedback'
 import { useNaturalPrompt, usePromptFormat } from '@/hooks/use-natural-prompt'
-import { convertPromptOnce, preloadNaturalPrompt } from '@/lib/prompt/natural-prompt-loader'
+import { preloadNaturalPrompt } from '@/lib/prompt/natural-prompt-loader'
 import type { NaturalPromptSource } from '@/lib/prompt/natural-format'
 import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, isPromptFormat, type PromptFormat } from '@/lib/prompt/prompt-format'
 import { toast } from '@/hooks/use-toast'
@@ -49,8 +50,8 @@ import { PackScenesPanel } from './pack-scenes-panel'
 import { radioGroupKeyDown } from './radio-keys'
 import { PackCharacterSearch } from './pack-character-search'
 import { MAX_CAST, type CastRole } from '@/lib/pack/scene/cast'
-import { usePackComfySend, type PackSendRow } from '@/hooks/use-pack-comfy-send'
-import { packSendRequest } from '@/lib/pack/pack-comfy-send'
+import { usePackComfySend } from '@/hooks/use-pack-comfy-send'
+import { once, packSendRow, usePackAddResolution, usePromptBody, warnTagsCopied, warnTagsSent } from './pack/pack-results'
 import type { ComfySent } from './comfyui-send'
 import { ComfySideJob, ComfySideJobPresence } from './comfyui-side-job'
 import { SendGlyph } from './comfyui-motion'
@@ -59,15 +60,13 @@ import { SEND_TEXT, sendAllAnnouncement, sendAllLabel, sendAllNote } from './pac
 export interface PackBuilderStickyFooterProps {
     isOpen: boolean
     baseCard: BooruPost | null
-    /** Free-text pasted-prompt base — mutually exclusive with baseCard. */
+    /** Pasted-prompt base; mutually exclusive with baseCard. */
     basePrompt: string
     /** Reopens the entry modal directly on the prompt-editing view. */
     onEditBasePrompt: () => void
-    /** True once a base (card or pasted prompt) exists. Lets the builder
-     *  Dialog open, while the hint bar shows until one is picked. */
+    /** A base exists: the builder opens; until then the hint bar shows. */
     hasSetupAnswers: boolean
-    /** Current "source of variations" answers (rating/tags/provider), summarized
-     *  on the header chip; clicking it reopens the source modal. */
+    /** Summarized on the header chip, which reopens the source modal. */
     sourceAnswers: PackSourceAnswers
     onOpenSource: () => void
     categoryStates: Record<TagCategory, PackCategoryState>
@@ -83,17 +82,15 @@ export interface PackBuilderStickyFooterProps {
     tagOverrides: Record<string, string>
     baseClassified: Record<TagCategory, string[]>
     lockedTags: string[]
-    /** True when the base lists more than one character; the user picks the one to keep. */
+    /** The base lists more than one character; the user picks the one to keep. */
     hasMultipleCharacters: boolean
-    /** The base's character tags, offered as choices on a multi-character base. */
     baseCharacters: string[]
     focusCharacter: string | null
     onSetFocusCharacter: (character: string | null) => void
-    /** Multi-character base with no character picked yet — Generate waits for it. */
+    /** Multi-character base with no character picked yet: Generate waits for it. */
     needsCharacterChoice: boolean
     axisTagModes?: Partial<Record<TagCategory, AxisTagMode>>
     onSetAxisTagMode?: (category: TagCategory, mode: AxisTagMode) => void
-    /** Clothing pool from the outfit library (see usePackMode). */
     clothingFromLibrary?: boolean
     onSetClothingFromLibrary?: (on: boolean) => void
     libraryOutfitCount?: number | null
@@ -106,7 +103,6 @@ export interface PackBuilderStickyFooterProps {
     onSetAxisMinCount: (category: TagCategory, count: number) => void
     customBaseText: string
     onCustomBaseTextChange: (text: string) => void
-    /** Variety preset (§5). */
     varietyLevel: VarietySetting
     onVarietyLevelChange: (level: VarietyLevel) => void
     minTotalTags: number
@@ -118,10 +114,10 @@ export interface PackBuilderStickyFooterProps {
     isSeeding?: boolean
     seedProgress?: { current: number; target: number } | null
     loadedPostCount: number
-    /** The source's booru refused the last request or couldn't be reached. */
+    /** The booru refused the last request or couldn't be reached. */
     postsFailed?: boolean
     onRetryPosts?: () => void
-    /** Posts reused from earlier sessions for this source (lib/pack/pool-cache.ts). */
+    /** Posts reused from earlier sessions for this source. */
     savedPostCount?: number
     onClearSavedPosts?: () => void
     canLoadMorePosts: boolean
@@ -129,7 +125,7 @@ export interface PackBuilderStickyFooterProps {
     promptCount: number
     setPromptCount: (count: number) => void
     onRegenerate: () => void
-    /** Re-rolls one generated prompt in place (§6). Returns false if no candidate was found. */
+    /** Returns false if no candidate was found. */
     onRerollPrompt: (index: number) => boolean
     /** Drops the base (closing the builder, when there is no `onHide`). */
     onClearBase: () => void
@@ -144,35 +140,27 @@ export interface PackBuilderStickyFooterProps {
     onSetBaseLook?: (look: CharacterLook) => void
     typicalLookAvailable?: boolean
     onExit: () => void
-    /** Opens this pack's card or character in the new builder (the one that opens by default). */
     onOpenNewBuilder?: () => void
     prompts: PackPrompt[]
-    /** What the natural-language formats convert for one prompt (see usePackMode). */
     naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
-    /**
-     * `text` is what goes on the clipboard: in the chosen prompt format, with the
-     * size prefix when that's on. Resolves to whether the copy worked.
-     */
+    /** `text` is what goes on the clipboard, with the size prefix when that's on. Resolves to whether it worked. */
     onCopyPrompt: (prompt: PackPrompt, text: string, format: PromptFormat) => Promise<boolean>
     onCopyAll: (text: string, format: PromptFormat) => Promise<boolean>
     onResetLearning?: () => void
-    /** How prompts are built: whole scenes of real posts, or the classic per-category mixer. */
+    /** Whole scenes of real posts, or the classic per-category mixer. */
     engine?: 'scenes' | 'classic'
     onSetEngine?: (engine: 'scenes' | 'classic') => void
-    /** Scenes engine state (usePackScenes); its prompts arrive through `prompts`. */
+    /** The scenes engine's prompts arrive through `prompts`. */
     scenes?: UsePackScenesResult
     sceneSettings?: ScenePackSettings
     onSceneSettingsChange?: (settings: ScenePackSettings) => void
-    /** Classic's character chips (pin, add, take back). */
     classicChips?: ClassicChipControls
-    /** Scene ideas (both methods): named scenes whose tags join the character's chips. */
     sceneIdeas?: SceneIdeaControls
-    /** The pack's content rating: scene ideas above it aren't offered. */
+    /** Scene ideas above it aren't offered. */
     contentRating?: PackRatingMode | null
-    /** "Never include" (both methods): tags left out of every prompt, as typed. */
     neverIncludeText?: string
     onNeverIncludeTextChange?: (text: string) => void
-    /** Scenes engine, character base: the characters the pack names (the base one first). */
+    /** Scenes engine, character base: the base character first. */
     cast?: readonly { character: string }[]
     onAddCastMember?: (character: string) => 'added' | 'duplicate' | 'full' | 'not-a-character-base'
     onRemoveCastMember?: (character: string) => void
@@ -192,7 +180,7 @@ const ENGINE_OPTIONS = [
     { value: 'classic', label: 'Classic', hint: 'Mixes tags category by category, with a control for each one.' },
 ] as const
 
-/** Bare lowercase tag text of one prompt token (weights/brackets stripped). */
+/** Bare lowercase tag text of one prompt token. */
 function bareTag(token: string): string {
     return token
         .trim()
@@ -207,12 +195,7 @@ function bareTag(token: string): string {
 /** Row actions show on hover/focus with a mouse, always (and at full size) on touch. */
 const ROW_ACTION_CLASS = "h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 flex-shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
 
-/**
- * A single generated prompt row: text + re-roll + a per-item copy button with
- * its own "Copied" feedback. In a natural-language format the row shows the
- * prompt converted the way a gallery card would (tags until it's ready, or if
- * the converter can't load).
- */
+/** In a natural-language format the row shows the prompt converted, tags until it's ready. */
 const PromptRow = memo(({
     prompt,
     index,
@@ -233,7 +216,6 @@ const PromptRow = memo(({
 }: {
     prompt: PackPrompt
     index: number
-    /** ComfyUI mode: Send beside Copy, and the job in a picture box beside the prompt. */
     onSend?: (index: number) => void
     sendJob?: ComfySent | null
     sending?: boolean
@@ -386,18 +368,6 @@ const PromptRow = memo(({
 })
 PromptRow.displayName = "PromptRow"
 
-const warnTagsCopied = () => toast({
-    description: "Couldn't load the prompt converter, so the prompts were copied as tags. Check your connection and try again.",
-    variant: "destructive",
-    duration: 3000,
-})
-const warnTagsSent = () => toast({
-    description: "Couldn't load the prompt converter, so the prompts were sent as tags. Check your connection and try again.",
-    variant: "destructive",
-    duration: 3000,
-})
-
-/** Results list: generated prompts with per-item copy/reroll + a "Copy all" split button. */
 const PackResultsList = memo(({
     prompts,
     naturalSourceOf,
@@ -423,7 +393,7 @@ const PackResultsList = memo(({
     isCollecting: boolean
     minTotalTags: number
     sceneMode?: boolean
-    /** Characters the pack names: with two or more, the tags format gets an honest note. */
+    /** With two or more characters, the tags format gets a note. */
     castSize?: number
 }) => {
     const { format, fullDetail, setFormat } = usePromptFormat()
@@ -431,35 +401,8 @@ const PackResultsList = memo(({
         ? prompts.filter((p) => p.prompt.split(',').filter((t) => t.trim()).length < minTotalTags).length
         : 0
     const [isAllCopied, triggerCopyAllFeedback] = useCopyFeedback()
-    // Prefix copied prompts with their suggested [WIDTHxHEIGHT] — the form the
-    // extension's Import List reads (lib/extension/prompt-list-parser.ts).
-    const [addResolution, setAddResolution] = useState(() => {
-        try {
-            return userPreferences.getPackAddResolution()
-        } catch {
-            return false
-        }
-    })
-    const changeAddResolution = (next: boolean) => {
-        setAddResolution(next)
-        try {
-            userPreferences.setPackAddResolution(next)
-        } catch {
-            // Best-effort, like every other preference write.
-        }
-    }
-    // A prompt in the chosen format: the text a row already shows, or one
-    // conversion (like Bulk Send's). Tags when the converter can't load, as the
-    // rows themselves fall back to.
-    const bodyOf = useCallback(async (p: PackPrompt, shown?: string): Promise<{ text: string; failed: boolean }> => {
-        if (format === 'tags') return { text: p.prompt, failed: false }
-        if (shown) return { text: shown, failed: false }
-        try {
-            return { text: (await convertPromptOnce(format, naturalSourceOf(p), tagOverrides, fullDetail)).text, failed: false }
-        } catch {
-            return { text: p.prompt, failed: true }
-        }
-    }, [format, fullDetail, naturalSourceOf, tagOverrides])
+    const [addResolution, changeAddResolution] = usePackAddResolution()
+    const bodyOf = usePromptBody(format, fullDetail, naturalSourceOf, tagOverrides)
     const textOf = useCallback(
         (p: PackPrompt, body: string) => (addResolution ? withResolutionPrefix(body, p) : body),
         [addResolution]
@@ -479,38 +422,16 @@ const PackResultsList = memo(({
         if (await onCopyAll(text, failed ? 'tags' : format)) triggerCopyAllFeedback()
     }
 
-    // ComfyUI mode: a row sends what its Copy copies, in the chosen format, without the
-    // "[WIDTHxHEIGHT] " prefix; the suggested size goes as the exact image size (packSendRequest).
     const comfy = usePackComfySend()
     const { sendOne, sendAll: sendRows, dismiss: dismissSend } = comfy
-    const sendRowOf = (index: number, warn: () => void, copyInstead: () => void): PackSendRow | null => {
-        const p = prompts[index]
-        if (!p) return null
-        return {
-            key: index,
-            forPrompt: p.prompt,
-            build: async () => {
-                const body = await bodyOf(p)
-                if (body.failed) warn()
-                return packSendRequest(p, body.text)
-            },
-            onCopyInstead: copyInstead,
-        }
-    }
     const handleSend = (index: number) => {
         const p = prompts[index]
-        const row = sendRowOf(index, warnTagsSent, () => { if (p) void handleCopyPrompt(p) })
-        if (row) sendOne(row)
+        if (p) sendOne(packSendRow(index, p, () => bodyOf(p), warnTagsSent, () => void handleCopyPrompt(p)))
     }
     const handleSendAll = () => {
-        // One warning for the whole pack when the converter can't load.
-        let warned = false
-        const warnOnce = () => {
-            if (!warned) warnTagsSent()
-            warned = true
-        }
+        const warn = once(warnTagsSent)
         const copyInstead = () => void handleCopyAll()
-        void sendRows(prompts.flatMap((_, i) => sendRowOf(i, warnOnce, copyInstead) ?? []))
+        void sendRows(prompts.map((p, i) => packSendRow(i, p, () => bodyOf(p), warn, copyInstead)))
     }
     const sendBusy = comfy.all.kind === 'sending'
     const allSent = comfy.all.kind === 'ended' && comfy.all.sent === comfy.all.total
@@ -522,7 +443,7 @@ const PackResultsList = memo(({
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/40 flex-shrink-0 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:bg-background max-lg:pt-1">
                 <div className="flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
                     <h3 className="text-sm font-semibold text-foreground">Prompts</h3>
-                    {/* The app-wide prompt format, here too: the prompts below re-render in it without leaving the pack. */}
+                    {/* The app-wide prompt format. */}
                     <Select
                         value={format}
                         onValueChange={(value) => { if (isPromptFormat(value)) setFormat(value) }}
@@ -656,8 +577,7 @@ const PackResultsList = memo(({
                     )}
                 </div>
             ) : (
-                // One scroll area per screen: the column scrolls on its own on lg+,
-                // and below lg the whole Prompts tab scrolls instead (no nesting).
+                // One scroll area per screen: the column on lg+, the whole Prompts tab below.
                 <div className="flex flex-col gap-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
                     {/* No exit animation: a replaced row goes at once. An exit waits for frames, and
                         in a tab that isn't painted the old row stayed next to its replacement. */}
@@ -689,7 +609,35 @@ const PackResultsList = memo(({
 })
 PackResultsList.displayName = "PackResultsList"
 
-/** Header line: where variations come from (opens the source modal) and how many posts are in. */
+const TAGS_FIELD_CLASS = "text-xs font-mono min-h-[2.25rem] h-9 max-h-24 resize-y py-2"
+
+function AddLink({ start = false, onClick, children }: { start?: boolean; onClick: () => void; children: React.ReactNode }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className={`${start ? 'self-start ' : ''}inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 text-xs text-muted-foreground hover:text-foreground`}
+        >
+            <Plus className="w-3.5 h-3.5" />
+            {children}
+        </button>
+    )
+}
+
+/** A menu item with a second line under its label. */
+function HintItem({ icon: Icon, hint, onSelect, disabled, children }: { icon: LucideIcon; hint: string; onSelect: () => void; disabled?: boolean; children: React.ReactNode }) {
+    return (
+        <DropdownMenuItem onSelect={onSelect} disabled={disabled} className="gap-2">
+            <Icon className="w-4 h-4 text-muted-foreground" />
+            <span className="flex flex-col">
+                {children}
+                <span className="text-xs text-muted-foreground">{hint}</span>
+            </span>
+        </DropdownMenuItem>
+    )
+}
+
+/** Where variations come from (opens the source modal) and how many posts are in. */
 function CollectionStatus({
     sourceAnswers,
     onOpenSource,
@@ -706,7 +654,7 @@ function CollectionStatus({
 }: {
     sourceAnswers: PackSourceAnswers
     onOpenSource: () => void
-    /** One-time callout under the chip: where the source settings live now. */
+    /** One-time callout under the chip. */
     showSourceHint: boolean
     onDismissSourceHint: () => void
     isCollecting: boolean
@@ -899,7 +847,6 @@ const PackBuilderStickyFooterComponent = ({
     castSourceAuto = false,
     children,
 }: PackBuilderStickyFooterProps) => {
-    // The scenes panel replaces the category list once its state is wired in.
     const sceneMode = engine === 'scenes' && !!scenes && !!sceneSettings && !!onSceneSettingsChange
 
     const lowMotion = useLowMotion()
@@ -911,7 +858,7 @@ const PackBuilderStickyFooterComponent = ({
         setMobileTab(tab)
         scrollRef.current?.scrollTo({ top: 0 })
     }, [])
-    // A new base starts over on Setup (synced during render, like the slider below).
+    // A new base starts over on Setup.
     const baseKey = baseCard ? `card:${baseCard.id}` : `prompt:${basePrompt}`
     const [prevBaseKey, setPrevBaseKey] = useState(baseKey)
     if (baseKey !== prevBaseKey) {
@@ -919,8 +866,7 @@ const PackBuilderStickyFooterComponent = ({
         setMobileTab('setup')
     }
 
-    // Generate gives no visible feedback on its own — confirm on the button
-    // itself and bring the results into view (the Prompts tab on small screens).
+    // Generate gives no visible feedback on its own: confirm on the button and bring the results into view.
     const [justGenerated, setJustGenerated] = useState(false)
     const handleGenerateClick = useCallback(() => {
         onRegenerate()
@@ -934,7 +880,6 @@ const PackBuilderStickyFooterComponent = ({
     }, [onRegenerate, showTab, sceneMode])
     const isGenerating = sceneMode && !!scenes?.isGenerating
 
-    // The cast (scenes engine, character base): add or remove characters.
     const castSize = sceneMode ? scenes?.castSize ?? 1 : 1
     const showCast = sceneMode && baseFromCharacter && !!cast && !!onAddCastMember
     const [addingCharacter, setAddingCharacter] = useState(false)
@@ -971,12 +916,8 @@ const PackBuilderStickyFooterComponent = ({
         }
     }, [onRerollPrompt, onLoadMorePosts, sceneMode])
 
-    // Live display value while dragging the "Prompts" count slider, decoupled
-    // from the committed promptCount prop — onValueChange fires every
-    // pointer-move frame during a drag, and wiring that straight to
-    // setPromptCount re-triggers Pack Mode's generatedPrompts recompute
-    // dozens of times a second. Commit only on release. Synced during render
-    // (not via useEffect), same pattern used elsewhere in this file.
+    // The slider's value while dragging: onValueChange fires every frame and setPromptCount would
+    // recompute the pack each time, so it commits only on release.
     const [livePromptCount, setLivePromptCount] = useState(promptCount)
     const [prevPromptCount, setPrevPromptCount] = useState(promptCount)
     if (promptCount !== prevPromptCount) {
@@ -992,7 +933,6 @@ const PackBuilderStickyFooterComponent = ({
 
     const baseThumb = baseCard ? getPostThumbnailUrl(baseCard.preview_file_url || baseCard.file_url) : null
 
-    // Result highlighting: base tags muted, varied tags bold.
     const lockedSet = useMemo(() => new Set(lockedTags.map(bareTag)), [lockedTags])
     const variedSet = useMemo(() => {
         const set = new Set<string>()
@@ -1010,9 +950,7 @@ const PackBuilderStickyFooterComponent = ({
         [axisValues, categoryStates]
     )
 
-    // Still connecting (nothing reported yet) counts as collecting too — the
-    // first page can take a moment and the builder shouldn't look idle meanwhile.
-    // A failed request isn't collecting: the header says so and offers to try again.
+    // Still connecting counts as collecting; a failed request doesn't (the header offers a retry).
     const isCollecting = !postsFailed && (isSeeding || (loadedPostCount === 0 && canLoadMorePosts))
     const progress = seedProgress ? Math.min(1, seedProgress.current / Math.max(1, seedProgress.target)) : null
     const nothingVaries = PACK_AXES.every((cat) => categoryStates[cat] !== 'vary')
@@ -1024,12 +962,10 @@ const PackBuilderStickyFooterComponent = ({
         : nothingVaries || needsCharacterChoice
     const poolsTooSmall = minTotalTags > 0 && estimatedTagsPerPrompt < minTotalTags
 
-    // Guided tour (pack-builder-tour.tsx): auto-starts the first time the builder
-    // opens, replayable from the ⋯ menu. null = not running. The anchor row is
-    // opened first so the steps about its parts and pool have something to point at.
+    // The tour starts the first time the builder opens; null = not running. Classic's anchor row
+    // opens first so the steps about its parts and pool have something to point at.
     const contentRef = useRef<HTMLDivElement>(null)
     const [tourTargets, setTourTargets] = useState<string[] | null>(null)
-    // Scenes has its own tour; Classic keeps the per-category one.
     const tourMethod = sceneMode ? 'scenes' : 'classic'
     const startTour = useCallback(() => {
         if (tourMethod === 'classic') window.dispatchEvent(new Event(PACK_TOUR_OPEN_PARTS_EVENT))
@@ -1037,8 +973,7 @@ const PackBuilderStickyFooterComponent = ({
     }, [tourMethod])
     const builderOpen = isOpen && hasSetupAnswers
 
-    // One-time hint on the source chip for people who finished the tour before
-    // the source settings moved there (they used to be a step of their own).
+    // One-time hint on the source chip for people who finished the tour before it covered it.
     const [showSourceHint, setShowSourceHint] = useState(false)
     if (!builderOpen && showSourceHint) setShowSourceHint(false)
 
@@ -1054,8 +989,7 @@ const PackBuilderStickyFooterComponent = ({
             return
         }
         if (!tourDone) {
-            // First visit: the tour covers the source chip, so the hint is never needed.
-            // Let the dialog and the first pools render so every target exists.
+            // The tour covers the source chip. Wait for the first pools so every target exists.
             const timer = setTimeout(() => {
                 try {
                     localStorage.setItem(PACK_TOUR_STORAGE_KEY, '1')
@@ -1082,10 +1016,7 @@ const PackBuilderStickyFooterComponent = ({
         onOpenSource()
     }, [onOpenSource])
 
-    // Closing the builder — the X, Escape or a click outside — puts the pack
-    // aside, whole (base, characters, settings, prompts), so the gallery can be
-    // used and the pack picked up again. Without `onHide` it drops the base.
-    // "Change base" drops it on purpose; leaving Pack Mode is in the ⋯ menu.
+    // Closing puts the pack aside, whole; without `onHide` it drops the base.
     const handleDialogOpenChange = useCallback((open: boolean) => {
         if (open) return
         if (onHide) onHide()
@@ -1096,8 +1027,6 @@ const PackBuilderStickyFooterComponent = ({
 
     return (
         <>
-            {/* Instructional hint while Pack Mode is on but no base is picked yet — the
-                builder dialog below opens once a base (card or pasted prompt) exists. */}
             <AnimatePresence>
                 {isOpen && !hasSetupAnswers && (
                     <motion.div
@@ -1130,25 +1059,20 @@ const PackBuilderStickyFooterComponent = ({
                 <DialogContent
                     ref={contentRef}
                     showCloseButton={false}
-                    // Focus the builder itself, not its first control: the source
-                    // chip's tooltip would otherwise pop open on every visit.
-                    // Escape inside an open list or menu (the Look select, a menu) closes
-                    // only that; the builder stays open.
+                    // Escape inside an open list or menu closes only that.
                     onEscapeKeyDown={(e) => {
                         const target = e.target instanceof Element ? e.target : null
                         if (castSearchOpen || target?.closest('[role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]')) e.preventDefault()
                     }}
+                    // Focus the builder itself: the source chip's tooltip would pop open on every visit.
                     onOpenAutoFocus={(e) => {
                         e.preventDefault()
                         contentRef.current?.focus()
                     }}
-                    // Pack Mode is a primary workspace, not a quick popup: take (almost) the whole
-                    // viewport — full-bleed on phones, a 1rem margin on larger screens.
                     className="w-screen h-dvh max-w-none sm:w-[calc(100vw-2rem)] sm:h-[calc(100dvh-2rem)] sm:max-w-[1680px] sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden"
                 >
                     <DialogTitle className="sr-only">Pack Builder</DialogTitle>
 
-                    {/* Header — one line: title, source, collection status, options, close. */}
                     <div className="relative flex items-center gap-2 sm:gap-3 px-3 py-2 sm:px-5 border-b border-border/60 flex-shrink-0 bg-background">
                         <div className="flex items-center gap-2 flex-shrink-0">
                             <Package className="w-5 h-5 text-mode-pack-text" aria-hidden />
@@ -1204,31 +1128,19 @@ const PackBuilderStickyFooterComponent = ({
                                 </DropdownMenuItem>
                                 {(onResetLearning || (savedPostCount > 0 && onClearSavedPosts)) && <DropdownMenuSeparator />}
                                 {savedPostCount > 0 && onClearSavedPosts && (
-                                    <DropdownMenuItem onSelect={onClearSavedPosts} disabled={isCollecting} className="gap-2">
-                                        <Eraser className="w-4 h-4 text-muted-foreground" />
-                                        <span className="flex flex-col">
-                                            Forget {savedPostCount} saved posts
-                                            <span className="text-xs text-muted-foreground">Kept from earlier sessions for this source</span>
-                                        </span>
-                                    </DropdownMenuItem>
+                                    <HintItem icon={Eraser} hint="Kept from earlier sessions for this source" onSelect={onClearSavedPosts} disabled={isCollecting}>
+                                        Forget {savedPostCount} saved posts
+                                    </HintItem>
                                 )}
                                 {onResetLearning && (
-                                    <DropdownMenuItem onSelect={onResetLearning} className="gap-2">
-                                        <Brain className="w-4 h-4 text-muted-foreground" />
-                                        <span className="flex flex-col">
-                                            Reset learning
-                                            <span className="text-xs text-muted-foreground">Forget which tags you tend to copy</span>
-                                        </span>
-                                    </DropdownMenuItem>
+                                    <HintItem icon={Brain} hint="Forget which tags you tend to copy" onSelect={onResetLearning}>
+                                        Reset learning
+                                    </HintItem>
                                 )}
                                 {onOpenNewBuilder && (
-                                    <DropdownMenuItem onSelect={onOpenNewBuilder} className="gap-2">
-                                        <Package className="w-4 h-4 text-muted-foreground" />
-                                        <span className="flex flex-col">
-                                            {BUILDER_SWITCH_TEXT.toNewLabel}
-                                            <span className="text-xs text-muted-foreground">{BUILDER_SWITCH_TEXT.toNewHint}</span>
-                                        </span>
-                                    </DropdownMenuItem>
+                                    <HintItem icon={Package} hint={BUILDER_SWITCH_TEXT.toNewHint} onSelect={onOpenNewBuilder}>
+                                        {BUILDER_SWITCH_TEXT.toNewLabel}
+                                    </HintItem>
                                 )}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={onExit} className="gap-2">
@@ -1248,7 +1160,7 @@ const PackBuilderStickyFooterComponent = ({
                             <TooltipContent>{onHide ? "Close and keep the pack (Esc)" : "Close and pick another base (Esc)"}</TooltipContent>
                         </Tooltip>
 
-                        {/* Collection progress — determinate while chasing a target, sweeping while connecting. */}
+                        {/* Determinate while chasing a target, sweeping while connecting. */}
                         <div className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden>
                             <AnimatePresence>
                                 {isCollecting && (
@@ -1279,7 +1191,6 @@ const PackBuilderStickyFooterComponent = ({
                         </div>
                     </div>
 
-                    {/* Below lg: Setup | Prompts tabs. */}
                     {hasSetupAnswers && (
                         <div className="lg:hidden flex-shrink-0 px-3 py-2 border-b border-border/60 bg-background">
                             <div className="grid grid-cols-2 rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label="Pack Builder sections">
@@ -1304,13 +1215,10 @@ const PackBuilderStickyFooterComponent = ({
                         </div>
                     )}
 
-                    {/* Body — below lg: the active tab in one scroll area with the generate
-                        controls pinned under it. lg+: the scroll wrapper becomes `display: contents`
-                        so setup (left, own scroll) and results + controls (right) sit side by side. */}
+                    {/* lg+: the scroll wrapper becomes `display: contents` so setup and results sit side by side. */}
                     {hasSetupAnswers && (
                         <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] bg-muted/20">
                             <div ref={scrollRef} className="min-h-0 overflow-y-auto lg:contents">
-                                {/* Left: the base, then one row per category */}
                                 <div
                                     id="pack-panel-setup"
                                     role="tabpanel"
@@ -1336,7 +1244,6 @@ const PackBuilderStickyFooterComponent = ({
                                             <div className="flex items-center justify-between gap-2">
                                                 <h3 className="text-sm font-semibold truncate min-w-0">{baseCard ? `Base card #${baseCard.id}` : baseFromCharacter ? (sceneMode ? 'Base' : 'Character') : 'Your prompt'}</h3>
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
-                                                    {/* A card base's look: what most of the character's posts show, or the card's own. */}
                                                     {baseCard && typicalLookAvailable && onSetBaseLook && (
                                                         <Select value={baseLook} onValueChange={(v) => onSetBaseLook(v as CharacterLook)}>
                                                             <SelectTrigger aria-label="Character look" className="h-8 pointer-coarse:h-11 w-auto gap-1.5 bg-background px-2.5 text-xs">
@@ -1390,14 +1297,7 @@ const PackBuilderStickyFooterComponent = ({
                                                             </div>
                                                         </div>
                                                     ) : cast.length < MAX_CAST ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setAddingCharacter(true)}
-                                                            className="inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 text-xs text-muted-foreground hover:text-foreground"
-                                                        >
-                                                            <Plus className="w-3.5 h-3.5" />
-                                                            Add a character
-                                                        </button>
+                                                        <AddLink onClick={() => setAddingCharacter(true)}>Add a character</AddLink>
                                                     ) : null}
                                                 </div>
                                             )}
@@ -1422,7 +1322,6 @@ const PackBuilderStickyFooterComponent = ({
                                                 </div>
                                             )}
 
-                                            {/* A multi-character base keeps one character: which one. */}
                                             {hasMultipleCharacters && (
                                                 <div className={`rounded-lg border p-2.5 space-y-2 ${needsCharacterChoice ? 'border-warning-border bg-warning-soft' : 'border-border/60 bg-muted/30'}`}>
                                                     <p id="pack-character-choice" className={`flex items-center gap-1.5 text-xs ${needsCharacterChoice ? 'text-warning-text font-medium' : 'text-muted-foreground'}`}>
@@ -1462,7 +1361,7 @@ const PackBuilderStickyFooterComponent = ({
                                                         value={customBaseText}
                                                         onValueChange={onCustomBaseTextChange}
                                                         placeholder="e.g. masterpiece, best quality, solo"
-                                                        className="text-xs font-mono min-h-[2.25rem] h-9 max-h-24 resize-y py-2"
+                                                        className={TAGS_FIELD_CLASS}
                                                     />
                                                     {sceneMode && (
                                                         <p className="text-xs text-muted-foreground">
@@ -1484,14 +1383,7 @@ const PackBuilderStickyFooterComponent = ({
                                                     )}
                                                 </div>
                                             ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setAlwaysAddOpen(true)}
-                                                    className="self-start inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 text-xs text-muted-foreground hover:text-foreground"
-                                                >
-                                                    <Plus className="w-3.5 h-3.5" />
-                                                    Always add tags (LoRA triggers, quality tags…)
-                                                </button>
+                                                <AddLink start onClick={() => setAlwaysAddOpen(true)}>Always add tags (LoRA triggers, quality tags…)</AddLink>
                                             )}
                                             {onNeverIncludeTextChange && (showNever ? (
                                                 <div className="space-y-1">
@@ -1503,7 +1395,7 @@ const PackBuilderStickyFooterComponent = ({
                                                         value={neverIncludeText}
                                                         onValueChange={onNeverIncludeTextChange}
                                                         placeholder="e.g. hat, jewelry"
-                                                        className="text-xs font-mono min-h-[2.25rem] h-9 max-h-24 resize-y py-2"
+                                                        className={TAGS_FIELD_CLASS}
                                                     />
                                                     <p className="text-xs text-muted-foreground">
                                                         {sceneMode
@@ -1512,14 +1404,7 @@ const PackBuilderStickyFooterComponent = ({
                                                     </p>
                                                 </div>
                                             ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setNeverOpen(true)}
-                                                    className="self-start inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 text-xs text-muted-foreground hover:text-foreground"
-                                                >
-                                                    <Plus className="w-3.5 h-3.5" />
-                                                    Never include tags
-                                                </button>
+                                                <AddLink start onClick={() => setNeverOpen(true)}>Never include tags</AddLink>
                                             ))}
                                         </div>
                                     </section>
@@ -1627,7 +1512,6 @@ const PackBuilderStickyFooterComponent = ({
                                     {children}
                                 </div>
 
-                                {/* Right: generated prompts */}
                                 <div
                                     id="pack-panel-prompts"
                                     role="tabpanel"
@@ -1652,7 +1536,6 @@ const PackBuilderStickyFooterComponent = ({
                                 </div>
                             </div>
 
-                            {/* Batch settings + Generate — always visible (under the results on lg+) */}
                             <div className="flex flex-col gap-2.5 p-3 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:col-start-2 lg:row-start-2 border-t lg:border-l border-border/60 bg-background" data-pack-tour="batch">
                                 <div className="flex items-center gap-3 w-full">
                                     <Label htmlFor="pack-prompt-count" className="text-xs font-medium text-muted-foreground whitespace-nowrap">

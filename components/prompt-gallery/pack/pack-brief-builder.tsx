@@ -24,8 +24,8 @@ import { usePackSources, type UsePackSourcesResult } from "@/hooks/use-pack-sour
 import { useTagSuggestions } from "@/hooks/use-tag-suggestions"
 import { briefShown, summaryLineShown, useBuilderLayout } from "./builder-layout"
 import { useStableCallback } from "@/hooks/use-stable-callback"
-import { usePackComfySend, type PackSendRow } from "@/hooks/use-pack-comfy-send"
-import { packSendRequest } from "@/lib/pack/pack-comfy-send"
+import { usePackComfySend } from "@/hooks/use-pack-comfy-send"
+import { once, packSendRow, usePackAddResolution, usePromptBody, warnTagsCopied, warnTagsSent } from "./pack-results"
 import { useNaturalPrompt, usePromptFormat } from "@/hooks/use-natural-prompt"
 import { useTagSlotEnrichment } from "@/hooks/use-tag-slot-enrichment"
 import { usePackPromptSettings } from "@/hooks/use-pack-prompt-settings"
@@ -106,7 +106,8 @@ import type { PackPrompt } from "@/lib/pack/pack-generator"
 import { preferredSearchIds, type SourcePlan } from "@/lib/pack/source-plan"
 import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
-import { convertPromptOnce, preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
+import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
+
 import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { cn } from "@/lib/utils"
 import { PROVIDERS, PROVIDER_LABELS } from "../provider-select"
@@ -1681,9 +1682,6 @@ async function copyPackText(text: string, format: PromptFormat, provider: BooruP
   return true
 }
 
-const warnTagsCopied = () => toast({ description: BUILDER_TEXT.convertFailed, variant: "destructive", duration: 3000 })
-const warnTagsSent = () => toast({ description: BUILDER_TEXT.convertFailedSend, variant: "destructive", duration: 3000 })
-
 function Results({
   containerRef,
   prompts,
@@ -1731,32 +1729,8 @@ function Results({
   // Text on screen per row, so a copy matches what is shown.
   const shownRef = useRef(new Map<number, string>())
 
-  const bodyOf = useCallback(async (p: PackPrompt, shown?: string): Promise<{ text: string; failed: boolean }> => {
-    if (format === "tags") return { text: p.prompt, failed: false }
-    if (shown) return { text: shown, failed: false }
-    try {
-      return { text: (await convertPromptOnce(format, naturalSourceOf(p), overrides, fullDetail)).text, failed: false }
-    } catch {
-      return { text: p.prompt, failed: true }
-    }
-  }, [format, fullDetail, naturalSourceOf, overrides])
-
-  // "Add size as [WIDTHxHEIGHT]": the classic builder's preference.
-  const [withSize, setWithSize] = useState(() => {
-    try {
-      return userPreferences.getPackAddResolution()
-    } catch {
-      return false
-    }
-  })
-  const changeWithSize = useCallback((next: boolean) => {
-    setWithSize(next)
-    try {
-      userPreferences.setPackAddResolution(next)
-    } catch {
-      // Storage unavailable: the choice lasts this session.
-    }
-  }, [])
+  const bodyOf = usePromptBody(format, fullDetail, naturalSourceOf, overrides)
+  const [withSize, changeWithSize] = usePackAddResolution()
   const sizeOption = useMemo(() => ({ value: withSize, onChange: changeWithSize }), [withSize, changeWithSize])
 
   // One live region for every row's copy.
@@ -1802,36 +1776,21 @@ function Results({
   }, [prompts, bodyOf, onCopy, format, withSize])
   const allCopyNote = [copyNote, unsizedCopied > 0 ? SIZE_TEXT.unsized(unsizedCopied) : null].filter(Boolean).join(" ") || undefined
 
-  // Each row sends what its Copy copies, without the size prefix; the size goes as the image size.
   const comfy = usePackComfySend()
   const { sendOne, sendAll: sendRows, dismiss: dismissSend } = comfy
-  const sendRowOf = useCallback((index: number, warn: () => void, copyInstead: () => void): PackSendRow | null => {
-    const p = prompts[index]
-    if (!p) return null
-    return {
-      key: index,
-      forPrompt: p.prompt,
-      build: async () => {
-        const body = await bodyOf(p, shownRef.current.get(index))
-        if (body.failed) warn()
-        return packSendRequest(p, body.text)
-      },
-      onCopyInstead: copyInstead,
-    }
-  }, [prompts, bodyOf])
+  const sendRowOf = useCallback(
+    (index: number, p: PackPrompt, warn: () => void, copyInstead: () => void) =>
+      packSendRow(index, p, () => bodyOf(p, shownRef.current.get(index)), warn, copyInstead),
+    [bodyOf]
+  )
   const sendRow = useStableCallback((index: number) => {
-    const row = sendRowOf(index, warnTagsSent, () => void copyOne(index))
-    if (row) sendOne(row)
+    const p = prompts[index]
+    if (p) sendOne(sendRowOf(index, p, warnTagsSent, () => void copyOne(index)))
   })
   const sendAll = useCallback(() => {
-    // One warning for the whole pack when the converter can't load.
-    let warned = false
-    const warnOnce = () => {
-      if (!warned) warnTagsSent()
-      warned = true
-    }
+    const warn = once(warnTagsSent)
     const copyInstead = () => void copyAll()
-    void sendRows(prompts.flatMap((_, i) => sendRowOf(i, warnOnce, copyInstead) ?? []))
+    void sendRows(prompts.map((p, i) => sendRowOf(i, p, warn, copyInstead)))
   }, [prompts, sendRowOf, sendRows, copyAll])
   const sendOption = useMemo(
     () => (comfy.enabled ? { state: comfy.all, onSendAll: sendAll } : undefined),
