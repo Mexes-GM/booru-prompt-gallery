@@ -1,28 +1,7 @@
 /**
- * Structured JSON logger for Cloudflare Workers.
- *
- * Every log line is a JSON object with:
- *   - timestamp: ISO 8601
- *   - level: debug | info | warn | error
- *   - event: stable event name (kebab-case)
- *   - requestId: correlation ID from x-request-id header
- *   - layer: "worker"
- *   - ...additional context fields
- *
- * Usage:
- *   import { logger } from "./logger"
- *   const log = logger.child({ route: "/api/posts" })
- *   log.info("request", { durationMs: 42 })
- *
- * On-call questions this logger helps answer:
- *   Q1: "What happened during this specific failing request?"
- *       → Filter by requestId (propagated from frontend via x-request-id).
- *   Q3: "Which API endpoints are slow/erroring?"
- *       → Filter event=request, group by route, inspect durationMs.
- *   Q4: "Is Upstash/Supabase down?"
- *       → Filter event=supabase_error or event=redis_error.
- *   Q5: "Why did a booru fetch fail?"
- *       → Filter layer=worker, event=provider_fetch_error, inspect provider + status.
+ * Structured JSON logger for the Worker: one JSON object per line with
+ * timestamp, level, event, layer "worker", requestId (from x-request-id) and
+ * any context fields. Unlike the app's lib/logger.ts it has no minimum level.
  */
 
 type LogLevel = "debug" | "info" | "warn" | "error"
@@ -34,13 +13,6 @@ interface LogEntry {
   requestId?: string
   layer: string
   [key: string]: unknown
-}
-
-const LOG_LEVEL_NUM: Record<LogLevel, number> = {
-  debug: 0,
-  info: 1,
-  warn: 2,
-  error: 3,
 }
 
 class Logger {
@@ -97,12 +69,8 @@ class Logger {
 
 export const logger = new Logger()
 
-// ---------------------------------------------------------------------------
-// Standardized rate-limit block telemetry.
-// Mirror of lib/observability.ts logRateLimitBlock so worker rejections share
-// the same schema (surface / keyType / scope / origin) as the Next side.
-// ---------------------------------------------------------------------------
-export type RateLimitSurface =
+// Same `ratelimit_block` schema as the app's lib/observability.ts.
+type RateLimitSurface =
   | "posts"
   | "image"
   | "download"
@@ -112,7 +80,7 @@ export type RateLimitSurface =
   | "feedback"
   | "favorites"
 
-export interface RateLimitBlockFields {
+interface RateLimitBlockFields {
   surface: RateLimitSurface
   keyType: "anon" | "authed"
   scope: "per-ip" | "global" | "circuit" | "client"

@@ -7,15 +7,11 @@ import { logger } from '../../../logger'
 import { decodeTagEntities } from '../../../../../../lib/booru/tag-lookup'
 import { UpstreamError } from '../../upstream'
 
-// ── Direct / relay switch ───────────────────────────────────────────────
-// Gelbooru sometimes throttles or blocks the Worker's network (every request
-// answered with 429/403) while the same call from elsewhere works. When the
-// relay (the app's /api/gelbooru-relay route) is configured, a blocked direct
-// call is retried through it and the isolate stays on the relay for
-// DIRECT_RETRY_MS; after that the next search tries direct again, so traffic
-// moves back on its own once Gelbooru lets the Worker through.
-// State is per isolate on purpose: a stale isolate costs one failed direct
-// call every DIRECT_RETRY_MS, and no Redis command is spent on it.
+// Gelbooru sometimes blocks the Worker's network (429/403) while other callers
+// get through. With the relay (the app's /api/gelbooru-relay) configured, a
+// blocked direct call is retried through it and the isolate stays on the relay
+// for DIRECT_RETRY_MS, then tries direct again. Per isolate on purpose: no
+// Redis command is spent on it.
 export const DIRECT_RETRY_MS = 10 * 60_000
 let directBlockedUntil = 0
 
@@ -25,11 +21,8 @@ function isDirectBlock(error: unknown): boolean {
   return error.status === 403 || error.status === 429 || error.status >= 500
 }
 
-// Gelbooru's API serves offsets (pid × limit) up to this many posts. Past it
-// the answer is a 200 with a plain-text "Too deep!" body instead of JSON,
-// which used to surface as "provider unavailable" once infinite scroll went
-// that deep. Those pages are the end of what Gelbooru lets us browse, so they
-// are answered as empty without calling Gelbooru.
+// Past this offset (pid × limit) Gelbooru answers a 200 with a plain-text
+// "Too deep!" body, so those pages are answered as empty without a call.
 const MAX_OFFSET = 1000
 
 /** Test hook: forget a previous block. */
@@ -105,9 +98,8 @@ export class GelbooruProvider extends BaseBooruProvider {
     try {
       rawResponse = await this.fetchPosts(new URLSearchParams(params))
     } catch (e) {
-      // Rethrow: returning [] here used to be cached for 10 min by the posts
-      // route and read by the client as "no more results", which stopped
-      // infinite scroll for everyone on a transient Gelbooru hiccup.
+      // Rethrow: [] would be cached by the posts route and read by the client
+      // as "no more results", stopping infinite scroll on a transient hiccup.
       logger.warn('gelbooru_fetch_error', {
         error: e instanceof Error ? e.message : String(e),
       })

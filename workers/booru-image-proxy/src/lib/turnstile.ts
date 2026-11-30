@@ -3,14 +3,8 @@ import { Env } from '../types'
 const TURNSTILE_SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
 /**
- * Verify a Cloudflare Turnstile token (worker side).
- *
- * Graceful fallback: when TURNSTILE_SECRET_KEY is NOT configured this returns
- * `true` (feature off), so gates can be added to routes without breaking any
- * existing client. Once the secret is set, a valid token becomes required and
- * verification fails closed on network/parse errors.
- *
- * Shared by /api/feedback and the AI convert gate (F2 — rate-limit-antiabuse).
+ * Verifies a Turnstile token. Without TURNSTILE_SECRET_KEY it returns true
+ * (feature off); with it, a valid token is required and errors fail closed.
  */
 export async function verifyTurnstile(
   env: Env,

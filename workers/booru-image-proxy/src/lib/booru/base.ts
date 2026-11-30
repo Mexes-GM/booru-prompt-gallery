@@ -5,30 +5,17 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '../../logger'
 import { resolveTagCategories, toTagLookupKey } from '../../../../../lib/booru/tag-lookup'
 
-// ---------------------------------------------------------------------------
-// Per-isolate tag-category cache.
-//
-// A 100-post Gelbooru/Rule34 page carries ~1-2k distinct tags; resolving them
-// cold is dozens of PostgREST requests (3+ spellings per tag, 100 per chunk,
-// two tables). Tag categories practically never change, and consecutive pages
-// share most of their tags, so remembering each tag's resolution — including
-// "no row" — for an hour removes nearly all of those queries on warm isolates.
-// ---------------------------------------------------------------------------
+// Per-isolate tag-category cache, "no row" included: categories practically
+// never change and consecutive pages share most tags, so warm isolates skip
+// nearly all of the dozens of PostgREST requests a cold page needs.
 const CATEGORY_CACHE_TTL_MS = 60 * 60 * 1000
 const CATEGORY_CACHE_MAX = 50_000
 const categoryCache = new Map<string, { category: number | null; at: number }>()
 
-// ---------------------------------------------------------------------------
-// Subrequest budget.
-//
-// Cloudflare caps each Worker invocation at 50 subrequests (free plan), and
-// every Supabase/Upstash/provider call counts. Classifying a page is done with
-// ONE `lookup_tag_categories` RPC per table (migration 20260930000100). Until
-// that migration is applied, the legacy chunked GET path is used, but capped
-// at LEGACY_MAX_CHUNKS per table — unresolved tags simply stay unclassified
-// (and are not cached as "no category") instead of the whole request failing
-// with "Too many subrequests".
-// ---------------------------------------------------------------------------
+// Workers cap an invocation at 50 subrequests, so a page is classified with one
+// `lookup_tag_categories` RPC per table. Without the RPC, the chunked GET
+// fallback is capped per table: tags past the cap stay unclassified (and
+// uncached) instead of the request failing with "Too many subrequests".
 const LEGACY_CHUNK_SIZE = 100
 const LEGACY_MAX_CHUNKS = 8
 let rpcAvailable = true
@@ -80,10 +67,9 @@ async function lookupCategories(
 }
 
 /**
- * Resolve categories for `tags` against one table (provider = null →
- * auto_suggest_tags), consulting the per-isolate cache first. A failed lookup
- * throws, so it is never cached as "no category"; an incomplete (budgeted)
- * lookup only caches the tags it actually found.
+ * Categories for `tags` from one table (provider null → auto_suggest_tags),
+ * cache first. A failed lookup throws, so it is never cached as "no category";
+ * an incomplete (budgeted) lookup caches only what it found.
  */
 async function resolveTagCategoriesCached(
   supabase: SupabaseClient,
@@ -108,8 +94,7 @@ async function resolveTagCategoriesCached(
 
   if (missing.length > 0) {
     let complete = true
-    // One fetchRows call for every candidate spelling (chunking happens inside
-    // lookupCategories), so the RPC path costs a single subrequest.
+    // One fetchRows call for all spellings, so the RPC path is one subrequest.
     const fetched = await resolveTagCategories(
       missing,
       async (names) => {
@@ -146,12 +131,9 @@ interface TagCategoryRow {
   category: number
 }
 
-// ---------------------------------------------------------------------------
-// Gelbooru's own tag list (`gelbooru_tags`: name as Gelbooru spells it, category
-// 0 general, 1 artist, 3 copyright, 4 character, 5 meta, 6 deprecated). There is
-// no RPC for it, so it is read with plain GETs, budgeted like the legacy path:
-// names past the budget stay to the Danbooru table, and are not cached.
-// ---------------------------------------------------------------------------
+// Gelbooru's own tag list (categories 0 general, 1 artist, 3 copyright,
+// 4 character, 5 meta, 6 deprecated). No RPC, so plain GETs budgeted like the
+// legacy path; names past the budget are left to the Danbooru table, uncached.
 const GELBOORU_TABLE_CHUNK = 150
 const GELBOORU_TABLE_MAX_CHUNKS = 6
 /** Gelbooru's "deprecated" type: a retired tag. It is filed as meta (5), so prompts leave it out. */
@@ -213,12 +195,8 @@ export function mergeGelbooruCategories(danbooru: Map<string, number>, gelbooru:
 
 /**
  * Danbooru's categories, filled in by the provider table where Danbooru has no
- * row. Keyed by `toTagLookupKey`: Gelbooru/Rule34 do not spell tags the way
- * `auto_suggest_tags` (Danbooru) does — `self_upload` vs `self-upload`,
- * `absurd_res` vs `absurdres` — and an exact `in('name', tags)` silently missed
- * those, so the tag was never classified as meta and reached the prompt as
- * content. See ./tag-lookup.ts. Both lookups run concurrently so the provider
- * table adds no latency.
+ * row. Keyed by `toTagLookupKey` because providers spell tags differently
+ * (`self_upload` vs `self-upload`); see lib/booru/tag-lookup.ts.
  */
 async function resolveTableCategories(
   supabase: SupabaseClient,
@@ -276,10 +254,7 @@ export abstract class BaseBooruProvider {
     return posts
   }
 
-  /**
-   * GET a provider JSON endpoint. Retries/timeouts live in fetchUpstream (the
-   * single retry layer); failures surface as UpstreamError with the status.
-   */
+  /** Retries and timeouts live in fetchUpstream; failures surface as UpstreamError. */
   protected async fetchJson<T>(
     url: string,
     params: URLSearchParams,
