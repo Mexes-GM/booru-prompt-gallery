@@ -1,19 +1,14 @@
 "use client"
 
 /**
- * Random page order for a Pack Mode feed on Danbooru or Aibooru (see
- * lib/booru/page-range.ts for why). The range comes from the site's counts
- * endpoint (`/counts/posts.json`, one request, multi-tag searches included);
- * only when that gives no count, from a short binary search over lightweight
- * `only=id` requests. A count is kept for a day (lib/booru/page-count-cache.ts).
+ * Random page order for a Pack Mode feed on Danbooru or Aibooru (see lib/booru/page-range.ts).
+ * The page range comes from `/counts/posts.json`, or a binary search over `only=id` requests if
+ * that gives no count; counts are kept for a day (lib/booru/page-count-cache.ts). It is asked for
+ * once `wanted` is true (only needed from page 2 on); requests go through the site's pacer and
+ * count in the pack's budget.
  *
- * The range is only needed from page 2 on (page 1 comes first in any order), so
- * it is asked for once `wanted` is true; a count kept from an earlier pack gives it
- * at once. Its requests go through the site's pacer and count in the pack's budget.
- *
- * `pageOrder` is undefined while the range is loading, on other providers, or if
- * it can't be had: the feed then pages in the provider's own order, as before.
- * `settled` is true once waiting longer won't bring one.
+ * `pageOrder` is undefined while loading, on other providers, or if no range can be had (the feed
+ * then pages in the provider's own order). `settled` is true once waiting longer won't bring one.
  */
 import { useEffect, useMemo, useRef } from "react"
 import useSWR from "swr"

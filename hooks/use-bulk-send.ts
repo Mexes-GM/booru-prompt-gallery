@@ -1,25 +1,14 @@
 "use client"
 
 /**
- * Bulk Send orchestration hook (see
- * docs/superpowers/specs/2026-07-19-extension-bulk-send-design.md).
+ * Bulk Send orchestration: fetch enough seed posts, then build N prompts.
+ *   - "real": one prompt per real post (derivePostPrompt), with per-post generation resolution
+ *     when the post has valid width/height.
+ *   - "synthetic": a few seed posts feed generateAndFilterPrompts (lib/pack/bulk-send.ts, shared
+ *     with Pack Mode), which locks the search-bar tags and varies the rest.
  *
- * Drives the "fetch enough seed posts, then build N prompts" flow for both
- * Bulk Send modes:
- *   - "real": N prompts derived directly from N real posts (derivePostPrompt),
- *     one prompt per post, with per-post generation resolution when the post
- *     has valid width/height.
- *   - "synthetic": a handful of seed posts feed lib/pack/bulk-send.ts's
- *     generateAndFilterPrompts (shared with Pack Mode), which
- *     locks the search bar tags and varies the rest, then cleans every
- *     result through the same cleaner pipeline.
- *
- * Fetching more pages is done exclusively through `search.loadMore()` (never
- * by reaching into SWR's `setSize` directly) so this reuses — instead of
- * bypassing — useBooruSearch's existing anti-abuse guards: the sliding-window
- * scroll rate limiter (max 2 loads / 10s) and the 35-page session cap. This
- * hook simply waits for a load to settle (or for those guards to signal it
- * should stop) before requesting the next page.
+ * More pages are fetched only through `search.loadMore()` (never SWR's `setSize`) so
+ * useBooruSearch's anti-abuse guards (scroll rate limiter, session page cap) still apply.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { BooruPost } from "@/lib/booru/types"
@@ -44,15 +33,14 @@ export interface BulkSendQueueItem {
 
 export interface BulkSendResult {
   items: BulkSendQueueItem[]
-  /** How many prompts were actually produced vs. requested (can be fewer — see spec §casos borde). */
+  /** Produced can be fewer than requested. */
   requested: number
   produced: number
 }
 
 export type BulkSendStatus = "idle" | "seeding" | "generating" | "done" | "error"
 
-/** Minimal slice of useBooruSearch this hook needs — re-exported from the
- *  shared seed-pages helper so existing imports of this type keep working. */
+/** Minimal slice of useBooruSearch this hook needs. */
 export type BulkSendSearchSlice = SeedPagesSearchSlice
 
 export interface UseBulkSendOptions {
@@ -70,40 +58,27 @@ export interface UseBulkSendOptions {
   matchResolution?: boolean
   maxLongSide?: number
   strictResolutionCap?: boolean
-  /** When true, snap to the closest curated aspect-ratio bucket instead of
-   *  each post's raw (often unusual) aspect ratio. */
+  /** Snap to the closest curated aspect-ratio bucket instead of each post's raw ratio. */
   snapToBucket?: boolean
-  /** Skip prompts too similar (Jaccard over tag sets) to one already accepted
-   *  in this batch. Defaults to true — set false to restore the old "one
-   *  prompt per post/combination, no similarity check" behavior. */
+  /** Skip prompts too similar (Jaccard over tag sets) to one already accepted in this batch. Defaults to true. */
   avoidSimilarPrompts?: boolean
-  /** Jaccard similarity (0..1) at/above which a candidate is rejected as a
-   *  near-duplicate. Defaults to DEFAULT_SIMILARITY_THRESHOLD (0.85). */
+  /** Jaccard similarity (0..1) at/above which a candidate is rejected. Defaults to DEFAULT_SIMILARITY_THRESHOLD. */
   similarityThreshold?: number
 }
 
-/** Hard ceiling on extra pages fetched while chasing `count` unique prompts,
- *  so a very repetitive search can't spin seeding forever. */
+/** Ceiling on extra seeding rounds while chasing `count` unique prompts. */
 const MAX_DEDUP_SEED_ROUNDS = 6
 
 const DEFAULT_PER_PAGE_TIMEOUT_MS = 8_000
 const DEFAULT_TOTAL_SEED_TIMEOUT_MS = 45_000
 
-/**
- * useBulkSend: imperative orchestration, no React state coupling to
- * useBooruSearch's internals beyond the narrow slice declared above.
- */
 export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOptions) {
   const [status, setStatus] = useState<BulkSendStatus>("idle")
   const [progressLabel, setProgressLabel] = useState<string>("")
-  // Guards against overlapping runs (the UI should also disable the row while
-  // running, but this is the authoritative guard).
+  // Authoritative guard against overlapping runs.
   const runningRef = useRef(false)
 
-  // Kept in sync with the latest `search` on every render so seedPages's
-  // getter-based polling (see lib/booru/seed-pages.ts) observes freshly
-  // fetched posts instead of the snapshot captured when seeding started.
-  // Synced in an effect (not during render) per the rules-of-hooks refs check.
+  // seedPages polls through a getter, so it must see the latest `search`, not the snapshot from when seeding started.
   const searchRef = useRef(search)
   useEffect(() => {
     searchRef.current = search
@@ -133,13 +108,9 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
     async (count: number): Promise<BulkSendResult> => {
       setStatus("seeding")
 
-      // Anti-duplicate loop: derive a prompt for each seeded post (in order),
-      // skip prompts too similar to one already accepted, and — if that
-      // leaves us short of `count` — request more pages and re-scan the
-      // (now larger) post list from scratch. Re-scanning from scratch instead
-      // of resuming mid-list is deliberate: it's the only way to keep the
-      // NearDuplicateFilter's "already accepted" set consistent, and re-deriving
-      // prompts for already-seen posts is cheap (pure string ops, no network).
+      // Derives a prompt per seeded post, skipping near-duplicates; if short of `count`, fetches
+      // more pages and re-scans from scratch (keeps NearDuplicateFilter's accepted set consistent;
+      // re-deriving is cheap).
       let posts = await seedPages(
         (p) => p.length >= count,
         (pageNum) => setProgressLabel(`Preparing… (page ${pageNum})`)
@@ -190,8 +161,7 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
         if (search.noMoreResults || search.sessionCapReached) break
         round++
         setProgressLabel(`Finding more distinct posts… (round ${round})`)
-        // Ask for at least one extra page beyond what we already have —
-        // shouldStop targets a growing post count so seedPages keeps paging.
+        // Target a growing post count so seedPages keeps paging.
         const targetLength = posts.length + 1
         posts = await seedPages(
           (p) => p.length >= targetLength,
@@ -221,11 +191,8 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
       const axes = buildAxesFromSeedPosts(posts, lockedTags, tagOverrides)
       const characterTags = detectCharacterTags(lockedTags, posts, tagOverrides)
 
-      // Over-generate candidates so the similarity filter has room to reject
-      // near-duplicates and still reach `count` — generateAndFilterPrompts
-      // already dedupes EXACT string matches on its own, but two distinct
-      // combinations can still land extremely close in tag-set terms (e.g.
-      // only a filler tag differs).
+      // Over-generate so the similarity filter can reject near-duplicates (distinct combinations
+      // can differ by only a filler tag) and still reach `count`.
       const overGenerateCount = avoidSimilarPrompts ? Math.min(count * 3, 300) : count
       const prompts = generateAndFilterPrompts({
         lockedTags,
@@ -239,7 +206,6 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
       })
 
       const items: BulkSendQueueItem[] = prompts.map((p) => ({ prompt: p.prompt }))
-
       return { items, requested: count, produced: items.length }
     },
     [seedPages, syntheticCleanOptions, syntheticSeedPages, avoidSimilarPrompts, similarityThreshold]

@@ -19,11 +19,7 @@ const NO_DESCRIPTIONS: string[] = []
 const MAX_LOAD_ATTEMPTS = 3
 const RETRY_BASE_DELAY_MS = 1000
 
-/**
- * Shared, process-wide loads of the static outfit files (same pattern as
- * loadDetailedBackgrounds: one request per page, cleared on failure so a
- * retry starts fresh). Until the library lands, cards keep their own clothes.
- */
+/** Process-wide loads of the static outfit files, as in loadDetailedBackgrounds: one request, cleared on failure. Until the library lands, cards keep their own clothes. */
 const pendingLoads = new Map<string, Promise<unknown>>()
 
 function loadOnce<T>(url: string, parse: (raw: unknown) => T): Promise<T> {
@@ -85,11 +81,7 @@ export function useOutfitDescriptions(enabled: boolean): readonly string[] {
 
 const isStyle =(s: string): s is OutfitStyle => (OUTFIT_STYLES as readonly string[]).includes(s)
 
-/**
- * "Random outfit" settings, persisted and synced like the background ones.
- * `outfitSettings` is the bundle the prompt pipeline takes: undefined while
- * the mode is "keep", so cards don't re-derive for a library they don't use.
- */
+/** Persisted "Random outfit" settings. `outfitSettings` is undefined while the mode is "keep", so cards don't re-derive. */
 export function useOutfitSettings(safeOnly = false) {
   const [outfitMode, setOutfitMode] = usePersistentState<OutfitMode>(
     "keep",
@@ -121,11 +113,10 @@ export function useOutfitSettings(safeOnly = false) {
 
   const isRandom = outfitMode === "random"
   const library = useOutfitLibrary(isRandom)
-  // The sentences only matter to the natural-language formats, so they load
-  // after the tags and cards fall back to the tag-built outfit until then.
+  // Sentences only matter to natural-language formats: loaded after the tags, cards use the tag-built outfit until then.
   const descriptions = useOutfitDescriptions(isRandom && library.length > 0)
 
-  // With the search on safe ratings, adult styles sit out without being unticked.
+  // On safe ratings, adult styles sit out without being unticked.
   const activeStyles = useMemo(
     () => (safeOnly ? outfitStyles.filter((s) => !ADULT_OUTFIT_STYLES.includes(s)) : outfitStyles),
     [safeOnly, outfitStyles]

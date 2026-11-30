@@ -1,15 +1,9 @@
 import { startTransition, useCallback, useEffect, useRef } from "react"
 
 /**
- * Defers an expensive callback (e.g. committing a search filter, which
- * re-renders the whole gallery and triggers a refetch) until `delay` ms after
- * the LAST `schedule` call, and runs it inside a transition so React can keep
- * the UI responsive while it re-renders.
- *
- * Lets a control update its own local state immediately — so its selection
- * animation plays smoothly — while the heavy work happens once it has settled.
- * Rapid successive calls collapse into one commit with the latest value.
- * A pending call is flushed (not dropped) on unmount.
+ * Runs an expensive callback (e.g. committing a search filter) in a transition, `delay` ms after
+ * the LAST `schedule` call; rapid calls collapse into one with the latest value. A pending call
+ * is flushed (not dropped) on unmount.
  */
 export function useDeferredCallback<T>(callback: (value: T) => void, delay: number) {
   const callbackRef = useRef(callback)

@@ -11,26 +11,15 @@ const MAX_LOAD_ATTEMPTS = 3
 const RETRY_BASE_DELAY_MS = 1000
 
 /**
- * In-flight / resolved load, shared process-wide.
- *
- * The dataset is a static, immutable public asset, so one request per page
- * session is enough no matter how many consumers mount (the gallery and the
- * extension client both call the hook). Caching the PROMISE — rather than
- * gating on a per-hook ref — is what makes concurrent and repeated mounts
- * (React StrictMode double-invokes every effect in dev) collapse onto a single
- * fetch without any of them being able to starve the others.
- *
- * Cleared on failure so a later attempt starts a fresh request instead of
- * replaying the rejection forever.
+ * In-flight / resolved load, shared process-wide: the dataset is immutable, and caching the
+ * promise (not a per-hook ref) collapses concurrent and StrictMode-repeated mounts onto one fetch.
+ * Cleared on failure so a later attempt retries instead of replaying the rejection.
  */
 let pendingLoad: Promise<DetailedBackgroundsList> | null = null
 
 /**
- * Maps the raw JSON payload to the shape consumers use. Only the `scenery`
- * axis reaches the prompt: Detailed Random REPLACES the post's background, so
- * injecting pose/clothing/appearance would fight the post's own tags. Exported
- * for direct testing — a resolved load is intentionally sticky, so this can't
- * be exercised twice through loadDetailedBackgrounds in one process.
+ * Maps the raw JSON to the scenery axis only: Detailed Random replaces the post's background, so
+ * other axes would fight its own tags. Exported for tests (a resolved load is sticky).
  */
 export function toSceneryList(data: unknown): DetailedBackgroundsList {
   if (!Array.isArray(data)) throw new Error("Invalid detailed-backgrounds.json format")
@@ -40,12 +29,7 @@ export function toSceneryList(data: unknown): DetailedBackgroundsList {
   })
 }
 
-/**
- * Starts (or joins) the shared load. Exported for the regression test that
- * pins the two properties the past bugs violated: concurrent/repeated calls
- * collapse onto ONE request, and a failure leaves the cache clear so the next
- * call actually retries instead of replaying the rejection.
- */
+/** Starts (or joins) the shared load. Exported for tests: concurrent calls share one request, a failure leaves the cache clear. */
 export function loadDetailedBackgrounds(): Promise<DetailedBackgroundsList> {
   if (!pendingLoad) {
     pendingLoad = fetch("/detailed-backgrounds.json")
@@ -63,31 +47,11 @@ export function loadDetailedBackgrounds(): Promise<DetailedBackgroundsList> {
 }
 
 /**
- * Loads the `/detailed-backgrounds.json` scenery dataset used by the
- * "Detailed Random" background mode. Shared by the main gallery and the
- * extension client so the fetch/validation logic lives in exactly one place.
- *
- * Fetched lazily — only once `enabled` is true, i.e. the user actually selects
- * Detailed Random. An empty list makes `processBackgroundTags` strip the
- * original background and inject nothing, so Detailed Random silently degrades
- * into "Remove All"; every failure mode below has to end in either data or a
- * retry, never in a permanent empty list.
- *
- * Two past bugs produced exactly that permanent-empty state:
- *   1. The fetch was gated on the `random` mode instead of `detailed_random`,
- *      so the real consumer never triggered the load.
- *   2. The load was deduped with a `loadedRef` that was set BEFORE the fetch
- *      settled and reset inside `.catch`. An AbortController cancelled the
- *      request on unmount, so StrictMode's mount/unmount/remount aborted the
- *      only attempt: the remount saw `loadedRef === true` and returned early,
- *      and resetting the ref afterwards changed nothing because the effect
- *      re-runs on `enabled` alone — which never changed. Result: no data, no
- *      retry, no error surfaced (AbortError was swallowed).
- *
- * Hence: no AbortController (cancelling a ~100 KB immutable asset saves
- * nothing and was the whole failure mechanism), dedupe via the module-level
- * promise above, and retries driven by `attempt` STATE so a genuine network
- * failure actually re-runs this effect.
+ * Loads the `/detailed-backgrounds.json` scenery dataset once `enabled` (Detailed Random mode).
+ * An empty list makes Detailed Random silently behave like "Remove All", so every failure must
+ * end in data or a retry. No AbortController: aborting on unmount (StrictMode remount) cancelled
+ * the only attempt and nothing retried. Dedupe is the module-level promise; retries are driven
+ * by `attempt` state so a network failure re-runs the effect.
  */
 export function useDetailedBackgrounds(enabled: boolean): DetailedBackgroundsList {
   const [list, setList] = useState<DetailedBackgroundsList>(EMPTY)

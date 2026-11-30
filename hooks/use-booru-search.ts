@@ -14,14 +14,12 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { useScrollRateLimiter, MAX_SESSION_PAGE_LOADS } from "@/hooks/use-scroll-rate-limiter"
 
-// History watchdog + circuit breaker for the ?tags= URL sync. On 2026-09-01
-// an iOS Safari session flapped the URL "/" <-> "?tags=..." ~1,200 times and
-// the writer was never identified. This wraps pushState/replaceState once per
-// page (module scope, so it survives remounts, and installed before Next.js
-// patches history, so Next's own writes pass through it too). It always calls
-// the original — nothing is blocked — but past URL_SYNC_MAX_WRITES writes in
-// URL_SYNC_WINDOW_MS it stops our own URL sync and reports the recent writes
-// (with stack frames) to PostHog, once.
+// History watchdog + circuit breaker for the ?tags= URL sync: an iOS Safari
+// session once flapped the URL ~1,200 times with an unidentified writer.
+// Wraps pushState/replaceState once per page (module scope survives remounts,
+// and runs before Next.js patches history, so Next's writes pass through too).
+// Nothing is blocked; past URL_SYNC_MAX_WRITES in URL_SYNC_WINDOW_MS our own
+// URL sync stops and the recent writes (with stack frames) are reported once.
 const URL_SYNC_MAX_WRITES = 20
 const URL_SYNC_WINDOW_MS = 10_000
 
@@ -88,13 +86,15 @@ export function isProviderDownError(error: unknown): boolean {
   return typeof status !== 'number' || status >= 500 || status === 403
 }
 
+// Consecutive all-duplicate pages tolerated before the pool counts as exhausted.
+const MAX_CONSECUTIVE_DUPLICATE_PAGES = 3
+
 export function useBooruSearch() {
   const [searchTags, setSearchTagsState] = useState(readTagsFromUrl)
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search)
-      const tagsFromUrl = params.get('tags')
+      const tagsFromUrl = new URLSearchParams(window.location.search).get('tags')
 
       if (tagsFromUrl) {
         userPreferences.setSearchTags(tagsFromUrl)
@@ -114,12 +114,9 @@ export function useBooruSearch() {
       return newValue
     })
   }, [])
-  // Seeded from the URL like searchTags: starting at "" made the URL-sync
-  // effect below strip ?tags= on mount and put it back 500ms later (and fetch
-  // an unfiltered first page in between).
+  // Seeded from the URL too: starting at "" made the URL sync strip ?tags= on
+  // mount, put it back 500ms later, and fetch an unfiltered page in between.
   const [debouncedSearchTags, setDebouncedSearchTags] = useState(readTagsFromUrl)
-
-  // --- Persistent State ---
 
   const [ratingFilter, setRatingFilter] = usePersistentState(
     "rating:general",
@@ -211,16 +208,15 @@ export function useBooruSearch() {
     _setCharacterCountFilter(value)
   }, [_setCharacterCountFilter])
 
-  // Start from the stored values, not the defaults: the first page request
-  // goes out on the first render, and a key that changes right after mount
-  // fetched page 1 twice (the second queued 1s behind the first, see
-  // page1Chain in lib/api-client.ts) and missed the first-page prefetch.
+  // Start from the stored values, not the defaults: a key that changes right
+  // after mount fetched page 1 twice (see page1Chain in lib/api-client.ts) and
+  // missed the first-page prefetch.
   const [appliedTagCountFilter, setAppliedTagCountFilter] = useState(tagCountFilter)
   const [appliedScoreTier, setAppliedScoreTier] = useState<ScoreTier>(scoreTier)
   const [appliedCharacterCountFilter, setAppliedCharacterCountFilter] = useState(characterCountFilter)
   const [isClient, setIsClient] = useState(false)
 
-  // Sync applied filter with persistent state on load (when no user interaction has occurred)
+  // Follow the persisted filters until the user changes one.
   useEffect(() => {
     if (!userInteractionRef.current) {
       setAppliedTagCountFilter(tagCountFilter)
@@ -229,57 +225,37 @@ export function useBooruSearch() {
     }
   }, [tagCountFilter, scoreTier, characterCountFilter])
 
- // Loading states
- const [loadMoreError, setLoadMoreError] = useState(false)
- const [noMoreResults, setNoMoreResults] = useState(false)
- const [lastLoadAttempt, setLastLoadAttempt] = useState(0)
- // The first render already has its final seed (shared with the first-page
- // prefetch): a seed set in a mount effect changed the Shuffle key right after
- // the first request and fetched page 1 twice, like the applied filters above.
- const [randomSeed, setRandomSeed] = useState(initialShuffleSeed)
- // New seed whenever Shuffle turns on (toggle, or a restore from another tab).
- // Adjusted during render, not in an effect, so the old key is never fetched.
- const [seededShuffle, setSeededShuffle] = useState(isShuffle)
- if (seededShuffle !== isShuffle) {
-   setSeededShuffle(isShuffle)
-   if (isShuffle) setRandomSeed(Date.now())
- }
- const loadMoreGuardRef = useRef(false)
- const [circuitOpen, setCircuitOpen] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState(false)
+  const [noMoreResults, setNoMoreResults] = useState(false)
+  const [lastLoadAttempt, setLastLoadAttempt] = useState(0)
+  // Final seed on the first render (shared with the first-page prefetch): a
+  // seed set in a mount effect changed the key and fetched page 1 twice.
+  const [randomSeed, setRandomSeed] = useState(initialShuffleSeed)
+  // New seed whenever Shuffle turns on (toggle, or a restore from another tab),
+  // adjusted during render so the old key is never fetched.
+  const [seededShuffle, setSeededShuffle] = useState(isShuffle)
+  if (seededShuffle !== isShuffle) {
+    setSeededShuffle(isShuffle)
+    if (isShuffle) setRandomSeed(Date.now())
+  }
+  const loadMoreGuardRef = useRef(false)
+  const [circuitOpen, setCircuitOpen] = useState(false)
 
- // Consecutive fetched pages that added ZERO new deduped posts. A single such
- // page is NOT a reliable end-of-results signal: it happens transiently from
- // pagination drift on order:recent (new uploads shift the page window) and
- // routinely on order:random (independent samples overlap). Treating one
- // all-duplicate page as terminal was the "shows Load More, then suddenly
- // End of results" bug. Only a sustained streak means the pool is exhausted.
- const duplicatePagesRef = useRef(0)
- // Best-effort auto-advance timer: keeps infinite scroll flowing across a
- // duplicate-only page. The visible list didn't grow, so the scroll position
- // (and the IntersectionObserver trigger) stays put and won't re-arm on its
- // own — without this the user would be stranded at a manual "Load More".
- const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Consecutive pages that added zero new posts. One such page is not an end
+  // signal (pagination drift on order:recent, overlapping samples on
+  // order:random); only a sustained streak means the pool is exhausted.
+  const duplicatePagesRef = useRef(0)
+  // Auto-advance across a duplicate-only page: the list didn't grow, so the
+  // IntersectionObserver trigger won't re-arm on its own.
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Store the rating before we forced it to 'all' for Rule34
+  // The rating in effect before it was forced to 'all' for Rule34
   const forcedRule34RatingRef = useRef<string | null>(null)
 
   const { toast } = useToast()
 
-  // Client-side scroll rate limiter — proactive, not reactive.
-  //
-  // Every existing protection (Danbooru's own per-IP limit, our Redis-backed
-  // limiters for Gelbooru/Rule34) only reacts AFTER a request lands. Fast,
-  // sustained scrolling can fire many page loads before any of those kick in
-  // — and those limiters are irrelevant for Danbooru/e621/Aibooru, which never
-  // touch /api/posts at all (direct browser→provider fetch).
-  // This runs in the browser, for every provider, in every environment —
-  // it doesn't depend on any backend deciding to reject us.
-  //
-  // Guard logic (sliding-window burst cap + hard per-session page cap) lives
-  // in the shared useScrollRateLimiter hook so Pack Mode's own seeding fetch
-  // (hooks/use-pack-seed-search.ts) enforces the exact same numbers instead
-  // of a second, potentially-drifting copy. See that hook for the full
-  // rationale behind the specific constants.
+  // Client-side guard for every provider (direct-fetch providers never reach
+  // our server limiters); shared with Pack Mode's seeding fetch.
   const rateLimiter = useScrollRateLimiter({
     onSessionCapReached: () => {
       toast({
@@ -297,19 +273,12 @@ export function useBooruSearch() {
     },
   })
 
-  // --- Initialization ---
-
   useEffect(() => {
     setIsClient(true)
-  }, []) // Run once on mount
+  }, [])
 
-  // Sync applied filter when persistent changes (e.g. from UI)
-  // But wait for debounce/blur logic usually? In this component, setAppliedTagCountFilter is usually manual.
-  // However, on init, we want it synced. The init effect handles the initial sync.
-
-  // Auto-activate prompt filter when Aibooru is selected
-  // Auto-disable NSFW filter when Rule34 is selected (default to allowed)
-  // Restore previous rating when leaving Rule34 if it was forced
+  // Aibooru turns the prompt filter on; Rule34 forces rating 'all' and the
+  // previous rating comes back when leaving it.
   useEffect(() => {
     _setHasPromptFilter(booruProvider === 'aibooru')
 
@@ -318,18 +287,12 @@ export function useBooruSearch() {
         forcedRule34RatingRef.current = 'rating:general'
         setRatingFilter('all')
       }
-    } else {
-      // Leaving Rule34 (or effectively redundant checks for other providers)
-      if (forcedRule34RatingRef.current) {
-        setRatingFilter(forcedRule34RatingRef.current)
-        forcedRule34RatingRef.current = null
-      }
+    } else if (forcedRule34RatingRef.current) {
+      setRatingFilter(forcedRule34RatingRef.current)
+      forcedRule34RatingRef.current = null
     }
-    // Intentionally scoped to `booruProvider` only: this effect must fire when
-    // switching provider (to force/restore the Rule34 rating), not whenever the
-    // user manually changes `ratingFilter` while already on the same provider —
-    // adding `ratingFilter` here would re-run this on every manual rating change
-    // and fight the user's own selection via `forcedRule34RatingRef`.
+    // Only on provider switches: with ratingFilter as a dep this would fight
+    // the user's own rating changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booruProvider])
 
@@ -343,11 +306,9 @@ export function useBooruSearch() {
     mutate,
   } = useInfinitePosts(debouncedSearchTags, ratingFilter, order, randomSeed, booruProvider, hasPromptFilter, appliedTagCountFilter, appliedScoreTier)
 
-  // Danbooru is fetched straight from the browser, so when it goes down or sits
-  // behind a Cloudflare challenge every search fails with a CORS/network error
-  // or a 5xx/403. If that happens before any post has loaded, move the user to
-  // Gelbooru instead of leaving them on an empty page. Errors Danbooru returns
-  // on purpose (too many tags, rate limits) keep their usual handling.
+  // Danbooru is fetched straight from the browser: if it is down or behind a
+  // Cloudflare challenge before any post has loaded, move the user to Gelbooru.
+  // Deliberate Danbooru errors (too many tags, rate limits) are not affected.
   const switchedFromDanbooruRef = useRef(false)
   useEffect(() => {
     if (!error || booruProvider !== 'danbooru' || switchedFromDanbooruRef.current) return
@@ -363,7 +324,6 @@ export function useBooruSearch() {
     })
   }, [error, booruProvider, pages, setBooruProvider, toast])
 
-  // Debounce search tags
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchTags(searchTags)
@@ -371,15 +331,12 @@ export function useBooruSearch() {
     return () => clearTimeout(timer)
   }, [searchTags])
 
-  // Sync URL (?tags=...) with the current (debounced) search, without polluting
-  // history or triggering a Next router navigation. The <title> in the JSX
-  // tree (React 19 hoisting) already reflects searchTags instantly, so we
-  // debounce this to avoid a replaceState call on every keystroke.
+  // Mirror the debounced search into ?tags= with replaceState (no history
+  // entry, no router navigation).
   useEffect(() => {
     if (typeof window === 'undefined') return
     // Something is fighting over the URL (see installHistoryWatchdog): stop
-    // syncing for this page load. Search keeps working; only the shareable
-    // URL goes stale.
+    // syncing for this page load; only the shareable URL goes stale.
     if (historyWatchdog.tripped) return
     const url = new URL(window.location.href)
     const trimmed = debouncedSearchTags.trim()
@@ -393,40 +350,39 @@ export function useBooruSearch() {
     window.history.replaceState(window.history.state, '', url.toString())
   }, [debouncedSearchTags])
 
- // Reset pagination
- useEffect(() => {
-   setSize(1)
-   setNoMoreResults(false)
-   setLoadMoreError(false)
-   setLastLoadAttempt(0)
-   setCircuitOpen(false)
-   rateLimiter.reset()
-   loadMoreGuardRef.current = false
-   duplicatePagesRef.current = 0
-   if (autoAdvanceTimerRef.current) {
-     clearTimeout(autoAdvanceTimerRef.current)
-     autoAdvanceTimerRef.current = null
-   }
-   // rateLimiter.reset is stable (useCallback with no deps in the shared hook)
-   // appliedCharacterCountFilter is deliberately absent: it's a client-side
-   // filter (useFilteredPosts) that never reaches the fetch, so changing it
-   // must not throw away the pages already loaded.
-   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [booruProvider, order, ratingFilter, debouncedSearchTags, appliedTagCountFilter, appliedScoreTier, setSize])
+  const resetPagination = useCallback(() => {
+    setSize(1)
+    setNoMoreResults(false)
+    setLoadMoreError(false)
+    setLastLoadAttempt(0)
+    setCircuitOpen(false)
+    loadMoreGuardRef.current = false
+    duplicatePagesRef.current = 0
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current)
+      autoAdvanceTimerRef.current = null
+    }
+  }, [setSize])
 
-  // --- Derived Data ---
+  useEffect(() => {
+    resetPagination()
+    rateLimiter.reset()
+    // rateLimiter.reset is stable. appliedCharacterCountFilter is a client-side
+    // filter that never reaches the fetch, so it must not drop loaded pages.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booruProvider, order, ratingFilter, debouncedSearchTags, appliedTagCountFilter, appliedScoreTier, resetPagination])
 
   const stablePostsRef = useRef<BooruPost[]>([])
   const lastSearchKeyRef = useRef<string>('')
 
-  // Create a stable key for the current search parameters (fetch inputs only —
-  // client-side filters like appliedCharacterCountFilter are applied downstream)
+  // Fetch inputs only; client-side filters are applied downstream.
   const currentSearchKey = `${booruProvider}-${debouncedSearchTags}-${ratingFilter}-${order}-${randomSeed}-${appliedTagCountFilter}-${appliedScoreTier}`
 
+  // Deduped posts in first-seen order; the array identity only changes when
+  // a post is added or one of its fields changed.
   const allPosts = useMemo(() => {
     if (!pages) return []
 
-    // If search parameters changed, clear the stable cache
     if (currentSearchKey !== lastSearchKeyRef.current) {
       stablePostsRef.current = []
       lastSearchKeyRef.current = currentSearchKey
@@ -435,27 +391,20 @@ export function useBooruSearch() {
     const flatPosts = pages.flat()
     const newStablePosts = [...stablePostsRef.current]
     const idToIndex = new Map<number, number>()
-    
-    // Map existing IDs to their indices
     newStablePosts.forEach((post, index) => {
       idToIndex.set(post.id, index)
     })
 
     let hasChanges = false
 
-    for (let i = 0; i < flatPosts.length; i++) {
-      const post = flatPosts[i]
-
-      if (idToIndex.has(post.id)) {
-        // Update existing post if any property changed (like scores)
-        const index = idToIndex.get(post.id)!
-        const existing = newStablePosts[index]
-        if (!shallowEqual(existing, post)) {
+    for (const post of flatPosts) {
+      const index = idToIndex.get(post.id)
+      if (index !== undefined) {
+        if (!shallowEqual(newStablePosts[index], post)) {
           newStablePosts[index] = post
           hasChanges = true
         }
       } else {
-        // Append new post at the end
         newStablePosts.push(post)
         idToIndex.set(post.id, newStablePosts.length - 1)
         hasChanges = true
@@ -469,28 +418,19 @@ export function useBooruSearch() {
     return stablePostsRef.current
   }, [pages, currentSearchKey])
 
- const isLoadingMore = isValidating && size > 0
- // Ref for loadMore to read isLoadingMore without depending on it
- // (keeps the callback reference stable so the IntersectionObserver
- // in InfiniteScrollTrigger doesn't recreate on every loading change)
- const isLoadingMoreRef = useRef(isLoadingMore)
- useEffect(() => { isLoadingMoreRef.current = isLoadingMore }, [isLoadingMore])
+  const isLoadingMore = isValidating && size > 0
+  // Read through a ref so loadMore stays stable (the IntersectionObserver in
+  // InfiniteScrollTrigger would otherwise be recreated on every loading change).
+  const isLoadingMoreRef = useRef(isLoadingMore)
+  useEffect(() => { isLoadingMoreRef.current = isLoadingMore }, [isLoadingMore])
 
- const isEmpty = !isLoading && pages?.[0]?.length === 0
+  const isEmpty = !isLoading && pages?.[0]?.length === 0
   const lastPageFromAPI = pages && pages.length > 0 ? pages[pages.length - 1] : null
   const isReachingEnd = isEmpty || (lastPageFromAPI !== null && lastPageFromAPI.length === 0)
 
-  // --- Actions ---
-
-  // How many consecutive all-duplicate pages to tolerate before concluding the
-  // result pool is genuinely exhausted. Small enough to stop wasting requests
-  // on a truly-empty tail, large enough to ride out transient duplicate pages.
-  const MAX_CONSECUTIVE_DUPLICATE_PAGES = 3
-
   const loadMore = useCallback(() => {
-    // Synchronous guard: prevents re-entry from stale closures
-    // (e.g. IntersectionObserver callback firing after React has
-    // already committed a loadMore call in the same tick).
+    // Synchronous guard against re-entry from stale closures (e.g. an observer
+    // callback firing after a loadMore was already committed this tick).
     if (loadMoreGuardRef.current) {
       return
     }
@@ -499,10 +439,8 @@ export function useBooruSearch() {
       return
     }
 
-    // canLoadMore enforces both the hard per-session page cap and the
-    // sliding-window burst cap, firing the toasts above via callbacks when
-    // either newly trips. It also registers this load against the burst
-    // window when it returns true, so no separate "register" call is needed.
+    // Enforces the session cap and burst window (toasting when one trips) and
+    // registers this load when it returns true.
     if (!rateLimiter.canLoadMore(size)) {
       return
     }
@@ -510,8 +448,7 @@ export function useBooruSearch() {
     loadMoreGuardRef.current = true
     setLoadMoreError(false)
 
-    // Track deduped count so the no-more-results check can detect
-    // when a new page brings only duplicate posts (CDN cache hit).
+    // Lets the effect below detect a page that brought only duplicates.
     setLastLoadAttempt(allPosts.length)
 
     const nextSize = size + 1
@@ -519,22 +456,17 @@ export function useBooruSearch() {
     trackLoadMore({ order, nextPage: nextSize, currentCount: allPosts.length })
   }, [size, order, setSize, allPosts.length, rateLimiter])
 
-  // Stable ref to loadMore so the auto-advance effect can trigger the next
-  // page without listing loadMore in its deps (which would churn on every
-  // size/count change) and without capturing a stale closure.
+  // Lets the auto-advance timer call the latest loadMore without a stale closure.
   const loadMoreRef = useRef(loadMore)
   useEffect(() => { loadMoreRef.current = loadMore }, [loadMore])
 
-  // Cancel any pending auto-advance timer on unmount to avoid calling a stale
-  // closure after the component is gone (the burst-cooldown timer is now
-  // cleaned up internally by useScrollRateLimiter).
   useEffect(() => {
     return () => {
       if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current)
     }
   }, [])
 
-  // Clear guard when SWR starts validating (confirms the load was accepted)
+  // SWR started validating, so the load was accepted
   useEffect(() => {
     if (isLoadingMore) {
       loadMoreGuardRef.current = false
@@ -554,44 +486,26 @@ export function useBooruSearch() {
     setSize(1)
   }, [setIsShuffle, setSize])
 
+  // search_executed is tracked by search-bar.tsx.
   const handleSearch = useCallback((e?: React.FormEvent) => {
     e?.preventDefault()
-    setSize(1)
-    setNoMoreResults(false)
-    setLoadMoreError(false)
-    setLastLoadAttempt(0)
-    setCircuitOpen(false)
-    loadMoreGuardRef.current = false
-    duplicatePagesRef.current = 0
-    if (autoAdvanceTimerRef.current) {
-      clearTimeout(autoAdvanceTimerRef.current)
-      autoAdvanceTimerRef.current = null
-    }
-    // search_executed is captured by search-bar.tsx (with provider + is_shuffle).
-  }, [setSize])
+    resetPagination()
+  }, [resetPagination])
 
   const clearSearch = useCallback(() => {
     setSearchTags("")
     setSize(1)
   }, [setSize])
 
-  // Handle No More Results / Errors
+  // Decide end-of-results / error after a loadMore
   useEffect(() => {
     let timeoutId: NodeJS.Timeout | undefined;
 
-    // Gate: only evaluate completion once the requested page has actually been
-    // fetched. After loadMore() calls setSize(size+1), there is a render window
-    // where `lastLoadAttempt` is already set but SWR hasn't flipped `isValidating`
-    // to true yet (so isLoadingMore is still false) AND the new page hasn't landed
-    // (so allPosts hasn't grown). Without this gate the effect would run in that
-    // window, see currentDedupedCount === lastLoadAttempt, and wrongly conclude
-    // "no more results" — permanently halting pagination. This was most visible on
-    // e621 (direct client fetch, no effective prefetch warming) where the fetch
-    // window is widest. `pages.length >= size` is true only after SWR has stored
-    // the page for the requested size (even an empty one, which isReachingEnd then
-    // handles), so we never judge completion mid-fetch.
-    // NOTE: an `error` bypasses the gate — a failed fetch never grows `pages`, so
-    // error handling must not be blocked by requestedPageFetched.
+    // Only judge once the requested page is stored (pages.length >= size).
+    // Right after setSize(size+1) there is a render where isValidating is not
+    // yet true and allPosts hasn't grown, which looked like "no more results"
+    // and halted pagination (most visible on e621). Errors bypass the gate: a
+    // failed fetch never grows `pages`.
     const requestedPageFetched = !!pages && pages.length >= size
 
     if (lastLoadAttempt > 0 && !isLoadingMore && (error || requestedPageFetched)) {
@@ -608,7 +522,7 @@ export function useBooruSearch() {
 
         if (isCircuitOpen) {
           setCircuitOpen(true)
-          // Auto-recover after 65s (circuit timeout is 60s + margin)
+          // Server circuit timeout is 60s; recover with a margin
           timeoutId = setTimeout(() => setCircuitOpen(false), 65_000)
         }
 
@@ -627,31 +541,23 @@ export function useBooruSearch() {
         })
         setLastLoadAttempt(0)
       } else if (isReachingEnd) {
-        // Authoritative end: the API itself returned an empty page, so there
-        // is genuinely nothing left to fetch.
+        // The API returned an empty page: genuinely nothing left.
         setNoMoreResults(true)
         setLoadMoreError(false)
         setLastLoadAttempt(0)
         duplicatePagesRef.current = 0
       } else if (currentDedupedCount === lastLoadAttempt) {
-        // The fetched page added ZERO new deduped posts — every post was
-        // already loaded. This is NOT a reliable end signal (pagination drift
-        // on order:recent, sample overlap on order:random), so don't terminate
-        // on a single occurrence. Count the streak instead.
+        // Page added zero new posts: count the streak instead of ending.
         duplicatePagesRef.current += 1
         setLastLoadAttempt(0)
 
         if (duplicatePagesRef.current >= MAX_CONSECUTIVE_DUPLICATE_PAGES) {
-          // Sustained duplicates — the pool is effectively exhausted.
           setNoMoreResults(true)
           setLoadMoreError(false)
           duplicatePagesRef.current = 0
         } else {
-          // Keep pagination alive and auto-advance to the next page. The list
-          // didn't grow, so the observer trigger stays in view and won't
-          // re-arm by itself; nudge it forward. If the scroll rate limiter
-          // refuses the load, the "Load More" button remains for a manual
-          // retry (loadMore also enforces the per-session page cap).
+          // Nudge to the next page; if the rate limiter refuses, the
+          // "Load More" button stays for a manual retry.
           setNoMoreResults(false)
           setLoadMoreError(false)
           if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current)
@@ -661,7 +567,6 @@ export function useBooruSearch() {
           }, 150)
         }
       } else if (currentDedupedCount > lastLoadAttempt) {
-        // New posts arrived — reset the duplicate streak and clear end/error.
         duplicatePagesRef.current = 0
         setNoMoreResults(false)
         setLoadMoreError(false)
@@ -701,17 +606,16 @@ export function useBooruSearch() {
     isValidating,
     isEmpty,
     noMoreResults,
- loadMoreError,
- circuitOpen,
- scrollLimited: rateLimiter.scrollLimited,
- sessionCapReached: rateLimiter.sessionCapReached,
+    loadMoreError,
+    circuitOpen,
+    scrollLimited: rateLimiter.scrollLimited,
+    sessionCapReached: rateLimiter.sessionCapReached,
 
     loadMore,
     refresh,
     handleSearch,
     clearSearch,
 
-    // Trackers
     trackProviderChange,
   }
 }

@@ -4,16 +4,9 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { reportError } from "@/lib/error-reporting"
 import { capture, withPostHog } from '@/lib/posthog-queue'
 
-// Module-level guard for the `user_authenticated` analytics event.
-//
-// useUser() is consumed by ~6 hooks/components, and EACH mounts its own
-// supabase.auth.onAuthStateChange listener. Supabase emits SIGNED_IN not just
-// on a real login but also on every TOKEN_REFRESHED-adjacent re-sync and on
-// each listener's initial state delivery — so a single real sign-in was firing
-// `user_authenticated` many times over (observed: ~4.8K events in 3 days vs a
-// few hundred real sign-ins). This shared, cross-instance guard records the
-// last authenticated user id and only captures the event when the identity
-// actually transitions to a new signed-in user.
+// Every useUser() caller mounts its own onAuthStateChange listener, and Supabase emits SIGNED_IN on
+// re-syncs and each listener's initial delivery, not only on real logins. This shared guard
+// captures `user_authenticated` only when the identity changes to a new signed-in user.
 let lastAuthedUserId: string | null = null
 
 function captureAuthOnce(userId: string) {
@@ -52,9 +45,8 @@ export function useUser() {
         reportError(error, { tags: { context: "use_user_get_session" } })
       }
       if (!isSubscribed) return
-      
-      // Re-identify with PostHog on page refresh so events from returning sessions
-      // are correlated to the correct person profile.
+
+      // Re-identify on page refresh so returning sessions map to the right person.
       if (session?.user) {
         const userId = session.user.id
         withPostHog((posthog) => posthog.identify(userId))
@@ -72,11 +64,8 @@ export function useUser() {
           const userId = session.user.id
           withPostHog((posthog) => posthog.identify(userId))
         } else {
-          // Supabase reports "no session" on every page load for anonymous
-          // visitors (once per listener). Only reset when PostHog is still
-          // identified as a user who signed out or whose session expired;
-          // resetting anonymous visitors gave each visit a new distinct_id,
-          // inflating unique users and hiding retention.
+          // "No session" fires for anonymous visitors on every load; reset only a still-identified
+          // user, or each visit would get a new distinct_id.
           withPostHog((posthog) => {
             if (posthog.get_property('$user_state') === 'identified') {
               posthog.reset()

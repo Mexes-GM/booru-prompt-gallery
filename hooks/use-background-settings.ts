@@ -9,11 +9,9 @@ import { type BackgroundMode } from "@/lib/background-detector"
 import { type MatchStrictness } from "@/lib/background-context"
 
 /**
- * All background-replacement settings for the gallery: the mode (keep / remove /
- * simple random / detailed random / replace), the custom replacement tags, and
- * the random-background toggles. The heavy detailed-backgrounds dataset is only
- * fetched when the "Detailed Random" mode is active. `deferredBackgroundMode`
- * and the debounced replacement tags keep re-derivation of prompts cheap.
+ * Background-replacement settings: mode, replacement tags and random-background toggles. The
+ * detailed-backgrounds dataset loads only in "Detailed Random" mode; the deferred mode and
+ * debounced tags keep prompt re-derivation cheap.
  */
 export function useBackgroundSettings() {
   const [backgroundMode, setBackgroundMode] = usePersistentState<BackgroundMode>(
@@ -25,8 +23,6 @@ export function useBackgroundSettings() {
   )
   const deferredBackgroundMode = useDeferredValue(backgroundMode)
 
-  // Lazy-load the detailed-backgrounds.json scenery dataset only when the user
-  // actually selects "Detailed Random" (its only consumer).
   const detailedBackgroundsList = useDetailedBackgrounds(backgroundMode === "detailed_random")
 
   const [simpleBackgroundReplacementTags, setSimpleBackgroundReplacementTags] = usePersistentState(

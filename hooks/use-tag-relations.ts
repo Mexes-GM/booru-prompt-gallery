@@ -1,12 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { loadTagRelations, loadedTagRelations, subscribeTagRelations, type TagRelations } from '@/lib/tag-relations'
 
-/**
- * The measured tag relations (lib/tag-relations.ts), loading them while `enabled`.
- * Returns null until they load; the value changes once, so a memo that depends on
- * it recomputes when the relations arrive. `when: 'idle'` waits for an idle moment,
- * so the load never competes with the first paint.
- */
+/** The measured tag relations (null until loaded), loading while `enabled`. `when: 'idle'` waits for an idle moment so the load doesn't compete with first paint. */
 export function useTagRelations(enabled: boolean, when: 'now' | 'idle' = 'now'): TagRelations | null {
   const relations = useSyncExternalStore(subscribeTagRelations, loadedTagRelations, () => null)
   useEffect(() => {

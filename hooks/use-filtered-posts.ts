@@ -8,29 +8,22 @@ import { isTagCountSupportedProvider } from "@/lib/booru/tag-limits"
 export interface UseFilteredPostsArgs {
   /** All fetched posts for the current query (search.allPosts). */
   allPosts: BooruPost[]
-  /** Current booru provider, used as a fallback when a post lacks `_provider`. */
+  /** Fallback when a post lacks `_provider`. */
   booruProvider: BooruProvider
   /** Global tag blacklist (underscored or spaced, normalized internally). */
   blacklist: string[]
-  /** Whether character tags are included — gates the character-count filter. */
+  /** Gates the character-count filter. */
   includeCharacters: boolean
-  /** Applied "Minimum Character Posts" filter value (string, parsed as int). */
+  /** Applied "Minimum Character Posts" value (string, parsed as int). */
   appliedCharacterCountFilter: string
-  /** Per-tag booru post counts (Danbooru/Aibooru/Gelbooru/Rule34 via proxy; empty for other providers). */
+  /** Per-tag booru post counts (empty for providers without them). */
   tagCounts: Record<string, number>
   /**
-   * Client-side tag count filter (extension only). When set and the provider
-   * does NOT support the `tagcount:>=N` metatag server-side, posts are filtered
-   * client-side by splitting `tag_string` and checking the count. Providers
-   * WITH server-side support already have this enforced at the API level, so
-   * the client-side filter is a no-op for them.
+   * Client-side tag count filter (extension only), applied only to providers without the
+   * server-side `tagcount:>=N` metatag.
    */
   appliedTagCountFilter?: string
-  /**
-   * Favorites integration (web app only). When omitted, the hook behaves as if
-   * favorites mode is always off — which is the Pocket's case, since it has no
-   * favorites feature.
-   */
+  /** Favorites integration (web app only); omitted behaves as favorites mode off. */
   favorites?: {
     showFavorites: boolean
     favoritePosts: BooruPost[] | undefined
@@ -38,29 +31,13 @@ export interface UseFilteredPostsArgs {
   }
   /** Active favorites folder filter (web app only; ignored without `favorites`). */
   activeFavoriteFolder?: string | null | "all" | "artists"
-  /**
-   * History integration (web app only), mirroring `favorites`. When
-   * `showHistory` is true, `historyPosts` becomes the post source instead of
-   * `allPosts`/favorites — same precedence favorites has today. Mutually
-   * exclusive with favorites at the call site (prompt-gallery.tsx only shows
-   * one of the two toggles active at a time).
-   */
+  /** History integration (web app only). When `showHistory`, `historyPosts` replaces `allPosts`/favorites as the source; never active together with favorites. */
   history?: {
     showHistory: boolean
     historyPosts: BooruPost[] | undefined
   }
 }
 
-/**
- * Canonical post-filtering pipeline shared by the web app and the Pocket:
- * favorites/folder filter (web app only) → blacklist → minimum character-post
- * count → image-extension check. Extracted from `prompt-gallery.tsx` (that
- * version is the source of truth) so both shells stay in sync instead of
- * carrying two hand-maintained copies that can silently drift — which is
- * exactly what had happened before this hook existed (the Pocket's copy was
- * missing the image-extension check and had an extra pass-through branch the
- * web app never had for posts missing `tag_string_character`).
- */
 // True when `next` is `prev` with more posts appended (same objects, same order).
 function isAppendOf(prev: BooruPost[], next: BooruPost[]) {
   if (prev.length > next.length) return false
@@ -68,6 +45,10 @@ function isAppendOf(prev: BooruPost[], next: BooruPost[]) {
   return true
 }
 
+/**
+ * Post-filtering pipeline shared by the web app and the Pocket: favorites/folder filter (web app
+ * only) → blacklist → minimum character-post count → tag count → image-extension check.
+ */
 export function useFilteredPosts({
   allPosts,
   booruProvider,
@@ -90,8 +71,7 @@ export function useFilteredPosts({
       source = favorites?.favoritePosts || []
     }
 
-    // Visual-only folder filter — applied at render, not in the favorites hook.
-    // Never applies in history mode (history has no folder concept).
+    // Folder filter is applied at render; history has no folders.
     const filterByFolder =
       !showHistory &&
       showFavorites &&
@@ -102,7 +82,6 @@ export function useFilteredPosts({
     const normalizedBlacklistSet = new Set(normalizedBlacklist)
 
     return source.filter(post => {
-      // Folder filter (web app only)
       if (filterByFolder && favorites) {
         const key = favKey(post._provider || booruProvider, post.id)
         const postFolders = favorites.favoriteFolderMap[key] || []
@@ -113,7 +92,6 @@ export function useFilteredPosts({
         }
       }
 
-      // Blacklist filter
       if (post.tag_string) {
         const postTags = post.tag_string.split(' ')
         if (postTags.some(tag => normalizedBlacklistSet.has(tag))) {
@@ -124,10 +102,8 @@ export function useFilteredPosts({
       // Character count filter
       const minCharPostCount = (includeCharacters && parseInt(appliedCharacterCountFilter)) || 0
       if (minCharPostCount > 0) {
-        // The "Minimum Character Post Count" filter needs per-tag booru post counts.
-        // Danbooru/Aibooru have native tag count APIs; Gelbooru/Rule34 use Danbooru
-        // as a proxy (character tags share names across platforms). Only e621 and
-        // other unsupported providers skip this filter entirely.
+        // Needs per-tag counts: native on Danbooru/Aibooru, Danbooru-proxied for Gelbooru/Rule34;
+        // other providers skip this filter.
         const postProvider = (post._provider as BooruProvider | undefined) || booruProvider
         const supportsCharCounts = postProvider === 'danbooru' || postProvider === 'aibooru'
           || postProvider === 'gelbooru' || postProvider === 'rule34'
@@ -153,14 +129,9 @@ export function useFilteredPosts({
             return false
           }
         }
-        // else: provider has no per-tag counts — skip this filter entirely.
       }
 
-      // Client-side tag count filter — fallback for providers without server-side
-      // `tagcount:>=N` metatag support (Gelbooru, Rule34). Providers WITH server-side
-      // support (Danbooru, Aibooru, e621) already enforce this at the API level, so
-      // running it again client-side would be redundant. Only the extension passes
-      // appliedTagCountFilter; the web app omits it (undefined → no-op).
+      // Fallback for providers without the server-side `tagcount:>=N` metatag.
       const minTagCount = parseInt(appliedTagCountFilter || '0') || 0
       if (minTagCount > 0) {
         const postProvider = (post._provider as BooruProvider | undefined) || booruProvider
@@ -194,11 +165,8 @@ export function useFilteredPosts({
     history?.historyPosts,
   ])
 
-  // Mounting a freshly loaded page of cards (prompt derivation per card) took
-  // one long frame. When posts were only appended, keep rendering the previous
-  // list first and let React build the new cards in the background in
-  // time-sliced work, so scrolling stays responsive. Any other change (new
-  // search, filter, provider) is applied immediately.
+  // Mounting a freshly loaded page of cards takes one long frame: when posts were only appended,
+  // keep the previous list and build the new cards time-sliced. Other changes apply immediately.
   const deferred = useDeferredValue(filtered)
   return deferred !== filtered && deferred.length > 0 && isAppendOf(deferred, filtered) ? deferred : filtered
 }

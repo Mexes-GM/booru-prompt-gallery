@@ -49,13 +49,13 @@ export interface UsePackBriefResult {
   requests: SceneRequests
   canUndo: boolean
   lastChange: string | null
-  /** Reverts the last change and returns its label, or null when there is nothing to undo. */
+  /** Returns the undone change's label, or null when there is nothing to undo. */
   undo: () => string | null
 
   add: (tag: string, into?: RequestRole) => void
   /** Adds a tag to how the people who are not the characters look. */
   addOther: (tag: string) => void
-  /** Adds a tag; a garment or place it adds is exact (the same tag in every prompt). */
+  /** A garment or place it adds is exact (the same tag in every prompt). */
   addExactly: (tag: string, into?: RequestRole) => void
   /** Wearing and Where: this exact tag in every prompt, or any form of it (the default). */
   setExact: (tag: string, exact: boolean) => void
@@ -64,7 +64,6 @@ export interface UsePackBriefResult {
   /** Wearing: a style of the outfit library (every prompt wears a whole outfit of one). */
   addStyle: (style: string, label: string) => void
   removeStyle: (style: string, label: string) => void
-  /** How much of each library outfit of the styles goes in a prompt. */
   setOutfitDetail: (detail: 'simple' | 'full') => void
   /** Replaces the brief with one made from it (an example picked), as one change. */
   changeTo: (next: PackBrief, label: string) => void
@@ -74,16 +73,13 @@ export interface UsePackBriefResult {
   never: (tag: string) => void
   unnever: (tag: string) => void
   removeCharacter: (tag: string) => void
-  /** Adds a character by name; the name needn't be in the overrides yet. */
+  /** The name needn't be in the overrides yet. */
   addCharacter: (name: string) => void
   /** Adds several characters as one change (one Undo); with two or more, one per prompt (addCast). */
   addCast: (members: readonly CastMember[]) => void
   /** Random known characters, one per prompt (lib/pack/random-cast.ts), or none with null. */
   setRandomCast: (randomCast: RandomCast | null) => void
-  /**
-   * A new draw of the random characters (Generate again). Not a change of the user's: no Undo entry,
-   * and the briefs Undo goes back to get the same draw.
-   */
+  /** A new draw of the random characters (Generate again): no Undo entry, and the briefs Undo goes back to get the same draw. */
   redrawCast: (drawn: readonly CastMember[]) => void
   /** `character` null picks the unnamed character. */
   addLook: (character: string | null, tag: string) => void
@@ -108,16 +104,14 @@ export interface UsePackBriefResult {
   /** A pack of several characters picked at once, one per prompt (addCast). */
   startFromCast: (members: readonly CastMember[]) => void
   startFromPrompt: (text: string) => { peopleTags: string[] }
-  /** Starts from a brief built elsewhere (a gallery search). */
   startWith: (brief: PackBrief) => void
   startFromCard: (tags: readonly string[]) => {
     offered: { outfit: string[]; pose: string[] }
     peopleTags: string[]
   }
   /**
-   * The permanence data, once loaded (and whenever it changes). A start made before it arrived is
-   * placed again with it, once: the tags the user hasn't moved go where the data says
-   * (settleStart), with no Undo entry. Later starts read it.
+   * The permanence data, once loaded. A start made before it arrived is placed again with it, once:
+   * the tags the user hasn't moved go where the data says (settleStart), with no Undo entry.
    */
   placeWith: (permanence: (tag: string) => Permanence) => void
 
@@ -128,10 +122,7 @@ export interface UsePackBriefResult {
   setPromptFormat: (format: PromptFormat) => void
   addNeverDefault: (tag: string) => void
   removeNeverDefault: (tag: string) => void
-  /**
-   * A row's defaults (Never, Style): what every new pack starts with. Setting them is explicit and
-   * never part of the brief's history. Returns the defaults they replaced, for an Undo of its own.
-   */
+  /** A row's defaults (Never, Style) every new pack starts with; never in the brief's history. Setters return the defaults they replaced. */
   rowDefaults: (row: DefaultRow) => string[]
   setRowDefaults: (row: DefaultRow, tags: readonly string[]) => string[]
   removeRowDefault: (row: DefaultRow, tag: string) => string[]
@@ -150,14 +141,10 @@ function readPreferences(): PackPreferences {
 }
 
 /**
- * The state of a pack's brief: the brief itself with an undo history, and the few
- * preferences that outlive a pack. Every edit applies at once and can be undone; a
- * pack start replaces the brief. The logic lives in lib/pack/brief.ts,
- * brief-history.ts and pack-config-migration.ts; this hook is the React and storage glue.
- * `overrides` is read at the moment of each action, so its growth doesn't change the
- * identity of the actions.
- * `options.remake` makes `initial` again with the permanence data (the same start): `initial`
- * may have been made before the data loaded, and placeWith places it again with it.
+ * A pack's brief with an undo history, and the few preferences that outlive a pack (React and
+ * storage glue over lib/pack/brief.ts and brief-history.ts). `overrides` is read at the moment of
+ * each action, so its growth doesn't change the actions' identity. `options.remake` makes `initial`
+ * again with the permanence data, for placeWith.
  */
 export function usePackBrief(
   overrides: Record<string, string>,
@@ -165,19 +152,16 @@ export function usePackBrief(
   options?: { seeded?: boolean; remake?: (permanence: (tag: string) => Permanence) => PackBrief }
 ): UsePackBriefResult {
   const [preferences, setPreferencesState] = useState<PackPreferences>(readPreferences)
-  // A pack can start with its brief already made (an entry), so nothing is written while rendering.
   // A pack kept across a reload comes back as it was: its defaults were seeded when it started.
   const [history, setHistory] = useState<BriefHistory>(() => startHistory(
     options?.seeded && initial ? initial : seedDefaults(initial ?? emptyBrief(), preferences)
   ))
 
-  // Latest values for callbacks that must stay stable and still read the current state.
+  // Latest values for actions that must stay stable and still read the current state.
   const overridesRef = useRef(overrides)
   const historyRef = useRef(history)
   const preferencesRef = useRef(preferences)
   useEffect(() => { overridesRef.current = overrides }, [overrides])
-  // The permanence data once placeWith has given it, and the start still to place with it:
-  // the brief the start made, and how the same start makes it with the data.
   const permanenceRef = useRef<((tag: string) => Permanence) | null>(null)
   const unsettledRef = useRef<Unsettled | null>(
     initial && options?.remake && !options.seeded ? { brief: initial, remake: options.remake } : null
@@ -232,187 +216,104 @@ export function usePackBrief(
     try { userPreferences.setPackPreferences(clean) } catch { /* storage unavailable: the choice lasts this session */ }
   }, [])
 
-  const add = useCallback((tag: string, into?: RequestRole) => {
-    change(BRIEF_LABELS.add(tag.trim()), (b) => addTag(b, tag, overridesRef.current, into))
-  }, [change])
-  const addExactly = useCallback((tag: string, into?: RequestRole) => {
-    change(BRIEF_LABELS.add(tag.trim()), (b) => addTagExactly(b, tag, overridesRef.current, into))
-  }, [change])
-  const setExact = useCallback((tag: string, exact: boolean) => {
-    change(exact ? BRIEF_LABELS.exact(tag) : BRIEF_LABELS.anyForm(tag), (b) => setRequestExact(b, tag, exact))
-  }, [change])
-  const toggleCompositionAction = useCallback((option: PackPeople, current: PackPeople | null) => {
-    change(BRIEF_LABELS.setPeople, (b) => toggleComposition(b, option, current))
-  }, [change])
-  const addStyle = useCallback((style: string, label: string) => {
-    change(BRIEF_LABELS.add(label), (b) => addOutfitStyle(b, style))
-  }, [change])
-  const removeStyle = useCallback((style: string, label: string) => {
-    change(BRIEF_LABELS.remove(label), (b) => removeOutfitStyle(b, style))
-  }, [change])
-  const setOutfitDetailAction = useCallback((detail: 'simple' | 'full') => {
-    change(BRIEF_LABELS.setOutfitDetail, (b) => setOutfitDetail(b, detail))
-  }, [change])
-  const addOtherAction = useCallback((tag: string) => {
-    change(BRIEF_LABELS.add(tag.trim()), (b) => addOther(b, tag))
-  }, [change])
-  const addTags = useCallback((tags: readonly string[], into?: RequestRole) => {
-    const names = tags.map((t) => t.trim()).filter(Boolean)
-    if (names.length === 0) return
-    change(BRIEF_LABELS.add(names.join(', ')), (b) => names.reduce((next, tag) => addTag(next, tag, overridesRef.current, into), b))
-  }, [change])
-  const changeTo = useCallback((next: PackBrief, label: string) => change(label, () => next), [change])
-  const remove = useCallback((tag: string) => change(BRIEF_LABELS.remove(tag), (b) => removeTag(b, tag)), [change])
-  const never = useCallback((tag: string) => change(BRIEF_LABELS.never(tag), (b) => addNever(b, tag)), [change])
-  const unnever = useCallback((tag: string) => change(BRIEF_LABELS.unnever(tag), (b) => removeNever(b, tag)), [change])
-  const removeCharacterAction = useCallback(
-    (tag: string) => change(BRIEF_LABELS.removeCharacter(tag), (b) => removeCharacter(b, tag)),
-    [change]
-  )
-  const addCharacterAction = useCallback(
-    (name: string) => change(BRIEF_LABELS.addCharacter(name.trim()), (b) => addCharacter(b, name)),
-    [change]
-  )
-  const addCastAction = useCallback(
-    (members: readonly CastMember[]) => {
+  // Every action reads the latest state through refs, so the set is made once and its functions stay stable.
+  const actions = useMemo(() => ({
+    add: (tag: string, into?: RequestRole) => change(BRIEF_LABELS.add(tag.trim()), (b) => addTag(b, tag, overridesRef.current, into)),
+    addExactly: (tag: string, into?: RequestRole) => change(BRIEF_LABELS.add(tag.trim()), (b) => addTagExactly(b, tag, overridesRef.current, into)),
+    setExact: (tag: string, exact: boolean) => change(exact ? BRIEF_LABELS.exact(tag) : BRIEF_LABELS.anyForm(tag), (b) => setRequestExact(b, tag, exact)),
+    toggleComposition: (option: PackPeople, current: PackPeople | null) => change(BRIEF_LABELS.setPeople, (b) => toggleComposition(b, option, current)),
+    addStyle: (style: string, label: string) => change(BRIEF_LABELS.add(label), (b) => addOutfitStyle(b, style)),
+    removeStyle: (style: string, label: string) => change(BRIEF_LABELS.remove(label), (b) => removeOutfitStyle(b, style)),
+    setOutfitDetail: (detail: 'simple' | 'full') => change(BRIEF_LABELS.setOutfitDetail, (b) => setOutfitDetail(b, detail)),
+    addOther: (tag: string) => change(BRIEF_LABELS.add(tag.trim()), (b) => addOther(b, tag)),
+    addTags: (tags: readonly string[], into?: RequestRole) => {
+      const names = tags.map((t) => t.trim()).filter(Boolean)
+      if (names.length === 0) return
+      change(BRIEF_LABELS.add(names.join(', ')), (b) => names.reduce((next, tag) => addTag(next, tag, overridesRef.current, into), b))
+    },
+    changeTo: (next: PackBrief, label: string) => change(label, () => next),
+    remove: (tag: string) => change(BRIEF_LABELS.remove(tag), (b) => removeTag(b, tag)),
+    never: (tag: string) => change(BRIEF_LABELS.never(tag), (b) => addNever(b, tag)),
+    unnever: (tag: string) => change(BRIEF_LABELS.unnever(tag), (b) => removeNever(b, tag)),
+    removeCharacter: (tag: string) => change(BRIEF_LABELS.removeCharacter(tag), (b) => removeCharacter(b, tag)),
+    addCharacter: (name: string) => change(BRIEF_LABELS.addCharacter(name.trim()), (b) => addCharacter(b, name)),
+    addCast: (members: readonly CastMember[]) => {
       const before = historyRef.current.present
       const next = addCast(before, members)
       const added = next.who.filter((c) => c.tag !== null).length - before.who.filter((c) => c.tag !== null).length
       if (added <= 0) return
       change(BRIEF_LABELS.addCast(added), () => next)
     },
-    [change]
-  )
-  const setRandomCastAction = useCallback(
-    (randomCast: RandomCast | null) => change(randomCast ? BRIEF_LABELS.randomCast : BRIEF_LABELS.noRandomCast, (b) => setRandomCast(b, randomCast)),
-    [change]
-  )
-  const redrawCast = useCallback((drawn: readonly CastMember[]) => {
-    const current = historyRef.current
-    const redraw = (brief: PackBrief) => (brief.randomCast ? setRandomCast(brief, { ...brief.randomCast, drawn: [...drawn] }) : brief)
-    setHistoryNow({ ...current, present: redraw(current.present), past: current.past.map((c) => ({ ...c, brief: redraw(c.brief) })) })
-  }, [setHistoryNow])
-  const addLookAction = useCallback(
-    (character: string | null, tag: string) => change(BRIEF_LABELS.addLook(tag.trim()), (b) => addLook(b, character, tag)),
-    [change]
-  )
-  const removeLookAction = useCallback(
-    (character: string | null, tag: string) => change(BRIEF_LABELS.removeLook(tag), (b) => removeLook(b, character, tag)),
-    [change]
-  )
-  const restoreLookAction = useCallback(
-    (character: string | null, tag: string) => change(BRIEF_LABELS.restoreLook(tag), (b) => restoreLook(b, character, tag)),
-    [change]
-  )
-  const setRole = useCallback(
-    (tag: string | null, role: CastRole | undefined) =>
+    setRandomCast: (randomCast: RandomCast | null) =>
+      change(randomCast ? BRIEF_LABELS.randomCast : BRIEF_LABELS.noRandomCast, (b) => setRandomCast(b, randomCast)),
+    redrawCast: (drawn: readonly CastMember[]) => {
+      const current = historyRef.current
+      const redraw = (brief: PackBrief) => (brief.randomCast ? setRandomCast(brief, { ...brief.randomCast, drawn: [...drawn] }) : brief)
+      setHistoryNow({ ...current, present: redraw(current.present), past: current.past.map((c) => ({ ...c, brief: redraw(c.brief) })) })
+    },
+    addLook: (character: string | null, tag: string) => change(BRIEF_LABELS.addLook(tag.trim()), (b) => addLook(b, character, tag)),
+    removeLook: (character: string | null, tag: string) => change(BRIEF_LABELS.removeLook(tag), (b) => removeLook(b, character, tag)),
+    restoreLook: (character: string | null, tag: string) => change(BRIEF_LABELS.restoreLook(tag), (b) => restoreLook(b, character, tag)),
+    setRole: (tag: string | null, role: CastRole | undefined) =>
       change(BRIEF_LABELS.setRole(tag ?? 'the character'), (b) => setCharacterRole(b, tag, role)),
-    [change]
-  )
-  const setPeopleAction = useCallback(
-    (people: PackPeople | null) => change(BRIEF_LABELS.setPeople, (b) => setPeople(b, people)),
-    [change]
-  )
-  const setChangesAction = useCallback(
-    (axis: ChangesAxis) => change(BRIEF_LABELS.setChanges, (b) => chooseChanges(b, axis)),
-    [change]
-  )
-  const setCastModeAction = useCallback(
-    (mode: CastMode) => change(BRIEF_LABELS.setCastMode, (b) => setCastMode(b, mode)),
-    [change]
-  )
-  const leaveOutSceneAction = useCallback(
-    (id: string) => change(BRIEF_LABELS.leaveOutScene, (b) => leaveOutScene(b, id)),
-    [change]
-  )
-  const restoreSceneAction = useCallback(
-    (id: string) => change(BRIEF_LABELS.restoreScene, (b) => restoreScene(b, id)),
-    [change]
-  )
+    setPeople: (people: PackPeople | null) => change(BRIEF_LABELS.setPeople, (b) => setPeople(b, people)),
+    setChanges: (axis: ChangesAxis) => change(BRIEF_LABELS.setChanges, (b) => chooseChanges(b, axis)),
+    setCastMode: (mode: CastMode) => change(BRIEF_LABELS.setCastMode, (b) => setCastMode(b, mode)),
+    leaveOutScene: (id: string) => change(BRIEF_LABELS.leaveOutScene, (b) => leaveOutScene(b, id)),
+    restoreScene: (id: string) => change(BRIEF_LABELS.restoreScene, (b) => restoreScene(b, id)),
+    setBaseScene: (postId: number | undefined) => change(BRIEF_LABELS.setBaseScene, (b) => setBaseScene(b, postId)),
+    leaveOutVariant: (id: string) => change(BRIEF_LABELS.leaveOutScene, (b) => leaveOutVariant(b, id)),
+    restoreVariant: (id: string) => change(BRIEF_LABELS.restoreScene, (b) => restoreVariant(b, id)),
 
-  const setBaseSceneAction = useCallback(
-    (postId: number | undefined) => change(BRIEF_LABELS.setBaseScene, (b) => setBaseScene(b, postId)),
-    [change]
-  )
-  const leaveOutVariantAction = useCallback(
-    (id: string) => change(BRIEF_LABELS.leaveOutScene, (b) => leaveOutVariant(b, id)),
-    [change]
-  )
-  const restoreVariantAction = useCallback(
-    (id: string) => change(BRIEF_LABELS.restoreScene, (b) => restoreVariant(b, id)),
-    [change]
-  )
-  const startEmpty = useCallback(() => start(emptyBrief()), [start])
-  const startWith = useCallback((brief: PackBrief) => start(brief), [start])
-  const startFromCharacters = useCallback((names: string[]) => start(briefFromCharacters(names)), [start])
-  const startFromCast = useCallback((members: readonly CastMember[]) => start(addCast(emptyBrief(), members)), [start])
-  const startFromPrompt = useCallback((text: string) => {
-    const overrides = overridesRef.current
-    const { brief, peopleTags } = briefFromPrompt(text, overrides, permanenceRef.current ?? undefined)
-    start(brief, (permanence) => briefFromPrompt(text, overrides, permanence).brief)
-    return { peopleTags }
-  }, [start])
-  const startFromCard = useCallback((tags: readonly string[]) => {
-    const overrides = overridesRef.current
-    const { brief, offered, peopleTags } = briefFromCard(tags, overrides, permanenceRef.current ?? undefined)
-    start(brief, (permanence) => briefFromCard(tags, overrides, permanence).brief)
-    return { offered, peopleTags }
-  }, [start])
+    startEmpty: () => start(emptyBrief()),
+    startWith: (brief: PackBrief) => start(brief),
+    startFromCharacters: (names: string[]) => start(briefFromCharacters(names)),
+    startFromCast: (members: readonly CastMember[]) => start(addCast(emptyBrief(), members)),
+    startFromPrompt: (text: string) => {
+      const overrides = overridesRef.current
+      const { brief, peopleTags } = briefFromPrompt(text, overrides, permanenceRef.current ?? undefined)
+      start(brief, (permanence) => briefFromPrompt(text, overrides, permanence).brief)
+      return { peopleTags }
+    },
+    startFromCard: (tags: readonly string[]) => {
+      const overrides = overridesRef.current
+      const { brief, offered, peopleTags } = briefFromCard(tags, overrides, permanenceRef.current ?? undefined)
+      start(brief, (permanence) => briefFromCard(tags, overrides, permanence).brief)
+      return { offered, peopleTags }
+    },
 
-  const setPromptCount = useCallback(
-    (count: number) => updatePreferences({ ...preferencesRef.current, promptCount: count }),
-    [updatePreferences]
-  )
-  const setIncludeSensitive = useCallback(
-    (value: boolean) => updatePreferences({ ...preferencesRef.current, includeSensitive: value }),
-    [updatePreferences]
-  )
-  const setPromptFormat = useCallback(
-    (format: PromptFormat) => updatePreferences({ ...preferencesRef.current, promptFormat: format }),
-    [updatePreferences]
-  )
-  const addNeverDefault = useCallback(
-    (tag: string) => updatePreferences({
+    setPromptCount: (count: number) => updatePreferences({ ...preferencesRef.current, promptCount: count }),
+    setIncludeSensitive: (value: boolean) => updatePreferences({ ...preferencesRef.current, includeSensitive: value }),
+    setPromptFormat: (format: PromptFormat) => updatePreferences({ ...preferencesRef.current, promptFormat: format }),
+    addNeverDefault: (tag: string) => updatePreferences({
       ...preferencesRef.current,
       neverDefaults: [...preferencesRef.current.neverDefaults, tag],
     }),
-    [updatePreferences]
-  )
-  const removeNeverDefault = useCallback(
-    (tag: string) => {
+    removeNeverDefault: (tag: string) => {
       const name = normalizeTagForPack(tag)
       updatePreferences({
         ...preferencesRef.current,
         neverDefaults: preferencesRef.current.neverDefaults.filter((t) => normalizeTagForPack(t) !== name),
       })
     },
-    [updatePreferences]
-  )
-
-  const getRowDefaults = useCallback((row: DefaultRow) => rowDefaults(preferencesRef.current, row), [])
-  const setRowDefaults = useCallback((row: DefaultRow, tags: readonly string[]) => {
-    const before = rowDefaults(preferencesRef.current, row)
-    updatePreferences(withRowDefaults(preferencesRef.current, row, tags))
-    return before
-  }, [updatePreferences])
-  const removeRowDefault = useCallback((row: DefaultRow, tag: string) => {
-    const before = rowDefaults(preferencesRef.current, row)
-    updatePreferences(withoutRowDefault(preferencesRef.current, row, tag))
-    return before
-  }, [updatePreferences])
+    rowDefaults: (row: DefaultRow) => rowDefaults(preferencesRef.current, row),
+    setRowDefaults: (row: DefaultRow, tags: readonly string[]) => {
+      const before = rowDefaults(preferencesRef.current, row)
+      updatePreferences(withRowDefaults(preferencesRef.current, row, tags))
+      return before
+    },
+    removeRowDefault: (row: DefaultRow, tag: string) => {
+      const before = rowDefaults(preferencesRef.current, row)
+      updatePreferences(withoutRowDefault(preferencesRef.current, row, tag))
+      return before
+    },
+  }), [change, setHistoryNow, start, updatePreferences])
 
   const brief = history.present
   const requests = useMemo(() => toSceneRequests(brief), [brief])
 
   return {
-    brief, requests, canUndo: history.past.length > 0, lastChange: lastChange(history), undo,
-    add, addOther: addOtherAction, addExactly, setExact, addStyle, removeStyle, setOutfitDetail: setOutfitDetailAction, toggleComposition: toggleCompositionAction, addTags, changeTo, remove, never, unnever, removeCharacter: removeCharacterAction, setRole,
-    addCharacter: addCharacterAction, addCast: addCastAction, setRandomCast: setRandomCastAction, redrawCast, addLook: addLookAction, removeLook: removeLookAction, restoreLook: restoreLookAction,
-    setPeople: setPeopleAction, setChanges: setChangesAction, setCastMode: setCastModeAction,
-    leaveOutScene: leaveOutSceneAction, restoreScene: restoreSceneAction,
-    setBaseScene: setBaseSceneAction, leaveOutVariant: leaveOutVariantAction, restoreVariant: restoreVariantAction,
-    startEmpty, startWith, startFromCharacters, startFromCast, startFromPrompt, startFromCard, placeWith,
-    preferences, setPromptCount, setIncludeSensitive, setPromptFormat, addNeverDefault, removeNeverDefault,
-    rowDefaults: getRowDefaults, setRowDefaults, removeRowDefault,
+    brief, requests, canUndo: history.past.length > 0, lastChange: lastChange(history), undo, placeWith, preferences,
+    ...actions,
   }
 }
