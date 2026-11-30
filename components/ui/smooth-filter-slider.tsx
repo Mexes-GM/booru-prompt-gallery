@@ -29,22 +29,13 @@ interface SmoothFilterSliderProps {
   dotColor?: string
   /** Shown under the label while `disabled`, so the user knows how to enable the filter. */
   disabledReason?: string
-  /**
-   * Quick-pick values rendered as a segmented row INSTEAD of the slider track.
-   * Use for heavy-tailed ranges (e.g. character post counts) where a linear
-   * slider wastes most of its travel. The numeric input stays for custom values.
-   */
+  /** Quick picks rendered as a segmented row instead of the slider track. */
   presets?: { label: string; value: number }[]
-  /** With `presets`, drop the numeric input so the quick picks are the only
-   *  control (the main panel avoids two controls for one value). */
+  /** With `presets`, drop the numeric input. */
   hideInput?: boolean
   /** Replaces the InfoTooltip label with a plain label + one-line hint. */
   hint?: string
-  /**
-   * Visual density. "default" matches the main gallery panel; "compact" matches
-   * the smaller extension side-panel. Only affects Tailwind sizing classes — the
-   * behavior is identical in both variants.
-   */
+  /** "compact" is the extension side panel's sizing; behavior is identical. */
   variant?: "default" | "compact"
 }
 
@@ -52,13 +43,11 @@ const VARIANT_CLASSES = {
   default: {
     wrapper: "space-y-2",
     label: "text-xs font-medium text-muted-foreground flex items-center gap-2",
-    row: "flex items-center gap-3",
     input: "h-8 w-16 text-xs text-center bg-background/50",
   },
   compact: {
     wrapper: "space-y-1",
     label: "text-[11px] font-medium text-muted-foreground flex items-center gap-1.5",
-    row: "flex items-center gap-3",
     input: "h-7 w-14 text-[10px] text-center bg-background/50",
   },
 } as const
@@ -66,15 +55,7 @@ const VARIANT_CLASSES = {
 // Strong ease-out — the built-in easing curves are too weak to feel intentional.
 const EASE_OUT = [0.23, 1, 0.32, 1] as const
 
-/**
- * Slider + numeric input pair used for numeric filters (min score, min tags…).
- * Keeps a local value so dragging is smooth and only commits on release/blur.
- * Shares the same visual language as RangeSlider (floating value badge while
- * dragging/hovering, growing track, scaling thumb) instead of the bare
- * default Slider — the two controls used to look like they came from
- * different apps.
- * Shared between the web gallery and the browser-extension side panel.
- */
+/** Slider + numeric input for numeric filters. Keeps a local value so dragging is smooth and only commits on release/blur. */
 export function SmoothFilterSlider({
   min,
   max,
@@ -103,7 +84,6 @@ export function SmoothFilterSlider({
   const [isHovering, setIsHovering] = useState(false)
   const classes = VARIANT_CLASSES[variant]
 
-  // Keep local value in sync with external value changes
   useEffect(() => {
     setLocalValue(value)
   }, [value])
@@ -151,8 +131,6 @@ export function SmoothFilterSlider({
       {hint !== undefined ? (
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <span id={`${inputId}-label`} className="text-sm font-medium text-foreground">{labelPrefix}</span>
-          {/* The reason is what explains why the control doesn't respond, so it
-              wraps under the label instead of being cut off. */}
           {disabled && disabledReason ? (
             <span className="text-xs text-muted-foreground text-pretty">{disabledReason}</span>
           ) : (
@@ -174,7 +152,7 @@ export function SmoothFilterSlider({
         )}
       </label>
       )}
-      <div className={classes.row}>
+      <div className="flex items-center gap-3">
         {presets ? (
           <div
             role="group"
@@ -242,8 +220,6 @@ export function SmoothFilterSlider({
               whileDrag={disabled ? undefined : { scale: 1.25, boxShadow: "0 2px 8px color-mix(in oklab, var(--foreground) 16%, transparent), 0 0 0 6px color-mix(in oklab, var(--primary) 18%, transparent)" }}
               transition={{ type: "spring", stiffness: 420, damping: 26 }}
             >
-              {/* Aperture dot — brightens to full primary once active, dim
-                  otherwise, so the knob's center tracks whether the filter is on. */}
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full transition-colors duration-150",
