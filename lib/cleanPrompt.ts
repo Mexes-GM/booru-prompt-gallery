@@ -1,9 +1,6 @@
 /**
- * Refactored, robust prompt cleaner for Booru-style tags.
- * - Normalizes tags (lowercase, underscores -> spaces)
- * - Removes artist/meta/urls/numbers/symbol-only/noisy tags
- * - Optional optimization: combines adjectives for same noun and removes redundancies
- * - Preserves public API and output format from previous implementation
+ * Prompt cleaner for booru tags: normalizes them (lowercase, spaces), removes artist, meta and
+ * noise tags, and optionally merges adjectives of one noun and drops redundant tags.
  */
 
 import { classifyTags } from "./tag-classifier"
@@ -12,13 +9,6 @@ import { processBackgroundTags, BackgroundMode } from "./background-detector"
 import { type BackgroundContext, type MatchStrictness } from "./background-context"
 import { COSTUME_TAG_RE, swapOutfit } from "./outfit-swap"
 import { splitTags, splitCommaSeparatedTags } from "./utils/tag-utils"
-
-// --------------- Types ---------------
-interface TagData {
-  name: string
-  category: number
-  aliases?: string[]
-}
 
 // Curated list of common meta/utility tags to remove during cleaning
 const FALLBACK_META_TAGS = [
@@ -70,77 +60,40 @@ export interface CleanPromptOptions {
   detailedBackgroundsList?: string[][]
   backgroundSeed?: number
   /**
-   * Scene context that steers the 'detailed_random' pick toward a background
-   * that fits the post (see lib/background-context.ts). Derive it once per post
-   * and pass the SAME value to every pipeline rendering that post — the pure
-   * and display pipelines run on slightly different tag lists, so deriving it
-   * separately in each would let them pick different backgrounds for one card.
+   * Steers the 'detailed_random' background pick. Derive it once per post and pass the same
+   * value to every pipeline rendering that post, or they may pick different backgrounds.
    */
   backgroundContext?: BackgroundContext
-  /** How strictly backgroundContext gates the 'detailed_random' pick. */
   backgroundMatchStrictness?: MatchStrictness
-  /**
-   * Outfit that replaces the post's clothing (see lib/outfit-swap.ts). Picked
-   * once per post by the caller, like backgroundContext.
-   */
+  /** Outfit that replaces the post's clothing, picked once per post like backgroundContext. */
   outfitTags?: string[] | null
 
-  /**
-   * "Find & Replace" rules for outdated booru tag renames (e.g. Danbooru
-   * renamed "jinx (league of legends)" -> "jinx (league)", but image
-   * generation models were trained on the old tag). Matching is restricted to
-   * the exact content between parentheses of a tag ("personaje (serie)"
-   * pattern) to avoid false positives like "league of champions" mutating
-   * into "league of legends of champions" from a loose substring match.
-   */
+  /** "Find & Replace" rules, matched exactly (see applyWordReplacements). */
   wordReplacements?: WordReplacementRule[]
-  /**
-   * Optional out-parameter: when provided, every replacement actually applied
-   * while cleaning this prompt is pushed here. Lets callers (e.g. the UI)
-   * know which tags changed without altering cleanPrompt's return type.
-   */
+  /** Receives every replacement applied in this call. */
   onWordReplacementsApplied?: (applied: AppliedWordReplacement[]) => void
 
-  /**
-   * Exact source-tag rules that add one or more normalized tags without
-   * removing the matching source tag or triggering rule chains.
-   */
+  /** Exact source-tag rules that add tags after the source; they never chain. */
   tagAppendRules?: TagAppendRule[]
-  /** Reports every append rule that matched source tags in this clean pass. */
   onTagAppendsApplied?: (applied: AppliedTagAppend[]) => void
 
-  /**
-   * When set, prepends "@<artist>," at the very start of the returned prompt.
-   * Caller is responsible for resolving the artist name (e.g. the post's
-   * first artist tag) — cleanPrompt just formats and prepends it verbatim.
-   * Only meaningful for checkpoints that support "@artist" invocation syntax
-   * (e.g. Anima Pencil-XL); harmless no-op literal tag on other checkpoints.
-   */
+  /** Prepended verbatim as "@<artist>", for checkpoints with "@artist" syntax (Anima). */
   prependArtistTag?: string
 
   /**
-   * Experimental prompt rules: drops tags for posts made of several pictures
-   * ("comic", "4koma", "multiple views", "reference sheet"...), which make the
-   * model draw panels or repeat the character. Off by default: some people
-   * want exactly those. Added tags are never dropped.
+   * Experimental: drops tags of posts made of several pictures ("comic", "reference sheet"),
+   * which make the model draw panels. Added tags are never dropped.
    */
   dropMultiPanelTags?: boolean
 }
 
-// --------------- Utilities ---------------
+// LoRA syntax and score/source/rating tags keep their underscores.
 export const toSpace = (s: string): string => {
   if (!s || !s.includes("_")) return s
-  return s.replace(
-    /(<[^>]+>|\b(?:score|source|rating)_[a-zA-Z0-9_]+)|_/gi,
-    (match, protectedGroup) => {
-      if (protectedGroup) return protectedGroup
-      return " "
-    }
-  )
+  return s.replace(/(<[^>]+>|\b(?:score|source|rating)_[a-zA-Z0-9_]+)|_/gi, (match, protectedGroup) => protectedGroup || " ")
 }
 export const toUnderscore = (s: string) => s.replace(/\s+/g, "_")
 
-// Diccionario de auto-correcciones rapidas
 const COMMON_TYPOS: Record<string, string> = {
   "1 girl": "1girl",
   "2 girls": "2girls",
@@ -185,15 +138,10 @@ function withNormalizedVariants(list: string[]): Set<string> {
   return set
 }
 
-// Matches a tag of the form "something (content)" and captures the prefix
-// (everything before the opening paren, trimmed) and the parenthesized content.
+// "something (content)": the prefix and the parenthesized content.
 const PARENTHESIZED_TAG_RE = /^(.*?)\(([^()]+)\)\s*$/
 
-/**
- * Strips a single pair of wrapping parentheses, if present, so the user can
- * type either "league" or "(league)" in the Find/Replace fields and get the
- * same result — matching how the tag actually looks on the booru.
- */
+/** So "league" and "(league)" in the Find/Replace fields mean the same. */
 function stripWrappingParens(s: string): string {
   const trimmed = s.trim()
   const match = trimmed.match(/^\(([^()]*)\)$/)
@@ -201,20 +149,9 @@ function stripWrappingParens(s: string): string {
 }
 
 /**
- * Applies "Find & Replace" rules to a single already-normalized tag.
- *
- * Two matching modes, both restricted to *exact* matches (never a loose
- * substring) to avoid corrupting unrelated tags:
- *
- * 1. Parenthesized tags ("character (series)" pattern): the rule matches the
- *    exact content between parentheses. E.g. find="league" only turns
- *    "jinx (league)" into "jinx (league of legends)" — it does NOT touch
- *    "league of champions" (no parentheses), which a loose substring match
- *    would have corrupted into "league of legends of champions".
- * 2. Plain tags (no parentheses): the rule matches the exact, whole tag only.
- *    E.g. find="long hair" only replaces the standalone tag "long hair" with
- *    "short hair" — it never touches "long hair ribbon" or "very long hair",
- *    which a substring match would have mangled.
+ * Applies "Find & Replace" rules to one normalized tag, by exact match only (a substring match
+ * would corrupt unrelated tags): a "character (series)" tag matches on the parenthesized content
+ * ("league" turns "jinx (league)" into "jinx (league of legends)"), any other tag as a whole.
  */
 function applyWordReplacements(
   tag: string,
@@ -241,7 +178,6 @@ function applyWordReplacements(
     return { result: tag, applied: null }
   }
 
-  // Plain tag (no parentheses): match the whole tag by exact equality only.
   const whole = normalize(tag)
   for (const rule of rules) {
     const find = normalize(rule.find)
@@ -256,10 +192,7 @@ function applyWordReplacements(
   return { result: tag, applied: null }
 }
 
-/**
- * Applies `applyWordReplacements` to a whole list of tags, collecting every
- * replacement that was actually made (for UI indicators) via `onApplied`.
- */
+/** applyWordReplacements over a list, reporting every replacement made to `onApplied`. */
 export function applyWordReplacementsToList(
   tags: string[],
   rules: { find: string; replace: string }[] | undefined,
@@ -282,11 +215,8 @@ export function applyWordReplacementsToList(
   return result
 }
 
-/**
- * Collects tags to append for exact source-tag matches. The returned tags are
- * never used as further rule sources, so append rules cannot chain or cycle.
- */
-export function collectTagAppends(
+/** Tags to append for exact source-tag matches; they are never rule sources, so rules cannot chain. */
+function collectTagAppends(
   tags: string[],
   rules: TagAppendRule[] | undefined,
   onApplied?: (applied: AppliedTagAppend[]) => void,
@@ -324,32 +254,20 @@ export function parseTagList(input: string): string[] {
   const trimmed = input.trim()
   if (!trimmed) return []
 
-  // La coma es el separador canónico de los prompts ya limpiados (y del aiPrompt /
-  // CSV). Priorizarla hace que la salida de cleanPrompt sea segura de re-parsear.
+  // Commas separate cleaned prompts, so cleanPrompt's output re-parses safely.
   if (trimmed.includes(",")) {
     return splitCommaSeparatedTags(trimmed)
   }
 
-  // Sin comas: los tag_string crudos del booru vienen separados por espacios y
-  // codifican los tags multi-palabra con guiones bajos ("1girl long_hair blue_eyes"),
-  // por lo que cada token separado por espacio es un tag completo.
+  // A raw booru tag_string: space-separated, multi-word tags with underscores.
   if (trimmed.includes("_")) {
     return splitTags(trimmed)
   }
 
-  // Sin comas y sin guiones bajos: es prácticamente imposible que un tag_string
-  // crudo (siempre rico en tags multi-palabra) no tenga guiones bajos, así que esta
-  // forma corresponde a un único tag ya limpiado y multi-palabra (p. ej. "long white
-  // hair"). Tratarlo como UN solo tag garantiza la idempotencia de cleanPrompt en
-  // lugar de explotarlo en palabras sueltas ("hair, long, white").
-  if (trimmed.includes(" ")) {
-    return [trimmed]
-  }
-
+  // Neither: one cleaned multi-word tag ("long white hair"), kept whole so cleanPrompt is idempotent.
   return [trimmed]
 }
 
-// --------------- Domain Sets ---------------
 const BREAST_SIZES_SET = new Set([
   "flat chest",
   "small breasts",
@@ -404,23 +322,6 @@ const SUBJECT_TAGS_SET = new Set(
   ["1girl", "1boy", "2girls", "2boys", "multiple girls", "multiple boys"].map(normalize),
 )
 
-const COMPOSITION_TAGS_SET = new Set(
-  ["portrait", "full body", "upper body", "close-up", "wide shot"].map(normalize),
-)
-
-// --------------- Meta tags (curated list) ---------------
-function loadTagsToRemove(category?: number): Set<string> {
-  // Category 5 is usually "Meta" in booru systems
-  const tagsToRemove = new Set<string>()
-  
-  // We use a curated list instead of the 21MB JSON to keep the build light and stable
-  for (const tag of FALLBACK_META_TAGS) {
-    tagsToRemove.add(normalize(tag))
-  }
-  
-  return tagsToRemove
-}
-
 // Representative list; variants (space/underscore) are auto-generated.
 const CURATED_META_LIST = withNormalizedVariants([
   // resolution/commentary
@@ -468,47 +369,6 @@ const CURATED_META_LIST = withNormalizedVariants([
   "artist name",
   "twitter username",
   "request",
-  // backgrounds - disabled
-  /*
-  "white background",
-  "red background",
-  "gradient background",
-  "purple background",
-  "simple background",
-  "solid background",
-  "colored background",
-  "black background",
-  "blue background",
-  "green background",
-  "yellow background",
-  "orange background",
-  "pink background",
-  "grey background",
-  "gray background",
-  "brown background",
-  "beige background",
-  "cream background",
-  "abstract background",
-  "plain background",
-  "minimal background",
-  "clean background",
-  "empty background",
-  "neutral background",
-  "pastel background",
-  "dark background",
-  "light background",
-  "vibrant background",
-  "soft background",
-  "blurred background",
-  "bokeh background",
-  "gradient",
-  "solid color",
-  "monochrome",
-  "two-tone background",
-  "geometric background",
-  "pattern background",
-  "texture background",
-  */
   // text/logos/usernames
   "english text",
   "japanese text",
@@ -705,7 +565,7 @@ const CURATED_META_LIST = withNormalizedVariants([
   "censoring",
   "dated",
   "original",
-  // Additional meta tags from Danbooru API (May 2026) — category 5 tags not previously covered
+  // Danbooru category-5 tags
   "lowres",
   "variant set",
   "game asset",
@@ -730,24 +590,13 @@ const CURATED_META_LIST = withNormalizedVariants([
   "colorized",
   "pre-rendered 3d",
 
-  // AI provenance. Danbooru marks all of these category 5 (ai-generated: 6,759
-  // posts, ai-assisted: 2,964, stable_diffusion: 208) but they were never in
-  // this list, so they reached prompts as if they described the image. They are
-  // provenance, not content. Listed in the hyphen spelling Danbooru uses; the
-  // underscore/space spellings other providers use are matched too, because
-  // isMetaTag also tests a hyphen-flattened form.
+  // AI provenance, in Danbooru's hyphen spelling (isMetaTag also matches the flattened form).
   "ai-generated",
   "ai-assisted",
   "ai-generated background",
   "stable diffusion",
 
-  // Funding platform / reward provenance. The curated list already covered the
-  // "<platform> username / logo / watermark" variants but not the bare platform
-  // names, nor the "<platform> reward" ones Danbooru does mark as meta
-  // (paid_reward: 15,723 posts, patreon_reward: 8,233, fanbox_reward: 3,512,
-  // fantia_reward: 1,033, pixiv_commission: 24,312). Bare "patreon"/"fanbox"/
-  // "fantia" are not Danbooru tags at all, so they only ever arrive from the
-  // other providers and no upstream taxonomy would flag them.
+  // Funding platforms and rewards; the bare platform names only come from other boorus.
   "patreon",
   "fanbox",
   "fantia",
@@ -760,14 +609,8 @@ const CURATED_META_LIST = withNormalizedVariants([
   "fantia reward",
   "pixiv commission",
 
-  // Upload/provenance metadata native to Gelbooru and Rule34, which
-  // `auto_suggest_tags` cannot be relied on to classify: either the tag does not
-  // exist on Danbooru at all ("2d", "year_request"), or Danbooru spells it with a
-  // hyphen while those providers use an underscore ("self-upload" vs
-  // "self_upload"), so the exact-match category lookup never resolved it.
-  // Listing them here makes the filter independent of that lookup: entries are
-  // written in Danbooru's spelling and withHyphenVariants derives the
-  // space/underscore forms the other providers serve.
+  // Gelbooru and Rule34 upload metadata the category lookup misses (absent from Danbooru, or
+  // spelled with a hyphen there); withHyphenVariants derives the other spellings.
   "self-upload",
   "year request",
   "source request",
@@ -778,8 +621,7 @@ const CURATED_META_LIST = withNormalizedVariants([
   "pixel-perfect duplicate",
   "md5 mismatch",
   "resolution mismatch",
-  // e621 / Rule34 resolution vocabulary. Same axis as Danbooru's
-  // "highres"/"absurdres", which were already here, just spelled differently.
+  // e621 / Rule34 spellings of "highres"/"absurdres".
   "hi res",
   "absurd res",
   "absurd resolution",
@@ -789,13 +631,8 @@ const CURATED_META_LIST = withNormalizedVariants([
 ])
 
 /**
- * Hyphens are meaningful in plenty of real tags ("off-shoulder", "t-shirt",
- * "close-up"), so `normalize` deliberately leaves them alone. Meta lookups are
- * the one place a hyphen must not decide the match: Danbooru writes
- * "ai-generated" and "third-party_source", while other providers serve
- * "ai_generated" (which normalizes to "ai generated") — without flattening
- * those are three separate keys and the tag leaks into the prompt. Only ever
- * used to widen matching against the meta sets, never against arbitrary tags.
+ * `normalize` keeps hyphens ("t-shirt"), but meta lookups must not depend on them: Danbooru
+ * writes "ai-generated" where other boorus serve "ai_generated". Only for the meta sets.
  */
 const flattenHyphens = (s: string) => s.replace(/-/g, " ").replace(/\s{2,}/g, " ").trim()
 
@@ -813,10 +650,8 @@ function withHyphenVariants(entries: Iterable<string>): Set<string> {
 }
 
 /**
- * Insets are a second picture pasted onto the post: the reference photo, a
- * screenshot, official art, a chibi in the corner. In a prompt they make the
- * model draw that extra picture, usually a second copy of the character. Kept
- * apart from META_TAGS_SET so a searched-for inset can still be appended.
+ * Insets (a second picture pasted onto the post) make the model draw a second copy of the
+ * character. Kept apart from META_TAGS_SET so a searched-for inset can still be appended.
  */
 const isInsetTag = (normalized: string) => /(^| )inset( border)?$/.test(flattenHyphens(normalized))
 
@@ -828,58 +663,26 @@ const MULTI_PANEL_TAGS = withHyphenVariants([
   "progress", "artist progress", "character profile", "color guide", "zoom layer",
 ])
 
-export function isMultiPanelTag(tag: string): boolean {
+function isMultiPanelTag(tag: string): boolean {
   const normalized = normalize(tag)
   return MULTI_PANEL_TAGS.has(normalized) || MULTI_PANEL_TAGS.has(flattenHyphens(normalized))
 }
 
 export const META_TAGS_SET = withHyphenVariants([
-  ...loadTagsToRemove(5),
+  ...FALLBACK_META_TAGS.map(normalize),
   ...CURATED_META_LIST,
 ])
 
 const EMPTY_META_TAG_SET: ReadonlySet<string> = new Set<string>()
 
 /**
- * Splits a `tag_string_meta` into individual tag names.
- *
- * NOT `parseTagList`. That helper has to guess how an arbitrary string was
- * delimited, and its no-comma branch only splits on whitespace when the string
- * contains an underscore — a string with neither a comma nor an underscore is
- * treated as ONE already-cleaned multi-word tag, which is right for a cleaned
- * prompt ("long white hair") and catastrophically wrong here.
- *
- * `tag_string_meta` needs no guessing: it is always the booru wire format —
- * space-separated, multi-word tags carrying underscores. So under `parseTagList`
- * whether this set was usable came down to whether some UNRELATED meta tag on
- * the same post happened to contain an underscore:
- *
- *   "hard-translated highres self-upload source_request"  -> split correctly
- *   "animated highres self-upload video"                  -> one bogus entry,
- *                                                            whole set useless
- *
- * That is why `self-upload` leaked on roughly half of the Gelbooru posts that
- * carried it, and it silently degraded Danbooru too (masked there because
- * META_TAGS_SET already covers most of Danbooru's meta vocabulary).
- *
- * Commas are tolerated as well so a caller that hands over an already-joined
- * list is not silently mis-parsed.
+ * `tag_string_meta` is always space-separated wire format, so not `parseTagList`, which reads a
+ * string without commas or underscores ("animated highres video") as one tag. Commas are tolerated.
  */
 const splitTagStringMeta = (tagStringMeta: string): string[] =>
   tagStringMeta.split(/[,\s]+/).filter(Boolean)
 
-/**
- * Normalized lookup built from a post's own `tag_string_meta` — Danbooru's real
- * category-5 tags for THAT post.
- *
- * Every provider populates it: Danbooru/Aibooru request the field directly
- * (`only=...,tag_string_meta,...`), and the flat-tag ones (Gelbooru, Rule34)
- * get it resolved from `auto_suggest_tags` by
- * `BaseBooruProvider.enrichPostsWithCategories`. So this is a per-post,
- * always-current meta vocabulary that needs no hardcoded list and no extra
- * request — the same source a static "category = 5" snapshot would be built
- * from, minus the staleness.
- */
+/** Normalized lookup of a post's own `tag_string_meta` (every provider fills it). */
 export function buildPostMetaTagSet(tagStringMeta?: string): ReadonlySet<string> {
   if (!tagStringMeta) return EMPTY_META_TAG_SET
   const set = new Set<string>()
@@ -887,8 +690,7 @@ export function buildPostMetaTagSet(tagStringMeta?: string): ReadonlySet<string>
     const normalized = normalize(tag)
     if (!normalized) continue
     set.add(normalized)
-    // Same hyphen tolerance as META_TAGS_SET: a post can carry "ai-generated"
-    // in tag_string_meta while tag_string spells it "ai_generated".
+    // Same hyphen tolerance as META_TAGS_SET.
     const flat = flattenHyphens(normalized)
     if (flat && flat !== normalized) set.add(flat)
   }
@@ -896,24 +698,9 @@ export function buildPostMetaTagSet(tagStringMeta?: string): ReadonlySet<string>
 }
 
 /**
- * True when `tag` should be stripped from a prompt as metadata.
- *
- * Unions two sources that do NOT overlap and cannot replace each other:
- *
- * - `META_TAGS_SET` (curated, hand-maintained): mostly tags Danbooru classifies
- *   as **general**, not meta — `signature`, `artist name`, `watermark`,
- *   `speech bubble`, `english text`, `censored`/`bar censor`, `web address` —
- *   plus vocabulary from providers that aren't in `auto_suggest_tags` at all
- *   (`bad_tiktok_id`, `bad_reddit_id`). Since Danbooru never marks these
- *   category 5, no query against its taxonomy would ever return them.
- * - `postMetaTags` (per post, from `buildPostMetaTagSet`): Danbooru's actual
- *   category-5 tags for the post at hand. Covers the long tail the curated list
- *   never enumerated (`scan`, `game_cg`, `bad_link`, `resolution_mismatch`,
- *   `spoilers`, `pixel-perfect_duplicate`, `ugoira`, ...).
- *
- * Pass `postMetaTags` whenever a post is in scope. Omitting it falls back to
- * the curated list alone, which is the correct behavior for tag strings with no
- * post attached (e.g. tags typed into the search bar).
+ * True when `tag` is metadata to strip. The curated META_TAGS_SET holds mostly tags Danbooru files
+ * as general (`watermark`, `speech bubble`); `postMetaTags` (buildPostMetaTagSet) holds the post's
+ * real meta tags. Pass it whenever a post is in scope.
  */
 export function isMetaTag(tag: string, postMetaTags?: ReadonlySet<string>): boolean {
   const normalized = normalize(tag)
@@ -926,11 +713,28 @@ export function isMetaTag(tag: string, postMetaTags?: ReadonlySet<string>): bool
   return META_TAGS_SET.has(flat) || (postMetaTags?.has(flat) ?? false)
 }
 
-// --------------- Optimizations ---------------
+/** Keeps only the first tag of `hierarchy` the list has, when it has several of `family`. */
+function keepMostSpecific(tags: string[], hierarchy: string[], family: Set<string>): string[] {
+  const present = new Set(tags)
+  const found = hierarchy.filter((t) => present.has(t))
+  return found.length > 1 ? tags.filter((t) => !family.has(t) || t === found[0]) : tags
+}
+
+/** Drops repeats of the tags in `family`, keeping the first. */
+function dedupeFamily(tags: string[], family: Set<string>): string[] {
+  const seen = new Set<string>()
+  return tags.filter((t) => {
+    if (!family.has(t)) return true
+    if (seen.has(t)) return false
+    seen.add(t)
+    return true
+  })
+}
+
 function optimizeTags(tags: string[]): string[] {
   let working = [...tags]
 
-  // Detectar múltiples sujetos (desactivar combinación de adjetivos en prendas)
+  // With several people, garments of one noun may be different people's: no merging.
   const subjectTagsInPrompt = working.filter((t) => SUBJECT_TAGS_SET.has(t))
   const subjectSet = new Set(subjectTagsInPrompt)
   const hasPluralSubject =
@@ -941,7 +745,6 @@ function optimizeTags(tags: string[]): string[] {
   const multipleDistinctSubjects = subjectSet.size > 1
   const disableCombination = hasPluralSubject || multipleDistinctSubjects
 
-  // 1) Mantener solo la talla de pechos más específica
   const breastHierarchy = [
     "gigantic breasts",
     "huge breasts",
@@ -950,16 +753,9 @@ function optimizeTags(tags: string[]): string[] {
     "small breasts",
     "flat chest",
   ].map(normalize)
-  const workingSetForBreasts = new Set(working)
-  const presentBreasts = breastHierarchy.filter((b) => workingSetForBreasts.has(b))
-  if (presentBreasts.length > 1) {
-    const bestBreast = presentBreasts[0]
-    working = working.filter((t) => !BREAST_SIZES_SET.has(t) || t === bestBreast)
-  }
+  working = keepMostSpecific(working, breastHierarchy, BREAST_SIZES_SET)
 
-  // 2) Mantener solo el largo de pelo más específico (jerarquía, igual que pechos).
-  //    Evita contradicciones como "short hair" + "long hair" que luego se
-  //    fusionarían en un tag sin sentido ("short long hair").
+  // Also keeps "short hair" + "long hair" from merging into "short long hair".
   const hairHierarchy = [
     "absurdly long hair",
     "very long hair",
@@ -969,44 +765,18 @@ function optimizeTags(tags: string[]): string[] {
     "very short hair",
     "bald",
   ].map(normalize)
-  const workingSetForHair = new Set(working)
-  const presentHair = hairHierarchy.filter((h) => workingSetForHair.has(h))
-  if (presentHair.length > 1) {
-    const bestHair = presentHair[0]
-    working = working.filter((t) => !HAIR_LENGTHS_SET.has(t) || t === bestHair)
-  }
-  // Dedupe de duplicados exactos de largo de pelo restantes (keep first)
-  const seenHair = new Set<string>()
-  working = working.filter((t) => {
-    if (!HAIR_LENGTHS_SET.has(t)) return true
-    if (seenHair.has(t)) return false
-    seenHair.add(t)
-    return true
-  })
+  working = keepMostSpecific(working, hairHierarchy, HAIR_LENGTHS_SET)
+  working = dedupeFamily(working, HAIR_LENGTHS_SET)
+  working = dedupeFamily(working, EYE_COLORS_SET)
 
-  // 3) Dedupe eye colors (keep first)
-  const seenEyes = new Set<string>()
-  working = working.filter((t) => {
-    if (!EYE_COLORS_SET.has(t)) return true
-    if (seenEyes.has(t)) return false
-    seenEyes.add(t)
-    return true
-  })
-
-  // 4) Combinar adjetivos para el mismo sustantivo (si aplica)
   if (!disableCombination) {
     working = combineSharedNounTags(working)
   }
 
-  // 5) Eliminar redundancias por inclusión
-  working = removeRedundantByInclusion(working)
-
-  return working
+  return removeRedundantByInclusion(working)
 }
 
-// Adjetivos que en realidad son verbos/interacciones (gerundios). Un tag como
-// "grabbing shirt" describe una acción, no una prenda, por lo que NO debe
-// fusionarse como si "grabbing" fuera un adjetivo descriptivo.
+// "grabbing shirt" is an action, not a kind of shirt: never merged.
 const ACTION_VERB_ADJECTIVES = new Set(
   [
     "grabbing", "holding", "pulling", "lifting", "adjusting", "removing",
@@ -1016,9 +786,7 @@ const ACTION_VERB_ADJECTIVES = new Set(
   ].map(normalize),
 )
 
-// Familias de adjetivos mutuamente excluyentes. Si un grupo de tags con el mismo
-// sustantivo contiene dos adjetivos de la misma familia (p. ej. "long" y "short"),
-// combinarlos produce contradicciones ("long short skirt"), así que se omite la fusión.
+// Two adjectives of one family ("long short skirt") block the merge.
 const EXCLUSIVE_ADJ_FAMILIES: string[][] = [
   ["long", "short", "medium", "micro", "mini", "maxi"],
   ["torn", "intact"],
@@ -1026,15 +794,9 @@ const EXCLUSIVE_ADJ_FAMILIES: string[][] = [
   ["wet", "dry"],
   ["sleeveless", "long-sleeved", "short-sleeved"],
 ]
-const ADJ_FAMILY_MAP: Record<string, number> = (() => {
-  const map: Record<string, number> = {}
-  EXCLUSIVE_ADJ_FAMILIES.forEach((family, familyId) => {
-    family.forEach((adj) => {
-      map[normalize(adj)] = familyId
-    })
-  })
-  return map
-})()
+const ADJ_FAMILY_MAP: Record<string, number> = Object.fromEntries(
+  EXCLUSIVE_ADJ_FAMILIES.flatMap((family, familyId) => family.map((adj) => [normalize(adj), familyId] as const)),
+)
 
 function combineSharedNounTags(original: string[]): string[] {
   const MERGE_NOUNS = new Set(
@@ -1064,8 +826,7 @@ function combineSharedNounTags(original: string[]): string[] {
       "underwear",
       "panties",
       "bra",
-      // Rasgo físico selectivo
-      "hair", // (long hair + white hair -> long white hair)
+      "hair", // long hair + white hair -> long white hair
     ].map(normalize),
   )
 
@@ -1081,7 +842,6 @@ function combineSharedNounTags(original: string[]): string[] {
     if (parts.length !== 2) return
     const [adj, noun] = parts
     if (!MERGE_NOUNS.has(normalize(noun))) return
-    // No fusionar tags de acción/interacción ("grabbing shirt", "holding hat", ...)
     if (ACTION_VERB_ADJECTIVES.has(normalize(adj))) return
 
     if (!groups[noun]) groups[noun] = { indices: [], adjectives: [] }
@@ -1095,7 +855,6 @@ function combineSharedNounTags(original: string[]): string[] {
   Object.entries(groups).forEach(([noun, info]) => {
     if (info.indices.length <= 1) return
 
-    // No combinar si hay adjetivos mutuamente excluyentes (p. ej. long + short).
     const seenFamilies = new Set<number>()
     const hasConflict = info.adjectives.some((adj) => {
       const familyId = ADJ_FAMILY_MAP[normalize(adj)]
@@ -1107,11 +866,10 @@ function combineSharedNounTags(original: string[]): string[] {
     if (hasConflict) return
 
     const combined = `${info.adjectives.join(" ")} ${noun}`.trim()
-    const alreadyExists = original.some((t) => t === combined)
-    if (alreadyExists) {
+    const combinedIndex = original.indexOf(combined)
+    if (combinedIndex >= 0) {
       info.indices.forEach((i) => toSkip.add(i))
-      const combinedIndex = original.indexOf(combined)
-      if (combinedIndex >= 0) toSkip.delete(combinedIndex)
+      toSkip.delete(combinedIndex)
     } else {
       insertionMap.set(info.indices[0], combined)
       info.indices.forEach((i) => toSkip.add(i))
@@ -1128,19 +886,12 @@ function combineSharedNounTags(original: string[]): string[] {
   return result
 }
 
+/** Drops a tag another kept tag contains, as a substring and word for word ("hat" next to "blue hat"). */
 function removeRedundantByInclusion(tagList: string[]): string[] {
-  // Sort longest tags first so potential parents are processed before children
+  // Longest first, so parents are kept before their children.
   const items = tagList.map((t) => {
-    const words = t.split(" ").reduce<string[]>((acc, w) => {
-      const trimmed = w.trim()
-      if (trimmed) acc.push(trimmed)
-      return acc
-    }, []);
-    return {
-      tag: t,
-      words,
-      wordsSet: new Set(words)
-    };
+    const words = t.split(" ").map((w) => w.trim()).filter(Boolean);
+    return { tag: t, words, wordsSet: new Set(words) };
   });
   items.sort((a, b) => b.tag.length - a.tag.length);
 
@@ -1150,15 +901,7 @@ function removeRedundantByInclusion(tagList: string[]): string[] {
   for (const item of items) {
     if (keptSet.has(item.tag)) continue;
 
-    // Check if the current item is fully covered by any already kept parent tag
-    const isCovered = keptList.some(parent => {
-      // Pre-filter: parent tag must contain the child tag as a substring
-      // This is a fast character-level check and ensures contiguous/semantic relation
-      if (!parent.tag.includes(item.tag)) return false;
-
-      // Word-level check: every word in child must be a word in parent
-      return item.words.every(w => parent.wordsSet.has(w));
-    });
+    const isCovered = keptList.some(parent => parent.tag.includes(item.tag) && item.words.every(w => parent.wordsSet.has(w)));
 
     if (!isCovered) {
       keptSet.add(item.tag);
@@ -1166,12 +909,9 @@ function removeRedundantByInclusion(tagList: string[]): string[] {
     }
   }
 
-  // Preserve original relative order of the tags
   return tagList.filter(t => keptSet.has(t));
 }
 
-
-// --------------- Main API ---------------
 export function cleanPrompt(
   tagString: string,
   artistTags: string,
@@ -1189,16 +929,12 @@ export function cleanPrompt(
       .filter((t) => t.length > 0),
   )
 
-  // Parse inputs
   let allTags = parseTagList(tagString)
-  // The artist field is always the booru's own space-separated list: "oniiyanna
-  // oniyanna" is two artists, although parseTagList would read one cleaned tag.
+  // The artist field is the booru's own space-separated list: "oniiyanna oniyanna" is two artists.
   const artistTagsSet = new Set(
     (artistTags?.includes(",") ? parseTagList(artistTags) : splitTags(artistTags ?? "")).map((t) => normalize(t)),
   )
 
-  // Collects every "Find & Replace" hit across all tag sources for this call,
-  // reported to the caller via options.onWordReplacementsApplied.
   const wordReplacementsApplied: AppliedWordReplacement[] = []
   const collectReplacements = (applied: AppliedWordReplacement[]) => {
     wordReplacementsApplied.push(...applied)
@@ -1208,12 +944,7 @@ export function cleanPrompt(
     tagAppendsApplied.push(...applied)
   }
 
-  // "Find & Replace" targets the "character (series)" pattern, which lives in
-  // characterTags/copyrightTags (general tags with a trailing "(qualifier)"
-  // suffix, like e621's "(anatomy)"/"(marking)" tags, are NOT filtered out
-  // below anymore — see invalidBracketOnly/wholeTagWrappedInParens further
-  // down for exactly what still is), so it's applied right after parsing/
-  // normalizing those two sources, before classification/exclusion run.
+  // Find & Replace runs before classification and exclusion.
   const characterTagsArray = applyWordReplacementsToList(
     parseTagList(characterTags).map((t) => normalize(t)),
     options?.wordReplacements,
@@ -1225,9 +956,6 @@ export function cleanPrompt(
     collectReplacements,
   )
   
-  // Meta tags for THIS post (post.tag_string_meta, passed by callers) unioned
-  // with the curated list inside isMetaTag. Built through buildPostMetaTagSet so
-  // it gets the same hyphen tolerance as META_TAGS_SET.
   const apiMetaTagsSet = buildPostMetaTagSet(options?.metaTags)
 
   // Sliding-window early removal for multi-word meta sequences when input is space-separated
@@ -1266,37 +994,13 @@ export function cleanPrompt(
     // ignore
   }
 
-  const normalizedCharacterSet = new Set(
-    characterTagsArray.reduce<string[]>((acc, t) => {
-      const n = normalize(t)
-      if (n.length > 0) acc.push(n)
-      return acc
-    }, []),
-  )
-  const normalizedCopyrightSet = new Set(
-    copyrightTagsArray.reduce<string[]>((acc, t) => {
-      const n = normalize(t)
-      if (n.length > 0) acc.push(n)
-      return acc
-    }, []),
-  )
+  const normalizedCharacterSet = new Set(characterTagsArray.map((t) => normalize(t)).filter((n) => n.length > 0))
+  const normalizedCopyrightSet = new Set(copyrightTagsArray.map((t) => normalize(t)).filter((n) => n.length > 0))
 
-  // Filtering rules
   const numberRegex = /^\d+$/
   const hasUrlLike = /:/ // simple heuristic for schemes
-  // Square/curly brackets are near-always leftover wildcard/weight syntax
-  // that failed to parse (e.g. "{tag}", "[tag]") rather than real tag
-  // content — booru tag vocabularies don't use them. Parentheses are
-  // different: many real content tags use a trailing "(qualifier)" suffix
-  // for disambiguation that is NOT the "character (series)" pattern this
-  // filter was originally trying to catch — e.g. e621's "(anatomy)" suffix
-  // ("horn (anatomy)", "membrane (anatomy)") or "(marking)"/"(color)" on
-  // creature-marking tags. Rejecting every tag containing ANY parenthesis
-  // silently dropped that legitimate content. Only reject a tag when the
-  // parenthesized part IS THE WHOLE TAG (optionally with a leading/trailing
-  // weight-syntax colon-number, e.g. "(explicit content)" or
-  // "(tag:1.3)") — that shape is never a real qualifier suffix, it's stray
-  // weight/grouping syntax that leaked into a plain tag string.
+  // Square/curly brackets are leftover wildcard or weight syntax. Parentheses only when they
+  // wrap the whole tag: real tags carry "(qualifier)" suffixes ("horn (anatomy)").
   const invalidBracketOnly = /[\[\]{}]/
   const wholeTagWrappedInParens = /^\(.*\)$/
 
@@ -1316,9 +1020,7 @@ export function cleanPrompt(
     return true
   })
 
-  // Resolve replacements before capturing append-rule sources. The source
-  // snapshot deliberately precedes user exclusions so generated tags pass
-  // through the same final exclusion logic as every other content tag.
+  // Append sources are taken before user exclusions, so appended tags go through the same exclusions.
   const normalizedContentTags = applyWordReplacementsToList(
     filteredTags.map((t) => normalize(t)),
     options?.wordReplacements,
@@ -1340,7 +1042,6 @@ export function cleanPrompt(
   const processedInput = [...formatted, ...appendedTags]
   const processed = optimizeAll ? optimizeTags(processedInput) : processedInput
 
-  // Partition quality vs content
   const qualityTags: string[] = []
   const contentTags: string[] = []
   for (const t of processed) {
@@ -1348,9 +1049,7 @@ export function cleanPrompt(
     else contentTags.push(t)
   }
 
-  // Classify content tags. Emission order comes from the taxonomy's canonical
-  // order (Appearance -> Clothing -> Pose -> Scenery -> Other), so a new
-  // category slots in without touching this.
+  // Emitted in the taxonomy's canonical category order.
   const classified = classifyTags(contentTags, options?.tagOverrides)
   let sortedContentTags = TAG_CATEGORY_IDS.flatMap((category) => classified[category])
 
@@ -1358,7 +1057,6 @@ export function cleanPrompt(
     sortedContentTags = swapOutfit(sortedContentTags, options.outfitTags, options.tagOverrides)
   }
 
-  // Optional: Process Backgrounds based on rules
   if (options?.backgroundMode && Array.isArray(sortedContentTags)) {
     sortedContentTags = processBackgroundTags(
       sortedContentTags,
@@ -1387,10 +1085,9 @@ export function cleanPrompt(
 
   const allFinal = new Set<string>()
 
-  // 1. User Added Tags
+  // Added tags first (never split on spaces: "red eyes" is one tag), then names, then content and quality.
   const addedTagsProcessed = applyWordReplacementsToList(
     (options?.addedTags || [])
-      // .flatMap((t) => parseTagList(t)) // Don't split spaces in added tags (fixes "red eyes" -> "red, eyes")
       .map((t) => normalize(t))
       .filter((t) => !userExcludeSet.has(t)),
     options?.wordReplacements,
@@ -1399,12 +1096,10 @@ export function cleanPrompt(
 
   for (const t of addedTagsProcessed) allFinal.add(t)
 
-  // 2. Character / Copyright
   for (const t of characterAndFranchiseTags) {
     if (!userExcludeSet.has(t)) allFinal.add(t)
   }
 
-  // 3. Content Tags (Ordered) + Quality Tags (at end)
   const combinedPre = [...sortedContentTags, ...qualityTags]
 
   for (const t of combinedPre) {
@@ -1425,10 +1120,7 @@ export function cleanPrompt(
     options?.onTagAppendsApplied?.(tagAppendsApplied)
   }
 
-  // Classification determines the canonical order for ordinary tags. Append
-  // targets intentionally override that order so each target stays immediately
-  // after the source tag that generated it. Rules were already evaluated only
-  // against the source snapshot, so this traversal cannot create new matches.
+  // Append targets follow right after their source tag, overriding the canonical order.
   const orderedTags = (() => {
     const baseTags = Array.from(allFinal)
     if (tagAppendsApplied.length === 0) return baseTags
@@ -1476,8 +1168,7 @@ export function cleanPrompt(
   const finalTags = orderedTags
     .map((t) => (shouldEscape && !addedTagsSet.has(t) ? escapeParentheses(t) : t))
 
-  // Anima-style "@artist" invocation: prepended raw (never escaped/normalized
-  // like a regular tag) so it reaches the model exactly as "@artistname".
+  // Prepended raw, never escaped or normalized.
   const artistTag = options?.prependArtistTag?.trim()
   if (artistTag) {
     return [`@${artistTag}`, ...finalTags].join(", ")
