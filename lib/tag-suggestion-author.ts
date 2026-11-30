@@ -1,14 +1,7 @@
 import { getCurrentUser } from '@/lib/auth/authorization'
 
-// Community tag suggestions are anonymous by design, keyed by IP. When the
-// submitter IS signed in we also record their user id, so reputation and
-// "undo my own suggestion" can follow the account instead of an IP that
-// changes (mobile networks, VPNs) or is shared (NAT, campuses).
-//
-// The `user_id` column is added by
-// supabase/migrations/20260928000000_user_data_hardening.sql. Until that
-// migration is applied, writes fall back to the IP-only shape instead of
-// failing — see isMissingColumnError.
+// Suggestions are keyed by IP; signed-in submitters also get their user id recorded.
+// Until the `user_id` column exists, writes fall back to the IP-only shape (isMissingColumnError).
 
 export async function getSuggestionAuthorId(): Promise<string | null> {
   try {

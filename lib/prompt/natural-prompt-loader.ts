@@ -1,16 +1,8 @@
 /**
- * On-demand resources for the natural-language prompt formats, shared by every
- * card through small external stores (read with useSyncExternalStore):
- *
- * - The converter code and the phrase dictionary (public/natural-prompt-phrases.json)
- *   load together, once per page, the first time a natural format is used. If
- *   only the dictionary fails, cards still convert with the built-in wording.
- * - Tags missing from the static taxonomy snapshot (tags-core.json) are looked up
- *   in batches; until an answer arrives, or if it never does, the snapshot is used.
- * - Rule34 cards also ask for Rule34's own slots for the tags still unplaced
- *   (lookup_provider_tag_slots); the Danbooru taxonomy wins where both have one.
- * - Character trait profiles (public/natural-traits/) load per shard, only for
- *   cards with two or more characters; without them the description is shared.
+ * On-demand resources for the natural-language formats, shared by every card through
+ * external stores (useSyncExternalStore): the converter and phrase dictionary (once per
+ * page; without the dictionary the built-in wording is used), batched taxonomy lookups for
+ * tags missing from the snapshot, Rule34's own slots, and character trait shards.
  */
 import { fetchProviderTagSlots, fetchTagOverridesForNames } from "@/lib/supabase/client-queries"
 import { SLOT_PROVIDERS, providerSlotNames, withProviderSlots } from "@/lib/prompt/provider-slots"
@@ -43,10 +35,15 @@ function setResources(next: NaturalPromptResources) {
   resourceListeners.forEach((listener) => listener())
 }
 
-async function fetchPhrases(): Promise<PhraseDictionary> {
-  const res = await fetch(PHRASES_URL)
-  if (!res.ok) throw new Error(`Phrase dictionary request failed (${res.status})`)
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${url} request failed (${res.status})`)
   return res.json()
+}
+
+const subscriber = (listeners: Set<() => void>) => (listener: () => void): (() => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 /** Loads whatever is missing: the converter, the dictionary, or both. */
@@ -54,7 +51,7 @@ function start(): Promise<NaturalPromptResources> {
   const hasPhrases = resources.status === "ready" && !resources.phrasesFailed
   const tasks = [
     resources.engine ? Promise.resolve(resources.engine) : import("@/lib/prompt/natural-format"),
-    hasPhrases ? Promise.resolve(resources.phrases) : fetchPhrases(),
+    hasPhrases ? Promise.resolve(resources.phrases) : fetchJson<PhraseDictionary>(PHRASES_URL),
   ] as const
   setResources({ ...resources, status: resources.engine ? "ready" : "loading", phrasesFailed: false })
   pending = Promise.allSettled(tasks).then(([engine, phrases]) => {
@@ -74,11 +71,7 @@ function start(): Promise<NaturalPromptResources> {
   return pending
 }
 
-/**
- * Starts loading once and resolves when the converter is usable. Safe to call
- * from every card: after a failure it does not retry on its own (see
- * retryNaturalPrompt), so scrolling never repeats a failing download.
- */
+/** Starts loading once. After a failure it does not retry on its own, so scrolling never repeats a failing download. */
 export function loadNaturalPrompt(): Promise<NaturalPromptResources> {
   if (pending) return pending
   if (resources.status === "ready") return Promise.resolve(resources)
@@ -91,10 +84,7 @@ export function retryNaturalPrompt(): Promise<NaturalPromptResources> {
   return pending ?? start()
 }
 
-/**
- * One conversion outside the card's own format ("Copy as"). Loads the converter
- * first if needed, and tries again if an earlier load failed.
- */
+/** One conversion outside the card's own format ("Copy as"); retries an earlier failed load. */
 export async function convertPromptOnce(
   format: NaturalPromptFormat,
   source: NaturalPromptSource,
@@ -125,15 +115,9 @@ export function preloadNaturalPrompt(): void {
   loadNaturalPrompt().catch(() => {})
 }
 
-export function subscribeNaturalPrompt(listener: () => void): () => void {
-  resourceListeners.add(listener)
-  return () => resourceListeners.delete(listener)
-}
-
+export const subscribeNaturalPrompt = subscriber(resourceListeners)
 export const getNaturalPromptResources = () => resources
 export const getServerNaturalPromptResources = () => IDLE
-
-// --- Tag classification lookups -------------------------------------------
 
 /** How long cards that mount together get to add their tags to one request. */
 const LOOKUP_DELAY_MS = 250
@@ -170,14 +154,8 @@ export function requestTagLookups(tags: string[]): void {
   if (queued.size > 0 && !lookupTimer) lookupTimer = setTimeout(flushLookups, LOOKUP_DELAY_MS)
 }
 
-export function subscribeTagLookups(listener: () => void): () => void {
-  lookupListeners.add(listener)
-  return () => lookupListeners.delete(listener)
-}
-
+export const subscribeTagLookups = subscriber(lookupListeners)
 export const getTagLookups = () => lookedUp
-
-// --- A booru's own slots (Rule34) ----------------------------------------------
 
 const NO_SLOTS: Record<string, string> = {}
 const NO_PROVIDER_SLOTS: Record<string, Record<string, string>> = {}
@@ -207,10 +185,7 @@ async function flushProviderSlots() {
   batch?.resolve()
 }
 
-/**
- * Queues tag names (provider spelling, see providerSlotNames) for a booru's slot
- * lookup. Resolves once the batch holding them is answered or has failed.
- */
+/** Queues tag names (provider spelling) for a booru's slot lookup; resolves once their batch is answered or failed. */
 export function requestProviderSlots(provider: string, names: string[]): Promise<void> {
   const waits = new Set<Promise<void>>()
   for (const name of names) {
@@ -232,11 +207,7 @@ export function requestProviderSlots(provider: string, names: string[]): Promise
   return Promise.all(waits).then(() => {})
 }
 
-export function subscribeProviderSlots(listener: () => void): () => void {
-  slotListeners.add(listener)
-  return () => slotListeners.delete(listener)
-}
-
+export const subscribeProviderSlots = subscriber(slotListeners)
 export const getProviderSlots = () => providerSlots
 export const getNoProviderSlots = () => NO_PROVIDER_SLOTS
 
@@ -250,9 +221,7 @@ export function withBooruSlots(base: Record<string, string>, slots: Record<strin
   return slotMerge.result
 }
 
-// --- Character trait profiles ------------------------------------------------
-
-export interface CharacterTraitData {
+interface CharacterTraitData {
   aliases: Record<string, string>
   profiles: CharacterTraits
 }
@@ -274,12 +243,6 @@ function notifyTraits() {
     traitNotifyTimer = null
     traitListeners.forEach((listener) => listener())
   }, TRAIT_NOTIFY_DELAY_MS)
-}
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`${url} request failed (${res.status})`)
-  return res.json()
 }
 
 /** Other boorus' character names -> Danbooru name, loaded once per page ({} if it fails). Pack Mode's outfit shards use it too. */
@@ -308,10 +271,7 @@ function loadTraitShard(shard: number): Promise<void> {
   return task
 }
 
-/**
- * Loads the alias map and the shards holding these names (lowercase, spaces),
- * each file once per page. Resolves when they are in, or failed for good.
- */
+/** Loads the alias map and the shards holding these names, each file once per page. */
 export async function loadCharacterTraits(names: string[]): Promise<CharacterTraitData> {
   if (names.length === 0) return traitData
   const aliases = await loadTraitAliases()
@@ -319,11 +279,7 @@ export async function loadCharacterTraits(names: string[]): Promise<CharacterTra
   return traitData
 }
 
-export function subscribeCharacterTraits(listener: () => void): () => void {
-  traitListeners.add(listener)
-  return () => traitListeners.delete(listener)
-}
-
+export const subscribeCharacterTraits = subscriber(traitListeners)
 export const getCharacterTraits = () => traitData
 export const getNoCharacterTraits = () => NO_TRAITS
 
