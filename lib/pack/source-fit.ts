@@ -22,7 +22,7 @@ export interface LoadedPost {
 }
 
 /** The searches of a plan a post is checked against: where and at which ratings they run. */
-export interface FitPlan {
+interface FitPlan {
   provider: BooruProvider
   ratings: readonly string[]
 }

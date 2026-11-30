@@ -72,7 +72,7 @@ function addName(names: Set<string>, tag: string) {
   names.add(words.join(' '))
 }
 
-export interface NameDetectorInput {
+interface NameDetectorInput {
   posts: readonly BooruPost[]
   overrides: Record<string, string>
 }

@@ -13,7 +13,7 @@
 import { traitShard, traitShardFile } from '../prompt/natural-traits'
 import { normalizeTagForPack } from './pack-generator'
 
-export const CHARACTER_OUTFITS_DIR = '/character-outfits'
+const CHARACTER_OUTFITS_DIR = '/character-outfits'
 export const characterOutfitsUrl = (shard: number) => `${CHARACTER_OUTFITS_DIR}/${traitShardFile(shard)}`
 
 export interface CharacterOutfit {
@@ -68,7 +68,7 @@ export function chosenOutfit(outfits: CharacterOutfits, picked: string | undefin
 }
 
 /** The Danbooru name the shards use for a pack-normalized character name. */
-export const canonicalCharacter = (name: string, aliases: Readonly<Record<string, string>>): string => aliases[name] ?? name
+const canonicalCharacter = (name: string, aliases: Readonly<Record<string, string>>): string => aliases[name] ?? name
 
 const shardTasks = new Map<number, Promise<ShardData>>()
 

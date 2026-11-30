@@ -4,7 +4,7 @@
  */
 import type { StoredPackSourceAnswers } from '../storage'
 
-export type PackRating = StoredPackSourceAnswers['ratingMode']
+type PackRating = StoredPackSourceAnswers['ratingMode']
 
 /** The rating a pack starts with: the saved one, else the given one. */
 export function storedPackRating(stored: StoredPackSourceAnswers | null, fallback: PackRating): PackRating {

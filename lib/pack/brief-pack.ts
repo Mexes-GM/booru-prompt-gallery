@@ -52,7 +52,7 @@ export interface ResolvedLook {
   source: LookSource
 }
 
-export interface LookInputs {
+interface LookInputs {
   /**
    * Read from the character's own solo posts (useCharacterLooks). `aloneShare`: of the
    * posts tagged "solo" that name only them, the share read as them alone (postsAloneShare).
@@ -93,7 +93,7 @@ export function resolveLook({ solo, pool, profile = [], inCast = false }: LookIn
 
 // ── Identity ──────────────────────────────────────────────────────────────────
 
-export interface BriefMember {
+interface BriefMember {
   /** The character tag; '' for the unnamed character. */
   character: string
   /** Name, subject, look and signature accessories: what castChips reads. */
@@ -102,7 +102,7 @@ export interface BriefMember {
   lookSource: LookSource
 }
 
-export interface BriefIdentityInput {
+interface BriefIdentityInput {
   brief: PackBrief
   /** Keyed by the brief's character tag. */
   looks: Readonly<Record<string, ResolvedLook>>
@@ -112,7 +112,7 @@ export interface BriefIdentityInput {
   overrides: Record<string, string>
 }
 
-export interface BriefIdentity {
+interface BriefIdentity {
   members: BriefMember[]
   /** One per member, from castChips. */
   blocks: CastChipsBlock[]
@@ -286,7 +286,7 @@ export function outfitSetting(
 
 // ── The engine's arguments ────────────────────────────────────────────────────
 
-export interface BriefPackEnv {
+interface BriefPackEnv {
   overrides: Record<string, string>
   permanence: (tag: string) => Permanence
   count: number
@@ -443,9 +443,9 @@ export type FitNote =
       offerSensitive?: boolean
     }
 
-export const poseWords = (poses: number) => (poses === 1 ? 'this pose' : 'these poses')
+const poseWords = (poses: number) => (poses === 1 ? 'this pose' : 'these poses')
 
-export interface PredictInput {
+interface PredictInput {
   /** Scenes the pack can use (sceneCandidates, without the left-out ones); null until worked out. */
   candidates: readonly Pick<SceneCandidate, 'hasPose'>[] | null
   count: number
@@ -614,7 +614,7 @@ function predictNotes({ candidates, count, poses, finding, canOfferSensitive, ax
   return canOfferSensitive ? [{ kind: 'few-rated' }, ...notes] : notes
 }
 
-export interface IssuesInput {
+interface IssuesInput {
   issues: readonly ScenePackIssue[]
   count: number
   made: number
@@ -713,7 +713,7 @@ export function mergeFitNotes(notes: readonly FitNote[]): FitNote[] {
 
 // ── Another set of prompts ────────────────────────────────────────────────────
 
-export interface RotationPlan {
+interface RotationPlan {
   /** Scenes this run doesn't use (the ones the last runs of this cycle used). */
   exclude: number[]
   /** Scenes this run uses first. */
@@ -752,7 +752,7 @@ export function rotationPlan({ available, used, needed, own }: {
 export const rotationAfter = (plan: RotationPlan, before: readonly number[], usedNow: readonly number[]): number[] =>
   Array.from(new Set([...(plan.reset ? [] : before), ...usedNow]))
 
-export interface SearchProgress {
+interface SearchProgress {
   /** A page is on its way, asked for by the builder or by the user. */
   loading: boolean
   /** Scenes that fit so far. */
@@ -792,7 +792,7 @@ export function withWaiting(notes: readonly FitNote[], waiting: boolean): FitNot
 
 // ── People ────────────────────────────────────────────────────────────────────
 
-export interface PeopleLineInput {
+interface PeopleLineInput {
   /** The requested poses. */
   poses: readonly string[]
   /** True for a pose only a scene that has it can give and that needs someone else (poseNeedsScene). */
@@ -942,7 +942,7 @@ export function briefFromSearch(
 // ── Examples for an empty brief ───────────────────────────────────────────────
 
 /** A ready-made request the empty brief offers: tags to add (by row), or what changes. */
-export interface BriefExample {
+interface BriefExample {
   id: string
   tags: ReadonlyArray<{ tag: string; role: 'wearing' | 'doing' | 'where' }>
   changes?: Exclude<ChangesAxis, 'scene'>
@@ -973,7 +973,7 @@ export const briefAsksNothing = (brief: PackBrief): boolean =>
 // ── Suggestions ───────────────────────────────────────────────────────────────
 
 /** A tag the lookup returned (lib/supabase/client-queries.ts's TagResult). */
-export interface FoundTag { name: string; postCount: number; category: number }
+interface FoundTag { name: string; postCount: number; category: number }
 
 /** Danbooru tag categories, and the word Style shows for the ones that are not general. */
 const GENERAL = 0
@@ -1201,7 +1201,7 @@ export const promptTokens = (prompt: Pick<PackPrompt, 'prompt'>): string[] =>
 // ── Where the scenes come from ────────────────────────────────────────────────
 
 /** A booru the pack can take its scenes from, as the pack's site menu offers it. */
-export interface PackProviderChoice {
+interface PackProviderChoice {
   provider: BooruProvider
   /** False: shown, not offered, with `reason`. */
   available: boolean

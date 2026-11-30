@@ -13,7 +13,7 @@ import { normalizeTagForPack } from "./pack-generator"
 const cache = new Map<string, readonly string[]>()
 
 /** The aliases column as stored: a text array, or one comma- or space-separated string. */
-export function parseAliases(raw: unknown): string[] {
+function parseAliases(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,\s]+/) : []
   return list
     .filter((a): a is string => typeof a === "string")

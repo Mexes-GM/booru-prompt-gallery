@@ -23,7 +23,7 @@ import type { BooruProvider } from '../../booru/types'
 import { COUNT_TAG_RE, type Permanence } from './permanence'
 import { derivedRead } from './vocabulary'
 
-export interface PostPeople {
+interface PostPeople {
   /** The people of the picture, or null when the tags don't pin them down. */
   people: { girls: number; boys: number } | null
   /** What is certain either way: at least so many girls and boys. */
@@ -31,7 +31,7 @@ export interface PostPeople {
   reason: PeopleReason
 }
 
-export type PeopleReason =
+type PeopleReason =
   /** Count tags for every gender present (or the site's own convention says the rest are absent). */
   | 'counts'
   /** A group tag of known make-up ("mmf threesome" on Rule34), the presence tags agreeing. */
@@ -52,7 +52,7 @@ export type PeopleReason =
  * counts and gender tags ("1girls, male"), or e621's gender and body-type tags with no count at all
  * ("female, male, duo"; cast.ts searches it that way). The prompt is written in Danbooru's.
  */
-export type PeopleVocabulary = 'danbooru' | 'rule34' | 'e621'
+type PeopleVocabulary = 'danbooru' | 'rule34' | 'e621'
 
 export const peopleVocabulary = (provider: BooruProvider | undefined): PeopleVocabulary =>
   provider === 'rule34' ? 'rule34' : provider === 'e621' || provider === 'floofgens' ? 'e621' : 'danbooru'
@@ -151,7 +151,7 @@ export function sitePeopleRole(tag: string, vocabulary: PeopleVocabulary): 'peop
  * female", "fat male", "nude female". Rule34 and e621 tag most traits this way; Danbooru does it for
  * a few, each with data of its own ("dark-skinned male" is anatomy, "faceless male" identity).
  */
-export interface GenderedTrait {
+interface GenderedTrait {
   /** Whose trait it is. */
   gender: 'girl' | 'boy'
   /** The trait read on its own: "light skin", "black hair", "fat", "nude". */

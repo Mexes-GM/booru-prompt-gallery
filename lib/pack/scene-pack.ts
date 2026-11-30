@@ -29,7 +29,7 @@ import { excludes, loadedTagRelations, needsCompany, requiredBy, type TagRelatio
 import { resolveTagConflicts } from '../tag-conflicts'
 
 /** The pack's content rating (same values as the source dialog). */
-export type ScenePackRating = 'sfw' | 'questionable' | 'explicit' | 'both'
+type ScenePackRating = 'sfw' | 'questionable' | 'explicit' | 'both'
 
 /** What the user picks in the scenes panel; persisted with the builder config. */
 export interface ScenePackSettings {
@@ -198,7 +198,7 @@ export interface SceneChip {
   origin: 'character' | 'added' | 'base'
 }
 
-export interface SceneChipsInput {
+interface SceneChipsInput {
   /** The character's name, look and signature accessories. */
   candidates: readonly string[]
   /** Tags the user added by hand. */
@@ -242,7 +242,7 @@ export function sceneChips(input: SceneChipsInput): { chips: SceneChip[]; pinned
 }
 
 /** One character of a cast, as castChips reads them. */
-export interface CastChipsMember {
+interface CastChipsMember {
   character: string
   /** Their name and look (for a cast member, from their own solo posts only). */
   candidates: readonly string[]
@@ -447,7 +447,7 @@ function fitsPack(tag: string, args: ScenePackArgs): boolean {
 }
 
 /** What the base says about who is in the picture. */
-export interface BaseComposition {
+interface BaseComposition {
   /** The people the base's count tags declare ("1girl, solo" is one girl), or null when they don't. */
   declared: PackPeople | null
   /** The base is a character chosen by name (no card): one person of their gender is the natural default. */
@@ -1090,7 +1090,7 @@ export function contradictsImposedPose(
 }
 
 /** `tags` without those of the scene's pose that contradict the poses imposed on it (contradictsImposedPose). `locked` tags stay. */
-export function displaceImposedPoses(
+function displaceImposedPoses(
   tags: readonly string[],
   imposed: readonly string[],
   locked: readonly string[],
@@ -1652,7 +1652,7 @@ interface ConditionRun {
 }
 
 /** Most donors tried for one prompt before the condition's tag goes in as typed. */
-export const MAX_CONDITION_TRIES = 16
+const MAX_CONDITION_TRIES = 16
 /** Most places tried with each outfit. */
 const MAX_PLACE_TRIES = 3
 

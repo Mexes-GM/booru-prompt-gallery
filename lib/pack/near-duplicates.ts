@@ -9,7 +9,7 @@ import type { BooruPost } from "../booru/types"
 import { splitTags } from "../utils/tag-utils"
 
 /** Share of tags two posts must have in common (Jaccard) to count as one. */
-export const NEAR_DUPLICATE_THRESHOLD = 0.8
+const NEAR_DUPLICATE_THRESHOLD = 0.8
 /** Posts with fewer tags than this are never collapsed — too little to compare. */
 const MIN_TAGS_TO_COMPARE = 8
 

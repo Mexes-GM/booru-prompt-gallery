@@ -41,7 +41,7 @@ export const AXIS_SOURCE: Readonly<Record<OneAxis, LentSource>> = {
 }
 
 /** The axis whose units hold a tag of `slot`, or null. */
-export function axisOfSlot(slot: string | undefined): OneAxis | null {
+function axisOfSlot(slot: string | undefined): OneAxis | null {
   const unit = slot ? unitOfSlot(slot) : null
   if (!unit) return null
   return (Object.keys(AXIS_UNITS) as OneAxis[]).find((axis) => AXIS_UNITS[axis].includes(unit)) ?? null

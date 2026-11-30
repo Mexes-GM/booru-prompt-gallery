@@ -86,19 +86,19 @@ const stem = (word: string) => (word.endsWith('ies') ? `${word.slice(0, -3)}y` :
  * collar"), clothes in general ("see-through clothes", "striped clothes"). The same notion the bench's
  * contradiction measure uses.
  */
-export function isGarmentDetail(tag: string): boolean {
+function isGarmentDetail(tag: string): boolean {
   if (/^(bare|no) /.test(tag) || CUT_RE.test(tag)) return true
   return tag.split(/[ -]/).some((word) => DETAIL_WORDS.has(stem(word)))
 }
 
 /** True when `tag` is a piece of `garment`: it names the garment's head word ("bikini top", "side-tie bikini bottom" for "bikini"). */
-export function isPieceOf(tag: string, garment: string): boolean {
+function isPieceOf(tag: string, garment: string): boolean {
   const head = stem(garment.slice(garment.lastIndexOf(' ') + 1))
   return tag.split(' ').some((word) => stem(word) === head)
 }
 
 /** The head word of a garment tag, as garments are compared: "white apron" -> "apron", "pleated skirts" -> "skirt". */
-export const garmentHead = (tag: string): string => stem(tag.slice(tag.lastIndexOf(' ') + 1))
+const garmentHead = (tag: string): string => stem(tag.slice(tag.lastIndexOf(' ') + 1))
 
 /**
  * Share of the outfits wearing a garment of the outfit slot (a uniform, a maid outfit) that must carry
@@ -108,7 +108,7 @@ export const garmentHead = (tag: string): string => stem(tag.slice(tag.lastIndex
  * playboy bunny's leotard 83), and every layer seen over a swimsuit or a dress is below it (a jacket
  * over a bikini 15, a shirt over a one-piece swimsuit 28).
  */
-export const PIECE_SHARE = 0.3
+const PIECE_SHARE = 0.3
 /** Outfits that must wear the garment before its pieces are measured: with fewer, it has none. */
 export const MIN_PIECE_SUPPORT = 10
 
@@ -193,23 +193,18 @@ export function lendOutfitPart(base: Scene, donor: Scene, region: GarmentRegion,
   return { ...base, units, rating: higherRating(base, donor) }
 }
 
-/** `base` at `donor`'s place: its place unit whole, rated as the higher of the two (anchors: the base's pose and the new place). */
-export function lendPlace(base: Scene, donor: Scene): Scene {
-  return { ...base, units: { ...base.units, place: donor.units.place.slice() }, rating: higherRating(base, donor) }
-}
-
 const LEVEL = { g: 0, s: 1, q: 2, e: 3 } as const
 const higherRating = (a: Scene, b: Scene): Scene['rating'] => (LEVEL[b.rating] > LEVEL[a.rating] ? b.rating : a.rating)
 
 /** An outfit of the library (ScenePackArgs.outfitLibrary) as a scene that lends only its clothes. */
-export interface LibraryDonor extends Scene {
+interface LibraryDonor extends Scene {
   /** The library outfit's id (PackPrompt.outfitId). */
   outfitId: number
   style?: string
 }
 
 /** Post ids of library donors are negative, so no real post shares one: -1 - outfitId. */
-export const libraryDonorId = (outfitId: number): number => -1 - outfitId
+const libraryDonorId = (outfitId: number): number => -1 - outfitId
 
 export function libraryDonor(outfit: { outfitId: number; tags: readonly string[]; style?: string }): LibraryDonor {
   const units: SceneUnits = { skeleton: [], face: [], camera: [], outfit: Array.from(new Set(outfit.tags.map(normalizeTagForPack).filter(Boolean))), exposure: [], body: [], place: [], extras: [], loose: [] }

@@ -22,7 +22,7 @@ export interface CharacterProfile {
 }
 
 /** Solo posts needed before a profile is trusted to vouch for a base trait. */
-export const MIN_PROFILE_POSTS = 3
+const MIN_PROFILE_POSTS = 3
 /** Share of the character's solo posts a base trait must appear on to be kept. */
 export const TRAIT_SHARE = 0.5
 /** Share of solo posts a subject count tag (1girl, 1boy…) needs to stand in for the group count. */

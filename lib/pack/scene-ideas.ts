@@ -13,7 +13,7 @@ import { normalizeTagForPack } from './pack-generator'
 import { isBlockedTheme } from './scene/blocked'
 import { isCompositionPattern } from './scene/permanence'
 
-export const SCENE_IDEAS_URL = '/scene-ideas.json'
+const SCENE_IDEAS_URL = '/scene-ideas.json'
 
 /** general < sensitive < questionable < explicit: the lowest content rating a scene can be offered at. */
 export type SceneIdeaRating = 'g' | 's' | 'q' | 'e'
@@ -34,7 +34,7 @@ export interface SceneIdea {
 
 const RATING_LEVEL: Record<SceneIdeaRating, number> = { g: 0, s: 1, q: 2, e: 3 }
 /** Display order of the categories. */
-export const SCENE_IDEA_CATEGORIES: readonly SceneIdeaCategory[] = ['place', 'activity', 'occasion', 'food', 'situation', 'fantasy', 'adult']
+const SCENE_IDEA_CATEGORIES: readonly SceneIdeaCategory[] = ['place', 'activity', 'occasion', 'food', 'situation', 'fantasy', 'adult']
 export const SCENE_IDEA_CATEGORY_LABELS: Record<SceneIdeaCategory, string> = {
   place: 'Places',
   activity: 'Activities',
@@ -113,9 +113,9 @@ export function sceneIdeasForRating(ideas: readonly SceneIdea[], rating: PackRat
 }
 
 /** True for a scene of the given month (1–12). */
-export const isInSeason = (idea: SceneIdea, month: number): boolean => idea.month === month
+const isInSeason = (idea: SceneIdea, month: number): boolean => idea.month === month
 
-export interface SceneIdeaGroup {
+interface SceneIdeaGroup {
   /** 'season' for this month's scenes, else the category. */
   key: 'season' | SceneIdeaCategory
   ideas: SceneIdea[]

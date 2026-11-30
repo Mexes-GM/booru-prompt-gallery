@@ -68,9 +68,9 @@ export const MAX_PACK_OVERGENERATE = MAX_PACK_PROMPTS * 3
 export { PACK_AXES }
 
 /** Below this many sampled values, top up an axis pool with curated fallbacks. */
-export const SPARSE_POOL_THRESHOLD = 5
+const SPARSE_POOL_THRESHOLD = 5
 /** Cap on how many fallback values to blend in per axis. */
-export const MAX_FALLBACK_VALUES = 20
+const MAX_FALLBACK_VALUES = 20
 
 /**
  * Merge booru-sampled values with curated fallback values when the sampled
@@ -593,7 +593,7 @@ function sampleWeightedCombination<T>(
   return keyed.slice(0, k).map((entry) => entry.value)
 }
 
-export interface GeneratePackPromptsArgs {
+interface GeneratePackPromptsArgs {
   /** Constant tags shared by every prompt (already display-normalized). */
   lockedTags: string[]
   /** Active axes: category -> candidate values. Empty arrays are ignored. */
@@ -666,7 +666,7 @@ export interface GeneratePackPromptsArgs {
 }
 
 /** Work budget of one generatePackPrompts call: a pathological setup returns what it has instead of freezing the page. */
-export const DEFAULT_GENERATION_BUDGET_MS = 4000
+const DEFAULT_GENERATION_BUDGET_MS = 4000
 /** Values an axis looks at per place before leaving it empty. */
 const MAX_CANDIDATES_PER_PICK = 60
 
@@ -825,7 +825,7 @@ export function checkSlotConstraints(
 }
 
 /** Per-slot state: locked slots are constant (from the base card), muted slots are simply off. */
-export interface SlotState {
+interface SlotState {
   lockedSlots: ReadonlySet<string>
   mutedSlots: ReadonlySet<string>
 }

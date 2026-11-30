@@ -99,7 +99,7 @@ const LIGHT_STATE = /\b(blush(ing)?|sweat(ing|drop)?|tears?|teardrops?)\b/
 const HARM = /\b(blood\w*|bleeding|injur\w*|bruis\w*|wound\w*|dirt\w*|drunk)\b/
 
 /** True for a tag a post that doesn't match the picked scene may lend: the person's pose, face and framing. */
-export function isPersonTag(tag: string, overrides: Record<string, string>): boolean {
+function isPersonTag(tag: string, overrides: Record<string, string>): boolean {
   if (HARM.test(tag)) return false
   const slot = getTagSlotFromOverrides(tag, overrides)?.slot
   if (!slot) return false
@@ -147,9 +147,9 @@ export function outfitWears(outfit: readonly string[], wearing: readonly string[
 }
 
 
-export const PLAIN_BACKGROUND = 'simple background'
+const PLAIN_BACKGROUND = 'simple background'
 /** Chance that each swappable unit is replaced in `remix` mix. */
-export const SWAP_CHANCE = 0.5
+const SWAP_CHANCE = 0.5
 /** Donors tried for a swap before the scene keeps its own unit. */
 const MAX_DONOR_TRIES = 6
 /** Extra passes allowed to reach `count` prompts when the pool has fewer scenes. */

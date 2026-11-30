@@ -11,7 +11,7 @@
 import type { ScenePool } from './scene-pool'
 import { jaccard, type Scene } from './scene'
 
-export interface SelectOptions {
+interface SelectOptions {
   rng: () => number
   /** Ids of the situations the user switched off. */
   disabledSituations?: readonly string[]

@@ -20,7 +20,7 @@ import { castCandidates, castMembers, drawCast, type CastGender, type CastSource
 import { normalizeTagForPack } from './pack-generator'
 
 /** The most characters a draw gives: the most prompts a pack has. */
-export const MAX_RANDOM_CAST = 100
+const MAX_RANDOM_CAST = 100
 
 /**
  * The gender 'auto' means: the one every make-up of People has room for, girls first (a pack
@@ -35,7 +35,7 @@ export function randomCastGender(gender: RandomCast['gender'], brief: Pick<PackB
   return 'any'
 }
 
-export interface DrawArgs {
+interface DrawArgs {
   source: CastSource
   gender: CastGender
   /** How many characters the pack needs (its prompts). */

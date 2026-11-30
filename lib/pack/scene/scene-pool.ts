@@ -16,13 +16,13 @@ import { isInventedPost } from './invented'
 import type { ScenePoolCache } from './scene-cache'
 
 /** Scenes with fewer state tags than this are too poor to be worth a prompt. */
-export const DEFAULT_MIN_STATE_TAGS = 6
+const DEFAULT_MIN_STATE_TAGS = 6
 /** Most situations made from tags; whatever is left goes to "other". */
 export const MAX_SITUATIONS = 12
 /** Share of the scenes a tag needs to be the source's theme: it tells none of them apart. */
-export const SITUATION_THEME_SHARE = 0.8
+const SITUATION_THEME_SHARE = 0.8
 /** A situation must cover at least this share of the scenes of the pool. */
-export const MIN_SITUATION_SHARE = 0.04
+const MIN_SITUATION_SHARE = 0.04
 /** Id and label of the situation that gathers the scenes no tag covers well enough. */
 export const OTHER_SITUATION = 'other'
 const PREVIEWS_PER_SITUATION = 3

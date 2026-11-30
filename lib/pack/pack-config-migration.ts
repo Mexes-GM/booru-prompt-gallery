@@ -128,7 +128,7 @@ export function packEngineConfig(config: Pick<PackModeConfigV2, 'engine' | 'scen
   }
 }
 
-export const DEFAULT_PACK_PREFERENCES: Readonly<PackPreferences> = {
+const DEFAULT_PACK_PREFERENCES: Readonly<PackPreferences> = {
   promptCount: DEFAULT_PROMPT_COUNT,
   neverDefaults: [],
   includeSensitive: false,

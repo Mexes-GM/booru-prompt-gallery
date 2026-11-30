@@ -32,7 +32,7 @@ import type { PackPeople } from './scene/scene-pool'
  */
 export type SceneSearchKind = 'own' | 'group' | 'gallery' | 'theme' | 'anchor'
 
-export interface PlannedSearch {
+interface PlannedSearch {
   /** Stable across plans while the search is the same: use it as the feed and cache key. */
   id: string
   /** Tags as the booru spells them (underscores). */

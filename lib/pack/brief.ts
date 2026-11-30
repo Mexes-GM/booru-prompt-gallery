@@ -129,7 +129,7 @@ export interface SceneRequests {
 }
 
 /** What toSceneRequests gives the engine (kept as a name for the callers that use it). */
-export type BriefSceneRequests = SceneRequests
+type BriefSceneRequests = SceneRequests
 
 /** Where a typed tag belongs in the brief. */
 export type BriefRoute =

@@ -11,7 +11,7 @@ import { classifyTags } from '../tag-classifier'
 import { splitCommaSeparatedTags } from '../utils/tag-utils'
 import { normalizeTagForPack } from './pack-generator'
 
-export interface ClassifiedBasePrompt {
+interface ClassifiedBasePrompt {
   classified: Record<TagCategory, string[]>
   /** knownCharacterTags found in the prompt text, in order of appearance. */
   characterTags: string[]

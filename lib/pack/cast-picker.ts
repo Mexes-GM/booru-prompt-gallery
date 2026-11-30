@@ -20,8 +20,8 @@ import { createSeededRng, normalizeTagForPack } from './pack-generator'
 import type { CastRole } from './scene/cast'
 import { isBlockedTheme } from './scene/blocked'
 
-export const CHARACTER_INDEX_URL = '/character-index.json'
-export const CHARACTER_INDEX_VERSION = 1
+const CHARACTER_INDEX_URL = '/character-index.json'
+const CHARACTER_INDEX_VERSION = 1
 
 export interface IndexedCharacter {
   /** Danbooru's name, pack-normalized ("raiden shogun"). */
@@ -61,7 +61,7 @@ export interface StoredCharacterIndex {
 
 // ── Content rule ──────────────────────────────────────────────────────────────
 
-export interface CharacterFacts {
+interface CharacterFacts {
   tag: string
   series?: string | null
   /** Tags the data says most of their posts carry (their core tags). */
@@ -76,7 +76,7 @@ export interface CharacterFacts {
 }
 
 /** Least share of a character's posts a blocked tag must have in their profile to leave them out. */
-export const BLOCKED_PROFILE_SHARE = 0.1
+const BLOCKED_PROFILE_SHARE = 0.1
 
 /**
  * Least `youngShare` that leaves a character out. Low on purpose: the characters drawn as young
@@ -195,7 +195,7 @@ export type CastSource = { kind: 'popular' } | { kind: 'series'; series: string 
 export type CastGender = 'girls' | 'boys' | 'any'
 export type CastOrder = 'random' | 'popular'
 
-export interface CastQuery {
+interface CastQuery {
   source: CastSource
   gender: CastGender
   /** Names already in the pack: never picked again (any site's spelling). */

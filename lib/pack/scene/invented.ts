@@ -15,7 +15,7 @@ import { normalizeRating, type SceneRating } from './scene'
 import type { PackPeople } from './scene-pool'
 
 /** Share of the pool's real posts that invented scenes add, and the bounds of that number. */
-export const INVENTED_SCENES_SHARE = 0.25
+const INVENTED_SCENES_SHARE = 0.25
 export const MIN_INVENTED_SCENES = 8
 export const MAX_INVENTED_SCENES = 30
 

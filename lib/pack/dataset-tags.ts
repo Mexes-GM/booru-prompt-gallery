@@ -16,9 +16,9 @@ import type { BooruPost } from "../booru/types"
 import { peekDatasetTags, requestDatasetTags, wantsDatasetTags, type DatasetTagsFetcher } from "../dataset-tags-cache"
 
 /** How long a pack waits for dataset tags at most. */
-export const POOL_DATASET_BUDGET_MS = 2500
+const POOL_DATASET_BUDGET_MS = 2500
 /** Posts asked about per prefetch, newest first; the rest wait for a later one. */
-export const POOL_DATASET_MAX_POSTS = 150
+const POOL_DATASET_MAX_POSTS = 150
 
 const tagKey = (tag: string) => tag.trim().toLowerCase().replace(/\s+/g, "_")
 

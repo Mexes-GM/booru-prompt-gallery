@@ -254,7 +254,7 @@ const DEFAULT_LEARNED_EXPONENT = 1
  *  on purpose: it is a safety floor, not a tuning knob exposed to callers. */
 const EPSILON = 0.15
 
-export interface BuildSamplingWeightsOptions {
+interface BuildSamplingWeightsOptions {
   /** Temperature applied to the combined weight before the EPSILON floor
    *  (same semantics as pack-generator.ts's weightTemperature: 1 = as-is,
    *  >1 flattens toward uniform, <1 sharpens). Exposed to the user via the
@@ -335,7 +335,7 @@ export function buildSamplingWeights(
 // persisting, mirroring lib/storage.ts's fitHistoryToStorageBudget.
 // ────────────────────────────────────────────────────────────────────────────
 
-export interface PruneModelOptions {
+interface PruneModelOptions {
   /** Max stat entries kept per context (default 2000, per §7.6). */
   maxEntriesPerContext?: number
   /** Max number of context buckets kept (default 50, per §7.6). */
@@ -359,7 +359,7 @@ export interface PruneModelOptions {
 /** Default byte budget for the persisted model — well under localStorage's
  *  typical 5-10MB domain quota, leaving headroom for History, Favorites and
  *  every other key this domain shares the quota with. */
-export const MAX_MODEL_BYTES = 500_000
+const MAX_MODEL_BYTES = 500_000
 
 /**
  * Trim the model down to the configured budget. Within an over-budget

@@ -32,7 +32,7 @@ function modeFromLevels(levels: Set<RatingLevel>): PackRatingMode | null {
   return null
 }
 
-export interface RatingFromTags {
+interface RatingFromTags {
   /** Rating the search asks for, or null when it names none (or one the selector can't express). */
   rating: PackRatingMode | null
   /** The search tags without the rating tags that produced `rating`. */

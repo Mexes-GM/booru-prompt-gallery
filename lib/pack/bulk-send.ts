@@ -53,15 +53,12 @@ export interface BulkSendCleanOptions {
   lockedTags?: string[]
 }
 
-export interface SyntheticBulkPrompt {
+interface SyntheticBulkPrompt {
   /** Final, cleaned prompt string ready to send to the generator. */
   prompt: string
   /** The sampled axis values (pre-clean) that produced this prompt, for debugging/telemetry. */
   values: string[]
 }
-
-/** Below this many seed posts, axis pools are likely too sparse to be useful. */
-export const MIN_RECOMMENDED_SEED_POSTS = 10
 
 /**
  * Normalize the free-text search bar into the "locked tags" that stay
@@ -315,7 +312,7 @@ export function cleanSyntheticPrompt(
  * the user would actually see. Exact-string dedup via `seen` runs first as a
  * cheap short-circuit before the O(n) Jaccard scan.
  */
-export interface GenerateAndFilterPromptsArgs {
+interface GenerateAndFilterPromptsArgs {
   lockedTags: string[]
   axes: Partial<Record<TagCategory, string[]>>
   /** Character tags for cleanSyntheticPrompt's characterTags param (see its docstring). */

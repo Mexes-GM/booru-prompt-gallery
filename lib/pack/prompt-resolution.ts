@@ -22,14 +22,14 @@ export const MIN_ASPECT_SUPPORT = 3
 /** Categories that may set the shape, in priority order. */
 const SHAPE_CATEGORIES: readonly TagCategory[] = ["pose", "scenery"]
 
-export interface ValueAspect {
+interface ValueAspect {
   /** Median width / height of the posts carrying the value. */
   aspect: number
   /** How many posts carry it. */
   count: number
 }
 
-export interface PickPromptAspectArgs {
+interface PickPromptAspectArgs {
   /** The prompt's sampled axis values (bundles and/or single tags). */
   values: string[]
   categoryOf: (value: string) => TagCategory | undefined
@@ -58,7 +58,7 @@ export function pickPromptAspect({ values, categoryOf, aspectOf, baseAspect, poo
   return baseAspect && baseAspect > 0 ? baseAspect : poolAspect && poolAspect > 0 ? poolAspect : null
 }
 
-export interface ResolutionPrefs {
+interface ResolutionPrefs {
   maxLongSide: number
   strictCap: boolean
 }

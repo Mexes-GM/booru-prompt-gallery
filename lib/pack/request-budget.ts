@@ -25,7 +25,7 @@ export const AUTO_REQUESTS_PER_RATING = 15
 /** Old MAX_SESSION_PAGE_LOADS: requests by hand and by itself together, per rating. */
 export const SESSION_REQUESTS_PER_RATING = 35
 
-export interface RequestCaps {
+interface RequestCaps {
   auto: number
   session: number
 }

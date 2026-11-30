@@ -183,7 +183,7 @@ export function castTheme(sourceTags: string, castNames: readonly string[], isCh
     .join(', ')
 }
 
-export type CastAddition = 'added' | 'duplicate' | 'full'
+type CastAddition = 'added' | 'duplicate' | 'full'
 
 /** Whether `character` can join a cast that has `members` (pack-normalized names, the base character first). */
 export function castAddition(members: readonly string[], character: string): CastAddition {

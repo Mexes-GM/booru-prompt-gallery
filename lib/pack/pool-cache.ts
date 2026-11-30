@@ -15,9 +15,9 @@ const DB_VERSION = 1
 const STORE = "sources"
 
 /** Newest posts kept per source — enough variety without unbounded growth. */
-export const MAX_CACHED_POSTS_PER_SOURCE = 600
+const MAX_CACHED_POSTS_PER_SOURCE = 600
 /** Sources kept overall; the least recently used ones are evicted first. */
-export const MAX_CACHED_SOURCES = 20
+const MAX_CACHED_SOURCES = 20
 
 interface SlimPost {
   id: number

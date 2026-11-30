@@ -20,18 +20,18 @@ import { loadedTagBaseline, type TagBaseline } from './pack-vocabulary'
 import { peopleVocabulary, postPeople } from './scene/people'
 
 /** Most identity tags a character contributes, strongest first. */
-export const MAX_IDENTITY_TAGS = 8
+const MAX_IDENTITY_TAGS = 8
 
 /** Posts showing the character alone needed before their typical look is trusted. */
-export const MIN_TYPICAL_POSTS = 5
+const MIN_TYPICAL_POSTS = 5
 
 /**
  * A trait on fewer than half of a character's posts still counts when it is on
  * this share of them and DISTINCT_LIFT times as common as on pictures of one
  * person in general: taggers skip details, so a defining one can sit at 35%.
  */
-export const DISTINCT_SHARE = 0.25
-export const DISTINCT_LIFT = 3
+const DISTINCT_SHARE = 0.25
+const DISTINCT_LIFT = 3
 /** Posts a distinctive trait must be on, when the sample size is known: two posts can be one artist. */
 const MIN_DISTINCT_POSTS = 3
 /** Most hair tags in an identity, so eyes and body always fit under MAX_IDENTITY_TAGS. */
@@ -57,7 +57,7 @@ const isSignatureSlot = (tag: string, overrides: Record<string, string>) => {
   return slot?.category === 'clothing' && !!slot.subcategory && SIGNATURE_SLOTS.has(slot.subcategory)
 }
 
-export interface IdentityOptions {
+interface IdentityOptions {
   /** How common each tag is on pictures of one person; defaults to the loaded vocabulary's. Null: no distinctive traits. */
   baseline?: TagBaseline | null
   /** Posts the shares were measured on, when known. */
@@ -148,7 +148,7 @@ export function isQualifiedVariant(tag: string, base: string): boolean {
 }
 
 /** Trait profiles by character name (lowercase, spaces): tag → share of their posts. */
-export type TraitProfiles = Record<string, Record<string, number>>
+type TraitProfiles = Record<string, Record<string, number>>
 
 /**
  * A character's identity from their static trait profile: the hair, eyes,
@@ -283,7 +283,7 @@ const SOLO_RE = /^(solo|solo focus)$/
  * purpose: a pool that mixes solo pictures with people together would otherwise
  * lose every pose that involves someone else.
  */
-export const SOLO_POOL_SHARE = 0.8
+const SOLO_POOL_SHARE = 0.8
 
 /** Share of `posts` tagged `solo`; null for no posts. */
 export function poolSoloShare(posts: readonly BooruPost[]): number | null {

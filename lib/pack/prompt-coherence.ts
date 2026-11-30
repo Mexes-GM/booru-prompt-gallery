@@ -109,7 +109,7 @@ export function loneCompanyTags(
   return out
 }
 
-export interface CoherenceOptions {
+interface CoherenceOptions {
   /** Tags that stay whatever they say (the header and identity of a scene, a Classic base). */
   keep: readonly string[]
   /** Tags a qualified form can't replace; defaults to none. */

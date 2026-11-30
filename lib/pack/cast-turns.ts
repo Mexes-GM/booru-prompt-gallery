@@ -51,7 +51,7 @@ export function turnShares(order: readonly string[]): Array<{ character: string;
 export const turnSeed = (seed: number, index: number): number => (index === 0 ? seed : (seed ^ Math.imul(index, 0x9e3779b1)) >>> 0)
 
 /** One character's run: the pool of their composition and the engine's arguments for a pack of only them. */
-export interface TurnRun {
+interface TurnRun {
   character: string
   pool: ScenePool
   /** Their count and seed are set here (their share, turnSeed). */

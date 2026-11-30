@@ -177,7 +177,7 @@ const words = (tag: string): string[] => tag.split(/[\s()-]+/).filter(Boolean)
 const lastWord = (tag: string): string => tag.slice(tag.lastIndexOf(' ') + 1)
 
 /** The genders a tag names ("clothed male nude female" names both). */
-export function gendersNamed(tag: string): Set<CastRole> {
+function gendersNamed(tag: string): Set<CastRole> {
   return new Set(words(normalize(tag)).flatMap((w) => (GENDER_WORDS[w] ? [GENDER_WORDS[w]] : [])))
 }
 
@@ -191,7 +191,7 @@ const AFFINITY_RATIO = 4
  * the same gender, by AFFINITY_RATIO. "penis" (adult posts only) is a man's; "nipples"
  * is a man's in general posts but nobody's in adult ones, so it is nobody's.
  */
-export function affinityGender(tag: string): CastRole | null {
+function affinityGender(tag: string): CastRole | null {
   const affinity = GENDER_AFFINITY[normalize(tag)]
   if (!affinity) return null
   let gender: CastRole | null = null
@@ -662,7 +662,7 @@ export function briefRouteOf(role: TagRole): BriefRow {
 }
 
 /** A scene unit, the scene's pairing (composition), or null for what never travels with a scene (names, the picture, the donor's identity). */
-export type SceneUnitRoute = UnitName | 'pairing' | null
+type SceneUnitRoute = UnitName | 'pairing' | null
 
 /** The unit a state of the body travels in, by its slot (unitOfSlot's mapping). */
 const ASPECT_UNIT: Readonly<Record<string, UnitName>> = {
