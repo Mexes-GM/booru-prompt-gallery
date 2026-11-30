@@ -13,7 +13,7 @@ import { conflictsWithBackground, isEnvironmentTag, isPlainBackgroundTag, isScen
 import { selectScenes } from './scene-select'
 import { garmentRegion, inRegion } from './scene-conditions'
 import type { ScenePool } from './scene-pool'
-import { COUNT_TAG_RE, OPEN_COUNT_RE, isCompositionPattern } from './permanence'
+import { COUNT_TAG_RE, OPEN_COUNT_RE, isCompositionPattern, stem } from './permanence'
 import {
   RATING_LEVEL,
   UNIT_ORDER,
@@ -241,11 +241,6 @@ function objectOf(verb: string, tag: string, overrides: Record<string, string>, 
   return OBJECT_VERBS.has(verb) && tag.startsWith(`${verb} `) && getTagSlotFromOverrides(tag, overrides)?.category !== 'pose'
 }
 
-/** Comparable form of a garment word: "panties" and "panty" match, "shorts" and "short" too. */
-function stem(word: string): string {
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-}
 const lastWord = (phrase: string): string => phrase.slice(phrase.lastIndexOf(' ') + 1)
 
 /** The garment a clothing-state tag refers to ("skirt lift" -> "skirt"), `*` for any clothing ("torn clothes"), or null. */

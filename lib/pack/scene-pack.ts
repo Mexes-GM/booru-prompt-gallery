@@ -2051,16 +2051,6 @@ function axisRun(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: num
   return { base, prompts: prompts(), issues }
 }
 
-function axisPack(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: number): ScenePackResult {
-  const run = axisRun(pool, args, axis, count)
-  const prompts: PackPrompt[] = []
-  for (const item of run.prompts) {
-    prompts.push(item.prompt)
-    if (prompts.length >= count) break
-  }
-  return { prompts, shortBy: count - prompts.length, issues: run.issues(prompts.length, count) }
-}
-
 function rerollAxisPrompt(pool: ScenePool, prompts: readonly PackPrompt[], index: number, args: ScenePackArgs, axis: OneAxis): PackPrompt | null {
   const current = prompts[index]
   const base = current?.scene?.postId
@@ -2167,26 +2157,55 @@ export function generateScenePack(pool: ScenePool, args: ScenePackArgs): ScenePa
   return resultInUserSpelling(generateSpelled(pool, view.args), view)
 }
 
-function generateSpelled(pool: ScenePool, args: ScenePackArgs): ScenePackResult {
+/** Where packSteps may pause: 'pause' always, 'slice' once a slice of work is spent; 'start' restarts the slice clock. */
+type PackStep = 'pause' | 'start' | 'slice'
+
+/** The pack, prompt by prompt, yielding where the async run may let the page breathe. */
+function* packSteps(pool: ScenePool, args: ScenePackArgs): Generator<PackStep, ScenePackResult> {
   const count = Math.max(0, Math.floor(args.count))
   if (count === 0) return { prompts: [], shortBy: 0, issues: [] }
   pool = packScenes(pool, args)
+  yield 'pause'
   const axis = oneAxis(args)
-  if (axis) return axisPack(pool, args, axis, count)
+  if (axis) {
+    const run = axisRun(pool, args, axis, count)
+    const made: PackPrompt[] = []
+    yield 'start'
+    while (made.length < count) {
+      yield 'slice'
+      const next = run.prompts.next()
+      if (next.done) break
+      made.push(next.value.prompt)
+    }
+    return { prompts: made, shortBy: count - made.length, issues: run.issues(made.length, count) }
+  }
   const bases = basesOf(pool, args)
   const plan = packPlan(bases, args, count)
   const f = finisher(bases, args, new Set(), new NearDuplicateFilter(DEFAULT_SIMILARITY_THRESHOLD, filterIgnores(args)), plan.pose, conditionRun(pool, args))
+  const composed = composeForPack(args, plan.phases, f.pose?.used)
   const prompts: PackPrompt[] = []
   const deferred: Deferred[] = []
-  for (const item of composeForPack(args, plan.phases, f.pose?.used)) {
-    if (prompts.length >= count) break
-    const prompt = packItem(f, item.prompt, item.kind, deferred)
+  yield 'start'
+  // Composing a scene is the costly part, so the pause comes before pulling the next one.
+  while (prompts.length < count) {
+    yield 'slice'
+    const next = composed.next()
+    if (next.done) break
+    const prompt = packItem(f, next.value.prompt, next.value.kind, deferred)
     if (!prompt) continue
     prompts.push(prompt)
-    tallyPose(f, item.kind, item.prompt)
+    tallyPose(f, next.value.kind, next.value.prompt)
   }
   keepDeferred(f, prompts, deferred, count)
   return { prompts, shortBy: count - prompts.length, issues: packIssues(f, prompts.length, count) }
+}
+
+function generateSpelled(pool: ScenePool, args: ScenePackArgs): ScenePackResult {
+  const steps = packSteps(pool, args)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
 }
 
 export interface AsyncControl {
@@ -2204,52 +2223,19 @@ async function generateSpelledAsync(
   args: ScenePackArgs,
   control: AsyncControl
 ): Promise<ScenePackResult | null> {
-  const count = Math.max(0, Math.floor(args.count))
-  if (count === 0) return { prompts: [], shortBy: 0, issues: [] }
   const slice = control.slice ?? 12
-  pool = packScenes(pool, args)
-  await control.pause()
-  if (control.cancelled()) return null
-  const axis = oneAxis(args)
-  if (axis) {
-    const run = axisRun(pool, args, axis, count)
-    const made: PackPrompt[] = []
-    let start = Date.now()
-    while (made.length < count) {
-      if (Date.now() - start >= slice) {
-        await control.pause()
-        if (control.cancelled()) return null
-        start = Date.now()
-      }
-      const next = run.prompts.next()
-      if (next.done) break
-      made.push(next.value.prompt)
-    }
-    return { prompts: made, shortBy: count - made.length, issues: run.issues(made.length, count) }
-  }
-  const bases = basesOf(pool, args)
-  const plan = packPlan(bases, args, count)
-  const f = finisher(bases, args, new Set(), new NearDuplicateFilter(DEFAULT_SIMILARITY_THRESHOLD, filterIgnores(args)), plan.pose, conditionRun(pool, args))
-  const composed = composeForPack(args, plan.phases, f.pose?.used)
-  const prompts: PackPrompt[] = []
-  const deferred: Deferred[] = []
+  const steps = packSteps(pool, args)
   let started = Date.now()
-  // Composing a scene is the costly part, so the pause comes before pulling the next one.
-  while (prompts.length < count) {
-    if (Date.now() - started >= slice) {
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+    if (step.value === 'start') started = Date.now()
+    else if (step.value === 'pause' || Date.now() - started >= slice) {
       await control.pause()
       if (control.cancelled()) return null
       started = Date.now()
     }
-    const next = composed.next()
-    if (next.done) break
-    const prompt = packItem(f, next.value.prompt, next.value.kind, deferred)
-    if (!prompt) continue
-    prompts.push(prompt)
-    tallyPose(f, next.value.kind, next.value.prompt)
   }
-  keepDeferred(f, prompts, deferred, count)
-  return { prompts, shortBy: count - prompts.length, issues: packIssues(f, prompts.length, count) }
 }
 
 /** A scene a pack can be made from, for the interface's sheet of scenes (sceneCandidates). */

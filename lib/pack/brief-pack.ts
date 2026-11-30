@@ -247,20 +247,12 @@ export function outfitSetting(
 
 // ── The engine's arguments ────────────────────────────────────────────────────
 
-interface BriefPackEnv {
-  overrides: Record<string, string>
+type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases'> & {
   permanence: (tag: string) => Permanence
-  count: number
-  seed: number
   people: PackPeople | null
-  /** Posts the source found as the character's own. */
-  preferredPosts?: readonly number[]
   outfit: BriefOutfit
   /** For 'usual' and 'official': each character's outfit tags, keyed by character tag (normalized). */
   characterOutfits?: ReadonlyMap<string, readonly string[]>
-  library?: readonly LibraryOutfit[]
-  clean: ScenePackArgs['clean']
-  resolution?: ScenePackArgs['resolution']
   /** One-part pack: the scene that repeats when the brief doesn't choose one (the one a pack was made with). */
   baseScene?: number
   /** Wearing and Where met as conditions (briefConditions) and the library styles asked for. Missing: every request exact. */
@@ -268,11 +260,7 @@ interface BriefPackEnv {
   outfitStyles?: readonly string[]
   /** Posts that only lend clothes or a place (the donor searches'); they must be in the pool. */
   donorPosts?: readonly number[]
-  /** The library outfits allowed at the pack's rating, for the conditions and the styles. */
-  outfitLibrary?: readonly LibraryOutfit[]
-  /** Other names of each condition (auto_suggest_tags.aliases). */
-  conditionAliases?: Readonly<Record<string, readonly string[]>>
-  /** The make-ups the pack mixes (ScenePackArgs.compositions), only those with room for the characters; one or none: `people`. */
+  /** The make-ups the pack mixes, only those with room for the characters; one or none: `people`. */
   compositions?: readonly PackPeople[]
 }
 

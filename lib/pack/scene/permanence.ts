@@ -59,6 +59,12 @@ const IDENTITY_BY_DEFAULT = new Set(['appearance:hair', 'appearance:eyes', 'appe
 
 const normalize = (tag: string): string => tag.toLowerCase().replace(/_/g, ' ').trim()
 
+/** Comparable form of a word: "panties" and "panty", "ears" and "ear" match. */
+export function stem(word: string): string {
+  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+}
+
 export function isCompositionPattern(tag: string): boolean {
   return COMPOSITION_RE.test(normalize(tag))
 }

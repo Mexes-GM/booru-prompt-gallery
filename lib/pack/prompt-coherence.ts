@@ -7,14 +7,9 @@ import { isQualifiedVariant } from './character-identity'
 import { normalizeTagForPack } from './pack-generator'
 import { dropDanglingReferences } from './scene/scene-compose'
 import { loadedTagRelations, needsCompany, requiredBy, type TagRelations } from '../tag-relations'
-import { COUNT_TAG_RE } from './scene/permanence'
+import { COUNT_TAG_RE, stem } from './scene/permanence'
 import { getTagSlotFromOverrides } from '../tag-taxonomy'
 
-/** Comparable form of a word: "earrings" and "earring" match. */
-function stem(word: string): string {
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-}
 const lastWord = (tag: string): string => tag.slice(tag.lastIndexOf(' ') + 1)
 
 /** True when `longer` says everything `shorter` does: a qualified form, a hyphenated-adjective form ("off-shoulder sweater"/"off shoulder"), or a kind of it by the measured relations. "blush stickers" is not "blush". */

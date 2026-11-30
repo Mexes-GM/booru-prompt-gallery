@@ -9,7 +9,7 @@
 import { getTagSlotFromOverrides, TAG_SUBCATEGORIES } from '../tag-taxonomy'
 import { needsCompany, relationKey, requiredBy, requiredSlots, type TagRelations } from '../tag-relations'
 import { GENDER_AFFINITY } from '../prompt/natural/gender-affinity'
-import { COUNT_TAG_RE, createPermanence, isCanonRelativeTag, isCompositionPattern, type Permanence } from './scene/permanence'
+import { COUNT_TAG_RE, createPermanence, isCanonRelativeTag, isCompositionPattern, stem, type Permanence } from './scene/permanence'
 import { isQualifiedName } from './scene/franchise'
 import { isPlainBackgroundTag, isSceneTag } from './background-coherence'
 import type { TagKind, UnitName } from './scene/scene'
@@ -314,11 +314,6 @@ function isGarmentPhrase(phrase: string, ctx: TagRoleContext): boolean {
   return plurals.some((p) => readSlot(p, ctx.overrides)?.category === 'clothing') || GARMENT_KIND_WORDS.has(lastWord(phrase))
 }
 
-/** Comparable form of a word: "ears" and "ear", "panties" and "panty". */
-function stem(word: string): string {
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-}
 
 /** Owner and duration of a tag about a person's body or look. */
 function personOf(tag: string, slot: string | null, perm: Permanence, ctx: TagRoleContext, why: string[]): Pick<Draft, 'owner' | 'duration' | 'rule' | 'source' | 'extra'> {
