@@ -73,7 +73,6 @@ export function PlaceholdersAndVanishInput({
     }
   }, [propValue]);
 
-  // Cleanup animation frames on unmount
   useEffect(() => {
     return () => {
       if (cleanupRef.current) {
@@ -126,7 +125,6 @@ export function PlaceholdersAndVanishInput({
       }
     }
 
-    // Create new array instead of mutating ref to avoid stale closures
     const processedData = newData.map(({ x, y, color }) => ({
       x,
       y,
@@ -152,9 +150,7 @@ export function PlaceholdersAndVanishInput({
         0
       );
 
-      // Define animate inline to avoid dependency issues
       const animate = (start: number) => {
-        // Track animation frame to cancel if component unmounts
         let frameId: number | null = null;
         
         const animateFrame = (pos: number = 0) => {
@@ -202,7 +198,6 @@ export function PlaceholdersAndVanishInput({
         };
         animateFrame(start);
         
-        // Return cleanup function to cancel animation if component unmounts
         return () => {
           if (frameId !== null) {
             cancelAnimationFrame(frameId);
@@ -211,7 +206,6 @@ export function PlaceholdersAndVanishInput({
       };
 
       const cleanup = animate(maxX);
-      // Store cleanup for potential cancellation on unmount
       cleanupRef.current = cleanup || null;
     }
   }, [disableVanish, draw, setPropValue]);

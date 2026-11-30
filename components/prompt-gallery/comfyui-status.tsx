@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * ComfyUI's state outside the panel: the status dot, and the chip the gallery
- * shows while Send to ComfyUI is on. The chip opens a small popover with the
- * connection, the workflow in use, jobs in progress and quick actions. With
- * the mode off nothing here mounts, so no check runs.
- */
+// With the mode off nothing here mounts, so no status check runs.
 import { useRef, useState } from "react"
 import { Loader2, RefreshCw, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -24,12 +19,11 @@ const DOT_TONE: Record<StatusTone, string> = {
   checking: "bg-muted-foreground/60 motion-safe:animate-pulse",
 }
 
-/** The colored dot next to a status line. Always paired with text. */
+/** Always paired with text. */
 export function ComfyStatusDot({ tone, className }: { tone: StatusTone; className?: string }) {
   return <span aria-hidden className={cn("inline-block h-2 w-2 shrink-0 rounded-full", DOT_TONE[tone], className)} />
 }
 
-/** Turns the mode off, with a toast that can undo it. */
 function turnComfyOffWithUndo(setEnabled: (enabled: boolean) => boolean) {
   if (!setEnabled(false)) return
   toast({
@@ -46,11 +40,10 @@ function turnComfyOffWithUndo(setEnabled: (enabled: boolean) => boolean) {
 /** "section": the Customize prompt header. "sticky": the sticky bar. */
 type ChipPlacement = "section" | "sticky"
 
-/** The chip, only while the mode is on. */
-export function ComfyStatusChip({ placement = "section", className }: { placement?: ChipPlacement; className?: string }) {
+export function ComfyStatusChip({ placement = "section" }: { placement?: ChipPlacement }) {
   const enabled = useComfyEnabled()
   if (!enabled) return null
-  return <StatusChip placement={placement} className={className} />
+  return <StatusChip placement={placement} />
 }
 
 function jobsLine(running: number, waiting: number): string | null {
@@ -58,7 +51,7 @@ function jobsLine(running: number, waiting: number): string | null {
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
-function StatusChip({ placement, className }: { placement: ChipPlacement; className?: string }) {
+function StatusChip({ placement }: { placement: ChipPlacement }) {
   const settings = useComfyUISettings()
   const { url, activeWorkflow } = settings
   const { diagnosis, checking, refresh } = useComfyStatus(url, true)
@@ -89,11 +82,9 @@ function StatusChip({ placement, className }: { placement: ChipPlacement; classN
           aria-label={label}
           className={cn(
             "relative inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5",
-            // A problem changes the whole chip, not only its dot.
             tone === "problem"
               ? "border-warning-border bg-warning-soft text-foreground hover:bg-warning/20 data-[state=open]:bg-warning/20"
               : "border-primary/25 bg-primary/10 text-primary-text hover:bg-primary/15 data-[state=open]:bg-primary/15",
-            className,
           )}
         >
           <span className="relative flex">

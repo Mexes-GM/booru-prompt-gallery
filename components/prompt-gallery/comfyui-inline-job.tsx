@@ -1,12 +1,6 @@
 "use client"
 
-/**
- * One ComfyUI job in a single compact row, for footers: the send, the queue
- * spot, the steps, then a small thumbnail of the result that opens it full
- * size in the app's viewer. The card's motion at footer size: the row comes out of the Send
- * button beside it, its line changes in place, the result develops in, and a
- * failed send goes back into the button.
- */
+// One ComfyUI job in a compact footer row: the card's motion at footer size.
 import { memo, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useIsPresent } from "framer-motion"
 import { AlertCircle, X } from "lucide-react"
@@ -21,10 +15,9 @@ import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
 import { COMFY_EASE, developProps, iconProps, swapProps, useComfyMotion } from "./comfyui-motion"
 
 export interface ComfyInlineJobProps {
-  /** The job to show; null while the first send is still on its way. */
+  /** Null while the first send is still on its way. */
   jobId: string | null
   api: ApiWorkflow | null
-  /** A send is on its way to ComfyUI. */
   launching: boolean
   onDismiss: () => void
   /** Moves focus to the Send button when the focused control goes away. */
@@ -35,11 +28,7 @@ export interface ComfyInlineJobProps {
 const ICON_BUTTON =
   "relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
 
-/**
- * What a footer or a row needs to draw one job: the last snapshot (kept while
- * the job's view leaves), what a screen reader hears, and close and cancel,
- * which hand focus back first. Closes by itself when the job goes away.
- */
+/** Shared job state for a footer row or a Pack row. Closes by itself when the job goes away. */
 export function useInlineJob({ jobId, launching, onDismiss, returnFocus }: Pick<ComfyInlineJobProps, "jobId" | "launching" | "onDismiss" | "returnFocus">) {
   const live = useComfyJob(jobId)
   const isPresent = useIsPresent()
@@ -87,9 +76,36 @@ export function useInlineJob({ jobId, launching, onDismiss, returnFocus }: Pick<
   }
 
   const kind: ComfyJobStatus | "sending" = launching || !job ? "sending" : job.status
-  /** Nothing to draw: no job and no send on its way. */
   const empty = !job && !launching && isPresent
   return { job, kind, spoken, rootRef, close, cancel, isPresent, empty }
+}
+
+/** Cancel while the job waits or runs; close (or dismiss an error) after. */
+export function JobDismissButton({
+  kind,
+  onCancel,
+  onClose,
+  className,
+  iconClassName,
+}: {
+  kind: ComfyJobStatus | "sending"
+  onCancel: () => void
+  onClose: () => void
+  className: string
+  iconClassName: string
+}) {
+  const active = kind === "queued" || kind === "running"
+  return (
+    <button
+      type="button"
+      onClick={active ? onCancel : onClose}
+      aria-label={active ? "Cancel generation" : kind === "error" ? "Dismiss the error" : "Close the generated image"}
+      title={active ? "Cancel" : kind === "error" ? "Dismiss" : "Close"}
+      className={className}
+    >
+      <X aria-hidden className={iconClassName} />
+    </button>
+  )
 }
 
 function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, className }: ComfyInlineJobProps) {
@@ -182,21 +198,7 @@ function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, cl
       <AnimatePresence initial={false} mode="popLayout">
         {kind !== "sending" && (
           <motion.span key={kind === "queued" || kind === "running" ? "cancel" : "close"} className="grid shrink-0 place-items-center" {...icon}>
-            {kind === "queued" || kind === "running" ? (
-              <button type="button" onClick={cancel} aria-label="Cancel generation" title="Cancel" className={ICON_BUTTON}>
-                <X aria-hidden className="h-3.5 w-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={close}
-                aria-label={kind === "error" ? "Dismiss the error" : "Close the generated image"}
-                title={kind === "error" ? "Dismiss" : "Close"}
-                className={ICON_BUTTON}
-              >
-                <X aria-hidden className="h-3.5 w-3.5" />
-              </button>
-            )}
+            <JobDismissButton kind={kind} onCancel={cancel} onClose={close} className={ICON_BUTTON} iconClassName="h-3.5 w-3.5" />
           </motion.span>
         )}
       </AnimatePresence>
@@ -211,10 +213,7 @@ function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, cl
 
 export const ComfyInlineJob = memo(ComfyInlineJobInner)
 
-/**
- * Wraps a footer's job row so it enters from the Send button beside it and,
- * after a failed send or a cancel, goes back into it.
- */
+/** Enters from the Send button beside it and, after a failed send or a cancel, goes back into it. */
 export function ComfyInlineJobPresence({ show, children }: { show: boolean; children: React.ReactNode }) {
   const m = useComfyMotion()
   return (

@@ -14,9 +14,7 @@ export function ThemeToggle() {
     <TooltipProvider>
       <DropdownMenu>
         <Tooltip>
-          {/* Tooltip anchors to a span wrapper, NOT the same node as DropdownMenuTrigger.
-              Nesting two `asChild` triggers on one element composes 3 refs and triggers a
-              Radix setState-on-ref-detach loop (React #185). See SENTRY-FULVOUS-ANCHOR-7/S. */}
+          {/* Two asChild triggers on one node cause a Radix ref-detach setState loop (React #185), hence the span. */}
           <TooltipTrigger asChild>
             <span className="inline-flex">
               <DropdownMenuTrigger asChild>

@@ -25,13 +25,7 @@ function isOtherOverlayOpen(): boolean {
   )
 }
 
-/**
- * One-time donation appeal for returning users. Opens right after a copy once
- * the user has used the site on several different days (see
- * lib/support-prompt.ts), i.e. it has proven useful to them, and is
- * marked as seen the moment it opens — however it gets closed, it never
- * shows again.
- */
+/** Marked as seen the moment it opens, so however it gets closed it never shows again. */
 export function SupportModal() {
   const [open, setOpen] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -55,8 +49,7 @@ export function SupportModal() {
     }
   }, [])
 
-  // Dev-only preview: open /?support-modal to show the modal right away,
-  // bypassing the thresholds and without marking it as seen.
+  // Dev-only preview: /?support-modal opens it without the thresholds or marking it as seen.
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" && new URLSearchParams(window.location.search).has("support-modal")) {
       setOpen(true)
@@ -82,8 +75,6 @@ export function SupportModal() {
           </DialogDescription>
         </DialogHeader>
 
-        {/* Body sits at near-foreground contrast and 15px/1.75 — muted grey at
-            text-sm was hard to read across three paragraphs. */}
         <div className="space-y-4 text-[15px] leading-7 text-foreground/80 text-pretty">
           <p>
             Behind it there are servers, databases, APIs, and a lot of hours spent fixing things when a

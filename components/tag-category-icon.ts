@@ -18,7 +18,7 @@ const ICON_BY_NAME: Record<TagCategoryIconName, LucideIcon> = {
 }
 
 /** Icon for a category, sourced from the taxonomy's `iconName`. */
-export function tagCategoryIcon(category: TagCategory): LucideIcon {
+function tagCategoryIcon(category: TagCategory): LucideIcon {
   return ICON_BY_NAME[TAG_CATEGORIES[category].iconName]
 }
 
