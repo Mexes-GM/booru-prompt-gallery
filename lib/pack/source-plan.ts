@@ -254,6 +254,25 @@ function groupCompositions(compositions: ReadonlyArray<PackPeople>, roles: Reado
   return out
 }
 
+const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
+
+/** Searches for the poses: one per mixed group, one with every pose, and the anchor alone when that one took several. */
+function poseSearches(provider: BooruProvider, rating: PackRatingMode, anchor: string, poses: readonly string[], limit: number, mixGroups: readonly PackPeople[], people: PackPeople | null): SceneSearch[] {
+  const out: SceneSearch[] = []
+  for (const group of mixGroups) {
+    const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
+    out.push(forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group))
+  }
+  const lead = people ? groupLead(people, provider, rating, anchor) : []
+  const theme = fill(lead, poses, limit)
+  out.push(sceneSearch(provider, 'theme', theme.tags, theme.taken))
+  if (theme.taken.length > 1) {
+    const alone = fill(lead, [anchor], limit)
+    out.push(sceneSearch(provider, 'anchor', alone.tags, alone.taken))
+  }
+  return out
+}
+
 /**
  * Searches whose posts a pack uses first (ScenePackArgs.preferredPosts): the own searches plus a mixed
  * pack's composition searches without a pose. After the own ones, a composition's posts would only be
@@ -301,7 +320,6 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
   const base = named[0]?.tag ?? null
 
   const mixGroups = mixed ? groupCompositions(env.compositions ?? [], roles) : []
-  const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
 
   const wanted: Array<{ search: SceneSearch; galleryRest?: string[] }> = []
   if (!anchor) {
@@ -322,17 +340,7 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
       const own = fill([toBooru(base)], [anchor], limit)
       if (own.taken.length > 0) wanted.push({ search: sceneSearch(provider, 'own', own.tags, own.taken) })
     }
-    for (const group of mixGroups) {
-      const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
-      wanted.push({ search: forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group) })
-    }
-    const lead = people ? groupLead(people, provider, rating, anchor) : []
-    const theme = fill(lead, poses, limit)
-    wanted.push({ search: sceneSearch(provider, 'theme', theme.tags, theme.taken) })
-    if (theme.taken.length > 1) {
-      const alone = fill(lead, [anchor], limit)
-      wanted.push({ search: sceneSearch(provider, 'anchor', alone.tags, alone.taken) })
-    }
+    for (const search of poseSearches(provider, rating, anchor, poses, limit, mixGroups, people)) wanted.push({ search })
   }
 
   return finishPlan(brief, env, { wanted, poses, people, rolesPending, ratings, sensitive, limit, base, named: named.map((c) => c.tag) })
@@ -433,29 +441,14 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
   const set = brief.people
   const people = !mixed && set && set.girls + set.boys >= 2 ? { girls: set.girls, boys: set.boys } : null
   // Each composition of two or more of a mixed pack, once: every prompt has one named person.
-  const mixGroups: PackPeople[] = []
-  for (const group of mixed ? env.compositions ?? [] : []) {
-    if (group.girls + group.boys < 2 || mixGroups.some((g) => g.girls === group.girls && g.boys === group.boys)) continue
-    mixGroups.push({ girls: group.girls, boys: group.boys })
-  }
-  const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
+  const mixGroups = mixed ? groupCompositions(env.compositions ?? [], []) : []
 
   const wanted: Array<{ search: SceneSearch }> = []
   const anchor = poses[0] ?? null
   const conceptRole: 'wearing' | 'where' | null = requests.wearing.length > 0 ? 'wearing' : requests.where.length > 0 ? 'where' : null
   const conceptTag = conceptRole ? requests[conceptRole][0] : null
   if (anchor) {
-    for (const group of mixGroups) {
-      const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
-      wanted.push({ search: forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group) })
-    }
-    const lead = people ? groupLead(people, provider, rating, anchor) : []
-    const theme = fill(lead, poses, limit)
-    wanted.push({ search: sceneSearch(provider, 'theme', theme.tags, theme.taken) })
-    if (theme.taken.length > 1) {
-      const alone = fill(lead, [anchor], limit)
-      wanted.push({ search: sceneSearch(provider, 'anchor', alone.tags, alone.taken) })
-    }
+    for (const search of poseSearches(provider, rating, anchor, poses, limit, mixGroups, people)) wanted.push({ search })
   } else if (conceptRole && conceptTag) {
     const concept = (lead: string[]): SceneSearch | null => {
       const theme = fill(lead, [conceptTag], limit)

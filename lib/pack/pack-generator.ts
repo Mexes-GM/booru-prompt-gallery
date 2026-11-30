@@ -165,6 +165,52 @@ function pushAspect(target: Map<string, number[]>, value: string, log: number | 
   else target.set(value, [log])
 }
 
+type AxisCount = { value: string; count: number; aspect?: number }
+
+/**
+ * Counts, per category, the keys `keysOf` gives each post's tags (classifying each post once), ranked by
+ * rankAxisCounts. With `withAspects`, each value also gets `aspect`: the median width / height of its posts.
+ */
+function tallyAxes(
+  posts: BooruPost[],
+  categories: readonly TagCategory[],
+  tagOverrides: Record<string, string>,
+  limit: number,
+  keysOf: (tags: string[]) => Iterable<string>,
+  withAspects: boolean
+): Partial<Record<TagCategory, AxisCount[]>> {
+  const tallies = new Map(categories.map((cat) => [cat, { counts: new Map<string, number>(), firstSeen: new Map<string, number>(), aspects: new Map<string, number[]>() }]))
+
+  for (const post of posts) {
+    const classified = classifyPostForPack(post, tagOverrides)
+    const aspectLog = postAspectLog(post)
+    for (const cat of categories) {
+      const { counts, firstSeen, aspects } = tallies.get(cat)!
+      for (const key of keysOf(classified[cat] ?? [])) {
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+        pushAspect(aspects, key, aspectLog)
+        if (!firstSeen.has(key)) firstSeen.set(key, firstSeen.size)
+      }
+    }
+  }
+
+  const result: Partial<Record<TagCategory, AxisCount[]>> = {}
+  for (const cat of categories) {
+    const { counts, firstSeen, aspects } = tallies.get(cat)!
+    result[cat] = rankAxisCounts(counts, firstSeen, limit, withAspects ? aspects : undefined)
+  }
+  return result
+}
+
+/** Each tag once per post, so one post can't inflate a tag's frequency. */
+const uniqueTags = (tags: string[]): Iterable<string> => new Set(tags)
+
+/** All tags of the category on a post as one bundle (e.g. an outfit), keyed order-insensitively. */
+function bundleKeys(tags: string[]): string[] {
+  const key = canonicalizeBundleTags(tags)
+  return key ? [key] : []
+}
+
 /** Same as extractAxisValues but also returns each value's cross-post frequency count (for `axisWeights` sampling). */
 export function extractAxisValuesWithCounts(
   posts: BooruPost[],
@@ -172,69 +218,17 @@ export function extractAxisValuesWithCounts(
   tagOverrides: Record<string, string> = {},
   limit = 200
 ): Array<{ value: string; count: number }> {
-  const counts = new Map<string, number>()
-  const firstSeen = new Map<string, number>()
-  let order = 0
-
-  for (const post of posts) {
-    const classified = classifyPostForPack(post, tagOverrides)
-    // Dedupe within a post so one post can't inflate a tag's frequency.
-    const unique = new Set(classified[category] ?? [])
-    for (const tag of unique) {
-      counts.set(tag, (counts.get(tag) ?? 0) + 1)
-      if (!firstSeen.has(tag)) firstSeen.set(tag, order++)
-    }
-  }
-
-  return rankAxisCounts(counts, firstSeen, limit)
+  return tallyAxes(posts, [category], tagOverrides, limit, uniqueTags, false)[category]!
 }
 
-/**
- * Same as extractAxisValuesWithCounts for every PACK_AXES category, but classifies each post once instead of
- * once per category. Each value also gets `aspect`: the median width / height of the posts carrying it
- * (absent when none reported a size).
- */
+/** extractAxisValuesWithCounts for several categories, classifying each post once; each value also gets `aspect`. */
 export function extractAllAxisValuesWithCounts(
   posts: BooruPost[],
   categories: readonly TagCategory[],
   tagOverrides: Record<string, string> = {},
   limit = 200
-): Partial<Record<TagCategory, Array<{ value: string; count: number; aspect?: number }>>> {
-  const countsByCategory = new Map<TagCategory, Map<string, number>>()
-  const firstSeenByCategory = new Map<TagCategory, Map<string, number>>()
-  const orderByCategory = new Map<TagCategory, number>()
-  const aspectsByCategory = new Map<TagCategory, Map<string, number[]>>()
-  categories.forEach((cat) => {
-    countsByCategory.set(cat, new Map())
-    firstSeenByCategory.set(cat, new Map())
-    orderByCategory.set(cat, 0)
-    aspectsByCategory.set(cat, new Map())
-  })
-
-  for (const post of posts) {
-    const classified = classifyPostForPack(post, tagOverrides)
-    const aspectLog = postAspectLog(post)
-    for (const cat of categories) {
-      const counts = countsByCategory.get(cat)!
-      const firstSeen = firstSeenByCategory.get(cat)!
-      const aspects = aspectsByCategory.get(cat)!
-      const unique = new Set(classified[cat] ?? [])
-      for (const tag of unique) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1)
-        pushAspect(aspects, tag, aspectLog)
-        if (!firstSeen.has(tag)) {
-          firstSeen.set(tag, orderByCategory.get(cat)!)
-          orderByCategory.set(cat, orderByCategory.get(cat)! + 1)
-        }
-      }
-    }
-  }
-
-  const result: Partial<Record<TagCategory, Array<{ value: string; count: number; aspect?: number }>>> = {}
-  categories.forEach((cat) => {
-    result[cat] = rankAxisCounts(countsByCategory.get(cat)!, firstSeenByCategory.get(cat)!, limit, aspectsByCategory.get(cat)!)
-  })
-  return result
+): Partial<Record<TagCategory, AxisCount[]>> {
+  return tallyAxes(posts, categories, tagOverrides, limit, uniqueTags, true)
 }
 
 /** Canonical bundle string: normalized, deduped, sorted alphabetically for deterministic matching. */
@@ -244,80 +238,24 @@ export function canonicalizeBundleTags(tags: string[]): string {
   return normalized.join(", ")
 }
 
-/** Candidate bundles for one axis: all tags of that category on a post stay together (e.g. an outfit). Deduped canonically (order-insensitive), ranked by frequency. */
+/** Candidate bundles for one axis, deduped canonically and ranked by frequency. */
 export function extractAxisBundlesWithCounts(
   posts: BooruPost[],
   category: TagCategory,
   tagOverrides: Record<string, string> = {},
   limit = 200
 ): Array<{ value: string; count: number }> {
-  const counts = new Map<string, number>()
-  const firstSeen = new Map<string, number>()
-  let order = 0
-
-  for (const post of posts) {
-    const classified = classifyPostForPack(post, tagOverrides)
-    const rawTags = classified[category] ?? []
-    if (rawTags.length === 0) continue
-
-    const bundleKey = canonicalizeBundleTags(rawTags)
-    if (!bundleKey) continue
-
-    counts.set(bundleKey, (counts.get(bundleKey) ?? 0) + 1)
-    if (!firstSeen.has(bundleKey)) {
-      firstSeen.set(bundleKey, order++)
-    }
-  }
-
-  return rankAxisCounts(counts, firstSeen, limit)
+  return tallyAxes(posts, [category], tagOverrides, limit, bundleKeys, false)[category]!
 }
 
-/** Same as extractAxisBundlesWithCounts, classifying each post once across all categories; each bundle also gets `aspect`. */
+/** extractAxisBundlesWithCounts for several categories, classifying each post once; each bundle also gets `aspect`. */
 export function extractAllAxisBundlesWithCounts(
   posts: BooruPost[],
   categories: readonly TagCategory[],
   tagOverrides: Record<string, string> = {},
   limit = 200
-): Partial<Record<TagCategory, Array<{ value: string; count: number; aspect?: number }>>> {
-  const countsByCategory = new Map<TagCategory, Map<string, number>>()
-  const firstSeenByCategory = new Map<TagCategory, Map<string, number>>()
-  const orderByCategory = new Map<TagCategory, number>()
-  const aspectsByCategory = new Map<TagCategory, Map<string, number[]>>()
-
-  categories.forEach((cat) => {
-    countsByCategory.set(cat, new Map())
-    firstSeenByCategory.set(cat, new Map())
-    orderByCategory.set(cat, 0)
-    aspectsByCategory.set(cat, new Map())
-  })
-
-  for (const post of posts) {
-    const classified = classifyPostForPack(post, tagOverrides)
-    const aspectLog = postAspectLog(post)
-    for (const cat of categories) {
-      const rawTags = classified[cat] ?? []
-      if (rawTags.length === 0) continue
-
-      const bundleKey = canonicalizeBundleTags(rawTags)
-      if (!bundleKey) continue
-
-      const counts = countsByCategory.get(cat)!
-      const firstSeen = firstSeenByCategory.get(cat)!
-
-      counts.set(bundleKey, (counts.get(bundleKey) ?? 0) + 1)
-      pushAspect(aspectsByCategory.get(cat)!, bundleKey, aspectLog)
-      if (!firstSeen.has(bundleKey)) {
-        firstSeen.set(bundleKey, orderByCategory.get(cat)!)
-        orderByCategory.set(cat, orderByCategory.get(cat)! + 1)
-      }
-    }
-  }
-
-  const result: Partial<Record<TagCategory, Array<{ value: string; count: number; aspect?: number }>>> = {}
-  categories.forEach((cat) => {
-    result[cat] = rankAxisCounts(countsByCategory.get(cat)!, firstSeenByCategory.get(cat)!, limit, aspectsByCategory.get(cat)!)
-  })
-  return result
+): Partial<Record<TagCategory, AxisCount[]>> {
+  return tallyAxes(posts, categories, tagOverrides, limit, bundleKeys, true)
 }
 
 // Seeded RNG (mulberry32): deterministic sampling for tests / reproducibility.
@@ -332,7 +270,7 @@ export function createSeededRng(seed: number): () => number {
   }
 }
 
-function shuffle<T>(arr: T[], rng: () => number): T[] {
+export function shuffle<T>(arr: T[], rng: () => number): T[] {
   const out = arr.slice()
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))

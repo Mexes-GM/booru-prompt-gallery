@@ -4,7 +4,7 @@
  * Tags of one scene are not checked against each other (they co-occurred in a real post); conflicts
  * are checked where sources meet: scene against identity (identity wins) and swapped units against the rest.
  */
-import { createSeededRng } from '../pack-generator'
+import { createSeededRng, shuffle } from '../pack-generator'
 import { resolveTagConflicts } from '../../tag-conflicts'
 import { getTagSlotFromOverrides } from '../../tag-taxonomy'
 import { loadedTagRelations, needsCompany, relationKey, requiredBy, requiredSlots, type TagRelations } from '../../tag-relations'
@@ -340,15 +340,6 @@ export function placeFits(scene: Scene, donor: Scene): boolean {
   return true
 }
 
-function shuffled<T>(items: T[], rng: () => number): T[] {
-  const out = items.slice()
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
-
 export function composePack(pool: ScenePool, options: ComposeOptions): { prompts: ScenePrompt[]; shortBy: number } {
   const prompts = Array.from(composePackPrompts(pool, options))
   return { prompts, shortBy: Math.max(0, options.count - prompts.length) }
@@ -434,7 +425,7 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
       if (!wanted) return
       const parts = SWAP_PARTS[unit]
       const current = parts.flatMap((part) => units[part])
-      const donors = shuffled(donorsFor(scene, unit), rng).slice(0, MAX_DONOR_TRIES)
+      const donors = shuffle(donorsFor(scene, unit), rng).slice(0, MAX_DONOR_TRIES)
       for (const donor of donors) {
         const candidate = parts.flatMap((part) => donor.units[part])
         if (candidate.join('|') === current.join('|')) continue
