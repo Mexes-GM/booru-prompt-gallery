@@ -1,19 +1,9 @@
 "use client"
 
 /**
- * Pack Builder's per-category editor — one row per pack axis. At rest a row
- * is one line: icon, name, a summary of what it does, and its role (Keep,
- * Vary or Off). Opening it reveals everything else about that category:
- *
- *   - the base's own tags for it, each removable from the base;
- *   - its subcategories, each Keep-from-base / Vary / Off;
- *   - when varying: the sampled pool, picks per prompt, loose tags vs. full sets;
- *     a pool value can be pinned into every prompt, like the base's tags.
- *
- * Rows set to Off don't open: there's nothing in them to edit.
- *
- * Deliberately neutral (no per-category colour): the only accent is the
- * Pack Mode colour on active controls.
+ * The classic builder's per-category editor: one row per pack axis, a line with its role (Keep,
+ * Vary or Off) that opens on the base's tags, the subcategories and the pool. Rows set to Off
+ * don't open. Deliberately neutral: the only accent is the Pack Mode colour on active controls.
  */
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
@@ -63,10 +53,7 @@ const SLOT_STATE_META: Record<PackSlotState, { label: string; icon: typeof Lock 
   off: { label: "Off", icon: Ban },
 }
 
-/**
- * Small neutral tag chip; `onRemove` adds an X. The X shows on hover or
- * keyboard focus with a mouse, and always on touch screens.
- */
+/** The remove X shows on hover or keyboard focus with a mouse, and always on touch screens. */
 function TagChip({
   text,
   tone = "default",
@@ -81,7 +68,7 @@ function TagChip({
   tone?: "default" | "kept" | "faded"
   onRemove?: () => void
   removeLabel?: string
-  /** Pins the tag in every prompt, or leaves it to the sampling (the base's chips). */
+  /** Pins the tag in every prompt, or leaves it to the sampling. */
   onToggle?: () => void
   /** A short warning for this chip (a pin that contradicts another kept tag). */
   note?: string
@@ -141,7 +128,7 @@ function TagChip({
   )
 }
 
-/** Tooltip of a base chip in a category on Keep: its pin can't be switched there. */
+/** A base chip's pin can't be switched in a category on Keep. */
 const KEEP_CHIP_TITLE = "This category keeps its tags. Set it to Vary to let prompts decide, or remove the tag."
 
 /** One sentence per pair of pinned tags that rarely go together ({tag: the one it clashes with}). */
@@ -159,19 +146,54 @@ export function pinnedConflictLines(conflicts: Readonly<Record<string, string>>,
   return lines
 }
 
+/** Warnings for pinned tags that rarely go together. */
+export function PinnedConflicts({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null
+  return (
+    <div className="space-y-0.5" aria-live="polite">
+      {lines.map((line) => (
+        <p key={line} className="flex items-start gap-1.5 text-xs text-warning-text">
+          <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" aria-hidden />
+          <span>{line}</span>
+        </p>
+      ))}
+    </div>
+  )
+}
+
 export { Stepper as PackStepper }
 
 /** Up to `max` tags joined, with "+N" for the rest. */
-function previewTags(tags: string[], max = 3): string {
+export function previewTags(tags: readonly string[], max = 3): string {
   const shown = tags.slice(0, max).join(", ")
   return tags.length > max ? `${shown} +${tags.length - max}` : shown
+}
+
+function RowLabel({ pt = "pt-1", children }: { pt?: string; children: React.ReactNode }) {
+  return <span className={`w-14 flex-shrink-0 ${pt} text-xs font-medium text-muted-foreground`}>{children}</span>
+}
+
+function ModeOption({ checked, onClick, title, icon: Icon, children }: { checked: boolean; onClick: () => void; title: string; icon?: typeof Lock; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onClick}
+      title={title}
+      className={`h-7 pointer-coarse:h-11 px-2 rounded text-xs ${Icon ? "inline-flex items-center gap-1 " : ""}${checked ? "bg-muted text-foreground font-semibold" : "hover:text-foreground"}`}
+    >
+      {Icon && <Icon className="w-3 h-3" />}
+      {children}
+    </button>
+  )
 }
 
 interface CategoryRowProps {
   category: TagCategory
   state: PackCategoryState
   onSetState: (category: TagCategory, state: PackCategoryState) => void
-  /** The base's tags in this category (removed ones included, see excludedBaseTags). */
+  /** Removed ones included, see excludedBaseTags. */
   baseTags: string[]
   keptTags: ReadonlySet<string>
   excludedBaseTags: ReadonlySet<string>
@@ -203,9 +225,8 @@ interface CategoryRowProps {
   /** Marks this row's controls as the Pack Builder tour's anchors. */
   tourRole?: boolean
   tourPool?: boolean
-  /** The character chips: pin a base tag, add traits, take them back. */
   chips?: ClassicChipControls
-  /** Scenery only: the scene picker and the picked scenes, with their titles for the summary. */
+  /** Scenery only: the scene picker, and the picked scenes' titles for the summary. */
   scenePicker?: React.ReactNode
   pickedScenes?: string
 }
@@ -270,7 +291,7 @@ const CategoryRow = memo(function CategoryRow({
 
   const visibleBase = baseTags.filter((t) => !excludedBaseTags.has(t))
   const removedCount = baseTags.length - visibleBase.length
-  // A pool value every prompt keeps already (pinned from here, say) moves to the Base line: it no longer varies.
+  // A pool value every prompt keeps already moves to the Base line: it no longer varies.
   const poolValues = useMemo(() => withoutKeptValues(values, (tag) => keptTags.has(tag)), [values, keptTags])
   const poolGroups = useMemo(
     () => {
@@ -337,7 +358,6 @@ const CategoryRow = memo(function CategoryRow({
       className={`rounded-xl border transition-colors ${state === "off" ? "border-border/40 bg-card/30" : "border-border/70 bg-card/70"}`}
       aria-label={label}
     >
-      {/* Header: identity + summary (opens the row) and role */}
       <div className="flex items-center gap-2 pr-2 sm:pr-3">
         <button
           type="button"
@@ -401,12 +421,9 @@ const CategoryRow = memo(function CategoryRow({
         <div id={bodyId} className="px-3 sm:px-4 pb-4 pt-1 space-y-3 border-t border-border/40">
           {note && <p className="pt-2 text-xs text-muted-foreground">{note}</p>}
 
-          {/* The base's own tags for this category, and traits added by hand */}
           {(baseTags.length > 0 || chips) && (
             <div className="flex items-start gap-3 pt-2">
-              <span className="w-14 flex-shrink-0 pt-1 text-xs font-medium text-muted-foreground">
-                Base
-              </span>
+              <RowLabel>Base</RowLabel>
               <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-x-3.5 pointer-coarse:gap-y-5 flex-1 min-w-0">
                 <AnimatePresence initial={false} mode="popLayout">
                   {visibleBase.map((tag) => (
@@ -470,35 +487,23 @@ const CategoryRow = memo(function CategoryRow({
               refusedMessage="People counts like 1girl can't be added here. Put them in Always add."
             />
           )}
-          {chips && conflictLines.length > 0 && (
-            <div className="space-y-0.5" aria-live="polite">
-              {conflictLines.map((line) => (
-                <p key={line} className="flex items-start gap-1.5 text-xs text-warning-text">
-                  <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" aria-hidden />
-                  <span>{line}</span>
-                </p>
-              ))}
-            </div>
-          )}
+          {chips && <PinnedConflicts lines={conflictLines} />}
+
           {chips && (visibleBase.length > 0 || added.length > 0) && (
             <p className="text-xs text-muted-foreground">
               Pinned tags go in every prompt, dashed ones only when they&apos;re picked; select a tag to switch it, or remove it to keep it out of every prompt.
             </p>
           )}
 
-          {/* Scenery: named scenes whose tags join every prompt (Scene ideas) */}
           {scenePicker && (
             <div className="flex items-start gap-3">
-              <span className="w-14 flex-shrink-0 pt-1 text-xs font-medium text-muted-foreground">Scene</span>
+              <RowLabel>Scene</RowLabel>
               <div className="flex-1 min-w-0">{scenePicker}</div>
             </div>
           )}
 
-          {/* Subcategories */}
           <div className="flex items-start gap-3" data-pack-tour={tourPool ? "category-parts" : undefined}>
-            <span className="w-14 flex-shrink-0 pt-1 text-xs font-medium text-muted-foreground">
-              Parts
-            </span>
+            <RowLabel>Parts</RowLabel>
             <div className="flex-1 min-w-0">
               <button
                 type="button"
@@ -573,12 +578,9 @@ const CategoryRow = memo(function CategoryRow({
             </div>
           </div>
 
-          {/* Pool of candidate values */}
           {state === "vary" && (
             <div className="flex items-start gap-3" data-pack-tour={tourPool ? "category-pool" : undefined}>
-              <span className="w-14 flex-shrink-0 pt-1.5 text-xs font-medium text-muted-foreground">
-                Pool
-              </span>
+              <RowLabel pt="pt-1.5">Pool</RowLabel>
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center gap-x-3 gap-y-2 flex-wrap text-xs text-muted-foreground">
                   {poolValues.length > 0 && (
@@ -595,39 +597,21 @@ const CategoryRow = memo(function CategoryRow({
                   )}
                   {onModeChange && (
                     <div className="inline-flex rounded-md border border-border/60 p-0.5" role="radiogroup" aria-label={`${label} pool mode`} data-pack-tour={tourPool ? "category-mode" : undefined}>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={mode === "individual" && !fromLibrary}
-                        onClick={() => onModeChange(category, "individual")}
-                        title="Mix loose tags from different posts"
-                        className={`h-7 pointer-coarse:h-11 px-2 rounded text-xs ${mode === "individual" && !fromLibrary ? "bg-muted text-foreground font-semibold" : "hover:text-foreground"}`}
-                      >
+                      <ModeOption checked={mode === "individual" && !fromLibrary} onClick={() => onModeChange(category, "individual")} title="Mix loose tags from different posts">
                         Loose tags
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={mode === "bundle" && !fromLibrary}
-                        onClick={() => onModeChange(category, "bundle")}
-                        title="Keep each post's full set together (e.g. a whole outfit)"
-                        className={`h-7 pointer-coarse:h-11 px-2 rounded text-xs inline-flex items-center gap-1 ${mode === "bundle" && !fromLibrary ? "bg-muted text-foreground font-semibold" : "hover:text-foreground"}`}
-                      >
-                        <Package className="w-3 h-3" />
+                      </ModeOption>
+                      <ModeOption checked={mode === "bundle" && !fromLibrary} onClick={() => onModeChange(category, "bundle")} title="Keep each post's full set together (e.g. a whole outfit)" icon={Package}>
                         Full sets
-                      </button>
+                      </ModeOption>
                       {onLibraryChange && (
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={fromLibrary}
+                        <ModeOption
+                          checked={fromLibrary}
                           onClick={() => onLibraryChange(true)}
                           title="Whole outfits from the outfit library, in the styles chosen under Customize prompt › Outfit"
-                          className={`h-7 pointer-coarse:h-11 px-2 rounded text-xs inline-flex items-center gap-1 ${fromLibrary ? "bg-muted text-foreground font-semibold" : "hover:text-foreground"}`}
+                          icon={Shirt}
                         >
-                          <Shirt className="w-3 h-3" />
                           Outfit library
-                        </button>
+                        </ModeOption>
                       )}
                     </div>
                   )}
@@ -772,11 +756,12 @@ interface PackCategoryListProps {
   minSetTags: Partial<Record<TagCategory, number>>
   onSetMinSetTags: (category: TagCategory, count: number) => void
   hiddenThinSets: Partial<Record<TagCategory, number>>
-  /** The character chips (pin, add, take back); without them the base's chips only remove. */
+  /** Without them the base's chips only remove. */
   chips?: ClassicChipControls
-  /** Scene ideas, offered in the Scenery row. */
+  /** Offered in the Scenery row. */
   sceneIdeas?: SceneIdeaControls
-  /** The pack's content rating: scene ideas above it aren't offered. */
+  /** Scene ideas above it aren't offered. */
+
   contentRating?: PackRatingMode | null
 }
 

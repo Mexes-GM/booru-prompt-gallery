@@ -1,15 +1,6 @@
 "use client"
 
-/**
- * Pack Builder's setup for the scenes engine (hooks/use-pack-scenes.ts), in
- * place of the per-category list. Top to bottom: the character (chips pinned
- * in every prompt or left to each scene), who is in the picture, the
- * situations of the pool (each with a switch and a few example thumbnails),
- * then Mix, Clothing, Scenery, Extras and Invented scenes.
- *
- * Same visual language as the category list: neutral cards, the Pack Mode
- * colour only on active choices.
- */
+/** The classic builder's setup for the scenes engine, in place of the per-category list. */
 import { memo, useId, useState } from "react"
 import Image from "next/image"
 import { AlertTriangle, ChevronDown, Database, Loader2, Pin, Plus, RefreshCw, RotateCcw, X } from "lucide-react"
@@ -27,7 +18,7 @@ import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
 import { PackSceneIdeas } from "./pack-scene-ideas"
 import { AddTagsField } from "./add-tags-field"
-import { pinnedConflictLines } from "./pack-category-list"
+import { PinnedConflicts, pinnedConflictLines, previewTags } from "./pack-category-list"
 import { radioGroupKeyDown } from "./radio-keys"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -52,7 +43,7 @@ interface Option<T extends string> {
   hint: string
 }
 
-/** Single-choice row of buttons (arrow keys move the choice), with the chosen option's one-line hint under it. */
+/** Single-choice row of buttons, with the chosen option's hint under it. */
 function Segmented<T extends string>({
   label,
   value,
@@ -117,12 +108,6 @@ const CLOTHING_CAST_OUTFITS: Option<ScenePackSettings["clothing"]> = { value: "c
 /** Select value of the usual outfit (an empty value isn't allowed). */
 const USUAL_OUTFIT = "__usual"
 
-/** Up to `max` tags joined, with "+N" for the rest. */
-function previewTags(tags: readonly string[], max = 6): string {
-  const shown = tags.slice(0, max).join(", ")
-  return tags.length > max ? `${shown} +${tags.length - max}` : shown
-}
-
 /** Which outfit each character wears, with the outfit's tags under it. */
 function CharacterOutfitPicker({ entries, showName, onChange }: { entries: readonly SceneCharacterOutfit[]; showName: boolean; onChange: (character: string, name: string) => void }) {
   return (
@@ -149,7 +134,7 @@ function CharacterOutfitPicker({ entries, showName, onChange }: { entries: reado
             ) : (
               showName && <p className="text-xs font-mono">{entry.character}</p>
             )}
-            <p className="text-xs font-mono text-muted-foreground break-words">{previewTags(tags)}</p>
+            <p className="text-xs font-mono text-muted-foreground break-words">{previewTags(tags, 6)}</p>
           </div>
         )
       })}
@@ -166,10 +151,40 @@ const SCENERY_OPTIONS: readonly Option<ScenePackSettings["scenery"]>[] = [
 
 const sectionClass = "rounded-xl border border-border/70 bg-card/70 p-3 sm:p-4 space-y-3"
 
-/**
- * One line on where the invented scenes are: downloading the model, writing, how many
- * made it into the pool (`inPool`, after the pool's own filters), or why there are none.
- */
+function WarningTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-1.5 text-sm font-semibold text-warning-text">
+      <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+      {children}
+    </p>
+  )
+}
+
+function ActionButton({ onClick, icon: Icon, children }: { onClick: () => void; icon?: typeof RefreshCw; children: React.ReactNode }) {
+  return (
+    <Button type="button" size="sm" variant="outline" onClick={onClick} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
+      {Icon && <Icon className="w-3.5 h-3.5" />}
+      {children}
+    </Button>
+  )
+}
+
+/** The switch is 24px tall; its wrapper gives it a 44px target on touch. */
+function SwitchRow({ id, title, hint, checked, onChange }: { id: string; title: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className="min-w-0 cursor-pointer">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
+      </label>
+      <span className="flex items-center justify-center flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+        <Switch id={id} checked={checked} onCheckedChange={onChange} className="data-[state=checked]:bg-mode-pack" />
+      </span>
+    </div>
+  )
+}
+
+/** Where the invented scenes are; `inPool` counts them after the pool's own filters. */
 function inventedScenesLine(status: InventedScenesStatus, inPool: number): string | null {
   switch (status.phase) {
     case "loading":
@@ -189,7 +204,7 @@ function inventedScenesLine(status: InventedScenesStatus, inPool: number): strin
   }
 }
 
-/** One Character chip: select it to pin it or leave it to the scene; the X removes it. */
+/** Select it to pin it or leave it to the scene; the X removes it. */
 function TraitChip({ chip, onToggle, onRemove, clashesWith }: { chip: SceneChip; onToggle: (tag: string) => void; onRemove: (tag: string) => void; clashesWith?: string }) {
   const pinned = chip.state === "pinned"
   return (
@@ -231,7 +246,7 @@ const ROLE_OPTIONS: readonly { value: CastRole; label: string }[] = [
   { value: "boy", label: "Boy" },
 ]
 
-/** One character's chips: their own pins, additions and removals, and a role picker when nothing says their role. */
+/** One character's chips, and a role picker when nothing says their role. */
 function CharacterBlock({
   block,
   isBase,
@@ -246,7 +261,7 @@ function CharacterBlock({
   /** The first character: their removals are the base's. */
   isBase: boolean
   showName: boolean
-  /** Names the fold of the base's other tags (first character only). */
+  /** Names the fold of the base's other tags. */
   foldLabel: string | null
   isCollecting: boolean
   scenes: UsePackScenesResult
@@ -264,7 +279,7 @@ function CharacterBlock({
   const foldedChips = block.chips.filter((chip) => chip.origin === "base" && chip.state !== "pinned")
   const toggle = (tag: string) => scenes.toggleChip(name, tag)
   const remove = (tag: string) => {
-    // A trait typed in by hand just goes; "removed" is for what came with the character or the base.
+    // A trait typed in by hand just goes; "removed" is for what came with the character or base.
     if (block.chips.find((chip) => chip.tag === tag)?.origin === "added") {
       scenes.removeTrait(name, tag)
       return
@@ -354,16 +369,7 @@ function CharacterBlock({
           </button>
         )}
       </div>
-      {conflictLines.length > 0 && (
-        <div className="space-y-0.5" aria-live="polite">
-          {conflictLines.map((line) => (
-            <p key={line} className="flex items-start gap-1.5 text-xs text-warning-text">
-              <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" aria-hidden />
-              <span>{line}</span>
-            </p>
-          ))}
-        </div>
-      )}
+      <PinnedConflicts lines={conflictLines} />
       {adding && (
         <AddTagsField
           label={showName ? `Add to ${name}` : "Add to the character"}
@@ -400,31 +406,28 @@ interface PackScenesPanelProps {
   scenes: UsePackScenesResult
   settings: ScenePackSettings
   onSettingsChange: (settings: ScenePackSettings) => void
-  /** Removes (or puts back) a base tag: removed tags never appear. */
+  /** Removed base tags never appear. */
   onToggleRemovedTag: (tag: string) => void
-  /** Sets a character's role when nothing says it. */
   onSetRole: (character: string, role: CastRole) => void
   /** The search for scenes with the cast's people, when the source doesn't ask for them ("hetero, beach"). */
   compositionSearch?: string | null
-  /** Makes `compositionSearch` the source. */
   onUseCompositionSearch?: () => void
-  /** The source is the search for the cast's group (the query it runs), set up by the app or by the user. */
+  /** The source is the search for the cast's group (the query it runs). */
   castSourceQuery?: string | null
-  /** The app switched the source to `castSourceQuery` on its own: the panel says so. */
+  /** The app switched the source to `castSourceQuery` on its own. */
   castSourceAuto?: boolean
-  /** The base is a card (else a pasted prompt or a character); names the fold of the base's other tags. */
+  /** Else a pasted prompt or a character; names the fold of the base's other tags. */
   baseIsCard: boolean
   hasMultipleCharacters: boolean
   isCollecting: boolean
-  /** Posts collected for the source. */
   loadedPostCount: number
   promptCount: number
   canLoadMorePosts: boolean
   onLoadMorePosts: () => void
   onOpenSource: () => void
-  /** Scene ideas, offered under Scenery › Pick a scene. */
+  /** Offered under Scenery › Pick a scene. */
   sceneIdeas?: SceneIdeaControls
-  /** The pack's content rating: scene ideas above it aren't offered. */
+  /** Scene ideas above it aren't offered. */
   contentRating?: PackRatingMode | null
 }
 
@@ -477,7 +480,6 @@ function PackScenesPanelComponent({
   const set = <K extends keyof ScenePackSettings>(key: K, value: ScenePackSettings[K]) => onSettingsChange({ ...settings, [key]: value })
 
   // With two or more characters, a single outfit (the base's, a library one) has no clear owner.
-  // The characters' own outfits are offered when the data has some for a character the prompts name.
   const hasOutfits = scenes.characterOutfits.length > 0
   const clothingOptions = isCast
     ? [CLOTHING_FROM_SCENE, CLOTHING_OWN, ...(hasOutfits ? [CLOTHING_CAST_OUTFITS] : [])]
@@ -491,10 +493,11 @@ function PackScenesPanelComponent({
   const reasons = reasonsOf(scenes)
   const peopleValues = compositions.map((c) => c.people)
   const currentPeople = peopleValues.find((p) => !!people && p.girls === people.girls && p.boys === people.boys) ?? peopleValues[0]
+  const inventedLine = settings.inventedScenes ? inventedScenesLine(scenes.inventedScenes, pool?.stats.invented ?? 0) : null
+
 
   return (
     <div className="@container space-y-2">
-      {/* Who: each character's look and clothes */}
       <section className={sectionClass} aria-label={isCast ? "Characters" : "Character"} data-pack-tour="scene-characters">
         <div>
           <h3 className="text-sm font-semibold">{isCast ? "Characters" : "Character"}</h3>
@@ -524,18 +527,11 @@ function PackScenesPanelComponent({
         </p>
       </section>
 
-      {/* Pool state: still looking, failed to load, or nothing usable and why */}
       {scenes.loadFailed && (
         <section className={`${sectionClass} border-warning-border bg-warning-soft`} role="alert">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-warning-text">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            Couldn&apos;t load the scene data
-          </p>
+          <WarningTitle>Couldn&apos;t load the scene data</WarningTitle>
           <p className="text-xs text-foreground/85">Check your connection and try again.</p>
-          <Button type="button" size="sm" variant="outline" onClick={scenes.retryLoad} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5" />
-            Try again
-          </Button>
+          <ActionButton onClick={scenes.retryLoad} icon={RefreshCw}>Try again</ActionButton>
         </section>
       )}
       {finding && (
@@ -556,10 +552,7 @@ function PackScenesPanelComponent({
       )}
       {scenes.castHasNoScenes && !isCollecting && (
         <section className={`${sectionClass} border-warning-border bg-warning-soft`} aria-live="polite">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-warning-text">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            No scenes with room for {scenes.castSize === 2 ? "both characters" : `all ${scenes.castSize} characters`}
-          </p>
+          <WarningTitle>No scenes with room for {scenes.castSize === 2 ? "both characters" : `all ${scenes.castSize} characters`}</WarningTitle>
           {castSourceQuery ? (
             <p className="text-xs text-foreground/85">
               The source already looks for pictures of this group, but few of them have this content rating.{' '}
@@ -572,29 +565,16 @@ function PackScenesPanelComponent({
           )}
           <div className="flex flex-wrap gap-2">
             {!castSourceQuery && compositionSearch && onUseCompositionSearch && (
-              <Button type="button" size="sm" variant="outline" onClick={onUseCompositionSearch} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-                <Database className="w-3.5 h-3.5" />
-                Search for &ldquo;{compositionSearch}&rdquo;
-              </Button>
+              <ActionButton onClick={onUseCompositionSearch} icon={Database}>Search for &ldquo;{compositionSearch}&rdquo;</ActionButton>
             )}
-            {castSourceQuery && canLoadMorePosts && (
-              <Button type="button" size="sm" variant="outline" onClick={onLoadMorePosts} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-                <RefreshCw className="w-3.5 h-3.5" />
-                Collect more posts
-              </Button>
-            )}
-            <Button type="button" size="sm" variant="outline" onClick={onOpenSource} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-              Change source
-            </Button>
+            {castSourceQuery && canLoadMorePosts && <ActionButton onClick={onLoadMorePosts} icon={RefreshCw}>Collect more posts</ActionButton>}
+            <ActionButton onClick={onOpenSource}>Change source</ActionButton>
           </div>
         </section>
       )}
       {noScenes && !isCollecting && !scenes.castHasNoScenes && (
         <section className={`${sectionClass} border-warning-border bg-warning-soft`} aria-live="polite">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-warning-text">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            No usable scenes yet
-          </p>
+          <WarningTitle>No usable scenes yet</WarningTitle>
           {reasons.length > 0 ? (
             <div className="text-xs text-foreground/85">
               <p>Out of {plural(loadedPostCount, "post")}:</p>
@@ -608,21 +588,12 @@ function PackScenesPanelComponent({
             <p className="text-xs text-foreground/85">No posts were collected for this source.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {canLoadMorePosts && (
-              <Button type="button" size="sm" variant="outline" onClick={onLoadMorePosts} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-                <RefreshCw className="w-3.5 h-3.5" />
-                Collect more posts
-              </Button>
-            )}
-            <Button type="button" size="sm" variant="outline" onClick={onOpenSource} className="h-8 pointer-coarse:h-11 text-xs gap-1.5">
-              <Database className="w-3.5 h-3.5" />
-              Change source
-            </Button>
+            {canLoadMorePosts && <ActionButton onClick={onLoadMorePosts} icon={RefreshCw}>Collect more posts</ActionButton>}
+            <ActionButton onClick={onOpenSource} icon={Database}>Change source</ActionButton>
           </div>
         </section>
       )}
 
-      {/* Who's in the picture */}
       {compositions.length > 0 && currentPeople && (
         <section className={sectionClass} aria-labelledby={peopleId} data-pack-tour="scene-people">
           <h3 id={peopleId} className="text-sm font-semibold">Who&apos;s in the picture</h3>
@@ -657,7 +628,6 @@ function PackScenesPanelComponent({
         </section>
       )}
 
-      {/* Situations */}
       {pool && pool.situations.length > 0 && (
         <section className={sectionClass} aria-labelledby={situationsId} data-pack-tour="scene-situations">
           <div className="flex items-baseline justify-between gap-2 flex-wrap">
@@ -731,7 +701,6 @@ function PackScenesPanelComponent({
         </section>
       )}
 
-      {/* How */}
       <section className={sectionClass} aria-label="Scene options" data-pack-tour="scene-options">
         <Segmented label="Mix" value={settings.mix} options={MIX_OPTIONS} onChange={(v) => set("mix", v)} />
         <div className="h-px bg-border/50" />
@@ -772,42 +741,26 @@ function PackScenesPanelComponent({
           ) : null}
         />
         <div className="h-px bg-border/50" />
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="pack-scene-extras" className="min-w-0 cursor-pointer">
-            <span className="block text-sm font-semibold">Equipment and creatures</span>
-            <span className="block text-xs text-muted-foreground">Keep weapons, tools and animals that appear in the scene.</span>
-          </label>
-          <span className="flex items-center justify-center flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
-            <Switch
-              id="pack-scene-extras"
-              checked={settings.extras}
-              onCheckedChange={(v) => set("extras", v)}
-              className="data-[state=checked]:bg-mode-pack"
-            />
-          </span>
-        </div>
+        <SwitchRow
+          id="pack-scene-extras"
+          title="Equipment and creatures"
+          hint="Keep weapons, tools and animals that appear in the scene."
+          checked={settings.extras}
+          onChange={(v) => set("extras", v)}
+        />
         {/* Only where this deployment has a scene model (NEXT_PUBLIC_SCENE_MODEL_URL). */}
         {scenes.inventedScenesAvailable && (
           <>
             <div className="h-px bg-border/50" />
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="pack-scene-invented" className="min-w-0 cursor-pointer">
-                  <span className="block text-sm font-semibold">Invented scenes</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Adds scenes written by a small AI model to the pool, for more variety. They aren&apos;t real posts, so some may not make sense.
-                  </span>
-                </label>
-                <span className="flex items-center justify-center flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
-                  <Switch
-                    id="pack-scene-invented"
-                    checked={settings.inventedScenes === true}
-                    onCheckedChange={(v) => set("inventedScenes", v)}
-                    className="data-[state=checked]:bg-mode-pack"
-                  />
-                </span>
-              </div>
-              {settings.inventedScenes && inventedScenesLine(scenes.inventedScenes, pool?.stats.invented ?? 0) && (
+              <SwitchRow
+                id="pack-scene-invented"
+                title="Invented scenes"
+                hint="Adds scenes written by a small AI model to the pool, for more variety. They aren't real posts, so some may not make sense."
+                checked={settings.inventedScenes === true}
+                onChange={(v) => set("inventedScenes", v)}
+              />
+              {inventedLine && (
                 <p
                   className={`flex items-center gap-1.5 text-xs ${scenes.inventedScenes.phase === "failed" || scenes.inventedScenes.phase === "unavailable" ? "text-warning-text" : "text-muted-foreground"}`}
                   role="status"
@@ -815,7 +768,7 @@ function PackScenesPanelComponent({
                   {(scenes.inventedScenes.phase === "loading" || scenes.inventedScenes.phase === "generating") && (
                     <Loader2 className="w-3 h-3 animate-spin flex-shrink-0" aria-hidden />
                   )}
-                  {inventedScenesLine(scenes.inventedScenes, pool?.stats.invented ?? 0)}
+                  {inventedLine}
                 </p>
               )}
             </div>
