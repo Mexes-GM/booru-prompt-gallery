@@ -1,15 +1,9 @@
 // sidepanel/10-slots.js — Active task counting + system readiness checks.
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Core: process the queue one item at a time
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Counts the number of currently active tasks on the SeaArt page.
- * Returns a Promise<number> with the count across all frames.
+ * Counts active tasks on the SeaArt/TensorArt page (the max across frames)
+ * and closes SeaArt's upgrade modal if it is open.
+ * Resolves { activeTasks, detectedLimit, hasUpgradeModal, isHidden }.
  */
 function countActiveTasks(tabId) {
   return new Promise((resolve) => {
@@ -43,12 +37,11 @@ function countActiveTasks(tabId) {
           return list.length > 0 ? list[0] : null;
         };
 
-        // Count items in the history sidebar that are actively running
-        // These are the history items that show the loading spinner animation
+        // History items that show the loading spinner.
         const loadingSpans = querySelectorAllDeep(".message-process-loading-span");
         let active = loadingSpans.length;
 
-        // Also check for text-based indicators in case the spinner class changes
+        // Text indicators, in case the spinner class changes.
         if (active === 0) {
           const historyItems = querySelectorAllDeep(".c-workflow-history-item");
           for (const item of historyItems) {
@@ -64,9 +57,9 @@ function countActiveTasks(tabId) {
           }
         }
 
-        // TensorArt specific active task detection (using h2 elements as seen in TensorArt DOM)
+        // TensorArt shows task states in h2 elements; skip hidden ones
+        // (e.g. the mobile sidebar).
         const tensorTasks = querySelectorAllDeep("h2").filter(el => {
-          // Ignore hidden elements (e.g. mobile versions of the sidebar)
           if (el.offsetParent === null) return false;
           const style = window.getComputedStyle(el);
           if (style.display === "none" || style.visibility === "hidden") return false;
@@ -76,7 +69,6 @@ function countActiveTasks(tabId) {
         });
         active += tensorTasks.length;
 
-        // Fallback: walk all text nodes looking for active-task indicators
         if (active === 0) {
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
           let node;
@@ -88,14 +80,12 @@ function countActiveTasks(tabId) {
           }
         }
 
-        // Check for upgrade modal and extract limit info if present
         let detectedLimit = null;
         const upgradeModal = querySelectorDeep(".user-upgrade, .hy-business-dialog, .business-modal-backdrop");
         if (upgradeModal) {
-          // Instead of parsing VIP text, the limit is the number of active tasks that triggered the modal
+          // The limit is however many tasks were active when the modal appeared.
           detectedLimit = active || null;
 
-          // Close the modal so it doesn't block future interactions
           try {
             const closeBtn = upgradeModal.querySelector(".user-upgrade-close");
             if (closeBtn) closeBtn.click();
@@ -131,9 +121,8 @@ function countActiveTasks(tabId) {
 }
 
 /**
- * Blocks until there is a free task slot on SeaArt.
- * Updates the UI to show "Waiting for slot" while blocked.
- * If no limit is known yet, returns immediately (optimistic).
+ * Resolves once SeaArt has a free task slot, showing "Waiting for slot"
+ * meanwhile. Without a known limit it resolves at once.
  */
 async function waitUntilSystemReady(tabId) {
   if (!seaArtLimit) return; // Not discovered yet — proceed optimistically
@@ -141,11 +130,10 @@ async function waitUntilSystemReady(tabId) {
   return new Promise(resolve => {
     function check() {
       countActiveTasks(tabId).then(({ activeTasks, detectedLimit, hasUpgradeModal, isHidden }) => {
-        // Update limit if we detected a new one from the modal
         if (detectedLimit && detectedLimit > 0) {
           seaArtLimit = detectedLimit;
         }
-        // If upgrade modal appeared, that itself confirms we're at the limit
+        // The upgrade modal itself confirms we're at the limit.
         if (hasUpgradeModal && !seaArtLimit) {
           seaArtLimit = Math.max(1, activeTasks);
         }
@@ -164,7 +152,6 @@ async function waitUntilSystemReady(tabId) {
           isPausedForVisibility = false;
         }
 
-        // When tab is visible, we trust the activeTasks count.
         let effectiveTasks = activeTasks;
         if (hasUpgradeModal) {
           effectiveTasks = Math.max(effectiveTasks, seaArtLimit || 1);
@@ -174,12 +161,10 @@ async function waitUntilSystemReady(tabId) {
         dlog(`[SeaArt Queue] Active tasks: ${effectiveTasks}/${seaArtLimit}`);
 
         if (effectiveTasks < seaArtLimit) {
-          // Slot available!
           isWaitingForSlot = false;
           updateQueueUI();
           resolve();
         } else {
-          // Still at limit — show waiting state and keep polling
           isWaitingForSlot = true;
           updateQueueUI();
           setTimeout(check, SLOT_POLL_INTERVAL_MS);
