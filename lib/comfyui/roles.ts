@@ -6,14 +6,16 @@
  * LoRA loaders, conditioning wrappers, switches and string helpers. The
  * negative prompt is never read or written.
  */
-import type {
-  ApiNode,
-  ApiWorkflow,
-  InputRef,
-  NodeRef,
-  ObjectInfo,
-  RoleCandidates,
-  Roles,
+import {
+  compareNodeIds,
+  isLink,
+  type ApiNode,
+  type ApiWorkflow,
+  type InputRef,
+  type NodeRef,
+  type ObjectInfo,
+  type RoleCandidates,
+  type Roles,
 } from "./types"
 
 export interface Detection {
@@ -28,29 +30,8 @@ export interface RoleValues {
   height?: number
 }
 
-function isLink(value: unknown): value is NodeRef {
-  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "number"
-}
-
-/** Orders ids numerically per segment, so "9" < "30:6" < "30:28" < "49". */
-function compareIds(a: string, b: string): number {
-  const pa = a.split(":")
-  const pb = b.split(":")
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i]
-    const y = pb[i]
-    if (x === undefined) return -1
-    if (y === undefined) return 1
-    const nx = Number(x)
-    const ny = Number(y)
-    if (Number.isFinite(nx) && Number.isFinite(ny) && nx !== ny) return nx - ny
-    if (!(Number.isFinite(nx) && Number.isFinite(ny)) && x !== y) return x < y ? -1 : 1
-  }
-  return 0
-}
-
 function sortedIds(api: ApiWorkflow): string[] {
-  return Object.keys(api).sort(compareIds)
+  return Object.keys(api).sort(compareNodeIds)
 }
 
 function linkInputs(node: ApiNode): [string, NodeRef][] {
@@ -192,17 +173,12 @@ class TextTracer {
       seen.add(id)
       const node: ApiNode = this.api[id]
       const key = findTextInput(node, this.info)
-      if (key) return this.textInput(id, key, true)
+      if (key) return this.slot(id, key, true)
       const next: [string, NodeRef] | undefined = linkInputs(node).find(([name]) => /conditioning|positive|cond/i.test(name) && !NEGATIVE.test(name))
       id = next?.[1][0]
     }
   }
 
-  private textInput(nodeId: string, key: string, active: boolean) {
-    const value = this.api[nodeId].inputs[key]
-    if (typeof value === "string") this.hit(nodeId, key, active)
-    else if (isLink(value)) this.strings(value[0], active)
-  }
 
   private switchValue(value: unknown): boolean {
     if (typeof value === "boolean") return value
@@ -211,6 +187,7 @@ class TextTracer {
     return false
   }
 
+  /** A literal text input is a hit; a linked one is followed through string helpers. */
   private slot(nodeId: string, name: string, active: boolean) {
     const v = this.api[nodeId].inputs[name]
     if (typeof v === "string") this.hit(nodeId, name, active)

@@ -2,7 +2,7 @@
  * What the ComfyUI panel and viewer offer for each role: which inputs can take
  * it, how to name them, and small checks on saved roles. Pure helpers.
  */
-import type { ApiWorkflow, InputRef, RoleCandidates, Roles } from "./types"
+import { isLink, type ApiWorkflow, type InputRef, type RoleCandidates, type Roles } from "./types"
 
 export type RoleKey = "prompt" | "seed" | "size" | "output"
 
@@ -24,9 +24,6 @@ export interface OutputChoice {
 
 const SEED_INPUT = /seed/i
 
-function isLink(value: unknown): boolean {
-  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "number"
-}
 
 export function sameRef(a: InputRef | null | undefined, b: InputRef | null | undefined): boolean {
   return !!a && !!b && a.nodeId === b.nodeId && a.input === b.input
