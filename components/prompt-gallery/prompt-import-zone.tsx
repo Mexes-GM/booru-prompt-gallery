@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Upload, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Upload, Loader2, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 
@@ -36,44 +36,31 @@ export function PromptImportZone({
   const [lastFileName, setLastFileName] = useState<string>("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
-  // Cleanup object URL on unmount to avoid memory leaks
   useEffect(() => {
     return () => {
       if (imagePreview) URL.revokeObjectURL(imagePreview);
     };
   }, [imagePreview]);
 
+  const noteFile = (file: File | undefined, method: "drop" | "file_select") => {
+    if (!file) return;
+    setLastFileName(file.name);
+    if (file.type.startsWith("image/")) setImagePreview(URL.createObjectURL(file));
+    track('import_used', { method, file_type: file.type });
+  };
+
   const handleDrop = async (e: React.DragEvent<HTMLElement>) => {
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      setLastFileName(files[0].name);
-      importFileAsPreview(files[0]);
-      track('import_used', { method: 'drop', file_type: files[0].type });
-    }
+    noteFile(e.dataTransfer.files[0], "drop");
     await onDrop(e);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.currentTarget.files;
-    if (files && files.length > 0) {
-      setLastFileName(files[0].name);
-      importFileAsPreview(files[0]);
-      track('import_used', { method: 'file_select', file_type: files[0].type });
-    }
+    noteFile(e.currentTarget.files?.[0], "file_select");
     onFileInputChange(e);
-  };
-
-  const importFileAsPreview = (file: File) => {
-    // Generate object URL for the uploaded/dragged valid image
-    if (file.type.startsWith("image/")) {
-      const objectUrl = URL.createObjectURL(file);
-      setImagePreview(objectUrl);
-    }
   };
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* SECTION 1: Image Drag & Drop Zone */}
       <div className="space-y-2 flex flex-col border border-border p-3 rounded-xl bg-muted/20">
         <div className="flex items-center justify-between">
           <div>
@@ -94,7 +81,6 @@ export function PromptImportZone({
           />
         </div>
 
-        {/* Error Toast */}
         <AnimatePresence>
           {error && (
             <motion.div
@@ -118,7 +104,6 @@ export function PromptImportZone({
           )}
         </AnimatePresence>
 
-        {/* Drop Zone */}
         <label
           htmlFor="file-input"
           onDragEnter={onDragEnter as React.DragEventHandler<HTMLLabelElement>}
@@ -135,7 +120,6 @@ export function PromptImportZone({
             isLoading && "pointer-events-none opacity-60",
           )}
         >
-          {/* Loading State */}
           <AnimatePresence>
             {isLoading && (
               <motion.div
@@ -161,7 +145,6 @@ export function PromptImportZone({
             )}
           </AnimatePresence>
 
-          {/* Empty State */}
           <AnimatePresence mode="popLayout">
             {!imagePreview && !isLoading && (
               <motion.div
@@ -183,7 +166,6 @@ export function PromptImportZone({
               </motion.div>
             )}
 
-            {/* Success Image Preview State */}
             {imagePreview && !isLoading && (
               <motion.div
                 key="preview"
@@ -199,7 +181,6 @@ export function PromptImportZone({
                   className="absolute inset-0 w-full h-full object-contain rounded-lg opacity-80 group-hover:opacity-40 transition-opacity duration-300"
                 />
                 
-                {/* Hover overlay text */}
                 <div className="relative z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-background/80 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-border pointer-events-none shadow-sm">
                   <Upload className="h-4 w-4 text-success-text" />
                   <span className="text-xs font-semibold text-foreground">
@@ -213,7 +194,6 @@ export function PromptImportZone({
 
       </div>
 
-      {/* SECTION 2: Manual Text Input */}
       <div className="space-y-2 flex flex-col border border-border p-3 rounded-xl bg-muted/20">
         <div>
           <h3 className="text-sm font-semibold text-foreground">

@@ -1,10 +1,8 @@
 import type { KeyboardEvent } from "react"
 
 /**
- * Arrow keys for a group of role="radio" buttons (WAI-ARIA radio group): the
- * arrows move to the previous or next option and select it, wrapping around;
- * Home and End go to the first and last. Pair it with `tabIndex={active ? 0 : -1}`
- * on the options so the group is a single tab stop.
+ * WAI-ARIA radio-group keys: arrows select the previous/next option (wrapping), Home/End the
+ * first/last. Pair with `tabIndex={active ? 0 : -1}` on the options for a single tab stop.
  */
 export function radioGroupKeyDown<T>(
   e: KeyboardEvent<HTMLElement>,

@@ -6,17 +6,12 @@ import { cn } from "@/lib/utils"
 
 interface NoResultsStateProps {
   className?: string;
-  /** Rating filter is "rating:general" (Safe) — clicking the NSFW reason
-   *  switches it to show all content. Omit to render the card as
-   *  informational only (e.g. the extension sidepanel, which has its own
-   *  compact rating control). */
+  /** Safe rating on: the NSFW reason can switch it. Omit for an
+   *  informational card (e.g. the extension sidepanel). */
   isSafeFilterActive?: boolean;
   onToggleRatingFilter?: () => void;
-  /** Number of active blacklist entries — drives the "Blacklisted Tags" copy
-   *  and whether clicking it can do anything (nothing to clear if it's 0). */
   blacklistCount?: number;
   onClearBlacklist?: () => void;
-  /** Refetches the current search — wired to the "Service Busy" reason. */
   onRetry?: () => void;
 }
 
@@ -27,9 +22,7 @@ interface Reason {
   icon: typeof Search
   colorClass: string
   bgClass: string
-  /** Present only for reasons with a real one-click fix. Reasons without
-   *  this (Conflicting Tags, Unknown Tag) stay informational — there's no
-   *  safe automatic fix for a specific mistyped or contradictory tag. */
+  /** Only for reasons with a safe one-click fix. */
   action?: { label: string; onClick: () => void }
 }
 
@@ -124,7 +117,6 @@ export function NoResultsState({
       initial="hidden"
       animate="visible"
     >
-      {/* Header */}
       <motion.div variants={itemVariants} className="mb-10">
         <div className="flex justify-center mb-4">
           <div className="p-4 rounded-full bg-gradient-to-br from-primary/10 to-primary/5 text-primary-text">
@@ -139,8 +131,7 @@ export function NoResultsState({
         </p>
       </motion.div>
 
-      {/* Grid of Reasons */}
-      <motion.div 
+      <motion.div
         variants={itemVariants}
         className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left"
       >

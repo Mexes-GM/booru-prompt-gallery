@@ -30,21 +30,15 @@ interface SiteCornerMenuProps {
 }
 
 /**
- * Replaces the old top site header. Floats in the top-right corner of the
- * page (it scrolls away with the hero, same as the header did): the account
- * button plus one "⋯" menu for everything used rarely — theme, tour replay,
- * feedback and the info/legal links. Branding moved into the hero and update
- * notes into the panel's "Update Notes" tab; card size lives in the mode bar
- * (desktop) and in this menu on mobile.
- *
- * The legal links stay here rather than only in the footer because infinite
- * scroll means almost nobody reaches the footer.
+ * The account button and a "⋯" menu for everything used rarely, in the page's
+ * top-right corner. The legal links are here too because infinite scroll means
+ * almost nobody reaches the footer.
  */
 export function SiteCornerMenu({ scaleValue, setScaleValue, onOpenTour }: SiteCornerMenuProps) {
   const { theme, setTheme } = useTheme()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
-  // The dialog mounts when first needed: opened from this menu, or asked for
-  // by an error toast's "Report" button (it picks that request up on mount).
+  // Mounts when first needed: from this menu, or an error toast's "Report"
+  // button (it picks that request up on mount).
   const { request: feedbackRequest } = useFeedbackPrefill()
   const [feedbackMounted, setFeedbackMounted] = useState(false)
   if ((feedbackOpen || feedbackRequest) && !feedbackMounted) setFeedbackMounted(true)
@@ -53,12 +47,10 @@ export function SiteCornerMenu({ scaleValue, setScaleValue, onOpenTour }: SiteCo
     <div className="absolute right-4 top-3 z-30 flex items-center gap-1 sm:right-6 sm:top-4">
       <UserNav />
 
-      {/* Opening the menu fetches the tour's and the feedback form's code,
-          so "Replay tour" and "Send feedback" open at once. */}
+      {/* Opening the menu fetches the tour's and feedback form's code. */}
       <DropdownMenu onOpenChange={(open) => { if (open) { preloadMainTour(); void loadFeedbackDialog() } }}>
-        {/* No Tooltip wrapper: nesting TooltipTrigger asChild + DropdownMenuTrigger
-            asChild on one <button> triggers a Radix ref loop (React #185, see
-            SENTRY-FULVOUS-ANCHOR-7). The aria-label names the button. */}
+        {/* No Tooltip: TooltipTrigger asChild + DropdownMenuTrigger asChild on one
+            <button> triggers a Radix ref loop (React #185). */}
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="relative focus-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5" aria-label="Settings and information" data-tour="help">
             <MoreHorizontal className="h-5 w-5" />
@@ -122,7 +114,7 @@ export function SiteCornerMenu({ scaleValue, setScaleValue, onOpenTour }: SiteCo
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Always mounted: toastError() "Report" buttons open it pre-filled. */}
+      {/* Stays mounted: toastError() "Report" buttons open it pre-filled. */}
       {feedbackMounted && <FeedbackDialog triggerVariant="none" open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </div>
   )

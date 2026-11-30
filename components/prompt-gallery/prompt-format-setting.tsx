@@ -39,11 +39,7 @@ interface PromptFormatSettingProps {
   variant?: keyof typeof VARIANTS
 }
 
-/**
- * "Prompt format" and "Keep every detail" rows. Same row shape as the
- * switches around them: Customize prompt's Output column ("embedded") or the
- * extension's settings ("compact").
- */
+/** "Prompt format" and "Keep every detail" rows, shaped like the switch rows around them. */
 export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: PromptFormatSettingProps) {
   const { format, fullDetail, setFormat, setFullDetail } = usePromptFormat()
   const resources = useNaturalPromptResources(format !== "tags")
@@ -118,10 +114,7 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
   )
 }
 
-/**
- * Tells the user once when the natural-language formats could not fully
- * load (the cards themselves stay quiet: they fall back on their own).
- */
+/** Tells the user once when the natural-language formats can't fully load (cards fall back quietly). */
 export function NaturalPromptStatus() {
   const { format } = usePromptFormat()
   const { status, phrasesFailed } = useNaturalPromptResources(format !== "tags")

@@ -14,29 +14,12 @@ import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import type { BooruPost } from "@/lib/booru/types"
 
 /**
- * Hero above the search panel: site name (the page's h1 since the top header
- * was removed), a one-line pitch, the supported boorus, the author credit and
- * social links (CivitAI, Tensor.Art, SeaArt).
+ * Hero above the search panel, with a rotating before → after specimen of the
+ * pipeline. Clean, Add & exclude and Weights run derivePostPrompt (the same
+ * function every card uses) on a short sample post, so they show real output.
  *
- * The right column is a small rotating specimen of the real pipeline, one
- * feature per tab: Clean, Add & exclude, Weights, Merge and Pack. Each tab is
- * a single before → after showing only the tokens that matter, plus a one-line
- * caption. Clean / Add & exclude / Weights are computed with derivePostPrompt,
- * the same function every card uses, on a deliberately short sample post, so
- * the hero shows what the app actually produces. Removed tags are struck
- * through; added or weighted tags are highlighted.
- *
- * All examples are stacked in one grid cell so the panel is as tall as the
- * tallest one (no layout shift on rotation). Auto-rotation pauses on
- * hover/focus and is off under prefers-reduced-motion; the tabs always work.
- *
- * Below `sm` the specimen is folded behind a "See what it does" toggle so the
- * search panel fits in the first screen on phones (replays showed it sitting
- * below the fold, under a full screen of hero).
- *
- * Update notes and the Support / GitHub / Mirror buttons live in the folder
- * tabs docked on the search panel's top edge (UpdateNotesTab, PanelLinkTabs);
- * deployment status is reachable from the corner "⋯" menu.
+ * Examples share one grid cell so rotation causes no layout shift. Below `sm`
+ * the specimen folds behind a toggle so the search panel fits the first screen.
  */
 
 type Kind = "drop" | "new" | "up" | "down"
@@ -195,7 +178,6 @@ function Specimen() {
   const [active, setActive] = useState(0)
   const [paused, setPaused] = useState(false)
   const [userPaused, setUserPaused] = useState(false)
-  // A layer over the gallery (the pack builder) pauses the rotation while it is open.
   const galleryPaused = useGalleryPaused()
 
   useEffect(() => {
@@ -298,9 +280,8 @@ export function GalleryHero() {
           />
         </button>
         <div id={specimenId} className={cn(specimenOpen ? "mt-2 block" : "hidden", "sm:mt-0 sm:block")}>
-          {/* Remount on toggle: while folded it keeps rotating unseen, so opening
-              it landed mid-cycle and it switched tabs seconds later. Only the
-              phone toggle changes this key; on sm+ it never remounts. */}
+          {/* Remount on toggle: folded, it keeps rotating unseen and would open
+              mid-cycle. Only the phone toggle changes this key. */}
           <Specimen key={specimenOpen ? "open" : "folded"} />
         </div>
       </div>

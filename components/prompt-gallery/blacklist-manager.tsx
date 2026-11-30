@@ -18,22 +18,19 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Label } from "@/components/ui/label"
+import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 
 interface BlacklistManagerProps {
   blacklist: string[]
   onAdd: (tag: string) => void
   onRemove: (tag: string) => void
   onReset: () => void
-  /** Extra classes for the trigger button. Used by the extension sidepanel
-   *  to match its compact toolbar sizing; the main web app's search-bar
-   *  doesn't need it and omits it. */
+  /** Extra classes for the trigger button. */
   className?: string
-  /** "attached" (default) is the icon + label + count button docked to a
-   *  search input; "edit" is a plain "Edit" button for a settings row. */
+  /** "attached": icon + label + count docked to a search input; "edit": plain button for a settings row. */
   triggerVariant?: "attached" | "edit"
 }
 
-// --- Animation Variants ---
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
@@ -69,20 +66,10 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
   const [isOpen, setIsOpen] = useState(false)
 
   const handleAdd = () => {
-    const tags = inputValue
-      .split(',')
-      .map(tag => tag.trim())
-      .filter(tag => tag.length > 0)
-    
+    const tags = splitCommaSeparatedTags(inputValue)
     if (tags.length > 0) {
       tags.forEach(tag => onAdd(tag))
       setInputValue("")
-    }
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleAdd()
     }
   }
 
@@ -96,9 +83,8 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
         </DialogTrigger>
       ) : (
       <Tooltip>
-        {/* Tooltip anchors to a span wrapper, NOT the same node as DialogTrigger.
-            Nesting two `asChild` triggers on one element composes 3 refs and triggers a
-            Radix setState-on-ref-detach loop (React #185). See SENTRY-FULVOUS-ANCHOR-7/S. */}
+        {/* Tooltip anchors to a span, not the DialogTrigger node: two `asChild` triggers on one
+            element cause a Radix setState-on-ref-detach loop (React #185). */}
         <TooltipTrigger asChild>
           <span className="inline-flex">
             <DialogTrigger asChild>
@@ -124,7 +110,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
 
       <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden gap-0 border-0 shadow-2xl bg-background/95 backdrop-blur-md">
         <div className="relative flex flex-col h-full">
-          {/* Decorative Header Background */}
           <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-destructive/5 to-transparent pointer-events-none" />
 
           <DialogHeader className="p-6 pb-4 z-10">
@@ -138,7 +123,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               Posts with these tags are hidden from your results.
             </DialogDescription>
             
-            {/* Info Section */}
             <div className="mt-4 p-3 rounded-lg bg-info/5 border border-info-border flex gap-3">
               <Info className="w-4 h-4 text-info-text mt-0.5 flex-shrink-0" />
               <div className="text-xs text-info-text space-y-1">
@@ -147,7 +131,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               </div>
             </div>
             
-            {/* Warning if many tags are blocked */}
             {blacklist.length > 8 && (
               <div className="mt-3 p-3 rounded-lg bg-warning/5 border border-warning-border flex gap-3">
                 <AlertCircle className="w-4 h-4 text-warning-text mt-0.5 flex-shrink-0" />
@@ -165,7 +148,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
             animate="visible"
             className="p-6 pt-4 space-y-6 z-10"
           >
-            {/* Input Section */}
             <motion.div variants={itemVariants} className="space-y-3">
               <Label htmlFor="blacklist-input" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground ml-1">
                 Add tags
@@ -176,7 +158,9 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                   placeholder="Tags, separated by commas"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={handleKeyDown}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleAdd()
+                  }}
                   className={cn(
                     "pr-12 h-11 bg-secondary/30 focus:bg-background transition-[background-color,border-color,box-shadow] duration-200",
                     "border-transparent focus:border-destructive/30 focus:ring-4 focus:ring-destructive/5",
@@ -195,7 +179,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               </div>
             </motion.div>
 
-            {/* Tags Display Section */}
             <motion.div variants={itemVariants} className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
@@ -268,7 +251,6 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               </div>
             </motion.div>
 
-            {/* Footer Done Button */}
             <motion.div variants={itemVariants} className="pt-2">
               <Button
                 type="button"

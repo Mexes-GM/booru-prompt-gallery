@@ -8,28 +8,22 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Globe, ExternalLink, ShieldAlert } from "lucide-react"
 import { GithubIcon } from "@/components/icons/brand-icons"
 
 /**
- * Full-screen pause curtain for the Vercel deployment.
- *
- * Rendered server-side as a static page. It does NOT import any client hooks,
- * gallery components, or Supabase clients, so it stops Fluid CPU usage on "/".
+ * Full-screen pause curtain for the Vercel deployment. A static server page: it must not import
+ * client hooks, gallery components or Supabase clients, so "/" uses no Fluid CPU.
  */
 export function VercelPauseCurtain() {
   return (
     <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background p-4 sm:p-8">
-      {/* Subtle theme-aware background glow */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background" />
       
-      {/* Decorative ambient elements */}
       <div className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[300px] w-[600px] -translate-x-1/2 rounded-full bg-primary/20 opacity-20 blur-[100px]" />
       <div className="pointer-events-none absolute bottom-0 left-0 -z-10 h-[300px] w-[300px] rounded-full bg-primary/10 opacity-20 blur-[100px]" />
 
       <div className="relative z-10 w-full max-w-lg">
-        {/* Site branding */}
         <div className="mb-8 text-center space-y-2">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20 mb-2">
             <ShieldAlert className="h-6 w-6 text-primary-text" />
@@ -40,7 +34,6 @@ export function VercelPauseCurtain() {
         </div>
 
         <Card className="relative overflow-hidden border border-border/40 shadow-2xl glass-effect rounded-2xl">
-          {/* Subtle top border highlight */}
           <div className="absolute left-0 top-0 h-[1px] w-full bg-gradient-to-r from-transparent via-primary/50 to-transparent opacity-50" />
 
           <CardHeader className="pb-4 pt-6">
