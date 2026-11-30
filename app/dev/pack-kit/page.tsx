@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-// Vista previa de los componentes de components/prompt-gallery/pack. Solo en desarrollo.
+// Dev-only preview of the components/prompt-gallery/pack components.
 export default function PackKitPage() {
   if (process.env.NODE_ENV === "production") notFound()
   return <PackKitPreview />

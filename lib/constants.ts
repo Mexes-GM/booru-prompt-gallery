@@ -1,6 +1,3 @@
-// Centralized constants for the Booru Prompt Gallery application
-
-// Provider base URLs
 export const PROVIDER_URLS = {
   DANBOORU: 'https://danbooru.donmai.us',
   AIBOORU: 'https://aibooru.online',
@@ -12,7 +9,6 @@ export const PROVIDER_URLS = {
   GELBOORU: 'https://gelbooru.com',
 } as const
 
-// Provider post URL patterns
 const PROVIDER_POST_URLS = {
   DANBOORU: (id: number | string) => `${PROVIDER_URLS.DANBOORU}/posts/${id}`,
   AIBOORU: (id: number | string) => `${PROVIDER_URLS.AIBOORU}/posts/${id}`,
@@ -22,9 +18,7 @@ const PROVIDER_POST_URLS = {
   GELBOORU: (id: number | string) => `${PROVIDER_URLS.GELBOORU}/index.php?page=post&s=view&id=${id}`,
 } as const
 
-// Builds the "view original post" URL for a post. The provider is the source of
-// truth; `isAiPost` (ai_metadata presence) is only a fallback for Danbooru-shaped
-// posts that actually live on Aibooru. Shared by the web card and the Pocket card.
+// `isAiPost` (ai_metadata present) only matters for Danbooru-shaped posts that live on Aibooru.
 export function getPostUrl(provider: string, id: number | string, isAiPost = false): string {
   switch (provider) {
     case 'aibooru': return PROVIDER_POST_URLS.AIBOORU(id)
@@ -37,7 +31,6 @@ export function getPostUrl(provider: string, id: number | string, isAiPost = fal
   }
 }
 
-// Builds an external URL to browse posts tagged with a specific tag on the provider's website
 export function getProviderSearchUrl(provider: string, tag: string): string {
   const encoded = encodeURIComponent(tag)
   switch (provider.toLowerCase()) {
@@ -58,13 +51,8 @@ export function getProviderSearchUrl(provider: string, tag: string): string {
   }
 }
 
-// Builds an external URL to a tag's wiki page on the provider's website — the
-// human-written definition/description of what the tag means, as opposed to
-// getProviderSearchUrl (which browses posts carrying the tag). Useful for
-// disambiguating an unfamiliar tag before classifying it.
 export function getProviderWikiUrl(provider: string, tag: string): string {
-  // Wiki page paths use underscores (Danbooru/Gelbooru/e621 wiki slugs mirror
-  // the tag's underscore form), unlike the query-string search URLs above.
+  // Wiki slugs use underscores, unlike the search URLs above.
   const slug = encodeURIComponent(tag.trim().replace(/\s+/g, '_'))
   switch (provider.toLowerCase()) {
     case 'danbooru':
@@ -72,8 +60,7 @@ export function getProviderWikiUrl(provider: string, tag: string): string {
     case 'aibooru':
       return `${PROVIDER_URLS.AIBOORU}/wiki_pages/${slug}`
     case 'rule34':
-      // Rule34 has no first-party wiki; Gelbooru's wiki is the closest common
-      // reference for the same tag vocabulary across gelbooru-engine boorus.
+      // Rule34 has no wiki; Gelbooru's shares its tag vocabulary.
       return `${PROVIDER_URLS.GELBOORU}/index.php?page=wiki&s=view&title=${slug}`
     case 'e621':
       return `${PROVIDER_URLS.E621}/wiki_pages/${slug}`
@@ -86,15 +73,13 @@ export function getProviderWikiUrl(provider: string, tag: string): string {
   }
 }
 
-// Centralized outbound identity for every booru request. Danbooru asks API
-// clients for a descriptive User-Agent and e621 requires a way to contact the
-// operator (browsers cannot set User-Agent, so direct e621 calls send it as the
-// `_client` param instead). Mirror of workers/booru-image-proxy/src/lib/constants.ts.
+// Outbound identity for every booru request (the Worker imports it too): Danbooru
+// asks for a descriptive User-Agent and e621 requires a contact. Browsers cannot
+// set User-Agent, so direct e621 calls send it as the `_client` param.
 export const APP_CONTACT_URL = 'https://booru-prompt-gallery.com'
 export const USER_AGENT = `Boorugallery/10.0 (+${APP_CONTACT_URL})`
 
-// Danbooru-specific User-Agent — identifies the Danbooru account so admins can contact us.
-// Set DANBOORU_USERNAME env var to include your account name in the User-Agent.
+// Names the Danbooru account (DANBOORU_USERNAME) so its admins can reach us.
 export function getDanbooruUserAgent(): string {
   const username = process.env.DANBOORU_USERNAME
   return username
@@ -119,9 +104,8 @@ export function danbooruApiHeaders(): Record<string, string> {
   return headers
 }
 
-// Image/file CDN hosts the download proxy may fetch — never API/site hosts, so
-// the proxy cannot be used to read provider API pages. Mirror of the Worker's
-// isAllowedImageHost (workers/booru-image-proxy/src/lib/constants.ts).
+// CDN hosts the image and download proxies may fetch, never API/site hosts, so
+// neither can read provider API pages. Shared with the Worker.
 const IMAGE_HOSTS = new Set([
   'cdn.donmai.us',
   'cdn.aibooru.download',
@@ -147,7 +131,6 @@ export function isMediaContentType(contentType: string | null): boolean {
   return type.startsWith('image/') || type.startsWith('video/')
 }
 
-// Provider referer URLs (for API requests)
 export const PROVIDER_REFERERS: Record<string, string> = {
   DANBOORU: `${PROVIDER_URLS.DANBOORU}/`,
   AIBOORU: `${PROVIDER_URLS.AIBOORU}/`,
@@ -157,10 +140,8 @@ export const PROVIDER_REFERERS: Record<string, string> = {
   GELBOORU: `${PROVIDER_URLS.GELBOORU}/`,
 }
 
-// Default blacklist tags
 export const DEFAULT_BLACKLIST = ['guro', 'scat'] as const
 
-// Support and social URLs
 export const SOCIAL_URLS = {
   CIVITAI_PROFILE: 'https://civitai.com/user/Mexes',
   CIVITAI_ARTICLE: 'https://civitai.com/articles/17747',
@@ -169,6 +150,5 @@ export const SOCIAL_URLS = {
   BUY_ME_A_COFFEE: 'https://buymeacoffee.com/Mexes',
   GITHUB: 'https://github.com/Mexes-GM/booru-prompt-gallery',
   NETLIFY: 'https://booru-prompt-gallery.netlify.app',
-  // Primary Vercel deployment (default vercel.app domain — always resolvable).
   VERCEL: 'https://booru-prompt-gallery.vercel.app',
 } as const

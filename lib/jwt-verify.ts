@@ -1,15 +1,6 @@
-// ---------------------------------------------------------------------------
-// Local Supabase access-token verification (Web Crypto, no dependencies).
-//
-// Supports both signing schemes a Supabase project can use:
-//  - Legacy shared secret (HS256) — verified with SUPABASE_JWT_SECRET.
-//  - Asymmetric signing keys (ES256 / RS256) — verified against the project's
-//    public JWKS (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), fetched once
-//    and cached in module scope.
-// Dependency-free: the Cloudflare Worker imports this file too.
-//
-// Returns the token's `sub` (user id) or null. Never throws.
-// ---------------------------------------------------------------------------
+// Local Supabase access-token verification with Web Crypto: HS256 with
+// SUPABASE_JWT_SECRET, or ES256/RS256 against the project's JWKS (cached in
+// module scope). Dependency-free: the Cloudflare Worker imports this file too.
 
 interface JwtHeader { alg?: string; kid?: string }
 interface JwtPayload { sub?: string; exp?: number }
@@ -66,10 +57,7 @@ async function verifyAsymmetric(
   return false
 }
 
-/**
- * Verify a Supabase access token and return its `sub`, or null.
- * `hsSecret` enables HS256; `supabaseUrl` enables ES256/RS256 via JWKS.
- */
+/** The token's `sub`, or null; never throws. `hsSecret` enables HS256, `supabaseUrl` ES256/RS256. */
 export async function verifySupabaseJwt(
   jwt: string,
   opts: { hsSecret?: string; supabaseUrl?: string }
