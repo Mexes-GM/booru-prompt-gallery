@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * The card in one line, for when it is folded away (on a phone, or after
- * generating): "Tifa Lockhart · bikini · princess carry · with 1 boy". The whole
- * line is the button that opens the card again.
- */
+/** The card in one line while it is folded away; the whole line opens it again. */
 import { memo } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -52,10 +48,7 @@ interface PackPreviewProps {
   className?: string
 }
 
-/**
- * The card in one line again, but only to read: on a wide window, before the first prompts, it
- * heads the prompts' column (the card itself is open beside it) and says where they will show.
- */
+/** The card in one line, to read: on a wide window it heads the prompts' column before the first prompts. */
 export const PackPreview = memo(function PackPreview({ parts, count, className }: PackPreviewProps) {
   return (
     <section aria-label={PREVIEW_TEXT.label} className={cn("space-y-1 pb-1", className)}>

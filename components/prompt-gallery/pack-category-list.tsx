@@ -29,7 +29,7 @@ import { AddTagsField } from "./add-tags-field"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { Stepper } from "./count-stepper"
 import { PACK_TOUR_OPEN_PARTS_EVENT } from "./pack-builder-tour"
-import { PackSceneIdeas } from "./pack-scene-ideas"
+import { PackSceneIdeas, previewTags } from "./pack-scene-ideas"
 import type { SceneIdeaControls } from "@/hooks/use-pack-mode"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 
@@ -162,12 +162,6 @@ export function PinnedConflicts({ lines }: { lines: readonly string[] }) {
 }
 
 export { Stepper as PackStepper }
-
-/** Up to `max` tags joined, with "+N" for the rest. */
-export function previewTags(tags: readonly string[], max = 3): string {
-  const shown = tags.slice(0, max).join(", ")
-  return tags.length > max ? `${shown} +${tags.length - max}` : shown
-}
 
 function RowLabel({ pt = "pt-1", children }: { pt?: string; children: React.ReactNode }) {
   return <span className={`w-14 flex-shrink-0 ${pt} text-xs font-medium text-muted-foreground`}>{children}</span>
@@ -333,16 +327,16 @@ const CategoryRow = memo(function CategoryRow({
   const pinnedHere = [...kept, ...added.filter((tag) => !chips?.dashed.has(tag))]
   const summary =
     state === "off"
-      ? pinnedHere.length > 0 ? `Left out, except pinned ${previewTags(pinnedHere)}` : "Left out"
+      ? pinnedHere.length > 0 ? `Left out, except pinned ${previewTags(pinnedHere, 3)}` : "Left out"
       : state === "keep"
         ? kept.length > 0
-          ? previewTags(kept)
+          ? previewTags(kept, 3)
           : "Nothing to keep on the base"
         : poolValues.length === 0
           ? isCollecting
             ? "Collecting tags…"
             : "No tags found yet"
-          : `${kept.length > 0 ? `Always ${previewTags(kept)} · ` : ""}${poolValues.length} ${poolValues.length === 1 ? unit : units} · ${picks} per prompt`
+          : `${kept.length > 0 ? `Always ${previewTags(kept, 3)} · ` : ""}${poolValues.length} ${poolValues.length === 1 ? unit : units} · ${picks} per prompt`
   const summaryExtra = customizedSlots > 0 ? ` · ${customizedSlots} ${customizedSlots === 1 ? "part" : "parts"} changed` : ""
 
   // Commas separate tags, except in full sets, where they make one set.

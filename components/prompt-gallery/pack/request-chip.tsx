@@ -1,23 +1,10 @@
 "use client"
 
 /**
- * One thing the card asks for, as a chip.
- *
- * - `request`: in every prompt. Remove takes it off.
- * - `never`: in no prompt. Marked with a ban icon, not only by colour.
- * - `trait`: part of a character's usual look. Removing it strikes it through and
- *   keeps it on the card, so it can be put back. A trait Wearing replaces is struck
- *   through too, with no action: it comes back when Wearing is empty again.
- * - `offered`: something the card suggests. The whole chip is one button that adds it;
- *   its detail wraps to a second line rather than being cut.
- *
- * A Wearing or Where request carries its mode in front of the label: "Any" (each prompt has a
- * different kind of it) or "Exactly" (this tag in every prompt); one click switches it.
- * A chip that doesn't apply now (`inactive`) is struck through and says why; it can still go.
- *
- * Any chip can carry a conflict note: a warning icon, with the note as its name and tooltip.
- * Remove and Restore carry `data-chip-action`, so the row can move focus to a
- * neighbour when a chip goes away.
+ * One thing the card asks for, as a chip: a `request`, a `never` (marked with an icon, not only by
+ * colour), a character's usual-look `trait` (removed traits stay struck through so they can be put
+ * back) or an `offered` suggestion (the whole chip adds it). Remove and Restore carry
+ * `data-chip-action`, so the row can move focus to a neighbour when a chip goes away.
  */
 import { memo } from "react"
 import { AlertTriangle, Ban, Plus, Repeat2, RotateCcw, X } from "lucide-react"

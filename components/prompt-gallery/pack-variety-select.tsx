@@ -1,13 +1,6 @@
 "use client"
 
-/**
- * Pack Mode's "Variety" control (design spec §5) — 5 levels mapped to presets
- * the engine already understands (see lib/pack/variety-presets.ts), as a
- * compact select next to Generate. Reads as "Custom" once a manual per-category
- * edit has diverged axis modes/min-counts from any preset; picking a level from
- * there re-applies a preset and discards those manual values
- * (usePackMode.setVarietyLevel does the discarding).
- */
+/** The classic builder's Variety presets; reads "Custom" once a manual edit has left every preset. */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { VARIETY_LABELS, type VarietyLevel, type VarietySetting } from "@/lib/pack/variety-presets"
 

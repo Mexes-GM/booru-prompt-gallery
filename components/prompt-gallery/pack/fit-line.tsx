@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * One sentence on how well the scenes fit the card: how many there are and what
- * could not be met. A polite live region that speaks only when the situation
- * changes, not on every count while scenes are still coming in.
- */
+/** How well the scenes fit the card; its live region speaks only when the situation changes, not on every count. */
 import { memo } from "react"
 import { AlertTriangle, Check, ChevronDown, Hourglass, Info, Pause, Repeat2, RotateCcw, Search, Shuffle } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -43,17 +39,11 @@ interface FitLineProps {
   announce?: boolean
   /** For a short pack that more pictures could fill: the offer of sensitive pictures on its line. */
   onIncludeSensitive?: () => void
-  /**
-   * What the scenes were found in, after the sentence ("from 240 posts on Danbooru so far"),
-   * with "Find more scenes" while the site has more. Read in place, not announced.
-   */
+  /** "from 240 posts on Danbooru so far", with "Find more scenes" while the site has more. Not announced. */
   loaded?: { text: string; onFindMore?: () => void }
   /** The toggle that shows what the pack searches (the panel is the caller's, `controls` its id). */
   searches?: { open: boolean; onToggle: () => void; controls: string }
-  /**
-   * Scenes a saved pack left out, which the builder no longer shows one by one: one action
-   * puts them all back.
-   */
+  /** Scenes a saved pack left out: one action puts them all back. */
   putBack?: { count: number; onPutBack: () => void }
   /** The first line, a step larger. */
   lead?: boolean

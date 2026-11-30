@@ -1,9 +1,6 @@
 "use client"
 
-/**
- * Before there is a character: a line saying where to start, a slot for the
- * character search, and a few example cards that fill the pack in one tap.
- */
+/** Before there is a character: a few example cards that fill the pack in one tap. */
 import { memo, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 

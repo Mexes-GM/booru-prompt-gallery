@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * What the pack searches, opened from the fit line: one row per search of the source
- * plan (whose posts, the tags as the site gets them, the posts it has brought), where
- * each character's look comes from, the ratings, any tag the site's limit left out, and
- * the rule that only Doing is searched.
- */
+/** What the pack searches, opened from the fit line. */
 import { memo } from "react"
 import type { PackSourceProgress } from "@/hooks/use-pack-sources"
 import type { SourcePlan } from "@/lib/pack/source-plan"
@@ -83,7 +78,6 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
       <p className="text-muted-foreground">{ratingsSentence(plan.ratings)}</p>
       {leftOut && <p className="text-warning-text">{leftOut}</p>}
       <p className="text-muted-foreground">{SEARCH_RULE}</p>
-      {/* Room for what happens next: posts found → scenes that fit, with the reasons. */}
     </div>
   )
 })

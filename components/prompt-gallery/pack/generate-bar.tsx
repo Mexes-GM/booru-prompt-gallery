@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * Generating and handling the results: how many prompts (a number field with
- * steps, 1 to 100), the Generate button, and above the results the format and
- * Copy all, which confirms the copy where it happened; in ComfyUI mode, Send all
- * beside it, which counts the prompts as they go.
- */
+/** How many prompts and Generate; above the results, the format, Copy all and Send all. */
 import { memo, useId, useState, type ReactNode } from "react"
 import { AlertTriangle, Check, ChevronDown, Copy, Info, Minus, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -181,9 +176,9 @@ interface ResultsToolbarProps<F extends string> {
   onCopyAll: () => Promise<boolean> | boolean
   /** Said after a copy that worked, when what was copied isn't the whole, current pack. */
   copyNote?: string
-  /** "Add size as [WIDTHxHEIGHT]": a menu beside Copy all; Copy all says when the size goes with the prompts. */
+  /** "Add size as [WIDTHxHEIGHT]", in a menu beside Copy all. */
   withSize?: { value: boolean; onChange: (value: boolean) => void }
-  /** ComfyUI mode: Send all, before Copy all. Without it, no Send all. */
+  /** Without it, no Send all. */
   send?: { state: SendAllState; onSendAll: () => void }
   /** Extra controls on the right. */
   children?: ReactNode
@@ -298,10 +293,7 @@ function ResultsToolbarInner<F extends string>({
   )
 }
 
-/**
- * Send all: queues every prompt in ComfyUI, one after another. The button counts them as
- * they go and says how it ended; each row shows its own job.
- */
+/** Queues every prompt in ComfyUI, one after another, counting them as they go; each row shows its job. */
 function SendAllButton({ count, state, onSendAll }: { count: number; state: SendAllState; onSendAll: () => void }) {
   const busy = state.kind === "sending"
   const allSent = state.kind === "ended" && state.sent === state.total

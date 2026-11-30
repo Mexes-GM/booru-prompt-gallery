@@ -1,14 +1,8 @@
 "use client"
 
 /**
- * "Scene ideas" in Pack Builder: in Scenes under Scenery › Pick a scene, in Classic
- * inside the Scenery category row. A searchable list of named scenes,
- * this month's first, the rest by category, each title once at the highest level
- * the pack's content rating allows (lib/pack/scene-ideas.ts). Added scenes show
- * under the button, each with its own chips: the scene's own tags pinned, the ones
- * that often come with it dashed, any of them removable. Select a chip to switch
- * it; the X next to a title takes the whole scene back. Everything goes by id:
- * several entries can share a title.
+ * "Scene ideas" in the classic builder: a searchable list of named scenes, each added one with its
+ * own chips. Everything goes by id: several entries can share a title.
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, CalendarDays, Check, Lightbulb, Pin, RotateCcw, X } from "lucide-react"
@@ -31,7 +25,7 @@ import {
 } from "@/lib/pack/scene-ideas"
 
 /** Up to `max` tags joined, with "+N" for the rest. */
-function previewTags(tags: readonly string[], max = 4): string {
+export function previewTags(tags: readonly string[], max: number): string {
   const shown = tags.slice(0, max).join(", ")
   return tags.length > max ? `${shown} +${tags.length - max}` : shown
 }
@@ -170,7 +164,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
                                 {group.key === "season" && <CalendarDays className="w-3.5 h-3.5 flex-shrink-0 text-mode-pack-text" aria-label="In season" />}
                                 {isAdded && <span className="sr-only">(added, select to remove)</span>}
                               </span>
-                              <span className="block truncate font-mono text-xs text-muted-foreground">{previewTags(idea.tags)}</span>
+                              <span className="block truncate font-mono text-xs text-muted-foreground">{previewTags(idea.tags, 4)}</span>
                               {via.length > 0 && (
                                 <span className="block truncate text-xs text-muted-foreground">
                                   Often with <span className="font-mono">{via.join(", ")}</span>

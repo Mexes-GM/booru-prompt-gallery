@@ -16,9 +16,9 @@ import { outfitTags } from "@/lib/pack/character-outfits"
 import type { SceneIdeaControls } from "@/hooks/use-pack-mode"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
-import { PackSceneIdeas } from "./pack-scene-ideas"
+import { PackSceneIdeas, previewTags } from "./pack-scene-ideas"
 import { AddTagsField } from "./add-tags-field"
-import { PinnedConflicts, pinnedConflictLines, previewTags } from "./pack-category-list"
+import { PinnedConflicts, pinnedConflictLines } from "./pack-category-list"
 import { radioGroupKeyDown } from "./radio-keys"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

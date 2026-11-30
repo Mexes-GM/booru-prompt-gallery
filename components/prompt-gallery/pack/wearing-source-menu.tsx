@@ -1,14 +1,6 @@
 "use client"
 
-/**
- * Wearing's two menus.
- *
- * - WearingSourceMenu: what the pack wears while Wearing has no chips (each scene's own outfit,
- *   the character's usual one, or one of their official outfits). It sits at the end of the empty
- *   field, whose placeholder reads the current choice, and goes away once Wearing has a chip.
- * - OutfitDetailMenu: how much of each library outfit goes in a prompt (main pieces or the full
- *   outfit). Shown only while Wearing has a library style chip.
- */
+/** Wearing's two menus: what the pack wears while Wearing is empty, and how much of each library outfit goes in. */
 import { memo } from "react"
 import { ChevronDown } from "lucide-react"
 import {
@@ -99,7 +91,7 @@ interface OutfitDetailMenuProps {
   className?: string
 }
 
-/** "Main pieces ▾" beside Wearing while it has a library style: the detail of every library outfit in the pack. */
+/** "Main pieces ▾" beside Wearing while it has a library style. */
 export const OutfitDetailMenu = memo(function OutfitDetailMenu({ value, onChange, className }: OutfitDetailMenuProps) {
   const current = OUTFIT_DETAIL_TEXT.options.find((o) => o.value === value) ?? OUTFIT_DETAIL_TEXT.options[0]
   return (
