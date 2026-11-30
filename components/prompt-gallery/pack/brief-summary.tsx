@@ -10,7 +10,7 @@ import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PREVIEW_TEXT } from "./pack-text"
 
-export interface BriefSummaryProps {
+interface BriefSummaryProps {
   /** The parts of the line, in order; see briefSummaryParts. */
   parts: readonly string[]
   onExpand: () => void
@@ -44,7 +44,7 @@ export const BriefSummary = memo(function BriefSummary({ parts, onExpand, expand
   )
 })
 
-export interface PackPreviewProps {
+interface PackPreviewProps {
   /** The parts of the line, in order; see briefSummaryParts. */
   parts: readonly string[]
   /** Prompts Generate will make. */

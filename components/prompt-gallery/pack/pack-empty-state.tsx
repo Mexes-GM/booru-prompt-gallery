@@ -13,7 +13,7 @@ export interface ExampleBrief {
   parts: readonly string[]
 }
 
-export interface PackEmptyStateProps {
+interface PackEmptyStateProps {
   examples: readonly ExampleBrief[]
   /** The line above the examples. */
   heading?: string

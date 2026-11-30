@@ -1,31 +1,16 @@
-/**
- * What the pack searches, in plain words: one line per search of the source plan
- * (whose posts it looks for), the ratings, the tags a site's limit left out, and a
- * search that found nothing. Pure, so the wording is tested.
- */
+/** What the pack searches, in plain words. Pure, so the wording is tested. */
 import type { SceneSearch, SourcePlan } from "@/lib/pack/source-plan"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
-import { showTag } from "./slots"
+import { peopleWords, plural, showTag } from "./slots"
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const listNames = (names: readonly string[]) =>
+  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 
-/** "2 girls and 1 boy". */
-export function peopleWords(people: PackPeople): string {
-  const parts = [
-    people.girls > 0 ? plural(people.girls, "girl", "girls") : null,
-    people.boys > 0 ? plural(people.boys, "boy", "boys") : null,
-  ].filter(Boolean)
-  return parts.join(" and ")
-}
-
-const listWords = (tags: readonly string[]) =>
-  tags.length <= 1 ? tags.map(showTag).join("") : `${tags.slice(0, -1).map(showTag).join(", ")} and ${showTag(tags[tags.length - 1])}`
+const listWords = (tags: readonly string[]) => listNames(tags.map(showTag))
 
 /**
- * Whose posts a search looks for: "Sui-Feng doing double penetration", "Sui-Feng alone" (their own
- * search with "solo"), "Sui-Feng, alone or with others" (by name only), "Anyone doing double
- * penetration", "Anyone doing sitting, with 1 girl and 1 boy", "Pictures with 2 girls", "Your
- * gallery search". `character` is the name the card shows.
+ * Whose posts a search looks for: "Sui-Feng doing double penetration", "Sui-Feng alone",
+ * "Anyone doing sitting, with 1 girl and 1 boy". `character` is the name the card shows.
  */
 export function searchDescription(
   search: Pick<SceneSearch, "kind" | "poses"> & { tags?: readonly string[]; people?: PackPeople; concept?: SceneSearch["concept"]; everyone?: true },
@@ -46,7 +31,7 @@ export function searchDescription(
       return "Your gallery search"
     case "theme":
     case "anchor":
-      // One character per prompt with clothes or a place asked for: the search is of them.
+      // One character per prompt with clothes or a place asked for.
       if (!doing && search.concept) return `${donorDescription(search.concept.role, search.concept.tags)}${withPeople}`
       // One per prompt with many characters: the one search all their scenes come from.
       if (!doing && search.everyone) return search.tags?.includes("solo") ? "Anyone alone, for every character" : `Anyone${withPeople}, for every character`
@@ -86,10 +71,8 @@ export function leftOutSentence(leftOut: SourcePlan["leftOut"], site: string, li
 }
 
 /**
- * The posts a search adds to the pack, and whether it has more: "95 posts, all there are",
- * "240 posts", "12 new of 95 posts" (the rest were already in a search above). The first numbers
- * of the rows add up to the loaded line's. `earlier`: posts of the search a search the pack had
- * before a change loaded, counted in and said: "240 posts (95 found earlier)".
+ * "95 posts, all there are", "12 new of 95 posts" (the rest were in a search above); the rows add
+ * up to the loaded line. `earlier`: posts a search before a change loaded: "240 posts (95 found earlier)".
  */
 export const searchCount = (adds: number, posts: number, ended: boolean, earlier: number = 0): string => {
   const count = posts > adds ? `${adds} new of ${plural(posts, "post", "posts")}` : plural(adds, "post", "posts")
@@ -109,23 +92,13 @@ export const DONOR_ROLE: Record<"wearing" | "where", string> = {
   where: "Only lends a place to the scenes found.",
 }
 
-/**
- * Where a character's look comes from, said under the scene searches: "Tifa Lockhart's look: from
- * their own pictures". Scenes may come from anyone; hair, eyes and body come from the character's
- * own posts.
- */
+/** Scenes may come from anyone; hair, eyes and body come from the character's own posts. */
 export const lookDescription = (character: string) => `${character}'s look: from their own pictures`
 
-/**
- * The characters whose look comes from the app's own data on them, with no search (a pack of one
- * per prompt with many characters): "Looks of Ningguang and Beidou: from what the app already knows
- * about them, no search needed".
- */
+/** Characters whose look comes from the app's own data on them, with no search. */
 export const profileLookDescription = (characters: readonly string[]) =>
   `${characters.length === 1 ? `${characters[0]}'s look` : `Looks of ${listNames(characters)}`}: from what the app already knows about them, no search needed`
 
-const listNames = (names: readonly string[]) =>
-  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 
 /** The tags of a search as the site gets them: "sui-feng double_penetration". */
 export const searchTagsText = (search: Pick<SceneSearch, "tags">) => search.tags.join(" ")

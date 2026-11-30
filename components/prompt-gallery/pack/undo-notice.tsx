@@ -10,7 +10,7 @@ import { X } from "lucide-react"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { cn } from "@/lib/utils"
 
-export interface UndoNoticeProps {
+interface UndoNoticeProps {
   message: string
   onUndo: () => void
   onDismiss?: () => void

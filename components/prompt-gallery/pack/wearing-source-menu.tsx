@@ -35,7 +35,7 @@ import {
 const MENU_LABEL = "text-xs font-medium text-muted-foreground"
 const ITEM = "pointer-coarse:min-h-11"
 
-export interface WearingSourceMenuProps {
+interface WearingSourceMenuProps {
   value: OutfitSource
   onChange: (source: OutfitSource) => void
   /** The character's official outfits, by name. */
@@ -93,7 +93,7 @@ export const WearingSourceMenu = memo(function WearingSourceMenu({
   )
 })
 
-export interface OutfitDetailMenuProps {
+interface OutfitDetailMenuProps {
   value: OutfitDetail
   onChange: (detail: OutfitDetail) => void
   className?: string

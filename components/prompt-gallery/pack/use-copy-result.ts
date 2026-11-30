@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 /** What the last copy did, for a moment: worked, failed, or nothing to say. */
-export type CopyResult = "idle" | "copied" | "failed"
+type CopyResult = "idle" | "copied" | "failed"
 
 /**
  * Like useCopyFeedback, but a failed copy has its own state, held longer so the

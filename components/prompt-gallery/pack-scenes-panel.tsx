@@ -396,7 +396,7 @@ function CharacterBlock({
   )
 }
 
-export interface PackScenesPanelProps {
+interface PackScenesPanelProps {
   scenes: UsePackScenesResult
   settings: ScenePackSettings
   onSettingsChange: (settings: ScenePackSettings) => void

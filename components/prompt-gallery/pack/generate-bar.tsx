@@ -25,7 +25,7 @@ const STEP =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
   "disabled:pointer-events-none disabled:opacity-40"
 
-export interface CountStepperProps {
+interface CountStepperProps {
   value: number
   onChange: (value: number) => void
   label?: string
@@ -33,7 +33,7 @@ export interface CountStepperProps {
 }
 
 /** A number field between minus and plus. Typing is free; the value settles on blur or Enter. */
-export const CountStepper = memo(function CountStepper({ value, onChange, label = "Prompts", disabled }: CountStepperProps) {
+const CountStepper = memo(function CountStepper({ value, onChange, label = "Prompts", disabled }: CountStepperProps) {
   const id = useId()
   const [draft, setDraft] = useState(String(value))
   // A new value from outside (a step button, a preset) replaces whatever was being typed.
@@ -111,7 +111,7 @@ export const CountStepper = memo(function CountStepper({ value, onChange, label 
   )
 })
 
-export interface GenerateBarProps {
+interface GenerateBarProps {
   count: number
   onCountChange: (count: number) => void
   onGenerate: () => void
@@ -171,7 +171,7 @@ export const GenerateBar = memo(function GenerateBar({
   )
 })
 
-export interface ResultsToolbarProps<F extends string> {
+interface ResultsToolbarProps<F extends string> {
   formats: readonly Choice<F>[]
   format: F
   onFormatChange: (format: F) => void

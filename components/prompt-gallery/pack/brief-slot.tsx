@@ -20,7 +20,7 @@ import { TagEntry, type TagEntryProps } from "./tag-entry"
 
 export type SlotEntryProps = Omit<TagEntryProps, "labelledBy" | "describedBy" | "placeholder" | "empty" | "slotId">
 
-export interface BriefSlotProps {
+interface BriefSlotProps {
   slot: SlotId
   /** The row has at least one chip. An empty row shows "Anything" in its field. */
   filled: boolean

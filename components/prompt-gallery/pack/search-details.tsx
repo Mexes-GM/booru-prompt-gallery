@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { showTag } from "./slots"
 import { DONOR_ROLE, SEARCH_RULE, donorDescription, leftOutSentence, lookDescription, noPostsSentence, profileLookDescription, ratingsSentence, searchCount, searchDescription, searchTagsText } from "./search-text"
 
-export interface SearchDetailsProps {
+interface SearchDetailsProps {
   id: string
   plan: SourcePlan
   /** Progress of each search, by id; missing while the searches start. */

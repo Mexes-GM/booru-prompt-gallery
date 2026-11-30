@@ -9,7 +9,7 @@ import { Lightbulb, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TIP_TEXT } from "./pack-text"
 
-export interface PackTipProps {
+interface PackTipProps {
   text: string
   onDismiss: () => void
   className?: string

@@ -26,12 +26,12 @@ import { CATEGORY_CHIP_CLASS } from "../category-chip-styles"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-export type RequestChipVariant = "request" | "never" | "trait" | "offered"
+type RequestChipVariant = "request" | "never" | "trait" | "offered"
 
 /** The colour of a request: its row's prompt category (Wearing, Doing, Where), or plain. */
 export type RequestChipTone = "plain" | "appearance" | "clothing" | "pose" | "scenery"
 
-export interface RequestChipProps {
+interface RequestChipProps {
   label: string
   variant?: RequestChipVariant
   /** For `trait`: taken off the character's look, shown struck through. */

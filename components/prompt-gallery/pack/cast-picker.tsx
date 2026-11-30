@@ -40,7 +40,7 @@ export function useCharacterIndex(enabled = true): CharacterIndex | null {
 }
 
 /** How many the stepper starts at. */
-export const DEFAULT_CAST_COUNT = 6
+const DEFAULT_CAST_COUNT = 6
 
 type SourceKind = "popular" | "series"
 
@@ -74,7 +74,7 @@ const STEP =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
   "disabled:pointer-events-none disabled:opacity-40"
 
-export interface CastPickerFormProps {
+interface CastPickerFormProps {
   /** The pack's site: Rule34 gets its own names for the characters. */
   provider: BooruProvider
   /** Characters already in the pack (any spelling): never picked again. */
@@ -346,7 +346,7 @@ function SeriesField({ index, value, onChange }: { index: CharacterIndex; value:
   )
 }
 
-export interface CastPickerButtonProps extends Omit<CastPickerFormProps, "className"> {
+interface CastPickerButtonProps extends Omit<CastPickerFormProps, "className"> {
   className?: string
 }
 
@@ -397,7 +397,7 @@ const RANDOM_GENDER_CHOICES: Choice<RandomGender>[] = [
   { value: "any", label: T.any },
 ]
 
-export interface RandomCastFormProps {
+interface RandomCastFormProps {
   provider: BooruProvider
   /** The current choice, to change it; null for a new one. */
   value: RandomCast | null
@@ -410,7 +410,7 @@ export interface RandomCastFormProps {
 }
 
 /** Random characters: where they come from and their gender; Use draws one per prompt. */
-export const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit, className }: RandomCastFormProps) {
+const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit, className }: RandomCastFormProps) {
   const index = useCharacterIndex(true)
   const [source, setSource] = useState<SourceKind>(value?.source.kind ?? "popular")
   const [series, setSeries] = useState<SeriesEntry | null>(() => {
@@ -462,7 +462,7 @@ export const RandomCastForm = memo(function RandomCastForm({ provider, value, au
   )
 })
 
-export interface RandomCastButtonProps extends Omit<RandomCastFormProps, "className" | "value"> {
+interface RandomCastButtonProps extends Omit<RandomCastFormProps, "className" | "value"> {
   value?: RandomCast | null
   /** The trigger's text; "Random characters" by default. */
   label?: string

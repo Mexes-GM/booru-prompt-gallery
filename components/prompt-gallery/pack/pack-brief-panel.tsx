@@ -28,7 +28,6 @@ import { CAST_MODE_TEXT, DEFAULTS_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
-export type { CharacterInfo }
 
 export interface BriefOffer {
   id: string
@@ -40,7 +39,7 @@ export interface BriefOffer {
   onAccept: () => void
 }
 
-export interface PackBriefPanelProps {
+interface PackBriefPanelProps {
   brief: PackBrief
   /** Keyed by character tag. */
   characterInfo?: Readonly<Record<string, CharacterInfo>>
@@ -421,7 +420,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
 })
 
 /** A row's defaults (Never, Style): which of its tags new packs start with, and the row's two actions. */
-export interface RowDefaultsProps {
+interface RowDefaultsProps {
   /** True for a tag of the row that new packs start with. */
   has: (tag: string) => boolean
   /** The row holds exactly the defaults: nothing to offer. */

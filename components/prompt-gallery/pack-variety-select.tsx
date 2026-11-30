@@ -11,7 +11,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { VARIETY_LABELS, type VarietyLevel, type VarietySetting } from "@/lib/pack/variety-presets"
 
-export interface PackVarietySelectProps {
+interface PackVarietySelectProps {
   value: VarietySetting
   onChange: (level: VarietyLevel) => void
 }

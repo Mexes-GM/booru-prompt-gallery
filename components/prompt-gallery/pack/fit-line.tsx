@@ -37,7 +37,7 @@ const TONE: Record<FitState["kind"], { icon: typeof Check; className: string }> 
   "few-variations": { icon: AlertTriangle, className: "text-warning-text" },
 }
 
-export interface FitLineProps {
+interface FitLineProps {
   state: FitState
   /** False when the page has one live region for every line (see fitText's `spoken`). */
   announce?: boolean

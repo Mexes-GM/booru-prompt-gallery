@@ -197,7 +197,7 @@ const STEPS: TourStep[] = [
 ]
 
 /** Pack method the tour describes: the per-category builder (Classic) or real scenes (Scenes). */
-export type PackTourMethod = "classic" | "scenes"
+type PackTourMethod = "classic" | "scenes"
 
 /** The Scenes tour, in the order the panel is used. `castSize`: characters the pack names. */
 function sceneSteps(castSize: number): TourStep[] {
@@ -291,7 +291,7 @@ export function findPackTourTargets(container: HTMLElement | null, method: PackT
   })
 }
 
-export interface PackBuilderTourProps {
+interface PackBuilderTourProps {
   /** The dialog content element the tour is laid out in. */
   containerRef: RefObject<HTMLElement | null>
   /** Targets present when the tour started (findPackTourTargets); other steps are skipped. */

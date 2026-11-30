@@ -71,7 +71,7 @@ function IdeaChip({ chip, onToggle, onRemove }: { chip: SceneIdeaChip; onToggle:
   )
 }
 
-export interface PackSceneIdeasProps {
+interface PackSceneIdeasProps {
   controls: SceneIdeaControls
   /** The pack's content rating: scenes above it aren't offered (nor used, if added before). */
   rating: PackRatingMode | null

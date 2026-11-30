@@ -741,7 +741,7 @@ const CategoryRow = memo(function CategoryRow({
   )
 })
 
-export interface PackCategoryListProps {
+interface PackCategoryListProps {
   categories: readonly TagCategory[]
   categoryStates: Record<TagCategory, PackCategoryState>
   onSetCategoryState: (category: TagCategory, state: PackCategoryState) => void
