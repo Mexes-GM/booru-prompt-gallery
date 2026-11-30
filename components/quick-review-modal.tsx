@@ -45,7 +45,7 @@ import { useQuickReviewQueue } from "@/hooks/use-quick-review-queue"
 interface QuickReviewModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Called whenever a decision lands, so the underlying table can be refreshed. */
+  /** Lets the underlying table refresh. */
   onDecision?: () => void
 }
 
@@ -66,10 +66,14 @@ const CATEGORY_CONFIG: Array<{
 ]
 
 const REFILL_THRESHOLD = 4
-// How long the chosen verdict's color stays visible on the card before the
-// next suggestion replaces it — mirrors GLOW_HOLD_MS in quick-teach-modal.tsx
-// so both "quick" modes feel consistent.
+// How long the verdict's color stays on the card before the next one replaces it.
 const GLOW_HOLD_MS = 100
+
+const VERDICT_OPTIONS: Array<{ verdict: Verdict; label: string; legend: string; key: string; icon: typeof Check; tone: string; hover: string }> = [
+  { verdict: "approved", label: "Approve", legend: "Approve", key: "A", icon: Check, tone: "border-success-border bg-success/5 text-success-text", hover: "hover:border-success hover:bg-success-soft" },
+  { verdict: "rejected", label: "Reject", legend: "Reject", key: "R", icon: X, tone: "border-destructive-border bg-destructive/5 text-destructive-text", hover: "hover:border-destructive hover:bg-destructive-soft" },
+  { verdict: "corrected", label: "Correct", legend: "Correct the category, then approve", key: "C", icon: Wrench, tone: "border-warning-border bg-warning/5 text-warning-text", hover: "hover:border-warning hover:bg-warning-soft" },
+]
 
 interface Decision {
   suggestion: TagSuggestion
@@ -77,16 +81,7 @@ interface Decision {
   correctedCategory?: CorrectableCategory
 }
 
-/**
- * Rapid-fire alternative to the row-by-row actions in `suggestions-table.tsx`.
- * Pulls the full backlog of pending `tag_suggestions` via `useQuickReviewQueue`
- * and lets an admin approve, reject, or correct-then-approve each one with a
- * single click or keyboard shortcut (A/R/C, Skip, Undo) — same interaction
- * shape as the community-facing `QuickTeachModal`, but each decision here is
- * a real, immediate write (approveSuggestion/rejectSuggestion/
- * correctAndApproveSuggestion) rather than a batch submitted at the end,
- * since these mutate live tag categories instead of creating new suggestions.
- */
+/** Each decision here is an immediate write to the live tag categories. */
 export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReviewModalProps) {
   const [phase, setPhase] = useState<Phase>("welcome")
   const [decisions, setDecisions] = useState<Decision[]>([])
@@ -113,7 +108,7 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
   const rejectedCount = decisions.filter(d => d.verdict === "rejected").length
   const correctedCount = decisions.filter(d => d.verdict === "corrected").length
 
-  // Reset all local game state when the modal closes, after the exit animation.
+  // Reset after the exit animation.
   useEffect(() => {
     if (!open) {
       const timer = setTimeout(() => {
@@ -128,7 +123,6 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
     }
   }, [open, reset])
 
-  // Keep the buffer topped up while playing.
   useEffect(() => {
     if (phase === "playing" && remainingInBuffer <= REFILL_THRESHOLD && !isLoading && !isExhausted) {
       refill()
@@ -155,8 +149,6 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
       onDecision?.()
       setFlashVerdict(verdict)
       setIsCorrecting(false)
-      // Hold the color on the card for one beat before it's swapped out, same
-      // timing rationale as GLOW_HOLD_MS in quick-teach-modal.tsx.
       window.setTimeout(() => dequeue(), GLOW_HOLD_MS)
     } catch (err) {
       console.error("[QuickReviewModal] decision failed:", err)
@@ -179,9 +171,7 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
     setDecisions(prev => {
       if (prev.length === 0) return prev
       const last = prev[prev.length - 1]
-      // Put the suggestion back at the front of the queue immediately so it
-      // reappears without waiting on the network, then best-effort revert
-      // the write we made on the server (pending status + restored category).
+      // Requeued at once so it reappears without waiting on the network; the server revert is best-effort.
       requeueFront(last.suggestion)
       void revertSuggestionDecision(last.suggestion.id).catch(err => {
         console.error("[QuickReviewModal] undo revert failed:", err)
@@ -196,7 +186,6 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
     })
   }, [requeueFront, onDecision])
 
-  // --- Keyboard shortcuts ---
   useEffect(() => {
     if (phase !== "playing" || !current || flashVerdict || isActing) return
 
@@ -253,7 +242,6 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [phase, current, flashVerdict, isActing, isCorrecting, runDecision, skip, handleUndo])
 
-  // Clears the flash highlight once the held card has actually been swapped out.
   useEffect(() => {
     if (!flashVerdict) return
     const timer = setTimeout(() => setFlashVerdict(null), GLOW_HOLD_MS)
@@ -307,8 +295,6 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
   )
 }
 
-// --- Welcome Screen ---
-
 function WelcomeScreen({ totalPending, onStart }: { totalPending: number | null; onStart: () => void }) {
   return (
     <QuickFlowWelcomeScreen
@@ -324,21 +310,13 @@ function WelcomeScreen({ totalPending, onStart }: { totalPending: number | null;
       }
       middle={
         <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
-          <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium border-success-border bg-success/5 text-success-text">
-            <Check className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Approve</span>
-            <kbd className="ml-auto text-[10px] font-mono bg-background/70 rounded px-1.5 py-0.5 border">A</kbd>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium border-destructive-border bg-destructive/5 text-destructive-text">
-            <X className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Reject</span>
-            <kbd className="ml-auto text-[10px] font-mono bg-background/70 rounded px-1.5 py-0.5 border">R</kbd>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium border-warning-border bg-warning/5 text-warning-text">
-            <Wrench className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Correct the category, then approve</span>
-            <kbd className="ml-auto text-[10px] font-mono bg-background/70 rounded px-1.5 py-0.5 border">C</kbd>
-          </div>
+          {VERDICT_OPTIONS.map((v) => (
+            <div key={v.verdict} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${v.tone}`}>
+              <v.icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{v.legend}</span>
+              <kbd className="ml-auto text-[10px] font-mono bg-background/70 rounded px-1.5 py-0.5 border">{v.key}</kbd>
+            </div>
+          ))}
         </div>
       }
       onStart={onStart}
@@ -347,8 +325,6 @@ function WelcomeScreen({ totalPending, onStart }: { totalPending: number | null;
     />
   )
 }
-
-// --- Playing Screen ---
 
 interface PlayingScreenProps {
   suggestion: TagSuggestion | null
@@ -408,7 +384,6 @@ function PlayingScreen({
 
   return (
     <div className="flex flex-col h-[80vh] max-h-[640px]">
-      {/* Top bar: progress + finish. */}
       <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
         <div className="flex items-center gap-1.5 text-sm flex-wrap">
           <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
@@ -423,7 +398,6 @@ function PlayingScreen({
         </Button>
       </div>
 
-      {/* Card stage */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6 relative overflow-hidden">
         <span className="sr-only" aria-live="polite" role="status">
           {suggestion
@@ -538,47 +512,23 @@ function PlayingScreen({
 
       {!isCorrecting && (
         <>
-          {/* Verdict buttons */}
           <div className="grid grid-cols-3 gap-2 p-4 pt-2 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!suggestion || isLocked}
-              onClick={onApprove}
-              className="h-14 flex-col gap-1 border-success-border bg-success/5 text-success-text hover:border-success hover:bg-success-soft transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.96]"
-            >
-              <div className="flex items-center gap-1.5">
-                <Check className="w-4 h-4" />
-                <span className="text-sm font-medium">Approve</span>
-              </div>
-              <kbd className="text-[10px] font-mono opacity-60">A</kbd>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!suggestion || isLocked}
-              onClick={onReject}
-              className="h-14 flex-col gap-1 border-destructive-border bg-destructive/5 text-destructive-text hover:border-destructive hover:bg-destructive-soft transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.96]"
-            >
-              <div className="flex items-center gap-1.5">
-                <X className="w-4 h-4" />
-                <span className="text-sm font-medium">Reject</span>
-              </div>
-              <kbd className="text-[10px] font-mono opacity-60">R</kbd>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!suggestion || isLocked}
-              onClick={onStartCorrect}
-              className="h-14 flex-col gap-1 border-warning-border bg-warning/5 text-warning-text hover:border-warning hover:bg-warning-soft transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.96]"
-            >
-              <div className="flex items-center gap-1.5">
-                <Wrench className="w-4 h-4" />
-                <span className="text-sm font-medium">Correct</span>
-              </div>
-              <kbd className="text-[10px] font-mono opacity-60">C</kbd>
-            </Button>
+            {VERDICT_OPTIONS.map((v) => (
+              <Button
+                key={v.verdict}
+                type="button"
+                variant="outline"
+                disabled={!suggestion || isLocked}
+                onClick={{ approved: onApprove, rejected: onReject, corrected: onStartCorrect }[v.verdict]}
+                className={`h-14 flex-col gap-1 ${v.tone} ${v.hover} transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.96]`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <v.icon className="w-4 h-4" />
+                  <span className="text-sm font-medium">{v.label}</span>
+                </div>
+                <kbd className="text-[10px] font-mono opacity-60">{v.key}</kbd>
+              </Button>
+            ))}
           </div>
 
           <div className="flex items-center gap-2 p-4 pt-0 shrink-0">
@@ -598,8 +548,6 @@ function PlayingScreen({
     </div>
   )
 }
-
-// --- Summary Screen ---
 
 function SummaryScreen({
   reviewedCount,
