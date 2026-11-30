@@ -24,7 +24,7 @@ import { ComfyImageViewer } from "./comfyui-image-viewer"
 import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
 import { COMFY_EASE, developProps, iconProps, swapProps, useComfyMotion, type ComfyMotion } from "./comfyui-motion"
 
-export interface ComfyCardJobProps {
+interface ComfyCardJobProps {
   /** The job to show; null while the first send is still on its way. */
   jobId: string | null
   api: ApiWorkflow | null
@@ -596,4 +596,3 @@ function ErrorPanel({ message, onDismiss }: { message: string; onDismiss: () => 
 }
 
 export const ComfyCardJob = memo(ComfyCardJobInner)
-export default ComfyCardJob

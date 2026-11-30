@@ -5,23 +5,13 @@ import { Drawer as DrawerPrimitive } from "vaul"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Bottom drawer (Vaul): same role as a bottom Sheet, but it follows the
- * finger — drag the handle/content down to dismiss (velocity-aware), with
- * rising resistance past the top. Vaul owns the open/close motion (its own
- * iOS drawer curve); under reduced motion the global keyframe cut in
- * app/globals.css makes it appear/disappear without the slide.
- */
+// Vaul owns the open/close motion; reduced motion is handled by the global keyframe cut in app/globals.css.
 const Drawer = ({ shouldScaleBackground = false, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
   <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
 )
 Drawer.displayName = "Drawer"
 
-const DrawerTrigger = DrawerPrimitive.Trigger
-
 const DrawerPortal = DrawerPrimitive.Portal
-
-const DrawerClose = DrawerPrimitive.Close
 
 const DrawerOverlay = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Overlay>,
@@ -49,7 +39,6 @@ const DrawerContent = React.forwardRef<
       )}
       {...props}
     >
-      {/* Grab handle: a real drag target now, not just decoration. */}
       <DrawerPrimitive.Handle className="mt-2 !h-1 !w-10 shrink-0 !rounded-full !bg-border !opacity-100" />
       {children}
     </DrawerPrimitive.Content>
@@ -75,10 +64,6 @@ DrawerDescription.displayName = DrawerPrimitive.Description.displayName
 
 export {
   Drawer,
-  DrawerPortal,
-  DrawerOverlay,
-  DrawerTrigger,
-  DrawerClose,
   DrawerContent,
   DrawerTitle,
   DrawerDescription,

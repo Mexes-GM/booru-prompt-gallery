@@ -656,7 +656,7 @@ function DoneStep({ workflowName, enabled }: { workflowName: string | null; enab
 
 // --- Guide ----------------------------------------------------------------------------
 
-export interface ComfyUISetupWizardProps {
+interface ComfyUISetupWizardProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Why a Send button opened it. The guide already opens on the step that fixes it. */
@@ -866,5 +866,3 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
     </Dialog>
   )
 }
-
-export default ComfyUISetupWizard

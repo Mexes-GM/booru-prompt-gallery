@@ -45,9 +45,9 @@ export const ComfyUIWorkflowViewer = dynamic(loadViewer, {
   ),
 })
 
-export const TEST_PROMPT = "a red apple on a wooden table, soft daylight"
+const TEST_PROMPT = "a red apple on a wooden table, soft daylight"
 
-export function testDescription(workflow: SavedComfyWorkflow | null): string {
+function testDescription(workflow: SavedComfyWorkflow | null): string {
   if (!workflow) return ""
   const small = workflow.roles.width && workflow.roles.height ? " at a small size" : ""
   return workflow.roles.prompt
@@ -57,7 +57,7 @@ export function testDescription(workflow: SavedComfyWorkflow | null): string {
 
 // --- Copy ---------------------------------------------------------------------
 
-export const IMPORT_ERRORS: Record<ImportError, string> = {
+const IMPORT_ERRORS: Record<ImportError, string> = {
   "ui-format": `This file has an editor workflow, which can't be sent as is. ${BRIDGE_PUBLISH_STEP} Or save it with Export (API) and add the .json here.`,
   "no-workflow": "No workflow found in this file. Use a .png saved by ComfyUI or a .json from Export (API).",
   "invalid-json": "This file couldn't be read as a workflow. Save it again from ComfyUI and retry.",
@@ -94,7 +94,7 @@ function refText(workflow: SavedComfyWorkflow, ref: InputRef | null): string | n
 }
 
 /** Saves an import as a workflow. A re-import keeps the user's roles while they still fit. */
-export function toSaved(imported: ImportedWorkflow, objectInfo: ObjectInfo | null, previous?: SavedComfyWorkflow, bridgeId?: string): SavedComfyWorkflow {
+function toSaved(imported: ImportedWorkflow, objectInfo: ObjectInfo | null, previous?: SavedComfyWorkflow, bridgeId?: string): SavedComfyWorkflow {
   const detected = detectRoles(imported.api, objectInfo ?? undefined).roles
   const roles = previous && rolesFit(imported.api, previous.roles) ? previous.roles : detected
   return {

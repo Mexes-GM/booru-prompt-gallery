@@ -25,7 +25,7 @@ function viewForNow(): View {
   return needsSetup(getComfyUISettings()) ? { kind: "setup", fromStart: false } : { kind: "settings" }
 }
 
-export interface ComfyUIDialogProps {
+interface ComfyUIDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   reason?: ComfyPanelReason | null
@@ -95,5 +95,3 @@ export function ComfyUIPanelHost() {
     />
   )
 }
-
-export default ComfyUIPanelHost

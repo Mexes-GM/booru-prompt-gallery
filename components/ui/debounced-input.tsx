@@ -2,7 +2,7 @@ import * as React from "react"
 import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 
-export interface DebouncedInputProps extends Omit<React.ComponentPropsWithoutRef<"input">, "value" | "onChange"> {
+interface DebouncedInputProps extends Omit<React.ComponentPropsWithoutRef<"input">, "value" | "onChange"> {
   value: string
   onChange: (value: string) => void
   debounceTime?: number

@@ -231,7 +231,7 @@ function SetupSteps({
 
 // --- Panel --------------------------------------------------------------------
 
-export interface ComfyUIPanelProps {
+interface ComfyUIPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Why a Send button opened the panel, shown as a hint while it still applies. */
@@ -526,5 +526,3 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
     </Dialog>
   )
 }
-
-export default ComfyUIPanel

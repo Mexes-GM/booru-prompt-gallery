@@ -10,7 +10,7 @@
 // See docs/error-toast-reporting-plan.md (Fase 2).
 import * as React from "react"
 
-export interface PrefilledFeedback {
+interface PrefilledFeedback {
   type: "bug" | "feature" | "general"
   content: string
   /** Extra metadata merged into the feedback submission's `metadata` field. */

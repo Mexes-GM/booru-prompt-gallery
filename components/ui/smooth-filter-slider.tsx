@@ -10,7 +10,7 @@ import { useDeferredCallback } from "@/hooks/use-deferred-callback"
 import { FILTER_COMMIT_DELAY_MS } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
-export interface SmoothFilterSliderProps {
+interface SmoothFilterSliderProps {
   min: number
   max: number
   step?: number

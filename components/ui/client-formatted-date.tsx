@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 
-export interface ClientFormattedDateProps {
+interface ClientFormattedDateProps {
   /** Epoch ms or anything accepted by `new Date(...)` */
   timestamp: number | string | Date
   className?: string

@@ -19,7 +19,7 @@ import { chooseSendSize, type SendSizePrefs } from "@/lib/comfyui/send-size"
 import { clampMaxLongSide } from "@/lib/extension/generation-resolution"
 import { userPreferences } from "@/lib/storage"
 
-export interface ComfySendRequest {
+interface ComfySendRequest {
   /** Exactly the text Copy would copy. */
   prompt: string
   /** The post's image size, for "Match the post's size". */

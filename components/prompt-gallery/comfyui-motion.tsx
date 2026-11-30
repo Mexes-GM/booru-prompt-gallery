@@ -20,7 +20,7 @@ import { EASE_DRAWER, EASE_IN_OUT_STRONG, EASE_OUT_STRONG } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 /** Exits speed up as they leave. */
-export const EASE_EXIT = [0.4, 0, 1, 1] as const
+const EASE_EXIT = [0.4, 0, 1, 1] as const
 
 export interface ComfyMotion {
   /** prefers-reduced-motion: fades only. */

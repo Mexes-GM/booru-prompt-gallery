@@ -20,7 +20,7 @@ import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
 import { useInlineJob, type ComfyInlineJobProps } from "./comfyui-inline-job"
 import { COMFY_EASE, developProps, iconProps, swapProps, useComfyMotion } from "./comfyui-motion"
 
-export interface ComfySideJobProps extends ComfyInlineJobProps {
+interface ComfySideJobProps extends ComfyInlineJobProps {
   /** The size the row sent, for the box's shape before the image is in. */
   width?: number | null
   height?: number | null

@@ -50,7 +50,7 @@ const BAR_BUTTON =
   "ring-1 ring-overlay-foreground/15 backdrop-blur-sm transition-[background-color,transform] duration-150 ease-out-strong " +
   "hover:bg-overlay/90 active:scale-[0.97] motion-reduce:active:scale-100 focus-ring pointer-coarse:h-11"
 
-export interface ComfyImageViewerProps {
+interface ComfyImageViewerProps {
   /** ComfyUI's `/view` URL of the image. */
   url: string
   open: boolean
