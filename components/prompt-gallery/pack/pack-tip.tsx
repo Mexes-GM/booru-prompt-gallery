@@ -1,15 +1,12 @@
 "use client"
 
-/**
- * A short tip the builder shows once, where it helps (lib/storage.ts PACK_TIPS_SEEN
- * remembers it). It blocks nothing and covers no control; it goes with its own button.
- */
+/** A short tip the builder shows once, where it helps; it blocks nothing and covers no control. */
 import { memo } from "react"
 import { Lightbulb, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TIP_TEXT } from "./pack-text"
 
-export interface PackTipProps {
+interface PackTipProps {
   text: string
   onDismiss: () => void
   className?: string

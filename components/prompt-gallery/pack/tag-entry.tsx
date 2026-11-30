@@ -1,14 +1,9 @@
 "use client"
 
 /**
- * The field at the end of a card row. Enter or a comma adds what was typed (a pasted
- * list is split on its commas); the arrow keys walk the suggestions and Enter takes
- * the highlighted one. On an empty field, Backspace picks the row's last chip and a
- * second Backspace removes it. Escape closes the suggestions and stops there, so a
- * drawer or dialog around the card stays open.
- *
- * It does not fetch: the parent hears the query through `onQueryChange` and passes
- * back `suggestions` and their `suggestionStatus`.
+ * The field at the end of a card row. Enter or a comma adds what was typed; on an empty field,
+ * Backspace picks the row's last chip and a second one removes it. Escape closes the suggestions
+ * and stops there. It does not fetch: the parent answers `onQueryChange` with `suggestions`.
  */
 import { memo, useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react"
 import { Plus } from "lucide-react"
@@ -35,10 +30,7 @@ export interface TagEntryProps {
   disabled?: boolean
   /** Marks the field as the one for this card row, so focus can be sent back to it. */
   slotId?: string
-  /**
-   * Choices that aren't tags (Wearing's outfit styles): listed first, all of them while the field
-   * is empty and those whose label matches while typing.
-   */
+  /** Choices that aren't tags (Wearing's outfit styles), listed first; filtered while typing. */
   options?: readonly EntryOption[]
   /** A control at the end of the field (empty Wearing's outfit menu). */
   trailing?: ReactNode
@@ -194,7 +186,6 @@ export const TagEntry = memo(function TagEntry({
     <div className={cn("relative min-w-[7.5rem] flex-1", className)}>
       <div
         className={cn(
-          // A soft well, not a box: it reads as a place to write and lights up with focus.
           "flex h-8 items-center gap-1.5 rounded-lg px-2.5 pointer-coarse:h-11",
           "transition-[background-color,box-shadow] duration-150 ease-out-strong",
           "focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/60",

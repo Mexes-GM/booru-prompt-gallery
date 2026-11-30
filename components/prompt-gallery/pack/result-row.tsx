@@ -1,18 +1,9 @@
 "use client"
 
 /**
- * One generated prompt: the post its scene came from (as text, linked to the post
- * on its site; the pack loads no pictures), the prompt in mono, and copy,
- * re-roll and lock; in ComfyUI mode also Send, with the job in a picture box beside the
- * prompt (the actions move under the prompt then). In tag format each tag is a button whose menu puts it on the
- * card as Always or Never. A locked row keeps its prompt when the pack is generated
- * again, and says so.
- *
- * The tags of a prompt are one stop in the tab order: Left and Right move between
- * them, Home and End jump to the ends, Enter opens the menu.
- *
- * Memoized: keep the callbacks stable and pass `tokens` already split. Only the tag
- * that was clicked mounts a menu, so a hundred rows stay light.
+ * One generated prompt. In tag format each tag is a button whose menu puts it on the card as Always
+ * or Never; the tags are one stop in the tab order (arrows, Home and End move between them).
+ * Memoized: keep the callbacks stable. Only the clicked tag mounts a menu, so a hundred rows stay light.
  */
 import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { AlertTriangle, Check, Copy, Dices, ExternalLink, Lock, LockOpen } from "lucide-react"
@@ -110,8 +101,7 @@ function TokenMenu({
   onAlways: (tag: string) => void
   onNever: (tag: string) => void
 }) {
-  // The first choice takes focus once the menu is open, so Down goes to the second and
-  // Enter or Space applies the one in focus (Home, End and Escape are the menu's own).
+  // The first choice takes focus once the menu is open, so Down goes to the second.
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -212,7 +202,6 @@ export const ResultRow = memo(function ResultRow({
     focusToken(next)
   }
 
-  // The post the scene came from, as text: the pack shows no pictures.
   const ref = inventedScene ? (
     <span className="shrink-0">{SCENE_TEXT.inventedScene}</span>
   ) : postId !== undefined && postId > 0 ? (
@@ -245,7 +234,6 @@ export const ResultRow = memo(function ResultRow({
   const [boxShown, setBoxShown] = useState(showJob)
   if (showJob && !boxShown) setBoxShown(true)
   const hideBox = useCallback(() => setBoxShown(false), [])
-  const side = boxShown
 
   const copyPrompt = async () => {
     let ok = false
@@ -264,7 +252,7 @@ export const ResultRow = memo(function ResultRow({
           // Narrow: number and text, then the row's actions in one line under the text.
           // With a picture box: the box beside the text, and the actions under them until the row is wide.
           "group grid items-start gap-x-2.5 gap-y-1.5 rounded-xl border p-3",
-          side
+          boxShown
             ? "grid-cols-[1.5rem_minmax(0,1fr)_auto] @2xl:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto]"
             : "grid-cols-[1.5rem_minmax(0,1fr)] @md:grid-cols-[1.5rem_minmax(0,1fr)_auto]",
           "transition-[border-color,background-color] duration-150 ease-out-strong",
@@ -358,7 +346,7 @@ export const ResultRow = memo(function ResultRow({
           className={cn(
             "col-start-2 -mr-1 flex flex-row flex-wrap items-center justify-end gap-0.5",
             // Narrow, they run under the text and the box; from @lg, under the text only.
-            side ? "col-span-2 row-start-2 @lg:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:mr-0" : "@md:col-start-3 @md:row-start-1 @md:mr-0",
+            boxShown ? "col-span-2 row-start-2 @lg:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:mr-0" : "@md:col-start-3 @md:row-start-1 @md:mr-0",
           )}
         >
           {size && (
@@ -420,7 +408,7 @@ export const ResultRow = memo(function ResultRow({
           </button>}
         </div>
 
-        {onSend && side && (
+        {onSend && boxShown && (
           <ComfySideJobPresence
             show={showJob}
             onExitComplete={hideBox}
