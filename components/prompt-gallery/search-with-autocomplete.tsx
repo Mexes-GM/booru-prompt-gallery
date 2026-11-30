@@ -7,7 +7,7 @@ import { TagResult } from "@/lib/supabase/client-queries"
 import { cn } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
 import { useGalleryPaused } from "@/components/prompt-gallery/gallery-paused"
-import { getCategoryColor, getCategoryLabel, useTagSuggestions } from "@/components/prompt-gallery/tag-autocomplete-textarea"
+import { getCategoryColor, getCategoryLabel, useCursorTagSuggestions } from "@/components/prompt-gallery/cursor-tag-suggestions"
 
 interface SearchWithAutocompleteProps {
   value: string
@@ -31,7 +31,7 @@ export function SearchWithAutocomplete({
   // Its placeholder stops rotating while a layer over the gallery (the pack builder) has it paused.
   const galleryPaused = useGalleryPaused()
   const { suggestions, isOpen, setIsOpen, isLoading, searchFailed, activeIndex, setActiveIndex, lookup, dismiss, insert } =
-    useTagSuggestions()
+    useCursorTagSuggestions()
   const containerRef = useRef<HTMLDivElement>(null)
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
