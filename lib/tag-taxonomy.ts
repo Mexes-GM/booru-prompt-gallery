@@ -1,35 +1,11 @@
 /**
- * Single source of truth for the tag taxonomy.
- *
- * Before this module the categories were re-declared in 13 files: the
- * `TagCategory` union, the `ClassifiedTags` shape, the whitelist inside
- * `classifyTag`, the richness-score axes, `PACK_AXES`, two zod enums, the
- * admin's correctable list, and six per-component colour/icon/label maps. Adding
- * a category meant editing all of them by hand, and several of those maps were
- * keyed by plain `string`, so a missing entry failed silently at runtime instead
- * of at compile time.
- *
- * Everything derives from `TAG_CATEGORY_IDS` and `TAG_CATEGORIES` here. Adding a
- * category is: append the id to the tuple, add its definition to the record.
- * TypeScript then reports every remaining place that needs a real decision
- * (a colour, an icon, a keyword list) instead of letting it default silently.
- *
- * Deliberately React-free and dependency-free so server actions can import it
- * without pulling a UI bundle in. Icons live in
- * `components/tag-category-icon.ts`, keyed by the `iconName` declared here.
- *
- * NOT derivable from here: the CHECK constraints on `tags.category`,
- * `tag_suggestions.current_category` and `tag_suggestions.suggested_category`
- * (see supabase/migrations/20260923000000_expand_tag_taxonomy_and_subcategories.sql).
- * SQL cannot read this file, so widening the taxonomy needs a migration alongside it.
+ * Single source of truth for the tag taxonomy: adding a category means appending its id and
+ * definition here, and TypeScript reports every place that needs a decision. React-free so
+ * server actions can import it. The database's CHECK constraints on category columns cannot
+ * read this file: widening the taxonomy needs a migration too.
  */
 
-/**
- * Canonical order. Drives the order tags are emitted in a built prompt
- * (`cleanPrompt`) and the order axes are listed in Pack Mode, so it is not
- * arbitrary: appearance first (who the subject is), then what they wear, what
- * they carry/hold, what they do, where they are, creatures around them, and finally the catch-all.
- */
+/** Canonical order: the order tags are emitted in a built prompt and Pack Mode lists its axes. */
 export const TAG_CATEGORY_IDS = [
   'appearance',
   'clothing',
@@ -43,35 +19,22 @@ export const TAG_CATEGORY_IDS = [
 export type TagCategory = (typeof TAG_CATEGORY_IDS)[number]
 
 /** Accent colour family per category, shared by every surface that renders one. */
-export type TagCategoryAccent = 'blue' | 'green' | 'amber' | 'purple' | 'orange' | 'teal' | 'neutral'
+type TagCategoryAccent = 'blue' | 'green' | 'amber' | 'purple' | 'orange' | 'teal' | 'neutral'
 
 /** Icon identity per category; resolved to a component in components/tag-category-icon.ts. */
 export type TagCategoryIconName = 'face' | 'shirt' | 'sword' | 'person' | 'mountain' | 'paw' | 'package'
 
-export interface TagCategoryDefinition {
+interface TagCategoryDefinition {
   id: TagCategory
   label: string
-  /**
-   * Label for surfaces that present the bucket as work to do rather than as a
-   * real axis — the Teach modal calls `other` "Unclassified" because there the
-   * column means "still needs categorizing". Undefined means use `label`.
-   */
+  /** Label where the bucket is work to do ("Unclassified" for `other`). */
   alternateLabel?: string
   description: string
   accent: TagCategoryAccent
   iconName: TagCategoryIconName
-  /**
-   * Counts toward the richness score. `other` is excluded on purpose: it is a
-   * catch-all, not a descriptive axis, so letting it earn points would reward
-   * exactly the tags the score is meant to ignore. See the rationale on
-   * `computeRichnessScore` — the score is empirically calibrated over these
-   * axes, so changing the set invalidates that calibration.
-   */
+  /** Not for the `other` catch-all; the richness score is calibrated over these axes. */
   isRichnessAxis: boolean
-  /**
-   * Exposed as a variation axis in Pack Mode. Same reasoning: varying `other`
-   * would sample noise.
-   */
+  /** Varying `other` would sample noise. */
   isPackAxis: boolean
 }
 
@@ -142,9 +105,7 @@ export const TAG_CATEGORIES = {
   },
 } as const satisfies Record<TagCategory, TagCategoryDefinition>
 
-/**
- * 33 orthogonal slots (subcategories) distributed across the 7 categories.
- */
+/** 33 orthogonal slots (subcategories) across the 7 categories. */
 export const TAG_SUBCATEGORIES = {
   appearance: ['hair', 'eyes', 'anatomy', 'demographics'],
   clothing: ['outfit', 'top', 'bottom', 'underwear', 'headwear', 'eyewear', 'legwear', 'footwear', 'accents'],
@@ -155,13 +116,8 @@ export const TAG_SUBCATEGORIES = {
   other: ['character', 'copyright', 'artist', 'style', 'layout', 'meta'],
 } as const satisfies Record<TagCategory, readonly string[]>
 
-export type TagSubcategory<C extends TagCategory = TagCategory> = (typeof TAG_SUBCATEGORIES)[C][number]
-
-/**
- * User-facing display labels for subcategories where the internal DB slot
- * differs from the optimal UI terminology (e.g. 'demographics' -> 'subject').
- */
-export const TAG_SUBCATEGORY_LABELS: Record<string, string> = {
+/** Display labels for slots whose stored name differs from the UI term. */
+const TAG_SUBCATEGORY_LABELS: Record<string, string> = {
   demographics: 'subject',
 }
 
@@ -170,13 +126,13 @@ export function formatSubcategoryLabel(subcategory?: string | null): string {
   return TAG_SUBCATEGORY_LABELS[subcategory] ?? subcategory
 }
 
-export interface SlotConstraint {
+interface SlotConstraint {
   maxCount: number;
   incompatibleWith: string[];
   requiresOneOf?: string[];
 }
 
-export interface SlotGroupConstraint {
+interface SlotGroupConstraint {
   maxTotal: number;
   slots: string[];
 }
@@ -237,9 +193,6 @@ export const SLOT_GROUP_CONSTRAINTS: Record<string, SlotGroupConstraint> = {
   }
 }
 
-/** Confidence threshold below which tags are isolated into status = 'needs_review' */
-export const CONFIDENCE_THRESHOLD = 0.70
-
 /** Categories that earn richness points, as a literal union derived from the flags. */
 export type RichnessAxis = {
   [K in TagCategory]: (typeof TAG_CATEGORIES)[K]['isRichnessAxis'] extends true ? K : never
@@ -249,11 +202,6 @@ export type RichnessAxis = {
 export type PackAxis = {
   [K in TagCategory]: (typeof TAG_CATEGORIES)[K]['isPackAxis'] extends true ? K : never
 }[TagCategory]
-
-/** Definitions in canonical order, for rendering lists of categories. */
-export const TAG_CATEGORY_LIST: readonly TagCategoryDefinition[] = TAG_CATEGORY_IDS.map(
-  (id) => TAG_CATEGORIES[id]
-)
 
 /** Axes that earn richness points, in canonical order. */
 export const RICHNESS_AXES = TAG_CATEGORY_IDS.filter(
@@ -267,29 +215,20 @@ export const PACK_AXES = TAG_CATEGORY_IDS.filter(
 
 const TAG_CATEGORY_SET: ReadonlySet<string> = new Set(TAG_CATEGORY_IDS)
 
-/**
- * Narrows an untrusted value to a `TagCategory`. This is the gate every value
- * coming from the database goes through: `tags.category` is a plain varchar, so
- * a row could hold anything, and an unrecognized value must fall back to the
- * heuristics rather than be trusted as a bucket name.
- */
+/** Gate for database values: `tags.category` is a plain varchar, so an unknown value must fall back to heuristics. */
 export function isTagCategory(value: unknown): value is TagCategory {
   return typeof value === 'string' && TAG_CATEGORY_SET.has(value)
 }
 
-/** Tags grouped by category. One array per category, always all keys present. */
+/** Tags grouped by category, every key always present. */
 export type ClassifiedTags = Record<TagCategory, string[]>
 
-/** Fresh empty bucket set — every key present, so callers can push without checks. */
 export function emptyClassifiedTags(): ClassifiedTags {
   return Object.fromEntries(TAG_CATEGORY_IDS.map((id) => [id, [] as string[]])) as ClassifiedTags
 }
 
-/**
- * Resolves category and optional subcategory from an override string
- * which may be either "category" or "category:subcategory".
- */
-export function parseTagSlot(overrideValue?: string | null): { category: TagCategory; subcategory?: string; slot?: string } | null {
+/** Parses "category" or "category:subcategory". */
+function parseTagSlot(overrideValue?: string | null): { category: TagCategory; subcategory?: string; slot?: string } | null {
   if (!overrideValue || typeof overrideValue !== 'string') return null
   const trimmed = overrideValue.toLowerCase().trim()
   const colonIdx = trimmed.indexOf(':')
@@ -326,9 +265,6 @@ export function resolveOverrideValue(tag: string, overrides?: Record<string, str
   return undefined
 }
 
-/**
- * Resolves the slot information for a given tag from the tag overrides dictionary.
- */
 export function getTagSlotFromOverrides(
   tag: string,
   overrides?: Record<string, string>
@@ -338,7 +274,7 @@ export function getTagSlotFromOverrides(
 
 export type PackArchetypeId = 'character' | 'wardrobe' | 'expressions' | 'atmosphere' | 'custom'
 
-export interface PackArchetype {
+interface PackArchetype {
   id: PackArchetypeId
   label: string
   description: string
@@ -359,8 +295,7 @@ export function categoryOfSlot(slot: string): TagCategory | null {
   return isTagCategory(cat) ? cat : null
 }
 
-// Only used by pack-config-migration.ts (Pack Mode simplification retired the
-// archetype selector — see docs/superpowers/specs/2026-09-27-pack-mode-simplification-design.md).
+// Only read by pack-config-migration.ts, for configs saved with the retired archetype selector.
 export const PACK_ARCHETYPES: Record<PackArchetypeId, PackArchetype> = {
   character: {
     id: 'character',

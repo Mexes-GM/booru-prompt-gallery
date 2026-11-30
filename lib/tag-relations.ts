@@ -1,27 +1,15 @@
 /**
- * Tag relations measured on Danbooru posts (public/tag-relations.json): which
- * general tags exclude each other, which tag requires another, and which tag
- * requires something of a taxonomy slot ("drinking" needs something in hand).
- *
- * Exclusions depend on the picture: with one person, two tags of the same slot
- * that almost never meet in one-person posts (standing / sitting, day / night);
- * with several people, only pairs that almost never meet in any post (one person
- * may stand while another sits). Each is measured per content rating, with how
- * rare the pair is (observed / expected), so a caller picks its own strictness:
- * the conflict resolver removes a tag only for the rarest pairs, while choosing
- * among candidates (nothing is removed) can use all of them.
- *
- * People-count and pairing tags are not in the data: the app's own count logic decides those.
- * Generated file, built from the tag database; never edited by hand.
- *
- * The file loads lazily and is cached (loadTagRelations); the functions below are
- * pure and work on the loaded data, so synchronous code can use it once it's in
- * (loadedTagRelations) and fall back to its own rules before.
+ * Tag relations measured on Danbooru posts (public/tag-relations.json, generated from the tag
+ * database): which tags exclude each other, which tag requires another, and which requires
+ * something of a slot ("drinking" needs something in hand). Exclusions are measured for one
+ * person and for several (one may stand while another sits), per rating, with how rare the pair
+ * is, so each caller picks its strictness. People-count tags are not in the data.
+ * The file loads lazily; until then synchronous callers fall back to their own rules.
  */
 
 export type RelationRating = 'sfw' | 'questionable' | 'explicit' | 'both'
 
-export interface RelationContext {
+interface RelationContext {
   /** People in the picture: 1 (or unknown) uses the one-person exclusions, 2 or more the general ones. */
   people: number
   /** The content rating; null or undefined takes every rating. */
@@ -33,20 +21,16 @@ export interface TagRelations {
   /** Tag (app spelling) to its index in `tags`. */
   index: ReadonlyMap<string, number>
   /**
-   * Exclusions: key `lo * 65536 + hi` (indices) to the context bits (low 10 bits),
-   * then the one-person and several-people ratios x1000 (8 bits each; 0 when the
-   * file has none, as the bundled core of confirmed rules).
+   * Key `lo * 65536 + hi` (indices) -> context bits (low 10 bits), then the one-person and
+   * several-people ratios x1000 (8 bits each; 0 when the file has none).
    */
   excluded: ReadonlyMap<number, number>
-  /** Bit of each context in `excluded`. */
   bits: Readonly<Record<string, number>>
-  /** Tag index to the indices it requires. */
   requires: ReadonlyMap<number, readonly number[]>
-  /** Tag index to the taxonomy slots it requires something of. */
   requiresSlot: ReadonlyMap<number, readonly string[]>
-  /** Tags that need more than one person ("looking at another", "hug"): they (almost) never meet `solo`. */
+  /** Tags that need more than one person ("hug"). */
   company: ReadonlySet<number>
-  /** Objects, props and creatures people hold (they meet `holding` well above chance), and ones they don't. */
+  /** Things people hold (they meet `holding` well above chance), and ones they don't. */
   held: ReadonlySet<number>
   notHeld: ReadonlySet<number>
 }
@@ -71,6 +55,12 @@ export function relationKey(tag: string): string {
 
 const pairKey = (a: number, b: number) => (a < b ? a * 65536 + b : b * 65536 + a)
 
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key)
+  if (list) list.push(value)
+  else map.set(key, [value])
+}
+
 export function parseTagRelations(file: TagRelationsFile): TagRelations {
   if (!file || (file.v !== 1 && file.v !== 2) || !Array.isArray(file.tags) || !Array.isArray(file.ex)) throw new Error('Invalid tag-relations.json')
   const stride = file.v === 2 ? 5 : 3
@@ -83,18 +73,10 @@ export function parseTagRelations(file: TagRelationsFile): TagRelations {
   }
   const requires = new Map<number, number[]>()
   const req = file.req ?? []
-  for (let i = 0; i + 1 < req.length; i += 2) {
-    const list = requires.get(req[i])
-    if (list) list.push(req[i + 1])
-    else requires.set(req[i], [req[i + 1]])
-  }
+  for (let i = 0; i + 1 < req.length; i += 2) pushTo(requires, req[i], req[i + 1])
   const requiresSlot = new Map<number, string[]>()
   for (const [slot, ids] of Object.entries(file.reqSlot ?? {})) {
-    for (const id of ids) {
-      const list = requiresSlot.get(id)
-      if (list) list.push(slot)
-      else requiresSlot.set(id, [slot])
-    }
+    for (const id of ids) pushTo(requiresSlot, id, slot)
   }
   const bits: Record<string, number> = {}
   file.contexts.forEach((context, i) => { bits[context] = 1 << i })
@@ -114,7 +96,7 @@ export function relationRatingOf(rating: string | null | undefined): RelationRat
 const RATING_CLASS: Record<RelationRating, string> = { sfw: 'sfw', questionable: 'q', explicit: 'e', both: 'both' }
 
 /** The context's bit: one person or several, and the rating ('all' when unknown). */
-export function contextBit(relations: TagRelations, context: RelationContext): number {
+function contextBit(relations: TagRelations, context: RelationContext): number {
   const who = context.people >= 2 ? 'multi' : 'solo'
   const rating = context.rating ? RATING_CLASS[context.rating] : 'all'
   return relations.bits[`${who}:${rating}`] ?? 0
@@ -123,11 +105,7 @@ export function contextBit(relations: TagRelations, context: RelationContext): n
 /** Every exclusion the file has: one person at most 0.10 of the expected, several people 0.05. */
 export const ALL_EXCLUSIONS = 0.1
 
-/**
- * True when the data says `a` and `b` (almost) never go together in this context:
- * the pair is listed for it and, when the file measures it, met at most `maxRatio`
- * times as often as chance would have it.
- */
+/** True when `a` and `b` are listed for this context and meet at most `maxRatio` times as often as chance. */
 export function excludes(relations: TagRelations, a: string, b: string, context: RelationContext, maxRatio = ALL_EXCLUSIONS): boolean {
   const ia = relations.index.get(relationKey(a))
   const ib = relations.index.get(relationKey(b))
@@ -148,25 +126,17 @@ function partnerIndex(relations: TagRelations): Map<number, number[]> {
   relations.excluded.forEach((_, key) => {
     const lo = Math.floor(key / 65536)
     const hi = key % 65536
-    for (const [a, b] of [[lo, hi], [hi, lo]]) {
-      const list = index!.get(a)
-      if (list) list.push(b)
-      else index!.set(a, [b])
-    }
+    for (const [a, b] of [[lo, hi], [hi, lo]]) pushTo(index!, a, b)
   })
   partnersCache.set(relations, index)
   return index
 }
 
-/**
- * The tags chosen so far and everything they exclude in one context: checking a
- * candidate is one lookup, however many tags are chosen (Pack Mode's sampling).
- */
+/** The tags chosen so far and everything they exclude in one context, so checking a candidate is one lookup. */
 export class ExclusionSet {
   private readonly blocked = new Set<number>()
   constructor(private readonly relations: TagRelations, private readonly context: RelationContext, private readonly maxRatio = ALL_EXCLUSIONS) {}
 
-  /** Adds a chosen tag: what it excludes is blocked from now on. */
   add(tag: string): void {
     const i = this.relations.index.get(relationKey(tag))
     if (i === undefined) return
@@ -179,14 +149,12 @@ export class ExclusionSet {
     }
   }
 
-  /** True when a chosen tag excludes `tag`. */
   blocks(tag: string): boolean {
     const i = this.relations.index.get(relationKey(tag))
     return i !== undefined && this.blocked.has(i)
   }
 }
 
-/** True for a tag that needs more than one person in the picture ("looking at another"). */
 export function needsCompany(relations: TagRelations, tag: string): boolean {
   const i = relations.index.get(relationKey(tag))
   return i !== undefined && relations.company.has(i)
@@ -204,18 +172,14 @@ export function requiredSlots(relations: TagRelations, tag: string): string[] {
   return i === undefined ? [] : [...(relations.requiresSlot.get(i) ?? [])]
 }
 
-// ── Loading ──────────────────────────────────────────────────────────────────
-
 let loaded: TagRelations | null = null
 let loading: Promise<TagRelations | null> | null = null
 const listeners = new Set<() => void>()
 
-/** The relations once loaded, else null (callers then use their own rules). */
 export function loadedTagRelations(): TagRelations | null {
   return loaded
 }
 
-/** Calls `listener` once the relations load; returns the unsubscribe. */
 export function subscribeTagRelations(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -227,10 +191,7 @@ export function setTagRelations(relations: TagRelations | null): void {
   listeners.forEach((listener) => listener())
 }
 
-/**
- * Loads public/tag-relations.json once (later calls share the request and the
- * result). Resolves to null when it fails; a later call tries again.
- */
+/** Loads the file once, sharing the request; resolves to null on failure, and a later call tries again. */
 export function loadTagRelations(url = '/tag-relations.json'): Promise<TagRelations | null> {
   if (loaded) return Promise.resolve(loaded)
   if (loading) return loading
