@@ -10,7 +10,7 @@
  * `free` skips both and picks uniformly. Selection is deterministic and never ends
  * with an empty pool.
  */
-import { exposureOf, locationHintsFrom, locationIdOf, type Exposure, type LocationId } from "./background-locations"
+import { exposureOf, locationHintsFrom, locationIdOf, normalizeTagLocal, type Exposure, type LocationId } from "./background-locations"
 
 /**
  * What the scene implies about the setting. `nudity` alone gates nothing at
@@ -81,9 +81,6 @@ export function normalizeRating(rating: string | undefined): NormalizedRating {
   }
 }
 
-function normalizeTagLocal(tag: string): string {
-  return tag.replace(/_/g, " ").toLowerCase().trim().replace(/\s{2,}/g, " ")
-}
 
 /**
  * `tags` must be the post's OWN tags, not the user's added ones, so every pipeline
