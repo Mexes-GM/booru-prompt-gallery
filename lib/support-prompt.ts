@@ -1,12 +1,8 @@
 import { STORAGE_KEYS } from "@/lib/storage"
 
 /**
- * The donation appeal targets returning users — people the site has actually
- * worked for — not first-time visitors. Both conditions must hold:
- *  - copies were made on at least SUPPORT_MIN_ACTIVE_DAYS distinct days
- *    (just opening the site doesn't count; a "day" only counts once they copy)
- *  - at least SUPPORT_MIN_TOTAL_COPIES copies overall, so someone who copies
- *    one stray prompt per visit doesn't qualify.
+ * The donation appeal is for returning users the site has worked for: copies on at least
+ * this many distinct days, and this many copies overall.
  */
 const SUPPORT_MIN_ACTIVE_DAYS = 3
 const SUPPORT_MIN_TOTAL_COPIES = 10
@@ -18,8 +14,7 @@ export function hasSeenSupportModal(): boolean {
   try {
     return localStorage.getItem(STORAGE_KEYS.SUPPORT_MODAL_SEEN) === "true"
   } catch {
-    // Storage unavailable (private mode, blocked) — treat as seen so we never nag
-    // on every visit when we can't remember the dismissal.
+    // Without storage the dismissal can't be remembered: never show it rather than nag.
     return true
   }
 }
@@ -48,11 +43,8 @@ function readActiveDays(): string[] {
 }
 
 /**
- * Count a successful prompt/tag copy and record today as an active day. Once
- * the user qualifies (see thresholds above), notify SupportModal via
- * SUPPORT_PROMPT_EVENT. Fires on every qualifying copy until the modal is
- * actually shown, so a copy made while another dialog is open doesn't lose
- * the chance.
+ * Counts a copy and today's activity; once the user qualifies, fires SUPPORT_PROMPT_EVENT
+ * on every copy until the modal is shown (one made under another dialog isn't lost).
  */
 export function recordPromptCopy(): void {
   if (hasSeenSupportModal()) return

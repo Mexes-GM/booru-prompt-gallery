@@ -4,10 +4,7 @@ import { booruPostToCacheRow } from "@/lib/cache-utils"
 import { favKey } from "@/lib/favorites-logic"
 import { migrateRetiredPost } from "@/lib/booru/retired-providers"
 
-// ── LocalStorage cache for favorites posts ──
-// Extracted from lib/api-client.ts:
-// pure cache helpers with no React dependency, so they can be imported from
-// anywhere (including the useBooruPostsByIds hook) without pulling in SWR/React.
+// localStorage cache of favorites posts (no React or SWR).
 
 export interface FavoriteItem {
   id: number
@@ -41,7 +38,7 @@ export function getCachedFavorites(key: string): BooruPost[] | null {
   if (typeof window === 'undefined') return null
   try {
     const allKeys = Object.keys(localStorage).filter(k => k.startsWith(FAV_CACHE_PREFIX) && k.endsWith(key))
-    // Pick the most recent entry by sorting keys (timestamps are lexicographically sortable)
+    // Keys carry a timestamp, so the last one sorted is the newest.
     allKeys.sort()
     const raw = allKeys.length > 0 ? localStorage.getItem(allKeys[allKeys.length - 1]) : null
     if (!raw) return null
@@ -55,14 +52,12 @@ export function setCachedFavorites(key: string, data: BooruPost[]): void {
   if (typeof window === 'undefined' || data.length === 0) return
   try {
     const serialized = JSON.stringify(data)
-    if (serialized.length > MAX_CACHE_SIZE) return // too large, skip
+    if (serialized.length > MAX_CACHE_SIZE) return
     localStorage.setItem(`${FAV_CACHE_PREFIX}${Date.now()}_${key}`, serialized)
-    // Prune old entries, keep only the most recent MAX_CACHE_ENTRIES
     const allKeys = Object.keys(localStorage)
       .filter(k => k.startsWith(FAV_CACHE_PREFIX))
       .sort()
     if (allKeys.length > MAX_CACHE_ENTRIES) {
-      // Remove oldest entries (first in alphabetical = oldest timestamp prefix)
       const toRemove = allKeys.slice(0, allKeys.length - MAX_CACHE_ENTRIES)
       toRemove.forEach(k => localStorage.removeItem(k))
     }
@@ -77,17 +72,15 @@ export function setCachedFavorites(key: string, data: BooruPost[]): void {
 }
 
 /**
- * Merge cached posts from ALL previous cache entries.
- * When adding/removing a single favorite, the exact cache key changes,
- * but individual posts are still valid. This avoids re-fetching 87 posts
- * just because 1 new favorite was added.
+ * Posts from every cache entry: adding one favorite changes the cache key, but the
+ * other posts are still valid and need no refetch.
  */
 export function getMergedCachedFavorites(favorites: FavoriteItem[]): BooruPost[] {
   if (typeof window === 'undefined') return []
   const postMap = new Map<string, BooruPost>()
   const allKeys = Object.keys(localStorage)
     .filter(k => k.startsWith(FAV_CACHE_PREFIX))
-    // Process newest entries LAST so they overwrite older ones
+    // Newest last, so they overwrite older ones.
     .sort()
 
   for (const key of allKeys) {
@@ -99,7 +92,6 @@ export function getMergedCachedFavorites(favorites: FavoriteItem[]): BooruPost[]
       for (const post of posts) {
         if (post && post._provider && post.id) {
           const entryKey = favKey(post._provider as string, post.id)
-          // Let newer entries overwrite older (no has() check)
           postMap.set(entryKey, migrateRetiredPost(post as BooruPost))
         }
       }
@@ -111,11 +103,7 @@ export function getMergedCachedFavorites(favorites: FavoriteItem[]): BooruPost[]
     .filter((p): p is BooruPost => p !== undefined)
 }
 
-// ── Supabase booru_posts_cache row <-> BooruPost conversion ──
-// NOTE: this is a DIFFERENT cache layer than lib/cache-utils.ts's
-// booruPostToCacheRow (which targets the same `booru_posts_cache` table but
-// returns a strongly-typed `CachedPost`). Both exist; do not merge them in
-// this pass — that would be a separate, riskier unification.
+// Supabase booru_posts_cache rows (the BooruPost -> row direction is in lib/cache-utils.ts).
 
 export interface CachedPostRow {
   provider: string
@@ -165,27 +153,17 @@ export function cachedRowToBooruPost(row: CachedPostRow): BooruPost {
   })
 }
 
-// Converting a BooruPost to a booru_posts_cache row lives in
-// lib/cache-utils.ts (imported above).
-
-// Persist fetched posts to Supabase booru_posts_cache for future visits.
 export async function persistToCache(posts: BooruPost[]): Promise<void> {
   if (posts.length === 0) return
   try {
     const supabase = createClient()
     if (!supabase) return
-    // booru_posts_cache RLS only accepts writes from authenticated users;
-    // without a session the upsert is rejected with a 401. getSession() reads
-    // the locally stored session, so this costs no network round-trip.
+    // RLS only accepts signed-in writes (else a 401); getSession() reads local storage.
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) return
     const rows = posts.map(p => booruPostToCacheRow(p, p._provider || 'danbooru'))
-    // Dedupe by (provider, post_id) before upserting. Postgres rejects an
-    // INSERT ... ON CONFLICT DO UPDATE whose VALUES list targets the same
-    // conflict key twice ("ON CONFLICT DO UPDATE command cannot affect row a
-    // second time", SQLSTATE 21000), which PostgREST surfaces as a 500. The
-    // incoming posts array can contain the same favorite more than once, so we
-    // keep the last occurrence of each key.
+    // An upsert hitting the same conflict key twice fails (SQLSTATE 21000, a 500), and the
+    // same favorite can appear more than once: keep the last of each.
     const deduped = Array.from(
       new Map(rows.map(r => [favKey(r.provider, r.post_id), r])).values()
     )
