@@ -634,7 +634,7 @@ const CURATED_META_LIST = withNormalizedVariants([
  * `normalize` keeps hyphens ("t-shirt"), but meta lookups must not depend on them: Danbooru
  * writes "ai-generated" where other boorus serve "ai_generated". Only for the meta sets.
  */
-const flattenHyphens = (s: string) => s.replace(/-/g, " ").replace(/\s{2,}/g, " ").trim()
+export const flattenHyphens = (s: string) => s.replace(/-/g, " ").replace(/\s{2,}/g, " ").trim()
 
 function withHyphenVariants(entries: Iterable<string>): Set<string> {
   const set = new Set<string>()
