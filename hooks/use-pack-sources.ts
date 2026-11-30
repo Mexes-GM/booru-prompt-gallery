@@ -1,45 +1,27 @@
 "use client"
 
 /**
- * Runs a source plan (lib/pack/source-plan.ts): fetches every scene search at
- * every rating and returns their posts joined, without repeats, preferred search
- * first. Same paging, pacing and failure handling as usePackSeedSearch, which it
- * builds on (useSingleRatingFeed), plus where each post came from and how far each
- * search has got.
+ * Runs a source plan (lib/pack/source-plan.ts): fetches every scene search at every rating and
+ * returns their posts joined, without repeats, preferred search first. Builds on useSingleRatingFeed
+ * (same paging, pacing and failure handling as usePackSeedSearch) and adds per-post origin and
+ * per-search progress.
  *
- * Hooks can't be called in a loop, so the plan runs on a fixed MAX_FEEDS feeds
- * (MAX_SCENE_SEARCHES searches x MAX_RATINGS ratings). assignFeedSlots keeps a feed
- * in the same slot from one plan to the next, so a search the new plan still has
- * keeps its pages and fetches nothing; an unused slot keeps its last query and stays
- * quiet. A search's random seed is fixed for the hook's life, so a search that
- * comes back after an edit finds its cached pages.
+ * Hooks can't run in a loop, so the plan runs on a fixed MAX_FEEDS feeds. assignFeedSlots keeps a
+ * search in the same slot across plans, so one the new plan still has keeps its pages and fetches
+ * nothing. Seeds are fixed for the hook's life so a returning search finds its cached pages.
+ * Donor searches (SourcePlan.donors) run on MAX_DONOR_FEEDS slots of their own, one rating each;
+ * they page past their first page only while their condition is in `shortConditions`.
  *
- * Each search pages on its own (lib/pack/source-paging.ts): it runs out when the site
- * says so or when a page brings it nothing new, and the next page goes to the search
- * that can bring most. A page the pace doesn't allow yet waits for it and goes by itself
- * (`waiting`); nothing is refused.
+ * Each search pages on its own (lib/pack/source-paging.ts) and the next page goes to the search
+ * that can bring most. Every request goes at the site's Pack pace (lib/booru/request-pacer.ts) and
+ * counts in one budget (lib/pack/request-budget.ts) that lasts as long as the hook; a page the pace
+ * doesn't allow yet waits and goes by itself (`waiting`).
  *
- * Every request goes at the site's Pack pace (lib/booru/request-pacer.ts) and counts in
- * the pack's one budget (lib/pack/request-budget.ts): the first page of each search, the
- * later pages and the page counts, a page of a two-rating search as two requests. The
- * budget lasts as long as the hook: a change of plan doesn't start a new one.
+ * A change of plan keeps loaded posts that still fit a search of the new plan
+ * (lib/pack/source-fit.ts); donor posts stay donors; the rest go.
  *
- * The plan's donor searches (SourcePlan.donors) run on MAX_DONOR_FEEDS slots of their own, one
- * rating each; their posts come after the scene searches'. A donor search brings its first page;
- * it pages further only while its condition is short of different forms for the pack
- * (`shortConditions`): its posts are never scenes, so past that its pages are better spent on
- * the scene searches.
- *
- * A change of plan keeps the posts already loaded that still count: a post a search of the
- * plan before brought stays when it fits a search of the new plan (lib/pack/source-fit.ts: same
- * site, one of the plan's ratings, every tag the search asks for). It counts as that search's,
- * ahead of the pages the search brings itself, and a donor search's posts stay donors. The rest
- * go. The new searches page from the start; a page that brings nothing beyond the posts kept for
- * them ends them, as any page with nothing new does.
- *
- * Mount timing is the same as usePackSeedSearch's: this hook fetches page 1 of
- * every search on mount and has no "enabled" flag; mount the component that calls
- * it only when the pack should fetch.
+ * Like usePackSeedSearch it fetches page 1 on mount and has no "enabled" flag: mount the
+ * component that calls it only when the pack should fetch.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { BooruPost } from "@/lib/api-client"
@@ -74,11 +56,11 @@ export interface PackSourceProgress {
 export interface UsePackSourcesArgs {
   plan: SourcePlan
   /**
-   * The conditions (Wearing, Where) the pack is short of different forms of, for its prompt
-   * count (shortConditionRoles): only their donor searches page past their first page.
+   * The conditions (Wearing, Where) the pack is short of different forms of (shortConditionRoles):
+   * only their donor searches page past their first page.
    */
   shortConditions?: readonly DonorSearch["kind"][]
-  /** Called once when the session's request cap is reached. The hook shows nothing itself. */
+  /** Called once when the session's request cap is reached. */
   onSessionCapReached?: () => void
 }
 
@@ -87,18 +69,15 @@ export interface UsePackSourcesResult extends UsePackSeedSearchResult {
   originOf: ReadonlyMap<number, string>
   /** One per scene search, in the plan's order. */
   searches: PackSourceProgress[]
-  /** Asks for the next page; true when one was asked for (it may wait for the pace limit first). */
+  /** True when a page was asked for (it may wait for the pace limit first). */
   loadMore: () => boolean
   /** A page is waiting for the pace limit and goes by itself. */
   waiting: boolean
-  /** Pages that have arrived, all searches together (each rating's page once). */
+  /** Pages that have arrived, all searches together. */
   pages: number
-  /** Requests the pack's source has sent, all searches and ratings together (its budget so far). */
+  /** Requests sent so far, all searches and ratings together. */
   requests: number
-  /**
-   * Requests the pack may send by itself, compared with `requests`: requestCaps for the plan's
-   * ratings plus the page-range requests sent, which the automatic cap leaves out. Past it, only by hand.
-   */
+  /** Requests the pack may send by itself (requestCaps plus the page-range requests sent). Past it, only by hand. */
   autoRequestCap: number
 }
 
@@ -147,9 +126,9 @@ function rememberLive(memory: Memory, live: readonly LiveFeed[], provider: Booru
 }
 
 /**
- * The remembered posts a feed of an earlier plan brought, by the search of this plan each one
- * fits first (scene searches, then donor searches, as `allSearches`), and the keys of those that
- * fit none and aren't in a live feed either: they go.
+ * The remembered posts of earlier plans' feeds, by the first search of this plan each fits (scene
+ * searches, then donor searches, as `allSearches`), and the keys of those that fit none and aren't
+ * in a live feed either.
  */
 function carryOver(memory: Memory, active: ReadonlySet<string>, plan: SourcePlan): { bySearch: BooruPost[][]; drop: string[] } {
   const scenes = plan.scenes.map((): BooruPost[] => [])
@@ -178,7 +157,7 @@ function carryOver(memory: Memory, active: ReadonlySet<string>, plan: SourcePlan
   return { bySearch: [...scenes, ...donors], drop }
 }
 
-/** A rating feed's posts interleaved with the others of its search, so no rating outweighs the rest. */
+/** Interleaves a search's rating feeds so no rating outweighs the rest. */
 function interleave(lists: readonly BooruPost[][]): BooruPost[] {
   const out: BooruPost[] = []
   const max = Math.max(0, ...lists.map((l) => l.length))
@@ -188,10 +167,8 @@ function interleave(lists: readonly BooruPost[][]): BooruPost[] {
 
 export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapReached }: UsePackSourcesArgs): UsePackSourcesResult {
   const { provider, sceneKey, donorKey } = plan
-  // Every search the hook runs: the scene searches, then the donor searches.
   const feedKey = `${sceneKey}##${donorKey}`
   const [sessionSeed] = useState(() => Date.now())
-  // One budget for the pack, whatever plans it goes through.
   const [{ budget, record }] = useState(() => {
     const budget = new PackRequestBudget()
     return { budget, record: (n: number) => budget.record(n) }
@@ -199,8 +176,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   const spent = useSyncExternalStore(budget.subscribe, budget.getSnapshot, budget.getSnapshot)
   const rangeSpent = useSyncExternalStore(budget.subscribe, budget.getRangeSnapshot, budget.getRangeSnapshot)
   const feedOptions = useMemo(() => ({ budget }), [budget])
-  // Its caps follow the plan's ratings: a page is one request per rating (lib/pack/request-budget.ts).
-  // The automatic cap leaves the page-range requests out: it grows by as many as were sent.
+  // A page is one request per rating; the automatic cap grows by the page-range requests sent.
   const { auto: autoPageCap, session: sessionRequestCap } = requestCaps(plan.ratings.length)
   const autoRequestCap = autoPageCap + rangeSpent
 
@@ -211,8 +187,8 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     [sceneKey, sessionSeed]
   )
 
-  // Slots follow the plan during render (React's "adjust state while rendering"), so
-  // the feeds below get their new queries in the same render the plan changes.
+  // Slots follow the plan during render ("adjust state while rendering") so the feeds below get
+  // their new queries in the same render.
   const [slotState, setSlotState] = useState<{ key: string; slots: FeedSlot[] }>(() => ({ key: sceneKey, slots: assignFeedSlots(null, wanted) }))
   let slots = slotState.slots
   if (slotState.key !== sceneKey) {
@@ -227,7 +203,6 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   const feed4 = useSingleRatingFeed(slots[4].query, slots[4].ratingFilter, provider, slots[4].seed, feedOptions)
   const feed5 = useSingleRatingFeed(slots[5].query, slots[5].ratingFilter, provider, slots[5].seed, feedOptions)
 
-  // The donor searches' slots, kept the same way.
   const wantedDonors = useMemo(
     () => planDonorFeeds(plan, sessionSeed),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -253,11 +228,10 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     [feedKey]
   )
 
-  // Callers needn't pass a stable callback.
   const capCallbackRef = useRef(onSessionCapReached)
   useEffect(() => { capCallbackRef.current = onSessionCapReached }, [onSessionCapReached])
 
-  // Each search's slots, in rating order (a donor search's one slot is after the scene slots).
+  // Each search's feed indexes, in rating order (donor slots come after the scene slots).
   const slotsBySearch = useMemo(() => [
     ...plan.scenes.map((search) =>
       plan.ratings.map((rating) => slots.findIndex((s) => s.active && s.searchId === search.id && s.ratingFilter === rating)).filter((i) => i >= 0)),
@@ -273,9 +247,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     [feed0.allPosts, feed1.allPosts, feed2.allPosts, feed3.allPosts, feed4.allPosts, feed5.allPosts, feed6.allPosts, feed7.allPosts]
   )
 
-  // ── Posts loaded for the pack, kept across a change of plan while they fit it ──
-  // Remembered while rendering, as the paging below: every post of the plan's live feeds, with
-  // where and at which rating it was fetched.
+  // Posts of the live feeds, remembered while rendering so a change of plan can keep those that still fit.
   const [memory, setMemory] = useState<Memory>(() => new Map())
   const liveFeeds = useMemo<LiveFeed[]>(() => [
     ...slots.flatMap((slot, i) => (slot.active ? [{ feedId: slot.feedId, donor: false, ratingFilter: slot.ratingFilter, posts: postLists[i] }] : [])),
@@ -285,13 +257,13 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   const remembered = useMemo(() => rememberLive(memory, liveFeeds, provider), [memory, liveFeeds, provider])
   const carried = useMemo(
     () => carryOver(memory, activeFeeds, plan),
-    // The plan's searches, ratings and site are all in its keys.
+    // The plan's searches, ratings and site are all in feedKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [memory, activeFeeds, feedKey]
   )
   if (remembered || carried.drop.length > 0) {
     const next = remembered ?? new Map(memory)
-    // A post dropped as left over that a live feed has just brought again stays.
+    // A post a live feed has just brought again stays.
     carried.drop.forEach((key) => {
       const entry = next.get(key)
       if (!entry || ![...entry.sceneFeeds, ...entry.donorFeeds].some((f) => activeFeeds.has(f))) next.delete(key)
@@ -317,7 +289,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
         all.push(post)
         added++
       }
-      // The posts kept for this search first: they were on the sheet already.
+      // Posts kept from an earlier plan come first.
       for (const post of carried.bySearch[s] ?? []) take(post)
       keptPosts.push(own.size)
       keptAdds.push(added)
@@ -335,8 +307,8 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     }
   }, [allSearches, slotsBySearch, postLists, carried])
 
-  // Each search's paging, by search id (a search the next plan keeps keeps its record).
-  // Recorded while rendering once a page has arrived for every rating of the search.
+  // Each search's paging, by search id, recorded while rendering once a page has arrived for every
+  // rating of the search.
   const [paging, setPaging] = useState<Readonly<Record<string, SearchPaging>>>({})
   const arrived = allSearches.map((search, s) => {
     const own = slotsBySearch[s].map((i) => feeds[i])
@@ -352,7 +324,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   let nextPaging: Record<string, SearchPaging> | null = null
   arrived.forEach((a, s) => {
     if (a.loading || a.failed) return
-    // A search new to the pack starts from the posts kept for it: a first page with nothing beyond them ends it.
+    // A search new to the pack starts from the posts kept for it, so a first page adding nothing ends it.
     const kept = carriedPerSearch[s] ?? 0
     const prev = paging[a.id] ?? (kept > 0 ? { ...NO_PAGING, posts: kept, adds: carriedAddsPerSearch[s] ?? 0 } : NO_PAGING)
     const rec = recordPage(prev, { pages: a.pages, posts: postsPerSearch[s] ?? 0, adds: addsPerSearch[s] ?? 0 })
@@ -361,7 +333,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   if (nextPaging) setPaging(nextPaging)
   const pagingNow: Readonly<Record<string, SearchPaging>> = nextPaging ?? paging
 
-  // Primitive per-search state, so the progress below changes only when one of them does.
+  // Primitive key so `searches` changes only when some search's state does.
   const searchState = arrived.map((a, s) => {
     const p = pagingNow[a.id] ?? NO_PAGING
     return [a.id, a.loading, a.failed, a.siteEnded, p.pages, p.dry, p.lastAdds, postsPerSearch[s] ?? 0, addsPerSearch[s] ?? 0, carriedPerSearch[s] ?? 0].join(":")
@@ -388,19 +360,16 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   const noMoreResults = searches.every((s) => s.exhausted)
   const failed = searches.some((s) => s.failed)
   const totalPages = searches.reduce((sum, s) => sum + s.pages, 0)
-  // The next page goes to the search that can bring most (lib/pack/source-paging.ts); a donor
-  // search only while its condition is short.
   const target = nextSearch(searches.map((s) => ({
     paging: pagingNow[s.id] ?? NO_PAGING,
     ended: s.exhausted,
     failed: s.failed,
     firstPageOnly: s.donor && !shortConditions.includes(s.kind as DonorSearch["kind"]),
   })))
-  // Its feeds that still have pages: one request each.
+  // The target's feeds that still have pages: one request each.
   const endedFeeds = feeds.map((f) => (f.noMoreResults ? "1" : "0")).join("")
   const targetKey = target >= 0 ? slotsBySearch[target].filter((i) => endedFeeds[i] !== "1").join(",") : ""
   const targetRequests = targetKey ? targetKey.split(",").length : 0
-  // The session's cap: the next page would take the pack past it.
   const sessionCapReached = spent + Math.max(1, targetRequests) > sessionRequestCap
   useEffect(() => { if (sessionCapReached) capCallbackRef.current?.() }, [sessionCapReached])
 
@@ -410,8 +379,7 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   useEffect(() => {
     if (isLoadingMore) loadMoreGuardRef.current = false
   }, [isLoadingMore])
-  // A page asked for that never starts loading must not lock loadMore for good: a new
-  // target search (the old one ran out) or a new plan frees it.
+  // A page that never starts loading must not lock loadMore for good: a new target or plan frees it.
   useEffect(() => { loadMoreGuardRef.current = false }, [targetKey, feedKey])
 
   const { addPages: addPages0 } = feed0
@@ -422,7 +390,6 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
   const { addPages: addPages5 } = feed5
   const { addPages: addPages6 } = feed6
   const { addPages: addPages7 } = feed7
-  // Fetches the target search's next page now; false when the guards or the pace say no.
   const startPage = useCallback((): boolean => {
     if (loadMoreGuardRef.current || isLoadingMoreRef.current) return false
     if (!targetKey || spent + targetRequests > sessionRequestCap) return false
@@ -442,18 +409,16 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     waitTimerRef.current = null
     setWaiting(false)
   }, [])
-  // Another plan, or unmounting: a waiting page is not for it.
+  // A waiting page isn't for another plan or an unmounted hook.
   useEffect(() => clearWait, [feedKey, clearWait])
-  // True when a page was asked for, now or once the pace allows it (false: one is already
-  // on its way or waiting, nothing is left, or the session's request cap is reached).
+  // False when a page is already on its way or waiting, nothing is left, or the session cap is reached.
   const loadMoreRef = useRef<() => boolean>(() => false)
   const loadMore = useCallback((): boolean => {
     if (waitTimerRef.current || loadMoreGuardRef.current || isLoadingMoreRef.current) return false
     if (!targetKey || spent + targetRequests > sessionRequestCap) return false
     const wait = sitePacer(provider).msUntil(targetRequests)
     if (wait <= 0 && startPage()) return true
-    // Waits for the pace, then asks again with the target of that moment (another request
-    // may have taken the turn meanwhile: then it waits again).
+    // Waits for the pace, then asks again with that moment's target (it may wait again).
     setWaiting(true)
     waitTimerRef.current = setTimeout(() => {
       waitTimerRef.current = null
@@ -479,13 +444,12 @@ export function usePackSources({ plan, shortConditions = NO_SHORT, onSessionCapR
     for (const i of failedKey.split(",").map(Number)) retries[i]()
   }, [failedKey, retry0, retry1, retry2, retry3, retry4, retry5, retry6, retry7])
 
-  // Memoized for the same reason as usePackSeedSearch's result: callers put it in effect deps.
+  // Memoized: callers put it in effect deps.
   return useMemo(() => ({
     allPosts,
     isLoadingMore,
     noMoreResults,
     sessionCapReached,
-    // Nothing is refused for going too fast: a page waits for the pace (`waiting`).
     scrollLimited: waiting,
     loadMore,
     waiting,

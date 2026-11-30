@@ -8,22 +8,13 @@ import { reportMessage } from "@/lib/error-reporting"
 let _cloudSyncInProgress = false
 
 /**
- * Keys that must never be synced through the generic cloud-preferences blob.
- * - SEARCH_TAGS: transient per-session query state, not a preference.
- * - SAVED_ARTISTS: has its own dedicated Supabase table + migration flow
- *   (use-saved-artists.ts); double-syncing it through the generic blob makes
- *   deleted artists resurrect on next login.
- * - HISTORY: merged by id + reordered by the generic sync, so items deleted
- *   on one device reappear from another device's blob. It also embeds
- *   full BooruPost snapshots, which bloats every sync payload.
- * - PACK_LEARNING_MODEL: documented in lib/storage.ts as strictly local to
- *   this browser, never synced or shared.
- * - PACK_SAVED_CURRENT: the current pack, up to 400,000 characters, which alone
- *   would push the blob past MAX_PREFERENCES_BYTES.
- * - COMFYUI_WORKFLOWS / COMFYUI_ACTIVE_WORKFLOW: full workflow JSON, large and
- *   tied to the ComfyUI installed on this machine.
- * - COMFYUI_URL / COMFYUI_ENABLED / COMFYUI_SETUP_DONE: describe the ComfyUI
- *   running on this machine, not the account.
+ * Keys that must never go through the generic cloud-preferences blob.
+ * - SEARCH_TAGS: transient per-session query state.
+ * - SAVED_ARTISTS: has its own Supabase table (use-saved-artists.ts); double-syncing resurrects deleted artists.
+ * - HISTORY: the generic merge-by-id resurrects items deleted on another device, and it embeds full BooruPost snapshots.
+ * - PACK_LEARNING_MODEL: strictly local to this browser (lib/storage.ts).
+ * - PACK_SAVED_CURRENT: up to 400,000 characters, which alone would exceed MAX_PREFERENCES_BYTES.
+ * - COMFYUI_*: large workflow JSON and settings tied to the ComfyUI on this machine.
  */
 export const EXCLUDED_FROM_CLOUD_SYNC: ReadonlySet<string> = new Set([
   STORAGE_KEYS.SEARCH_TAGS,
@@ -43,21 +34,15 @@ export const SYNCED_KEYS: readonly string[] = Object.values(STORAGE_KEYS).filter
 )
 
 /**
- * Which account the synced keys in this browser belong to. Written after
- * every successful PULL; deliberately outside STORAGE_KEYS so it never syncs.
- *  - absent        → local values are this device's own (anonymous use): the
- *                    first sign-in merges them into the account.
- *  - === user.id   → local values mirror this account's cloud blob: cloud wins,
- *                    so a value removed on another device stays removed.
- *  - !== user.id   → another account's leftovers: discarded, never merged.
+ * Which account the synced keys in this browser belong to, written after every successful PULL
+ * (outside STORAGE_KEYS so it never syncs).
+ *  - absent      → local values are anonymous: the first sign-in merges them into the account.
+ *  - === user.id → local mirrors this account's cloud blob: cloud wins, so a value removed elsewhere stays removed.
+ *  - !== user.id → another account's leftovers: discarded, never merged.
  */
 const PREFS_OWNER_KEY = "prefs-cloud-owner"
 
-/**
- * Upper bound for the serialized blob. Mirrors the CHECK constraint on
- * profiles.preferences (supabase/migrations/20260928000000_user_data_hardening.sql)
- * so an oversized write is skipped here instead of failing server-side.
- */
+/** Mirrors the CHECK constraint on profiles.preferences, so an oversized write is skipped here instead of failing server-side. */
 const MAX_PREFERENCES_BYTES = 128 * 1024
 
 function readOwner(): string | null {
@@ -78,10 +63,8 @@ function writeOwner(userId: string | null) {
 }
 
 /**
- * Remove every cloud-synced preference from this browser. Called on explicit
- * sign-out so the next person on a shared device neither sees the previous
- * account's settings nor gets them merged into their own account. The cloud
- * copy is untouched and comes back on the next sign-in.
+ * Removes every cloud-synced preference from this browser on explicit sign-out, so the next person
+ * on a shared device neither sees nor inherits them. The cloud copy comes back on next sign-in.
  */
 export function clearCloudSyncedPreferences() {
   _cloudSyncInProgress = true
@@ -99,10 +82,7 @@ function isEmptyValue(value: unknown): boolean {
     (typeof value === "object" && value !== null && Object.keys(value).length === 0)
 }
 
-/**
- * First-sign-in merge on a device that has its own anonymous values: union
- * arrays / objects so nothing the user set up before signing in is lost.
- */
+/** First-sign-in merge of anonymous local values with the cloud: unions arrays/objects so nothing set up before signing in is lost. */
 function mergeFirstSync(cloudValue: unknown, localValue: unknown): unknown {
   const isCloudEmpty = isEmptyValue(cloudValue)
   const isLocalEmpty = isEmptyValue(localValue)
@@ -151,25 +131,20 @@ function fitsSizeLimit(prefs: Record<string, unknown>): boolean {
   return false
 }
 
-/**
- * Hook to sync local preferences with Supabase cloud storage.
- * It does two things:
- * 1. PULL: On login/mount, fetches preferences from Supabase and updates local storage.
- * 2. PUSH: Listens for local storage changes and updates Supabase.
- */
+/** Syncs local preferences with Supabase: PULL on login, then PUSH (debounced) on local changes. */
 export function usePreferencesSync() {
   const { user } = useUser()
   const supabase = useMemo(() => createClient(), [])
   const hasSyncedRef = useRef(false)
 
-  // 1. PULL from Supabase on login
+  // PULL
   useEffect(() => {
     if (!user || !supabase) {
       hasSyncedRef.current = false
       return
     }
 
-    // Only sync once per session to prevent repeated merge loops
+    // Once per session, to prevent repeated merge loops
     if (hasSyncedRef.current) return
 
     let isSubscribed = true
@@ -190,7 +165,7 @@ export function usePreferencesSync() {
         return
       }
 
-      // Mark as synced BEFORE applying changes to prevent re-entry
+      // Marked before applying changes to prevent re-entry
       hasSyncedRef.current = true
 
       const owner = readOwner()
@@ -210,9 +185,7 @@ export function usePreferencesSync() {
           value = cloudValue
           if (value === undefined && localValue !== undefined) pendingRemovals.push(key)
         } else if (owner === user!.id) {
-          // Returning device: cloud is authoritative. Only keys the cloud has
-          // never seen (e.g. a preference added in a newer app version) are
-          // seeded from local.
+          // Returning device: cloud is authoritative; only keys it has never seen are seeded from local.
           value = cloudValue !== undefined ? cloudValue : localValue
           if (cloudValue === undefined && localValue !== undefined) needsCloudUpdate = true
         } else {
@@ -226,14 +199,14 @@ export function usePreferencesSync() {
         }
       }
 
-      // Apply all local storage updates in a batch with sync flag to prevent event cascades
+      // Batched under the sync flag to prevent event cascades
       if (pendingUpdates.length > 0 || pendingRemovals.length > 0) {
         _cloudSyncInProgress = true
         try {
           for (const { key, value } of pendingUpdates) storage.set(key, value)
           for (const key of pendingRemovals) storage.remove(key)
         } finally {
-          // Use a small delay to let any queued microtasks settle before unblocking
+          // Short delay so queued storage events settle before unblocking
           cloudSyncFlagTimer = setTimeout(() => {
             _cloudSyncInProgress = false
           }, 50)
@@ -255,7 +228,7 @@ export function usePreferencesSync() {
     }
   }, [user, supabase])
 
-  // 2. PUSH to Supabase on local change
+  // PUSH
   useEffect(() => {
     if (!user || !supabase) return
 
@@ -265,7 +238,6 @@ export function usePreferencesSync() {
     const handleStorageChange = (e: Event) => {
       if (!isSubscribed) return
 
-      // Don't push to cloud during the initial cloud sync pull
       if (_cloudSyncInProgress) return
 
       const customEvent = e as CustomEvent

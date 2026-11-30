@@ -7,21 +7,14 @@ import { deriveBackgroundContext, type MatchStrictness } from '@/lib/background-
 import { applyWordReplacementsToList, buildPostMetaTagSet, isMetaTag, type WordReplacementRule } from '@/lib/cleanPrompt'
 import { clampSharedPosts, filterBySharedCount, maxSharedPosts } from '@/lib/merge-shared-tags'
 
-// Helper: filter meta tags from raw tag array. `postMetaTags` is the post's own
-// tag_string_meta (see buildPostMetaTagSet) — passing it catches the meta tags
-// the curated list never enumerated, without any extra request.
+// `postMetaTags` (the post's own tag_string_meta) catches meta tags the curated list never enumerated.
 const filterMetaTags = (tags: string[], postMetaTags?: ReadonlySet<string>) =>
   tags.filter(t => Boolean(t) && !isMetaTag(t, postMetaTags))
 
-// Helper: split a space-delimited tag string into trimmed, non-empty tags in a single pass
 const splitAndTrimTags = (tagString: string): string[] =>
-  tagString.split(' ').reduce<string[]>((acc, t) => {
-    const trimmed = t.trim()
-    if (trimmed) acc.push(trimmed)
-    return acc
-  }, [])
+  tagString.split(' ').map(t => t.trim()).filter(Boolean)
 
-// Helper: classify a post's tags into category buckets (raw + character tags, meta-filtered, word-replaced)
+// Classifies a post's tags into category buckets (raw + character tags, meta-filtered, word-replaced).
 const classifyPostTags = (
   post: BooruPost,
   tagOverrides: Record<string, string>,
@@ -56,6 +49,15 @@ export interface MergedPromptSegment {
 
 const escapeParentheses = (s: string) => s.replace(/\(/g, "\\(").replace(/\)/g, "\\)")
 
+function shuffled<T>(items: readonly T[]): T[] {
+    const out = [...items]
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]]
+    }
+    return out
+}
+
 export interface RandomSettings {
     postCount: number
     allowedCategories: TagCategory[]
@@ -69,9 +71,7 @@ export function useMergeMode(
     backgroundMode: BackgroundMode = 'keep',
     simpleBackgroundReplacementTags: string = "simple background, white background",
     wordReplacements: WordReplacementRule[] = [],
-    /** Scenery dataset for the 'detailed_random' mode. Without it that mode can
-     *  only STRIP the original background — it has nothing to inject, so Merge
-     *  Mode silently behaved like "Remove All". */
+    /** Scenery dataset for 'detailed_random'. Without it that mode can only strip the background (like "Remove All"). */
     detailedBackgroundsList: string[][] = [],
     backgroundMatchStrictness: MatchStrictness = 'balanced'
 ) {
@@ -111,7 +111,6 @@ export function useMergeMode(
             const existing = next.get(post.id)
 
             if (existing) {
-                // Toggle part
                 const newParts = new Set(existing.parts)
                 if (newParts.has(part)) {
                     newParts.delete(part)
@@ -128,7 +127,6 @@ export function useMergeMode(
                     })
                 }
             } else {
-                // New selection
                 const { classified } = classifyPostTags(post, tagOverrides, wordReplacements)
 
                 next.set(post.id, {
@@ -157,7 +155,7 @@ export function useMergeMode(
         const categories = randomSettings.allowedCategories
         const categoriesSet = new Set(categories)
 
-        // 1. Keep existing selections for categories that are NOT allowed (not randomized)
+        // Keep existing selections for categories that are not randomized
         selectedPosts.forEach((data, postId) => {
             const keptParts = new Set<TagCategory>()
             data.parts.forEach(p => {
@@ -170,59 +168,42 @@ export function useMergeMode(
             }
         })
 
-        // 2. Pick random posts
         const numPostsToPick = Math.min(availablePosts.length, randomSettings.postCount)
-        const shuffledPosts = [...availablePosts]
-        for (let i = shuffledPosts.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [shuffledPosts[i], shuffledPosts[j]] = [shuffledPosts[j], shuffledPosts[i]];
-        }
-        const pickedPosts = shuffledPosts.slice(0, numPostsToPick)
+        const pickedPosts = shuffled(availablePosts).slice(0, numPostsToPick)
 
         if (mergeModeType === 'merge') {
             pickedPosts.forEach((post, i) => {
                 const { classified } = classifyPostTags(post, tagOverrides, wordReplacements)
 
-                // Force coverage: the first `categories.length` posts get assigned `categories[i]`.
-                // The rest get a random category.
-                let targetCat: TagCategory
-                if (i < categories.length) {
-                    targetCat = categories[i]
-                } else {
-                    targetCat = categories[Math.floor(Math.random() * categories.length)]
+                const addPart = (cat: TagCategory) => {
+                    if (next.has(post.id)) {
+                        next.get(post.id)!.parts.add(cat)
+                    } else {
+                        next.set(post.id, { post, parts: new Set([cat]), previewTags: classified })
+                    }
                 }
 
+                // Force coverage: the first `categories.length` posts get categories[i], the rest a random one.
+                const targetCat = i < categories.length
+                    ? categories[i]
+                    : categories[Math.floor(Math.random() * categories.length)]
+
                 if (classified[targetCat] && classified[targetCat].length > 0) {
-                    if (next.has(post.id)) {
-                        next.get(post.id)!.parts.add(targetCat)
-                    } else {
-                        next.set(post.id, { post, parts: new Set([targetCat]), previewTags: classified })
-                    }
+                    addPart(targetCat)
                 } else {
-                    // Fallback: pick any category that has tags
+                    // Fallback: any category that has tags
                     const availableCats = categories.filter(c => classified[c] && classified[c].length > 0)
                     if (availableCats.length > 0) {
-                        const fallbackCat = availableCats[Math.floor(Math.random() * availableCats.length)]
-                        if (next.has(post.id)) {
-                            next.get(post.id)!.parts.add(fallbackCat)
-                        } else {
-                            next.set(post.id, { post, parts: new Set([fallbackCat]), previewTags: classified })
-                        }
+                        addPart(availableCats[Math.floor(Math.random() * availableCats.length)])
                     }
                 }
             })
         } else {
-            // In variations mode, assign random allowed categories to each picked post
             pickedPosts.forEach(post => {
                 const { classified } = classifyPostTags(post, tagOverrides, wordReplacements)
 
                 const numCatsToPick = Math.floor(Math.random() * categories.length) + 1
-                const shuffledCats = [...categories]
-                for (let i = shuffledCats.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [shuffledCats[i], shuffledCats[j]] = [shuffledCats[j], shuffledCats[i]];
-                }
-                const pickedCats = shuffledCats.slice(0, numCatsToPick)
+                const pickedCats = shuffled(categories).slice(0, numCatsToPick)
 
                 const activeParts = new Set<TagCategory>()
                 pickedCats.forEach(cat => {
@@ -251,9 +232,8 @@ export function useMergeMode(
 
     const [excludedTags, setExcludedTags] = useState<Set<string>>(new Set())
 
-    // Merge mode only: keep tags found in at least this many selected posts.
-    // Session state, like randomSettings. Lowered when posts are removed so the
-    // stepper never shows a value the selection can't reach.
+    // Merge mode only: keep tags found in at least this many selected posts. Clamped when posts are
+    // removed so the stepper never shows a value the selection can't reach.
     const [minSharedPosts, setMinSharedPostsRaw] = useState(1)
     const sharedPostsMax = maxSharedPosts(selectedPosts.size)
     const effectiveMinSharedPosts = clampSharedPosts(minSharedPosts, selectedPosts.size)
@@ -270,8 +250,6 @@ export function useMergeMode(
         })
     }, [])
 
-    // Helper for escaping parentheses in tags removed (moved to outer scope)
-
     const { segments: mergedPromptSegments, hiddenCount: hiddenByMinShared } = useMemo(() => {
         let segments: MergedPromptSegment[] = []
         let hiddenCount = 0
@@ -279,45 +257,42 @@ export function useMergeMode(
         // Post-derived segment per tag, so repeats across posts bump its count
         const postSegments = new Map<string, MergedPromptSegment>()
 
-        // Pre-classify added tags
+        const displayOf = (text: string) => {
+            const escaped = escapeParentheses(text)
+            if (!isGlobalWeightsEnabled) return escaped
+            const w = globalWeights[text]
+            return w !== undefined && w !== 1.0 ? `(${escaped}:${w})` : escaped
+        }
+
         const rawAddedTags = addedTagsInput.split(',').map(t => t.trim()).filter(Boolean)
         const classifiedAddedTags = classifyTags(rawAddedTags, tagOverrides)
 
         const categories = TAG_CATEGORY_IDS
 
-        // 1. Process ALL Added Tags First (across all categories) to ensure they are at the top
+        // Added tags first (across all categories) so they sit at the top
         categories.forEach(cat => {
             const addedForCat = classifiedAddedTags[cat] || []
             addedForCat.forEach(t => {
                 const normalized = t.toLowerCase().replace(/_/g, ' ')
                 if (!seenTags.has(normalized) && !excludedTags.has(normalized)) {
                     seenTags.add(normalized)
-
-                    let displayText = escapeParentheses(normalized)
-                    if (isGlobalWeightsEnabled) {
-                        const w = globalWeights[normalized]
-                        if (w !== undefined && w !== 1.0) {
-                            displayText = `(${displayText}:${w})`
-                        }
-                    }
-
                     segments.push({
                         text: normalized,
-                        display: displayText,
+                        display: displayOf(normalized),
                         category: cat
                     })
                 }
             })
         })
 
-        // 2. Process ALL Selected Post Tags Second
+        // Then the selected posts' tags
         categories.forEach(cat => {
             selectedPosts.forEach((data) => {
                 if (data.parts.has(cat)) {
                     const tags = data.previewTags[cat] || []
                     tags.forEach(t => {
                         const normalized = t.toLowerCase().replace(/_/g, ' ')
-                        // In variations mode, we allow the same tag across different posts because each post is a separate variation block
+                        // Variations mode keeps the same tag across posts: each post is its own block
                         const key = mergeModeType === 'variations' ? `${data.post.id}-${normalized}` : normalized;
                         if (seenTags.has(key)) {
                             const existing = postSegments.get(key)
@@ -325,18 +300,9 @@ export function useMergeMode(
                         } else if (!excludedTags.has(normalized)) {
                             seenTags.add(key)
 
-                            let displayText = escapeParentheses(normalized)
-                            if (isGlobalWeightsEnabled) {
-                                // Simple efficient check instead of full applyWeights overhead in loop
-                                const w = globalWeights[normalized]
-                                if (w !== undefined && w !== 1.0) {
-                                    displayText = `(${displayText}:${w})`
-                                }
-                            }
-
                             const segment: MergedPromptSegment = {
                                 text: normalized,
-                                display: displayText,
+                                display: displayOf(normalized),
                                 category: cat,
                                 postId: data.post.id,
                                 count: 1
@@ -349,32 +315,25 @@ export function useMergeMode(
             })
         })
 
-        // 3. Keep only the tags shared by enough posts (merge mode). Runs before
-        // the background step so Detailed Random takes its location hints from
-        // the scenery that survives the filter.
+        // Keep only tags shared by enough posts (merge mode). Runs before the background step so
+        // Detailed Random takes its location hints from the scenery that survives.
         if (mergeModeType === 'merge') {
             const filtered = filterBySharedCount(segments, effectiveMinSharedPosts)
             segments = filtered.kept
             hiddenCount = filtered.hiddenCount
         }
 
-        // 4. Apply Background Processing Mode (Only for simple merge mode)
+        // Background processing (merge mode only)
         if (backgroundMode !== 'keep' && mergeModeType === 'merge') {
             const rawTextArray = segments.map(s => s.text);
-            // Deterministic seed derived from the selected post ids, sorted so
-            // selection ORDER doesn't change the outcome. This memo re-runs on
-            // every "Tags to add" keystroke, and processBackgroundTags falls
-            // back to Math.random when no seed is given — which would re-roll
-            // the whole background on each keystroke.
+            // Seed from the sorted selected post ids: this memo re-runs on every "Tags to add"
+            // keystroke, and without a seed processBackgroundTags would re-roll the background each time.
             const backgroundSeed = Array.from(selectedPosts.keys())
                 .sort((a, b) => a - b)
                 .reduce((acc, id) => (Math.imul(acc, 31) + id) | 0, 0);
-            // Scene context for Detailed Random. Explicitness comes from the
-            // FULL tags of every selected post (the union is naturally the most
-            // restrictive: one post with act tags gates the whole merge), while
-            // location hints come only from the scenery the user actually KEPT
-            // in the merge — deselecting a post's scenery is a request for a new
-            // location, so honouring hints from discarded tags would fight it.
+            // Detailed Random context: explicitness from the FULL tags of every selected post (one post
+            // with act tags gates the whole merge); location hints only from the scenery the user KEPT,
+            // since deselecting a post's scenery asks for a new location.
             const backgroundContext = backgroundMode === 'detailed_random'
                 ? {
                     explicitness: deriveBackgroundContext({
@@ -395,30 +354,11 @@ export function useMergeMode(
                 backgroundMatchStrictness,
             );
 
-            // Rebuild segments based on the processed array
-            const finalSegments: typeof segments = [];
+            // Existing tags keep their display and category; injected ones (e.g. force_simple) get new segments
             const originalSegmentsMap = new Map(segments.map(s => [s.text, s]));
-            
-            processedTextArray.forEach(pt => {
-                // If it existed before, keep its display and category
-                if (originalSegmentsMap.has(pt)) {
-                    finalSegments.push(originalSegmentsMap.get(pt)!);
-                } else {
-                    // It's a newly injected tag (like from force_simple)
-                    let displayText = escapeParentheses(pt);
-                    if (isGlobalWeightsEnabled) {
-                        const w = globalWeights[pt];
-                        if (w !== undefined && w !== 1.0) {
-                            displayText = `(${displayText}:${w})`;
-                        }
-                    }
-                    finalSegments.push({
-                        text: pt,
-                        display: displayText,
-                        category: classifyTag(pt, tagOverrides) // classify it dynamically
-                    });
-                }
-            });
+            const finalSegments: MergedPromptSegment[] = processedTextArray.map(pt =>
+                originalSegmentsMap.get(pt) ?? { text: pt, display: displayOf(pt), category: classifyTag(pt, tagOverrides) }
+            );
             return { segments: finalSegments, hiddenCount };
         }
 
@@ -429,45 +369,32 @@ export function useMergeMode(
         if (mergeModeType === 'merge') {
             return mergedPromptSegments.map(s => s.display).join(', ')
         } else {
-            // Variations mode: { [post1 tags] | [post2 tags] }
-            
-            // First, separate common tags (added tags with no postId)
+            // Variations mode: common (added) tags, then per category `{ post1 tags | post2 tags }`
             const commonTags = mergedPromptSegments.filter(s => !s.postId).map(s => s.display)
-            
-            // Then group by category, then by post id
-            const categories = TAG_CATEGORY_IDS
             const dynamicBlocks: string[] = []
-            
-            categories.forEach(cat => {
+
+            TAG_CATEGORY_IDS.forEach(cat => {
                 const catSegments = mergedPromptSegments.filter(s => s.postId && s.category === cat)
                 if (catSegments.length === 0) return;
-                
-                // Group by postId
+
                 const postGroups = new Map<number, string[]>()
                 catSegments.forEach(s => {
                     if (!postGroups.has(s.postId!)) postGroups.set(s.postId!, [])
                     postGroups.get(s.postId!)!.push(s.display)
                 })
-                
-                if (postGroups.size > 0) {
-                    const variations = Array.from(postGroups.values()).map(tags => tags.join(', '))
-                    if (variations.length === 1) {
-                        dynamicBlocks.push(variations[0])
-                    } else {
-                        dynamicBlocks.push(`{ ${variations.join(' | ')} }`)
-                    }
-                }
+
+                const variations = Array.from(postGroups.values()).map(tags => tags.join(', '))
+                dynamicBlocks.push(variations.length === 1 ? variations[0] : `{ ${variations.join(' | ')} }`)
             })
-            
+
             const finalParts = []
             if (commonTags.length > 0) finalParts.push(commonTags.join(', '))
             if (dynamicBlocks.length > 0) finalParts.push(dynamicBlocks.join(', '))
-            
+
             return finalParts.join(', ')
         }
     }, [mergedPromptSegments, mergeModeType])
 
-    // Reset excluded tags when clearing all
     const clearAll = useCallback(() => {
         setSelectedPosts(new Map())
         setExcludedTags(new Set())
