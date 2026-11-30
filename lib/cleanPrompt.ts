@@ -92,7 +92,7 @@ export const toSpace = (s: string): string => {
   if (!s || !s.includes("_")) return s
   return s.replace(/(<[^>]+>|\b(?:score|source|rating)_[a-zA-Z0-9_]+)|_/gi, (match, protectedGroup) => protectedGroup || " ")
 }
-export const toUnderscore = (s: string) => s.replace(/\s+/g, "_")
+const toUnderscore = (s: string) => s.replace(/\s+/g, "_")
 
 const COMMON_TYPOS: Record<string, string> = {
   "1 girl": "1girl",

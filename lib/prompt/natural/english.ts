@@ -315,7 +315,7 @@ function clash(modifiers: string[]): boolean {
 /** "cherry hair ornament" -> "cherry": the modifiers that say which kind of thing it is. */
 const kindKey = (modifiers: string[], head: string) => modifiers.filter((m) => modifierRank(m, head) === KIND_RANK).sort().join(" ")
 
-export interface ThingPhrase {
+interface ThingPhrase {
   tag: string
   /** The phrase the tag would get on its own ("a black jacket"). */
   text: string

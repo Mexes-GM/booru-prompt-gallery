@@ -10,7 +10,7 @@ import type { Scene, SceneSlot } from "./scene"
 import { describeScene, type PhraseDictionary, type SceneProse, type SubjectClause } from "./prose"
 import { capitalize, joinList, properNouns, type Pronouns } from "./english"
 
-export interface RenderResult {
+interface RenderResult {
   text: string
   /** Tags written verbatim because no phrase rule placed them. */
   rawTags: string[]
@@ -102,7 +102,7 @@ const FLUX2_DEFAULT_MAX_WORDS = 80
 /** About the length of MOSS-Image's long training captions (~235 tokens). */
 const MOSS_DEFAULT_MAX_WORDS = 180
 
-export interface ProseOptions {
+interface ProseOptions {
   /** Opening words ("An anime-style illustration"); defaults to what the style tags say (style.ts). */
   medium?: string
   phrases?: PhraseDictionary
