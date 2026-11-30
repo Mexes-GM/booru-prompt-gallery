@@ -3,7 +3,7 @@ import type { BooruPost } from '@/lib/booru/types'
 import type { PackPrompt } from '@/lib/pack/pack-generator'
 import { normalizeTagForPack } from '@/lib/pack/pack-generator'
 import { cleanSyntheticPrompt, type BulkSendCleanOptions } from '@/lib/pack/bulk-send'
-import { createPermanence, isCompositionPattern, type PermanenceData } from '@/lib/pack/scene/permanence'
+import { createPermanence, type PermanenceData } from '@/lib/pack/scene/permanence'
 import { buildScenePool, compositionOfIdentity, type PackPeople, type ScenePool } from '@/lib/pack/scene/scene-pool'
 import { castPeople, holdsCast, type CastLookSource, type CastRole } from '@/lib/pack/scene/cast'
 import { pinnedConflicts } from '@/lib/pack/classic-chips'
@@ -51,7 +51,6 @@ import { nextPaint, yieldToPage } from '@/lib/utils/yield-to-page'
 
 /** How long the pool waits for Gelbooru's tag list before it uses the built-in rules. */
 const GELBOORU_LOOKUP_TIMEOUT_MS = 8000
-/** Library outfits drawn for one pack. */
 const LIBRARY_DRAW_SIZE = 60
 const EMPTY_POSTS: BooruPost[] = []
 const EMPTY_PROMPTS: PackPrompt[] = []
@@ -62,28 +61,21 @@ const NO_REMOVED: ReadonlySet<string> = new Set()
 export interface UsePackScenesArgs {
   /** Pack Mode is on, with a base, on the scenes engine. Nothing is loaded or built otherwise. */
   enabled: boolean
-  /** The source's posts, the same ones the header counts. */
   posts: BooruPost[]
   /** tag -> "category:subcategory", including the slots fetched for this pool. */
   overrides: Record<string, string>
-  /**
-   * The characters the pack names, the base character first (usePackMode's sceneCast).
-   * Each has a name, a look and a role (null until something or someone says it).
-   */
+  /** The characters the pack names, the base character first; role is null until someone says it. */
   members: ReadonlyArray<{ character: string; candidates: string[]; role: CastRole | null; lookSource?: CastLookSource }>
   /** The rest of a card's or pasted prompt's look and clothing. */
   baseExtras: string[]
   /** A pasted prompt's typed tags outside every category: always kept. */
   baseFixed: string[]
-  /** The base's clothing, for "From the base". */
   baseClothing: string[]
-  /** Tags the user removed from the base (usePackMode's excludedBaseTags). */
+  /** Tags the user removed from the base. */
   removedTags: ReadonlySet<string>
   /** The base is a character chosen by name, with no card. */
   baseFromCharacter: boolean
-  /** "Always add", as typed. */
   alwaysAdd: string[]
-  /** "Never include", as typed. */
   neverIncludeText: string
   /** Character tags the cleaner sees (Include characters). */
   characterTags: string[]
@@ -96,21 +88,17 @@ export interface UsePackScenesArgs {
   >
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
-  /** Styles and detail of the Outfit option, for library clothing. */
   outfitOptions: { styles: readonly OutfitStyle[]; detail: OutfitDetail }
-  /** What the natural-language formats need besides the prompt. */
   natural: { provider?: string; character: string | null; copyrights?: string; baseRating?: string }
   /** Changes with the base: prompts, chip choices and added tags belong to it. */
   baseKey: string
   /** Changes with the source: prompts, switched-off situations and the picked composition belong to it. */
   sourceKey: string
-  /** The source's booru: Gelbooru's own tag list tells its names apart. */
   provider: string
   /** Pins, dashes and added traits per character, shared with Classic (usePackMode's chipStore). */
   chipStore: CharacterChipStore
-  /** What the picked Scene ideas put in or keep out (usePackMode's activeSceneIdeas). */
   sceneIdeas?: ActiveSceneIdeas
-  /** Fetches the taxonomy slots of tags no pool post had (usePackMode's enrichTagSlots), for invented scenes. */
+  /** Fetches the taxonomy slots of tags no pool post had, for invented scenes. */
   enrichTags?: (tags: string[]) => Promise<unknown>
 }
 
@@ -122,17 +110,15 @@ export interface SceneCharacterBlock {
   pinned: string[]
   /** Chips the user removed (they never appear). */
   removed: string[]
-  /** In a cast: where the look comes from (see SceneCastMember). */
   lookSource?: CastLookSource
   /** Pinned chips that contradict another pinned chip of the block, with that tag. */
   conflicts: Readonly<Record<string, string>>
 }
 
-/** A character of the pack whose own outfits are known (Clothing: "Their outfits"). */
 export interface SceneCharacterOutfit {
   character: string
   outfits: CharacterOutfits
-  /** The outfit they wear: '' for the usual one, else an official outfit's name. */
+  /** '' for the usual outfit, else an official outfit's name. */
   chosen: string
 }
 
@@ -142,42 +128,30 @@ export interface PackSceneComposition {
 }
 
 export interface UsePackScenesResult {
-  /** The permanence data has loaded, so scenes can be built. */
   ready: boolean
-  /** Loading the permanence data failed; `retryLoad` tries again. */
   loadFailed: boolean
   retryLoad: () => void
   /** Scenes of the pool for the chosen composition, or null until it can be built. */
   pool: ScenePool | null
-  /** One block of Character chips per character, in cast order: pinned (every prompt) or from the scene. */
   blocks: SceneCharacterBlock[]
-  /** The tags every prompt keeps, in order: each character's pinned chips, block by block. */
+  /** The tags every prompt keeps: each character's pinned chips, block by block. */
   pinnedTags: string[]
   /** Switches a chip of a character between pinned and from the scene. */
   toggleChip: (character: string, tag: string) => void
-  /** Forgets a chip's pinned/scene choice (it goes back to its default, e.g. when it's removed). */
+  /** Forgets a chip's pinned/scene choice (back to its default). */
   resetChip: (character: string, tag: string) => void
-  /** Adds traits to a character by hand. Returns the people-count tags it refused (those belong to the composition). */
+  /** Returns the people-count tags it refused (those belong to the composition). */
   addTraits: (character: string, text: string) => string[]
-  /** Takes back a trait added by hand (it isn't "removed": it simply goes). */
   removeTrait: (character: string, tag: string) => void
-  /**
-   * Removes (or puts back) a chip of a character other than the first: their own
-   * removals, apart from the base's (the first character's go through the base).
-   */
+  /** For characters other than the first (the first character's removals go through the base). */
   toggleRemovedChip: (character: string, tag: string) => void
-  /** Characters the pack names (1 to 3). */
   castSize: number
-  /** Characters whose role (girl or boy) nobody has said yet: a cast can't be placed until it is. */
+  /** Characters with no role yet: a cast can't be placed until they have one. */
   missingRoles: string[]
   /** The cast has no room in any composition of the pool (a pair in a pool of solo pictures). */
   castHasNoScenes: boolean
-  /** The base has clothing, so "From the base" can be offered. */
   hasBaseClothing: boolean
-  /**
-   * The characters the pack names (by name: a character base, or a card whose character
-   * chip is pinned) whose outfits are known. Empty: the character's outfit isn't offered.
-   */
+  /** Named characters (a character base, or a card whose character chip is pinned) whose outfits are known. */
   characterOutfits: SceneCharacterOutfit[]
   /** "Always add" tags left out because they contradict who's in the picture ("solo" with two people). */
   alwaysAddOmitted: string[]
@@ -188,29 +162,28 @@ export interface UsePackScenesResult {
   disabledSituations: string[]
   toggleSituation: (id: string) => void
   enableAllSituations: () => void
-  /** Scenes in the enabled situations. */
   enabledScenes: number
   /** Posts of the source left out for having another content rating. */
   otherRatingPosts: number
-  /** Scenes written by the scene model (settings.inventedScenes): loading, generating, how many are in the pool. */
   inventedScenes: InventedScenesStatus
-  /** This deployment has a scene model (NEXT_PUBLIC_SCENE_MODEL_URL): without it "Invented scenes" isn't offered. */
+  /** This deployment has a scene model: without it "Invented scenes" isn't offered. */
   inventedScenesAvailable: boolean
   /** Library outfits in the chosen styles; null until the library loads (or when it isn't used). */
   libraryOutfitCount: number | null
   prompts: PackPrompt[]
   /** Prompts the last Generate could not make. */
   shortBy: number
-  /** A pack is being generated (the page stays responsive meanwhile). */
   isGenerating: boolean
-  /** Builds a new pack. Pressing it again, or changing the source or base, replaces the running one. */
+  /** Pressing it again, or changing the source or base, replaces the running one. */
   generate: () => void
-  /** Replaces one prompt with a scene the pack doesn't use yet. False when there is none. */
+  /** False when no unused scene is left. */
   reroll: (index: number) => boolean
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
 }
 
-function sizePrefs() {
+// Shared with usePackBriefScenes.
+
+export function sizePrefs() {
   try {
     return {
       maxLongSide: clampMaxLongSide(userPreferences.getMatchResolutionMaxLongSide()),
@@ -221,32 +194,44 @@ function sizePrefs() {
   }
 }
 
-const peopleKeyOf = (people: PackPeople | null | undefined) => (people ? `${people.girls}/${people.boys}` : '')
+export const peopleKeyOf = (people: PackPeople | null | undefined) => (people ? `${people.girls}/${people.boys}` : '')
+export const fromPeopleKey = (key: string): PackPeople | null => {
+  if (!key) return null
+  const [girls, boys] = key.split('/').map(Number)
+  return { girls, boys }
+}
 
+/** The engine's pauses: the first lets the busy button paint, the rest only let input through. */
+export function sceneRunControl(cancelled: () => boolean) {
+  let first = true
+  return {
+    pause: () => {
+      if (!first) return yieldToPage()
+      first = false
+      return nextPaint()
+    },
+    cancelled,
+  }
+}
 
 /**
- * Pack Mode's scenes engine: each prompt is a real post's scene transplanted
- * onto the pack's character (lib/pack/scene/, lib/pack/scene-pack.ts). Owns
- * the scene pool, the user's picks over it (Character chips, composition,
- * situations) and the generated prompts, which have the same shape as the
- * classic engine's so the results list, Copy all and the prompt formats work
- * unchanged.
- *
- * The pool is rebuilt only when its inputs change (posts, slots, rating,
- * composition, the character's gender), never on render; prompts are built
- * only on Generate, in slices that keep the page responsive.
+ * A scene is a real, coherent picture: the user's settings apply (exclude, find and replace,
+ * characters, weights), but tags are not merged or pruned as for the classic engine's mixed prompts.
  */
-export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
-  const {
-    enabled, posts, overrides, members, baseExtras, baseFixed, baseClothing, removedTags, baseFromCharacter,
-    alwaysAdd, neverIncludeText, characterTags, contentRating, settings, promptCount, cleanOptions, globalWeights,
-    isGlobalWeightsEnabled, outfitOptions, natural, baseKey, sourceKey, provider, chipStore,
-    sceneIdeas: addedIdeas = NO_ACTIVE_SCENE_IDEAS, enrichTags,
-  } = args
-  // Picked scenes apply only while Scenery is on "Pick a scene"; they stay added otherwise.
-  const sceneIdeas = useMemo(() => sceneIdeasInUse('scenes', settings.scenery, addedIdeas), [settings.scenery, addedIdeas])
+export function sceneCleaner(
+  characters: readonly string[],
+  { cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled }: Pick<UsePackScenesArgs, 'cleanOptions' | 'overrides' | 'globalWeights' | 'isGlobalWeightsEnabled'>
+): ScenePackArgs['clean'] {
+  return (tags, locked) => cleanSyntheticPrompt(
+    tags,
+    [...characters],
+    { ...cleanOptions, optimizeTags: false, tagOverrides: overrides, globalWeights, isGlobalWeightsEnabled, lockedTags: locked },
+    locked
+  )
+}
 
-  // Permanence data (which tags are who the character is), fetched while enabled until it loads.
+/** The permanence data (which tags are who the character is), fetched while enabled until it loads. */
+export function usePermanence(enabled: boolean, overrides: Record<string, string>) {
   const [permanenceData, setPermanenceData] = useState<PermanenceData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -275,37 +260,125 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
     setLoadFailed(false)
     setLoadAttempt((n) => n + 1)
   }, [])
-
   const permanence = useMemo(
     () => (permanenceData ? createPermanence(permanenceData, overrides) : null),
     [permanenceData, overrides]
   )
+  return { permanence, loadFailed, retryLoad }
+}
+
+/**
+ * Gelbooru: what its own tag list says `lookupNames` are (null: not Gelbooru). The pool waits for
+ * the first answer; a failed or slow lookup falls back to the engine's own rules.
+ */
+export function useGelbooruTagKinds(lookupNames: string[] | null, postKinds: Map<string, TagKind>, warnOnFailure: boolean) {
+  const lookupKey = lookupNames ? lookupNames.join('\n') : null
+  const [lookup, setLookup] = useState<{ key: string; kinds: Map<string, TagKind> | null } | null>(null)
+  useEffect(() => {
+    if (lookupKey === null || !lookupNames) return
+    let active = true
+    const timer = setTimeout(() => {
+      if (active) setLookup({ key: lookupKey, kinds: null })
+    }, GELBOORU_LOOKUP_TIMEOUT_MS)
+    fetchGelbooruTagCategories(lookupNames)
+      .then((categories) => {
+        if (active) setLookup({ key: lookupKey, kinds: gelbooruTagKinds(categories) })
+      })
+      .catch((err) => {
+        if (warnOnFailure) console.warn('Gelbooru tag lookup failed; using the built-in rules:', err)
+        if (active) setLookup({ key: lookupKey, kinds: null })
+      })
+      .finally(() => clearTimeout(timer))
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [lookupKey, lookupNames, warnOnFailure])
+  // The first answer gates the pool; later ones (more posts, more slots) refresh it.
+  const waitingForLookup = lookupKey !== null && lookup === null
+  const tableKinds = lookupKey !== null ? lookup?.kinds ?? null : null
+  const tagKinds = useMemo(() => {
+    if (!tableKinds) return postKinds
+    const merged = new Map(tableKinds)
+    // While a refresh is out, tags it asks about count as unlisted: a name must not
+    // slip into the scenes in the meantime (a general tag comes back with the answer).
+    if (lookupKey !== lookup?.key) lookupNames?.forEach((tag) => { if (!merged.has(tag)) merged.set(tag, 'unlisted') })
+    postKinds.forEach((kind, tag) => merged.set(tag, kind))
+    return merged
+  }, [postKinds, tableKinds, lookupKey, lookup, lookupNames])
+  return { waitingForLookup, tagKinds }
+}
+
+/** The characters' own outfits (public/character-outfits/), read once per name; `namesKey` is names joined by "|", '' for none. */
+export function useCharacterOutfitData(namesKey: string, normalize = false) {
+  const [outfitData, setOutfitData] = useState<ReadonlyMap<string, CharacterOutfits | null>>(() => new Map())
+  useEffect(() => {
+    if (!namesKey) return
+    let active = true
+    const names = namesKey.split('|').map((name) => (normalize ? normalizeTagForPack(name) : name))
+    void loadTraitAliases()
+      .then((aliases) => Promise.all(names.map(async (name) => [name, await loadCharacterOutfits(name, aliases)] as const)))
+      .then((entries) => {
+        if (!active) return
+        setOutfitData((prev) => {
+          if (entries.every(([name, outfits]) => prev.get(name) === outfits)) return prev
+          const next = new Map(prev)
+          entries.forEach(([name, outfits]) => next.set(name, outfits))
+          return next
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [namesKey, normalize])
+  return outfitData
+}
+
+/**
+ * Pack Mode's scenes engine: each prompt is a real post's scene transplanted onto the pack's
+ * character. Prompts have the classic engine's shape, so the results list and formats work unchanged.
+ * The pool is rebuilt only when its inputs change, never on render; prompts are built only on
+ * Generate, in slices that keep the page responsive.
+ */
+export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
+  const {
+    enabled, posts, overrides, members, baseExtras, baseFixed, baseClothing, removedTags, baseFromCharacter,
+    alwaysAdd, neverIncludeText, characterTags, contentRating, settings, promptCount, cleanOptions, globalWeights,
+    isGlobalWeightsEnabled, outfitOptions, natural, baseKey, sourceKey, provider, chipStore,
+    sceneIdeas: addedIdeas = NO_ACTIVE_SCENE_IDEAS, enrichTags,
+  } = args
+  // Picked scenes apply only while Scenery is on "Pick a scene"; they stay added otherwise.
+  const sceneIdeas = useMemo(() => sceneIdeasInUse('scenes', settings.scenery, addedIdeas), [settings.scenery, addedIdeas])
+
+  const { permanence, loadFailed, retryLoad } = usePermanence(enabled, overrides)
 
   // Per-source picks; per-base chips. Prompts belong to both. Reset during render when a key changes.
   const [pickedPeople, setPickedPeople] = useState<PackPeople | null>(null)
   const [disabledSituations, setDisabledSituations] = useState<string[]>([])
-  // Chip choices and added tags per character ("<character>\u0000<tag>" and character -> tags).
-  // Pins, dashes and added traits live with the base in usePackMode, shared with Classic.
+  // Chip choices ("<character>\u0000<tag>") and added tags per character.
   const { choices, added } = chipStore
   // Chips removed from the other characters' blocks (the first character's removals are the base's).
   const [removedOwn, setRemovedOwn] = useState<ReadonlyMap<string, ReadonlySet<string>>>(() => new Map())
   const [prompts, setPrompts] = useState<PackPrompt[]>(EMPTY_PROMPTS)
   const [shortBy, setShortBy] = useState(0)
   const [isGenerating, setIsGenerating] = useState(false)
+  const clearPrompts = () => {
+    setPrompts(EMPTY_PROMPTS)
+    setShortBy(0)
+  }
   const [prevSourceKey, setPrevSourceKey] = useState(sourceKey)
   if (sourceKey !== prevSourceKey) {
     setPrevSourceKey(sourceKey)
     setPickedPeople(null)
     setDisabledSituations([])
-    setPrompts(EMPTY_PROMPTS)
-    setShortBy(0)
+    clearPrompts()
   }
   const [prevBaseKey, setPrevBaseKey] = useState(baseKey)
   if (baseKey !== prevBaseKey) {
     setPrevBaseKey(baseKey)
     setRemovedOwn(new Map())
-    setPrompts(EMPTY_PROMPTS)
-    setShortBy(0)
+    clearPrompts()
   }
   // Another cast (someone added, removed or given a role) makes other prompts and compositions.
   const castKey = members.map((m) => `${m.character}:${m.role ?? '?'}`).join('|')
@@ -313,12 +386,10 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
   if (castKey !== prevCastKey) {
     setPrevCastKey(castKey)
     setPickedPeople(null)
-    setPrompts(EMPTY_PROMPTS)
-    setShortBy(0)
+    clearPrompts()
   }
 
-  // The running generation, and the base / source it was started for: a newer
-  // Generate or another base or source makes it stale.
+  // A newer Generate or another base, source or cast makes the running generation stale.
   const requestRef = useRef(0)
   const keysRef = useRef(`${baseKey}|${sourceKey}|${castKey}`)
   useEffect(() => {
@@ -338,7 +409,6 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
     [isCast, members, subject]
   )
 
-  const chipKey = (character: string, tag: string) => `${character}\u0000${tag}`
   const { blocks, pinned, never } = useMemo(() => {
     const result = castChips({
       members,
@@ -351,7 +421,6 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
         return own
       },
       added: (character) => added.get(character) ?? NO_TAGS,
-      // The first character's removals are the base's; each other character has their own.
       removed: (character, index) => (index === 0 ? removedTags : removedOwn.get(character) ?? NO_REMOVED),
       baseExtras,
       baseFixed,
@@ -373,29 +442,8 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
     [never, neverIncludeText, sceneIdeas]
   )
 
-  // The characters' own outfits (public/character-outfits/), read once per name and page.
-  const [outfitData, setOutfitData] = useState<ReadonlyMap<string, CharacterOutfits | null>>(() => new Map())
   const memberNames = members.map((m) => m.character).filter(Boolean).join('|')
-  useEffect(() => {
-    if (!enabled || !memberNames) return
-    let active = true
-    const names = memberNames.split('|')
-    void loadTraitAliases()
-      .then((aliases) => Promise.all(names.map(async (name) => [name, await loadCharacterOutfits(name, aliases)] as const)))
-      .then((entries) => {
-        if (!active) return
-        setOutfitData((prev) => {
-          if (entries.every(([name, outfits]) => prev.get(name) === outfits)) return prev
-          const next = new Map(prev)
-          entries.forEach(([name, outfits]) => next.set(name, outfits))
-          return next
-        })
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [enabled, memberNames])
+  const outfitData = useCharacterOutfitData(enabled ? memberNames : '')
   const characterOutfits = useMemo<SceneCharacterOutfit[]>(
     () => blocks.flatMap((block) => {
       const outfits = block.character ? outfitData.get(block.character) : null
@@ -447,47 +495,12 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
   )
   const postKinds = useMemo(() => tagKindsFromPosts(rated), [rated])
 
-  // Gelbooru: what its own tag list says the pool's untyped, unslotted tags are. The
-  // pool waits for the first answer ("Finding scenes…"); a failed or slow lookup falls
-  // back to the engine's own rules (names.ts and the pool-support filter).
+  // The pool's untyped, unslotted tags (names.ts and the pool-support filter otherwise).
   const lookupNames = useMemo(
     () => (enabled && provider === 'gelbooru' ? untypedTags(rated, postKinds, overrides) : null),
     [enabled, provider, rated, postKinds, overrides]
   )
-  const lookupKey = lookupNames ? lookupNames.join('\n') : null
-  const [lookup, setLookup] = useState<{ key: string; kinds: Map<string, TagKind> | null } | null>(null)
-  useEffect(() => {
-    if (lookupKey === null || !lookupNames) return
-    let active = true
-    const timer = setTimeout(() => {
-      if (active) setLookup({ key: lookupKey, kinds: null })
-    }, GELBOORU_LOOKUP_TIMEOUT_MS)
-    fetchGelbooruTagCategories(lookupNames)
-      .then((categories) => {
-        if (active) setLookup({ key: lookupKey, kinds: gelbooruTagKinds(categories) })
-      })
-      .catch((err) => {
-        console.warn('Gelbooru tag lookup failed; using the built-in rules:', err)
-        if (active) setLookup({ key: lookupKey, kinds: null })
-      })
-      .finally(() => clearTimeout(timer))
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [lookupKey, lookupNames])
-  // The first answer gates the pool; later ones (more posts, more slots) refresh it.
-  const waitingForLookup = lookupKey !== null && lookup === null
-  const tableKinds = lookupKey !== null ? lookup?.kinds ?? null : null
-  const tagKinds = useMemo(() => {
-    if (!tableKinds) return postKinds
-    const merged = new Map(tableKinds)
-    // While a refresh is out, tags it asks about count as unlisted: a name must not
-    // slip into the scenes in the meantime (a general tag comes back with the answer).
-    if (lookupKey !== lookup?.key) lookupNames?.forEach((tag) => { if (!merged.has(tag)) merged.set(tag, 'unlisted') })
-    postKinds.forEach((kind, tag) => merged.set(tag, kind))
-    return merged
-  }, [postKinds, tableKinds, lookupKey, lookup, lookupNames])
+  const { waitingForLookup, tagKinds } = useGelbooruTagKinds(lookupNames, postKinds, true)
 
   // Built once without a composition: lists the compositions and covers the default case.
   const basePool = useMemo(() => {
@@ -515,11 +528,7 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
         : defaultComposition(compositions, subject, pickedPeople, baseComposition)
   )
   // One object per composition, so the result only changes when the composition does.
-  const people = useMemo<PackPeople | null>(() => {
-    if (!peopleKey) return null
-    const [girls, boys] = peopleKey.split('/').map(Number)
-    return { girls, boys }
-  }, [peopleKey])
+  const people = useMemo(() => fromPeopleKey(peopleKey), [peopleKey])
 
   // Invented scenes (lib/pack/scene/invented.ts): written in the background for the composition
   // in use (the cast's own when the posts have none), then added to the pool like real posts.
@@ -602,15 +611,7 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
       disabledSituations,
       overrides,
       library,
-      // A scene is a real, coherent picture: the user's settings apply (exclude, find and
-      // replace, characters, weights), but tags are not merged or pruned as they are for
-      // the classic engine's mixed prompts.
-      clean: (tags, locked) => cleanSyntheticPrompt(
-        tags,
-        characterTags,
-        { ...cleanOptions, optimizeTags: false, tagOverrides: overrides, globalWeights, isGlobalWeightsEnabled, lockedTags: locked },
-        locked
-      ),
+      clean: sceneCleaner(characterTags, { cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled }),
       resolution: (aspect) => resolutionForAspect(aspect, prefs),
     }
   }, [
@@ -628,19 +629,10 @@ export function usePackScenes(args: UsePackScenesArgs): UsePackScenesResult {
     }
     const keys = keysRef.current
     const stale = () => requestRef.current !== id || keysRef.current !== keys
-    let first = true
     setIsGenerating(true)
     // The next pack gets new invented scenes; this one uses those already in the pool.
     if (inventedOn) refreshInvented()
-    void generateScenePackAsync(pool, packArgs(Math.floor(Math.random() * 1e9)), {
-      // The first pause lets the busy button paint; the rest only let input through.
-      pause: () => {
-        if (!first) return yieldToPage()
-        first = false
-        return nextPaint()
-      },
-      cancelled: stale,
-    })
+    void generateScenePackAsync(pool, packArgs(Math.floor(Math.random() * 1e9)), sceneRunControl(stale))
       .then((result) => {
         if (stale()) {
           if (requestRef.current === id) setIsGenerating(false)

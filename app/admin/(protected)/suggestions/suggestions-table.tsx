@@ -21,7 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
@@ -75,7 +74,13 @@ export function SuggestionsTable({
     } else {
       params.delete(key)
     }
-    params.set('page', '1') // Reset to page 1 on filter change
+    params.set('page', '1')
+    router.push(`?${params.toString()}`)
+  }
+
+  const goToPage = (page: number) => {
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('page', page.toString())
     router.push(`?${params.toString()}`)
   }
 
@@ -193,17 +198,12 @@ export function SuggestionsTable({
             </Table>
           </div>
           
-          {/* Pagination */}
           {totalPages > 1 && (
              <div className="flex items-center justify-end space-x-2 py-4">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                   const params = new URLSearchParams(searchParams.toString())
-                   params.set('page', (currentPage - 1).toString())
-                   router.push(`?${params.toString()}`)
-                }}
+                onClick={() => goToPage(currentPage - 1)}
                 disabled={currentPage <= 1}
               >
                 Previous
@@ -214,11 +214,7 @@ export function SuggestionsTable({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                   const params = new URLSearchParams(searchParams.toString())
-                   params.set('page', (currentPage + 1).toString())
-                   router.push(`?${params.toString()}`)
-                }}
+                onClick={() => goToPage(currentPage + 1)}
                 disabled={currentPage >= totalPages}
               >
                 Next

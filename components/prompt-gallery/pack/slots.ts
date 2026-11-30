@@ -1,8 +1,4 @@
-/**
- * What each row of the pack's card is: its label, its icon and the colour of its
- * category, and the words it shows when it is empty. Class strings are written out
- * whole so Tailwind sees them.
- */
+/** What each row of the pack's card is. Class strings are written out whole so Tailwind sees them. */
 import { Ban, Palette, Plus, UserRound, UsersRound, type LucideIcon } from "lucide-react"
 import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
 import { tagWeight, type PackBrief, type RequestRole } from "@/lib/pack/brief"
@@ -11,7 +7,7 @@ import type { PackPeople } from "@/lib/pack/scene/scene-pool"
 
 export type SlotId = "who" | RequestRole | "style" | "never" | "others"
 
-export interface SlotMeta {
+interface SlotMeta {
   id: SlotId
   label: string
   icon: LucideIcon
@@ -97,8 +93,6 @@ export const SLOTS: Record<SlotId, SlotMeta> = {
   },
 }
 
-export const SLOT_ORDER: readonly SlotId[] = ["who", "wearing", "doing", "where", "also", "style", "never", "others"]
-
 /** A tag the autocomplete offers. */
 export interface TagSuggestion {
   name: string
@@ -120,10 +114,7 @@ export interface CharacterInfo {
   replacedLook?: readonly string[]
 }
 
-/**
- * The one name a character shows everywhere (Who, the summary):
- * "tifa lockhart" -> "Tifa Lockhart", "makima (chainsaw man)" -> "Makima".
- */
+/** The one name a character shows everywhere: "makima (chainsaw man)" -> "Makima". */
 export function characterName(tag: string, info?: Pick<CharacterInfo, "name">): string {
   if (info?.name) return info.name
   const bare = tag.replace(/_/g, " ").replace(/\s*\([^)]*\)\s*$/, "").trim() || tag
@@ -133,10 +124,7 @@ export function characterName(tag: string, info?: Pick<CharacterInfo, "name">): 
 /** A tag as the card shows it: spaces, not underscores. */
 export const showTag = (tag: string) => tag.replace(/_/g, " ")
 
-/**
- * A chip's text: the tag (or a character's name) with the weight the pack gives it, written as the
- * gallery writes weights: "(excessive cum:2)". Without a weight, the text alone.
- */
+/** A chip's text with the weight the pack gives it, written as the gallery does: "(excessive cum:2)". */
 export const weightedLabel = (brief: Pick<PackBrief, "weights">, tag: string, text: string = showTag(tag)) =>
   writeWeight(text, tagWeight(brief, tag))
 
@@ -148,20 +136,21 @@ export function splitTyped(text: string): string[] {
     .filter(Boolean)
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/**
- * "With 1 boy", "With 2 girls", "With 1 girl and 1 boy", or "Alone": who else is in
- * the picture besides the characters on the card.
- */
-export function companionsLabel(people: PackPeople, cast: PackPeople): string {
-  const girls = Math.max(0, people.girls - cast.girls)
-  const boys = Math.max(0, people.boys - cast.boys)
+/** "2 girls and 1 boy". */
+export function peopleWords(people: PackPeople): string {
   const parts = [
-    girls > 0 ? plural(girls, "girl", "girls") : null,
-    boys > 0 ? plural(boys, "boy", "boys") : null,
+    people.girls > 0 ? plural(people.girls, "girl", "girls") : null,
+    people.boys > 0 ? plural(people.boys, "boy", "boys") : null,
   ].filter(Boolean)
-  return parts.length === 0 ? "Alone" : `With ${parts.join(" and ")}`
+  return parts.join(" and ")
+}
+
+/** "With 1 girl and 1 boy", or "Alone": who else is in the picture besides the characters. */
+export function companionsLabel(people: PackPeople, cast: PackPeople): string {
+  const others = peopleWords({ girls: Math.max(0, people.girls - cast.girls), boys: Math.max(0, people.boys - cast.boys) })
+  return others ? `With ${others}` : "Alone"
 }
 
 /** The tags the card asks for in one slot, in the order they were added. Style is `literal`. */
@@ -171,11 +160,8 @@ export function slotTags(brief: PackBrief, slot: RequestRole | "style" | "others
   return brief.requests.filter((r) => r.role === slot).map((r) => r.tag)
 }
 
-/**
- * The card in one line: "Tifa Lockhart · bikini · princess carry · with 1 boy".
- * `peopleLabel` is the chosen People option, if any; `characterInfo` is the same
- * record the card gets, so names match.
- */
+/** The card in one line: "Tifa Lockhart · bikini · princess carry · with 1 boy". */
+
 export function briefSummaryParts(
   brief: PackBrief,
   peopleLabel?: string | null,

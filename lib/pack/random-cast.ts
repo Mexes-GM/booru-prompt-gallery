@@ -1,18 +1,9 @@
 /**
- * Random known characters, one per prompt (PackBrief.randomCast): Who names nobody, and each prompt
- * gets a different character of a known series, drawn from the most posted ones or from one series,
- * of the gender the pack's people leave room for. Up to one per prompt: a 50-prompt pack can have 50
- * characters.
- *
- * The draw comes from the character index (lib/pack/cast-picker.ts): every character in it has a
- * trait profile, so each one is drawn from it with no request (source-plan.ts asks for no look
- * search in a pack of random characters), and none is an original character, a player's stand-in
- * or a character the data marks as young.
- *
- * The engine works from castBrief: the brief with the drawn characters in Who, one per prompt, as a
- * cast picked by hand would be. Everything downstream (cast-turns.ts, the saved pack) is the same.
- *
- * Pure: no React, no requests.
+ * Random known characters, one per prompt (PackBrief.randomCast): Who names nobody, and each prompt gets a different
+ * character of a known series, drawn from the most posted ones or from one series, of the gender the pack's people leave room for.
+ * The draw comes from the character index (cast-picker.ts): every character in it has a trait profile, so no request
+ * is needed, and none is an original character, a player's stand-in or marked young. The engine works from castBrief
+ * (drawn characters in Who, as a hand-picked cast would be). Pure: no React, no requests.
  */
 import type { BooruProvider } from '../booru/types'
 import { briefCompositions, type CastMember, type PackBrief, type RandomCast } from './brief'
@@ -20,13 +11,9 @@ import { castCandidates, castMembers, drawCast, type CastGender, type CastSource
 import { normalizeTagForPack } from './pack-generator'
 
 /** The most characters a draw gives: the most prompts a pack has. */
-export const MAX_RANDOM_CAST = 100
+const MAX_RANDOM_CAST = 100
 
-/**
- * The gender 'auto' means: the one every make-up of People has room for, girls first (a pack
- * without People has a girl). "With 1 boy" and "With 2 boys" both have a girl: the character is the
- * girl and the boys are the others. Make-ups of only boys: boys. A girl in some and none in others: any.
- */
+/** The gender 'auto' means: the one every make-up of People has room for, girls first (none = a girl). "With 1 boy" has a girl too; only-boys make-ups give boys; mixed ones give any. */
 export function randomCastGender(gender: RandomCast['gender'], brief: Pick<PackBrief, 'people' | 'peopleMix'>): CastGender {
   if (gender !== 'auto') return gender
   const makeUps = briefCompositions(brief)
@@ -35,10 +22,9 @@ export function randomCastGender(gender: RandomCast['gender'], brief: Pick<PackB
   return 'any'
 }
 
-export interface DrawArgs {
+interface DrawArgs {
   source: CastSource
   gender: CastGender
-  /** How many characters the pack needs (its prompts). */
   count: number
   seed: number
   provider: BooruProvider
@@ -46,11 +32,7 @@ export interface DrawArgs {
   keep?: readonly CastMember[]
 }
 
-/**
- * A draw of `count` characters for a pack of random characters: `keep` first, then others at random
- * from the top of the candidates (cast-picker.ts drawCast, the same for the same seed), as the
- * pack's site names them. Fewer when the source has fewer.
- */
+/** `count` characters: `keep` first, then others at random from the top candidates (drawCast, same draw for the same seed), as the pack's site names them. Fewer when the source has fewer. */
 export function drawRandomCast(index: Pick<CharacterIndex, 'characters'>, args: DrawArgs): CastMember[] {
   const keep = (args.keep ?? []).map((m) => ({ ...m }))
   const want = Math.max(0, Math.min(MAX_RANDOM_CAST, Math.floor(args.count)) - keep.length)
@@ -58,7 +40,6 @@ export function drawRandomCast(index: Pick<CharacterIndex, 'characters'>, args: 
   return [...keep, ...castMembers(drawCast(candidates, want, 'random', args.seed), args.provider)]
 }
 
-/** Sets random characters on the brief (a new draw), or takes them off with null. */
 export function setRandomCast(brief: PackBrief, randomCast: RandomCast | null): PackBrief {
   const next: PackBrief = { ...brief }
   if (randomCast) next.randomCast = { ...randomCast, drawn: randomCast.drawn.map((m) => ({ ...m })) }
@@ -66,15 +47,10 @@ export function setRandomCast(brief: PackBrief, randomCast: RandomCast | null): 
   return next
 }
 
-/** True when the brief draws its characters: random characters set and nobody named in Who. */
 export const drawsCast = (brief: Pick<PackBrief, 'who' | 'randomCast'>): boolean =>
   !!brief.randomCast && !brief.who.some((c) => c.tag !== null)
 
-/**
- * The brief the engine works from: with random characters, Who holds the drawn ones (each with
- * their gender), one per prompt; the unnamed character's look edits are kept on each. Any other
- * brief as it is.
- */
+/** The brief the engine works from: with random characters, Who holds the drawn ones (with gender), one per prompt, each keeping the unnamed character's look edits. Any other brief as is. */
 export function castBrief(brief: PackBrief): PackBrief {
   if (!drawsCast(brief)) return brief
   const drawn = brief.randomCast!.drawn
@@ -90,17 +66,13 @@ export function castBrief(brief: PackBrief): PackBrief {
   return { ...brief, who, ...(who.length >= 2 ? { castMode: 'turns' as const } : {}) }
 }
 
-/** The characters a pack of random characters needs to draw again for `slots` new rows: none while the draw has room. */
+/** True when a pack of random characters must draw again: after a first generation, or when the draw is short of `needed`. */
 export function needsRedraw(brief: Pick<PackBrief, 'who' | 'randomCast'>, needed: number, generatedBefore: boolean): boolean {
   if (!drawsCast(brief)) return false
   return generatedBefore || brief.randomCast!.drawn.length < needed
 }
 
-/**
- * True when a new draw is worth using: it names at least one character beyond the kept ones. A draw
- * with nobody new (the series or gender has no candidates left) would leave Who unnamed, so the
- * pack keeps the draw it has instead.
- */
+/** True when a new draw is worth using: it names someone beyond the kept ones (else Who would stay unnamed, so the pack keeps its draw). */
 export const redrawUsable = (drawn: ReadonlyArray<unknown>, keep: ReadonlyArray<unknown>): boolean =>
   drawn.length > 0 && drawn.length > keep.length
 

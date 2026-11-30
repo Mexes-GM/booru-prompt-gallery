@@ -3,9 +3,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { requireAuth, UnauthorizedError } from '@/lib/auth/authorization'
 
-// Self-service data rights promised in app/privacy (§8: access and delete).
-// Both actions act only on the caller's own id, taken from the verified
-// session — never from an argument — so they can't be aimed at someone else.
+// Both actions use the id from the verified session, never an argument.
 
 const PAGE_SIZE = 1000
 
@@ -61,9 +59,7 @@ export async function deleteAccount(): Promise<{ success: boolean; message?: str
   try {
     const user = await requireAuth()
 
-    // Explicit deletes first: not every table's FK is guaranteed to cascade
-    // from auth.users (profiles and saved_artists predate the versioned
-    // migrations), and a leftover row would outlive the account.
+    // Explicit deletes: not every FK is guaranteed to cascade from auth.users.
     for (const table of ['favorites', 'favorite_folders', 'saved_artists'] as const) {
       const { error } = await supabaseAdmin.from(table).delete().eq('user_id', user.id)
       if (error) throw error

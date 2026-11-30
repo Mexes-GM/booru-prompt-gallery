@@ -1,12 +1,6 @@
-// Configure the side panel to open when the extension icon is clicked (Chrome).
-// manifest.json's `permissions` array lists "sidePanel" for this to work — that
-// permission name is Chrome/Chromium-specific. Firefox doesn't recognize it and
-// logs a manifest warning on load ("Reading manifest: Unrecognized permission
-// 'sidePanel'"), but does NOT refuse to load the extension over it; Firefox's
-// equivalent surface is `sidebar_action` (declared separately below in the
-// manifest and driven by the browser.sidebarAction branch right after this
-// block). Kept as a single shared manifest rather than splitting into two
-// per-browser manifests + a build step for one warning line.
+// Chrome: open the side panel from the toolbar icon. Firefox only warns about
+// the unknown "sidePanel" permission and uses sidebar_action instead, so one
+// manifest serves both.
 if (typeof chrome !== "undefined" && chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   chrome.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
@@ -61,11 +55,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // NOTE: Auto-Download step 3 (embed PNG tEXt metadata + chrome.downloads.download)
-  // deliberately does NOT live here. Chrome's MV3 background is a Service Worker
-  // and URL.createObjectURL() is not exposed in that scope, so minting the Blob
-  // URL for the download threw "URL.createObjectURL is not a function" and the
-  // whole step failed silently. It now runs in the side panel document, which is
-  // a real extension page in both Chrome and Firefox — see
-  // sidepanel/12-autodl.js's autoDLSavePngWithMetadata.
+  // Saving the download can't happen here: Chrome's MV3 service worker has no
+  // URL.createObjectURL. See autoDLSavePngWithMetadata in sidepanel/12-autodl.js.
 });

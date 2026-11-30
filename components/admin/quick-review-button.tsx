@@ -6,12 +6,6 @@ import { ClipboardCheck } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { QuickReviewModal } from "@/components/quick-review-modal"
 
-/**
- * Opens the Quick Review modal (`components/quick-review-modal.tsx`) for
- * rapid-fire triage of the pending suggestion backlog. Placed next to
- * `AutoSuggestButton` on `/admin/suggestions` so the two "bulk" workflows
- * (generate proposals, then review them) sit side by side.
- */
 export function QuickReviewButton() {
   const [open, setOpen] = useState(false)
   const router = useRouter()
@@ -26,9 +20,7 @@ export function QuickReviewButton() {
         open={open}
         onOpenChange={(val) => {
           setOpen(val)
-          // Only refresh the table once the modal actually closes — refreshing
-          // on every single decision would re-run the page's server component
-          // mid-session while the admin is rapid-firing through the backlog.
+          // Refresh on close only: refreshing per decision re-runs the server component mid-session.
           if (!val) router.refresh()
         }}
       />

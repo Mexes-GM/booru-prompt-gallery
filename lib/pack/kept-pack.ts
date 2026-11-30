@@ -1,14 +1,9 @@
-/**
- * A pack kept while the Pack Builder is closed or its base is being changed
- * (prompt-gallery.tsx): what the bar says about it, and whether a base picked
- * again is the one it already has.
- */
+/** Helpers for a pack kept while the Pack Builder is closed or its base is changing. */
 export function keptPackMessage(promptCount: number): string {
   if (promptCount <= 0) return 'Your pack is kept.'
   return `Your pack is kept, with ${promptCount} ${promptCount === 1 ? 'prompt' : 'prompts'}.`
 }
 
-/** What a pack is built on, as far as picking it again is concerned. */
 export type PackBaseKey =
   | { kind: 'card'; id: number }
   | { kind: 'character'; names: readonly string[] }
@@ -17,12 +12,7 @@ export type PackBaseKey =
 const looseName = (name: string) => name.trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ')
 const looseText = (text: string) => text.trim().replace(/\s+/g, ' ')
 
-/**
- * True when `next` is the base the current pack already has, so picking it reopens
- * the pack as it is (prompts, settings, characters) instead of starting over. The
- * same for both methods: a card by its post, characters by their names in order (the
- * first is the base), a prompt by its text. No current pack, no match.
- */
+/** True when `next` is the base the current pack already has, so picking it reopens the pack as is. Characters compare by name in order (the first is the base). */
 export function isSamePackBase(current: PackBaseKey | null, next: PackBaseKey): boolean {
   if (!current || current.kind !== next.kind) return false
   if (current.kind === 'card' && next.kind === 'card') return current.id === next.id

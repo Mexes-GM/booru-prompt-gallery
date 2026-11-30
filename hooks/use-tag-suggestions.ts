@@ -1,11 +1,9 @@
 "use client"
 
 /**
- * Tag suggestions while a slot of the pack's brief is typed in: the same lookup,
- * wait and minimum length as the app's other tag fields (SearchWithAutocomplete,
- * TagAutocompleteTextarea: searchTagsOrThrow after 300 ms from two characters), kept
- * to characters in Who and to general tags elsewhere. An answer to an older query
- * never replaces a newer one.
+ * Tag suggestions while a slot of the pack's brief is typed in: same lookup, wait and minimum
+ * length as the other tag fields (searchTagsOrThrow after 300 ms from two characters), kept to
+ * characters in Who and general tags elsewhere. An older answer never replaces a newer one.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { slotSuggestions } from "@/lib/pack/brief-pack"

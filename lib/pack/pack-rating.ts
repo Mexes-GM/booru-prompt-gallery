@@ -1,20 +1,13 @@
-/**
- * The content rating of the pack builder: its own state, saved in the preference it shares
- * with the classic builder (the stored source answers). Pure: the caller reads and writes storage.
- */
+/** The pack builder's content rating, stored in the preference it shares with the classic builder. Pure: the caller reads and writes storage. */
 import type { StoredPackSourceAnswers } from '../storage'
 
-export type PackRating = StoredPackSourceAnswers['ratingMode']
+type PackRating = StoredPackSourceAnswers['ratingMode']
 
-/** The rating a pack starts with: the saved one, else the given one. */
 export function storedPackRating(stored: StoredPackSourceAnswers | null, fallback: PackRating): PackRating {
   return stored?.ratingMode ?? fallback
 }
 
-/**
- * The stored answers with another rating, the rest as they were; `fallback` stands in for
- * answers never saved. A new object: neither argument is changed.
- */
+/** Stored answers with another rating; `fallback` stands in for answers never saved. Returns a new object. */
 export function withPackRating(
   stored: StoredPackSourceAnswers | null,
   rating: PackRating,

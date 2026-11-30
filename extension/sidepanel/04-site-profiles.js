@@ -1,41 +1,22 @@
 // sidepanel/04-site-profiles.js — Per-site target configuration store + LiteGraph resolution helpers.
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SITE PROFILES STORE — persistent per-site target configuration
-// ─────────────────────────────────────────────────────────────────────────────
-// A "site profile" holds everything the generic engine needs to operate on one
-// origin: where the prompt goes, which button generates, and how to read the
-// queue. Keyed by URL origin (e.g. "https://seaart.ai") in chrome.storage.local
-// under SITE_PROFILES_STORAGE_KEY. Two built-in profiles (SeaArt, TensorArt) are
-// seeded on first run so existing behavior keeps working with zero config.
 //
-// Shape (see docs/extension-configurable-targets-plan.md §3):
-//   siteProfiles: {
-//     "<origin>": {
-//       version: 1,
-//       promptField:    { locators, frameUrl, kind } | null,
-//       generateButton: { locators, frameUrl } | null,
-//       queue: { mode: "none"|"button"|"container", container?, busySignal?,
-//                concurrencyLimit?, pacingMs? },
-//       updatedAt: <epoch ms>
-//     }
+// A site profile, keyed by URL origin in chrome.storage.local, says where the
+// prompt goes, which button generates and how to read the queue:
+//   {
+//     version: 1,
+//     promptField / generateButton / widthField / heightField: { locator, frameUrl, kind } | null,
+//     queue: { mode: "none"|"button"|"container", container?, busySignal?,
+//              concurrencyLimit?, unlimited?, pacingMs? },
+//     updatedAt: <epoch ms>
 //   }
-// ─────────────────────────────────────────────────────────────────────────────
 const SITE_PROFILES_STORAGE_KEY = "booru_site_profiles";
 const SITE_PROFILES_SCHEMA_VERSION = 1;
 
 /** In-memory cache of the store, kept in sync with chrome.storage.local. */
 let siteProfiles = {};
 
-/** Built-in defaults for the platforms the extension shipped with historically.
- *  These have no persisted locators — the legacy hardcoded selector cascades in
- *  injectPromptToTab / countActiveTasks / waitForGenerateButtonFree remain the
- *  fallback for these origins, preserving current behavior. queue.mode reflects
- *  what the existing SeaArt/TensorArt logic already does (button-state polling
- *  plus the platform-specific modal/task detection). */
+// Built-ins have no locators: the hardcoded selector cascades in
+// injectPromptToTab / countActiveTasks / waitForGenerateButtonFree handle them.
 const BUILTIN_SITE_PROFILES = {
   "https://www.seaart.ai": { version: 1, promptField: null, generateButton: null, queue: { mode: "button" }, builtin: true },
   "https://seaart.ai": { version: 1, promptField: null, generateButton: null, queue: { mode: "button" }, builtin: true },
@@ -43,35 +24,36 @@ const BUILTIN_SITE_PROFILES = {
   "https://tensor.art": { version: 1, promptField: null, generateButton: null, queue: { mode: "button" }, builtin: true },
 };
 
-/** Normalize any URL/tab URL down to its origin string, used as the profile key. */
+/** Generation platforms with built-in support. */
+const PLATFORM_DOMAINS = ["seaart.ai", "tensor.art", "tensorhub.net", "yodayo.com"];
+
+/** Local UIs (A1111/ComfyUI on this machine, or a Gradio share link). */
+function isLocalUiUrl(u) {
+  return u && (u.includes("127.0.0.1") || u.includes("localhost") || u.includes("gradio.live"));
+}
+
 function originFromUrl(url) {
   try { return new URL(url).origin; } catch (_) { return null; }
 }
 
-/**
- * Map a URL (or origin) to a human-readable platform label. Mirrors the
- * mapping in resolveTargetTab so the queue and the Target flow agree on what
- * "SeaArt"/"TensorArt"/… mean. Returns "Unknown" when nothing matches.
- */
+/** Human-readable platform label for a URL or origin ("Unknown" when unparseable). */
 function platformFromUrl(url) {
   const u = url || "";
   if (urlHasHost(u, "seaart.ai")) return "SeaArt";
   if (urlHasHost(u, "tensor.art")) return "TensorArt";
   if (urlHasHost(u, "tensorhub.net")) return "TensorHub";
   if (urlHasHost(u, "yodayo.com")) return "Yodayo";
-  if (u.includes("127.0.0.1") || u.includes("localhost") || u.includes("gradio.live")) return "Local";
+  if (isLocalUiUrl(u)) return "Local";
   try { return new URL(u).hostname.replace("www.", ""); } catch (_) { return "Unknown"; }
 }
 
-/** Load siteProfiles from chrome.storage.local into the in-memory cache. */
 function loadSiteProfiles() {
   return new Promise((resolve) => {
     try {
       chrome.storage.local.get([SITE_PROFILES_STORAGE_KEY], (result) => {
         const saved = result[SITE_PROFILES_STORAGE_KEY];
         siteProfiles = (saved && typeof saved === "object") ? saved : {};
-        // Seed built-ins for any origin not already present (never overwrite a
-        // user-customized profile with the built-in default).
+        // Seed built-ins without overwriting a user-customized profile.
         let changed = false;
         for (const [origin, profile] of Object.entries(BUILTIN_SITE_PROFILES)) {
           if (!siteProfiles[origin]) { siteProfiles[origin] = { ...profile, updatedAt: Date.now() }; changed = true; }
@@ -87,7 +69,6 @@ function loadSiteProfiles() {
   });
 }
 
-/** Persist the in-memory siteProfiles cache to chrome.storage.local. */
 function persistSiteProfiles() {
   try {
     chrome.storage.local.set({ [SITE_PROFILES_STORAGE_KEY]: siteProfiles });
@@ -96,7 +77,7 @@ function persistSiteProfiles() {
   }
 }
 
-/** Get the profile for an origin, or a fresh empty skeleton if none exists yet. */
+/** The profile for an origin, or an empty skeleton if none exists yet. */
 function getSiteProfile(origin) {
   if (!origin) return null;
   return siteProfiles[origin] || {
@@ -108,16 +89,10 @@ function getSiteProfile(origin) {
   };
 }
 
-/** Merge `patch` into the stored profile for `origin` and persist. Creates the
- *  profile if it doesn't exist yet. Returns the resulting profile. */
+/** Merges `patch` (and `patch.queue`) into the origin's profile and persists it. */
 function updateSiteProfile(origin, patch) {
   if (!origin) return null;
-  const current = siteProfiles[origin] || {
-    version: SITE_PROFILES_SCHEMA_VERSION,
-    promptField: null,
-    generateButton: null,
-    queue: { mode: "none", pacingMs: 6000 },
-  };
+  const current = getSiteProfile(origin);
   const next = {
     ...current,
     ...patch,
@@ -130,14 +105,9 @@ function updateSiteProfile(origin, patch) {
 }
 
 /**
- * Resolve the active tab's origin + SiteProfile and post a compact
- * status summary to the React iframe as SITE_PROFILE_STATUS. Drives the
- * per-site status panel and the setup wizard's step indicators.
- *
- * `queueLevel` mirrors the plan's 3-level model: 0 = pacing (no config), 1 =
- * generate-button watched, 2 = queue container configured. `builtin` flags
- * origins with a shipped default profile (SeaArt/TensorArt) so the panel can
- * show "Using built-in defaults" instead of "Not configured".
+ * Posts SITE_PROFILE_STATUS for the active tab's origin to the app (status
+ * panel + setup wizard). `queueLevel`: 0 = pacing only, 1 = generate button
+ * watched, 2 = queue container configured.
  */
 function sendSiteProfileStatus() {
   chrome.tabs.query({ currentWindow: true, active: true }, (tabs) => {
@@ -148,15 +118,16 @@ function sendSiteProfileStatus() {
       return;
     }
     const profile = siteProfiles[origin] || null;
-    const hasPrompt = !!(profile && profile.promptField && profile.promptField.locator);
-    const hasGenerate = !!(profile && profile.generateButton && profile.generateButton.locator);
-    const hasWidth = !!(profile && profile.widthField && profile.widthField.locator);
-    const hasHeight = !!(profile && profile.heightField && profile.heightField.locator);
-    const queueMode = (profile && profile.queue && profile.queue.mode) || "none";
-    const hasQueueContainer = !!(profile && profile.queue && profile.queue.container && profile.queue.container.locator);
-    const hasBusySignal = !!(profile && profile.queue && profile.queue.busySignal);
-    const concurrencyLimit = (profile && profile.queue && typeof profile.queue.concurrencyLimit === "number") ? profile.queue.concurrencyLimit : 1;
-    const unlimited = !!(profile && profile.queue && profile.queue.unlimited);
+    const queue = profile?.queue;
+    const hasPrompt = !!profile?.promptField?.locator;
+    const hasGenerate = !!profile?.generateButton?.locator;
+    const hasWidth = !!profile?.widthField?.locator;
+    const hasHeight = !!profile?.heightField?.locator;
+    const queueMode = queue?.mode || "none";
+    const hasQueueContainer = !!queue?.container?.locator;
+    const hasBusySignal = !!queue?.busySignal;
+    const concurrencyLimit = typeof queue?.concurrencyLimit === "number" ? queue.concurrencyLimit : 1;
+    const unlimited = !!queue?.unlimited;
 
     let queueLevel = 0;
     if (queueMode === "container" && hasQueueContainer) queueLevel = 2;
@@ -167,7 +138,7 @@ function sendSiteProfileStatus() {
         appFrame.contentWindow.postMessage({
           type: "SITE_PROFILE_STATUS",
           origin,
-          builtin: !!(profile && profile.builtin),
+          builtin: !!profile?.builtin,
           promptConfigured: hasPrompt,
           generateConfigured: hasGenerate,
           widthConfigured: hasWidth,
@@ -182,11 +153,8 @@ function sendSiteProfileStatus() {
       } catch (_) { /* iframe not ready */ }
     };
 
-    // "Match image resolution" on LiteGraph/ComfyUI-based sites (SeaArt):
-    // width/height needs NO Target step at all — see detectLiteGraphResolutionNode
-    // below. Probe once per status request so the wizard can skip straight to
-    // "detected automatically" instead of asking the user to click something
-    // that doesn't exist in the DOM.
+    // On LiteGraph/ComfyUI sites (SeaArt) width/height needs no Target step,
+    // so probe for it and let the wizard skip that step.
     if (!tab || !tab.id) { post(false); return; }
     chrome.scripting.executeScript(
       { target: { tabId: tab.id, allFrames: true }, world: "MAIN", func: detectLiteGraphResolutionNode },
@@ -201,9 +169,9 @@ function sendSiteProfileStatus() {
           post(false);
           return;
         }
-        
+
         const available = results.some((r) => r.result && r.result.found);
-        dlog(`[SiteProfile] LiteGraph detection: checked ${results.length} frames, available=${available}`, 
+        dlog(`[SiteProfile] LiteGraph detection: checked ${results.length} frames, available=${available}`,
           results.map(r => ({ found: r.result?.found, nodeTitle: r.result?.nodeTitle, frameId: r.frameId })));
         post(available);
       }
@@ -212,31 +180,16 @@ function sendSiteProfileStatus() {
 }
 
 /**
- * Injected probe: true if this frame exposes a LiteGraph-style graph
- * (window.app.graph / window.graph) with at least one node carrying BOTH a
- * "width" and a "height" widget — the same detection trySetLiteGraphSize
- * (injectPromptToTab) uses at inject time. Used only to drive the wizard's
- * "Resolution" step UI (skip manual targeting when this is true); never
- * mutates anything.
+ * Injected probe: does this frame's LiteGraph graph have a node with both a
+ * "width" and a "height" widget? Read-only.
  *
- * MUST be injected with { world: "MAIN" } — window.app/window.graph are
- * variables the PAGE's own script defines in its own JS realm. chrome.
- * scripting's default ISOLATED world shares the DOM with the page but NOT
- * its global scope, so these are invisible there even though the exact same
- * code, typed into the page's own DevTools console, sees them fine. This was
- * the root cause of the LiteGraph path silently reporting "no_graph" on
- * SeaArt despite the graph clearly existing (confirmed interactively).
- *
- * General lesson (see docs/extension-configurable-targets-plan.md §6 for the
- * full writeup): whenever a feature needs to read/write a page's own global
- * state (any framework's window.X), pass world:"MAIN" explicitly. Also watch
- * for "named access on the Window object" — window.X can silently resolve to
- * an unrelated <div id="X"> instead of a real variable; verify shape, not
- * just `typeof`.
+ * Must run with { world: "MAIN" }: window.app / window.graph belong to the
+ * page's realm and are invisible from the default ISOLATED world. Check the
+ * shape, not just `typeof`: window.X can resolve to an element with id="X".
  */
 function detectLiteGraphResolutionNode() {
   try {
-    // Try wrappedJSObject first for Firefox compatibility, then fall back to direct access
+    // wrappedJSObject first for Firefox, then direct access.
     const windowObj = (typeof wrappedJSObject !== 'undefined' && wrappedJSObject) ? wrappedJSObject : window;
     const g = windowObj.app && windowObj.app.graph ? windowObj.app.graph : windowObj.graph;
     if (!g) return { found: false };
@@ -254,18 +207,14 @@ function detectLiteGraphResolutionNode() {
 }
 
 /**
- * Injected function that actually writes width/height into a LiteGraph
- * node's data model. MUST run with { world: "MAIN" } — same reasoning as
- * detectLiteGraphResolutionNode's doc comment above.
- *
- * `devMode` gates the verbose trace log (mirrors armTargetingInPage's
- * pattern) so packaged installs stay quiet; the page's own console is not
- * ours to spam by default.
+ * Injected: writes width/height into the LiteGraph node's data model. Must
+ * run with { world: "MAIN" } (see detectLiteGraphResolutionNode). `devMode`
+ * gates the trace log so the page console stays quiet for end users.
  */
 function trySetLiteGraphSizeInPage(width, height, devMode) {
   const LG = (...a) => { if (devMode) console.log("%c[BooruMatchRes]", "color:#8b5cf6;font-weight:bold", ...a); };
   try {
-    // Try wrappedJSObject first for Firefox compatibility, then fall back to direct access
+    // wrappedJSObject first for Firefox, then direct access.
     const windowObj = (typeof wrappedJSObject !== 'undefined' && wrappedJSObject) ? wrappedJSObject : window;
     const g = windowObj.app && windowObj.app.graph ? windowObj.app.graph : windowObj.graph;
     if (!g) {
@@ -319,9 +268,8 @@ function trySetLiteGraphSizeInPage(width, height, devMode) {
 }
 
 /**
- * Runs trySetLiteGraphSizeInPage across all frames of `tabId` with
- * { world: "MAIN" }. Returns { applied, detail }. Never rejects; scripting
- * errors resolve applied:false so callers fall back to the DOM mechanism.
+ * Runs trySetLiteGraphSizeInPage in every frame. Resolves { applied, detail }
+ * and never rejects, so callers can fall back to the DOM fields.
  */
 function tryApplyLiteGraphSize(tabId, width, height) {
   return new Promise((resolve) => {
@@ -347,74 +295,30 @@ function tryApplyLiteGraphSize(tabId, width, height) {
   });
 }
 
+/** The SiteProfile of the tab's origin, or null/undefined when it has none. */
+function getTabProfile(tabId) {
+  return new Promise((resolve) => {
+    chrome.tabs.get(tabId, (tab) => {
+      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
+      const origin = originFromUrl(tab.url);
+      resolve(origin ? siteProfiles[origin] : null);
+    });
+  });
+}
+
 /**
- * Look up the tab's origin and return its persisted promptField.locator, or
- * null when the tab has no profile / no prompt target configured yet (the
- * caller falls back to the legacy heuristic cascade in that case).
+ * Persisted locator of a profile field ("promptField", "generateButton",
+ * "widthField", "heightField"), or null when unconfigured: the caller then
+ * uses its built-in selector cascade, or skips the field.
  */
-function resolvePromptLocatorForTab(tabId) {
-  return new Promise((resolve) => {
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
-      const origin = originFromUrl(tab.url);
-      const profile = origin ? siteProfiles[origin] : null;
-      resolve((profile && profile.promptField && profile.promptField.locator) || null);
-    });
-  });
+async function resolveFieldLocatorForTab(tabId, field) {
+  const profile = await getTabProfile(tabId);
+  return (profile && profile[field] && profile[field].locator) || null;
 }
 
 /**
- * Same as resolvePromptLocatorForTab, but for the persisted generateButton
- * locator. Returns null when unconfigured — the caller falls back
- * to the legacy hardcoded Generate-button selector cascade in that case.
- */
-function resolveGenerateLocatorForTab(tabId) {
-  return new Promise((resolve) => {
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
-      const origin = originFromUrl(tab.url);
-      const profile = origin ? siteProfiles[origin] : null;
-      resolve((profile && profile.generateButton && profile.generateButton.locator) || null);
-    });
-  });
-}
-
-/**
- * "Match image resolution" feature: resolve the persisted widthField locator
- * for this tab's origin. Returns null when unconfigured — the caller (see
- * injectPromptToTab's size-setting step) then skips setting the width entirely
- * (graceful degradation: the prompt still sends, just without a resized canvas).
- */
-function resolveWidthLocatorForTab(tabId) {
-  return new Promise((resolve) => {
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
-      const origin = originFromUrl(tab.url);
-      const profile = origin ? siteProfiles[origin] : null;
-      resolve((profile && profile.widthField && profile.widthField.locator) || null);
-    });
-  });
-}
-
-/** Same as resolveWidthLocatorForTab, but for the persisted heightField locator. */
-function resolveHeightLocatorForTab(tabId) {
-  return new Promise((resolve) => {
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
-      const origin = originFromUrl(tab.url);
-      const profile = origin ? siteProfiles[origin] : null;
-      resolve((profile && profile.heightField && profile.heightField.locator) || null);
-    });
-  });
-}
-
-/**
- * Resolve the queue strategy configured for this tab's origin.
- * Returns the origin's `queue` sub-object (mode + pacingMs/etc), or the
- * Level-0 default `{ mode: "none", pacingMs: 6000 }` when the origin has no
- * profile yet. This is what lets an unconfigured site work out of the box
- * (Level 0 fixed pacing) while configured/built-in origins keep their richer
- * behavior (Level 1 button-watching, or Level 2 container once implemented).
+ * The origin's `queue` config, or the Level-0 default `{ mode: "none",
+ * pacingMs: 6000 }` when it has no profile, so unconfigured sites still work.
  */
 function resolveQueueConfigForTab(tabId) {
   return new Promise((resolve) => {

@@ -1,17 +1,8 @@
 "use client"
 
-/**
- * The motion every ComfyUI Send shares: the button's glyph leaves when the
- * prompt goes out, job labels swap in place, images develop instead of
- * popping. Cards and footers use the same curves at different sizes.
- *
- * Reduced motion keeps the same states as short fades. Low motion (phones)
- * keeps the movement and drops the blur filters.
- *
- * Movement is written as `transform` strings, not x/y/scale: Motion hands
- * those to the compositor, so the motion stays smooth while the gallery is
- * busy rendering.
- */
+// Reduced motion keeps the same states as short fades; low motion (phones) drops the blur filters.
+// Movement is written as `transform` strings, not x/y/scale, so Motion hands it to the compositor and
+// it stays smooth while the gallery is busy rendering.
 import { useState } from "react"
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "framer-motion"
 import { Send } from "lucide-react"
@@ -19,13 +10,10 @@ import { useLowMotion } from "@/hooks/use-low-motion"
 import { EASE_DRAWER, EASE_IN_OUT_STRONG, EASE_OUT_STRONG } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
-/** Exits speed up as they leave. */
-export const EASE_EXIT = [0.4, 0, 1, 1] as const
+const EASE_EXIT = [0.4, 0, 1, 1] as const
 
 export interface ComfyMotion {
-  /** prefers-reduced-motion: fades only. */
   reduced: boolean
-  /** Blur filters are on (off with reduced or low motion). */
   blur: boolean
 }
 
@@ -40,10 +28,8 @@ const FADE: Transition = { duration: 0.12, ease: "linear" }
 const blurOf = (m: ComfyMotion, px: number) => (m.blur ? `blur(${px}px)` : "blur(0px)")
 
 /**
- * A short status line that changes in place ("Sending" → "Next in queue" →
- * "Step 3 of 20"). Use inside <AnimatePresence mode="popLayout" initial={false}>,
- * keyed by the kind of line, not its numbers. "still" only blurs through,
- * for lines inside a box that animates its own size.
+ * Use inside <AnimatePresence mode="popLayout" initial={false}>, keyed by the kind of line, not its
+ * numbers. "still" only blurs through, for lines inside a box that animates its own size.
  */
 export function swapProps(m: ComfyMotion, from: "right" | "still" = "still") {
   if (m.reduced) {
@@ -63,7 +49,6 @@ export function swapProps(m: ComfyMotion, from: "right" | "still" = "still") {
   }
 }
 
-/** A small icon arriving next to a label. */
 export function iconProps(m: ComfyMotion) {
   if (m.reduced) return { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: FADE }
   return {
@@ -74,11 +59,7 @@ export function iconProps(m: ComfyMotion) {
   }
 }
 
-/**
- * An image that comes out of the surface under it: from soft and slightly
- * large to sharp. `strength` scales the blur and the zoom (1 for a card's
- * preview, less for a final image over its last preview).
- */
+/** `strength` scales the blur and the zoom (1 for a card's preview, less for a final image over its last preview). */
 export function developProps(m: ComfyMotion, strength = 1) {
   if (m.reduced) return { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.15, ease: "linear" } as Transition }
   return {
@@ -90,12 +71,7 @@ export function developProps(m: ComfyMotion, strength = 1) {
 
 export const COMFY_EASE = { out: EASE_OUT_STRONG, inOut: EASE_IN_OUT_STRONG, rise: EASE_DRAWER, exit: EASE_EXIT }
 
-/**
- * The paper plane on a Send button. When a send starts it flies off toward
- * the top right and a new one slides back in from the bottom left, so the
- * button says "sent" without turning into a spinner. Its box never changes
- * size, so the label doesn't move.
- */
+/** Its box never changes size, so the label doesn't move while the plane flies off and back. */
 export function SendGlyph({ sending, className }: { sending: boolean; className?: string }) {
   const m = useComfyMotion()
   const [flights, setFlights] = useState(0)

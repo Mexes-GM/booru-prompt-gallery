@@ -18,17 +18,14 @@ type UpdateNote = {
   body: string
 }
 
-// One look per kind: color lives only in the small kind label, so the grid
-// of cards stays visually even whatever the mix of notes is. `order` puts
-// what's worth noticing (new, improved) ahead of fixes.
+// Color only in the kind label, so the grid stays even whatever the mix. `order` puts fixes last.
 const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: string; order: number }> = {
   new: { label: 'New', icon: Sparkles, tone: 'text-primary-text', order: 0 },
   improved: { label: 'Improved', icon: TrendingUp, tone: 'text-success-text', order: 1 },
   fixed: { label: 'Fixed', icon: Wrench, tone: 'text-info-text', order: 2 },
 }
 
-// This release's notes. Edit on each release; display order comes from
-// KIND_META, so write them in any order.
+// This release's notes, in any order (KIND_META sorts them).
 const NOTES: UpdateNote[] = [
   { kind: 'new', title: 'Pack Mode, redesigned', body: "Pack Mode opens on a screen of its own. Describe the pack in rows (Who, Wearing, Doing, Where and more) and it finds real posts whose scenes fit, then writes the prompts. On a wide window the rows stay on the left and the prompts on the right. From the results, keep a tag in every prompt or out of all of them, re-roll or lock a prompt, and copy them all in any prompt format. Weights like (smile:1.2) work in the rows, the pack survives a page reload, and the classic builder is still there." },
   { kind: 'new', title: 'Several characters in a pack', body: "Who takes several characters, together in each prompt (up to 3) or one per prompt (up to 15). Add several picks them by popularity or from a series, and Random characters puts a different character in each prompt. Both choose from thousands of known characters." },
@@ -55,15 +52,13 @@ const KIND_SUMMARY = (() => {
 
 const SEEN_KEY = 'update_notes_seen_version'
 
-// Room the popover needs below the tab to show every note without an inner
-// scrollbar (measured: ~360px at 2 columns). When there's less, the page is
-// scrolled first so the tab sits just under the sticky header.
+// Room the popover needs below the tab without an inner scrollbar (~360px at 2 columns). With
+// less, the page scrolls first so the tab sits just under the sticky header.
 const POPOVER_ROOM_PX = 400
 const SCROLL_TOP_OFFSET_PX = 88
 
-// Tiny external store over localStorage, so the "seen" flag can be read
-// without a setState-in-effect and the server snapshot can differ from the
-// client one without a hydration mismatch (server always says "seen").
+// External store over localStorage: no setState-in-effect, and the server snapshot ("seen")
+// can differ from the client's without a hydration mismatch.
 const seenListeners = new Set<() => void>()
 
 function subscribeSeen(listener: () => void) {
@@ -89,14 +84,11 @@ function markSeen(version: string) {
   seenListeners.forEach((l) => l())
 }
 
-// Stepped easing so the mascot moves in whole-frame jumps like a sprite
-// instead of a smooth tween. Only used for transforms: opacity is animated
-// through WAAPI, which can't take a JS easing function (it stays stuck at its
-// start value), so opacity keeps plain named easings.
+// Whole-frame jumps like a sprite. Transforms only: opacity runs on WAAPI, which can't take a JS
+// easing function (it stays stuck at its start value).
 const stepped = (frames: number) => (t: number) => Math.min(1, Math.floor(t * frames) / frames)
 
-// Parent only holds the timeline open long enough for the children's exit
-// (hop + puff) to finish before AnimatePresence unmounts.
+// The parent only holds the timeline open until the children's exit (hop + puff) finishes.
 const MASCOT_VARIANTS: Variants = {
   hidden: {},
   shown: {},
@@ -154,18 +146,11 @@ function NoteCard({ note }: { note: UpdateNote }) {
   )
 }
 
-interface UpdateNotesTabProps {
-  version: string
-}
-
 /**
- * Folder-style tab sitting on the top edge of the search panel. Replaces the
- * old always-visible changelog card: the notes live in a popover. While this
- * version's notes are unseen a pixel mascot stands on the tab (bobbing, with
- * a "!") next to a dot. Opening the popover marks them seen; once it closes
- * the mascot hops off in a puff and the tab shrinks back to plain text.
+ * Folder-style tab on the search panel that opens the notes in a popover. While they're unseen a
+ * pixel mascot stands on the tab; opening marks them seen, and on close she hops off in a puff.
  */
-export function UpdateNotesTab({ version }: UpdateNotesTabProps) {
+export function UpdateNotesTab({ version }: { version: string }) {
   const [open, setOpen] = useState(false)
   const seen = useSyncExternalStore(
     subscribeSeen,
@@ -174,13 +159,10 @@ export function UpdateNotesTab({ version }: UpdateNotesTabProps) {
   )
 
   const reduceMotion = useReducedMotion()
-  // True while the popover that first revealed these notes is open: she stays
-  // "presenting" them and leaves when it closes. Reopening already-seen notes
-  // doesn't bring her back.
+  // True while the popover that first revealed these notes is open; reopening doesn't bring her back.
   const [presenting, setPresenting] = useState(false)
   const showMascot = !seen || presenting
-  // Keeps her space reserved until her exit animation has fully played, so
-  // the label doesn't slide left underneath the hop/puff.
+  // Keeps her space until the exit finishes, so the label doesn't slide under the hop/puff.
   const [exiting, setExiting] = useState(false)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -196,17 +178,14 @@ export function UpdateNotesTab({ version }: UpdateNotesTabProps) {
     }
   }
 
-  // Opening near the bottom of the viewport would squeeze the popover into an
-  // inner scroll. Scroll the page to make room first, then open once the
-  // scroll has settled (the Popover closes itself on page scroll, so opening
-  // mid-scroll would snap it shut).
+  // Near the viewport bottom, scroll to make room first and open once the scroll settles: the
+  // Popover closes itself on page scroll, so opening mid-scroll would snap it shut.
   const handleOpenChange = (next: boolean) => {
     const el = triggerRef.current
     if (!next || !el) return applyOpen(next)
     const { top, bottom } = el.getBoundingClientRect()
     const roomBelow = window.innerHeight - bottom
-    // Clamp to what the page can actually scroll: a zero-distance scroll never
-    // fires `scrollend`, so there'd be nothing to wait for.
+    // Clamp to what the page can scroll: a zero-distance scroll never fires `scrollend`.
     const maxDelta = document.documentElement.scrollHeight - window.innerHeight - window.scrollY
     const delta = Math.min(top - SCROLL_TOP_OFFSET_PX, maxDelta)
     if (roomBelow >= POPOVER_ROOM_PX || delta <= 0) return applyOpen(true)
@@ -221,8 +200,7 @@ export function UpdateNotesTab({ version }: UpdateNotesTabProps) {
     const smooth = !reduceMotion
     if (smooth && 'onscrollend' in window) {
       window.addEventListener('scrollend', finish)
-      // Safety net only; long enough that it never beats a real smooth scroll
-      // (opening mid-scroll would get the popover closed by the scroll).
+      // Safety net only; long enough that it never beats a real smooth scroll.
       setTimeout(finish, 1500)
     } else {
       // Instant scroll, or no `scrollend` (Safari): give it time to settle.
@@ -231,8 +209,7 @@ export function UpdateNotesTab({ version }: UpdateNotesTabProps) {
     window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' })
   }
 
-  // Few notes read best as 2 columns; more get a 3rd so the popover grows
-  // wider instead of taller (no inner scroll).
+  // More than 4 notes get a 3rd column, so the popover grows wider instead of taller.
   const wide = NOTES.length > 4
 
   return (

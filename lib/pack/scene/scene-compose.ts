@@ -1,13 +1,10 @@
 /**
- * Scene composition: the identity of the pack's character plus a scene, written in a
- * fixed order. In `faithful` mix the scene is used whole; in `remix` mix its face,
- * camera, place and outfit are swapped for those of compatible scenes.
- *
- * Tags of one scene are never checked against each other: they appeared together in a
- * real post. Conflicts are checked where tags from different sources meet: the scene
- * against the identity (the identity wins) and every swapped unit against the rest.
+ * Scene composition: the pack character's identity plus a scene, in a fixed order. `faithful` uses the
+ * scene whole; `remix` swaps face, camera, place and outfit with those of compatible scenes.
+ * Tags of one scene are not checked against each other (they co-occurred in a real post); conflicts
+ * are checked where sources meet: scene against identity (identity wins) and swapped units against the rest.
  */
-import { createSeededRng } from '../pack-generator'
+import { createSeededRng, shuffle } from '../pack-generator'
 import { resolveTagConflicts } from '../../tag-conflicts'
 import { getTagSlotFromOverrides } from '../../tag-taxonomy'
 import { loadedTagRelations, needsCompany, relationKey, requiredBy, requiredSlots, type TagRelations } from '../../tag-relations'
@@ -16,7 +13,7 @@ import { conflictsWithBackground, isEnvironmentTag, isPlainBackgroundTag, isScen
 import { selectScenes } from './scene-select'
 import { garmentRegion, inRegion } from './scene-conditions'
 import type { ScenePool } from './scene-pool'
-import { COUNT_TAG_RE, OPEN_COUNT_RE, isCompositionPattern } from './permanence'
+import { COUNT_TAG_RE, OPEN_COUNT_RE, isCompositionPattern, stem } from './permanence'
 import {
   RATING_LEVEL,
   UNIT_ORDER,
@@ -35,7 +32,6 @@ export interface ComposeOptions {
   /** 'own': the identity brings the clothing, so the scene's outfit is left out. */
   clothing: 'scene' | 'own' | { library: string[][] }
   scenery: 'scene' | 'vary' | 'plain'
-  /** Equipment and creatures of the scene. */
   extras: boolean
   count: number
   seed: number
@@ -43,48 +39,29 @@ export interface ComposeOptions {
   /** tag (spaces) -> "category:subcategory"; used for conflict and garment checks. */
   overrides?: Record<string, string>
   /**
-   * The own tags of the scenes the user picked (Scene ideas). A post with none of them
-   * lends only the person: posture, gesture, expression, framing and (per the clothing
-   * option) the outfit; never its place, objects, creatures or anything unclassified.
-   * Places are never swapped in: the picked scene says where the picture is.
+   * Own tags of the picked scenes (Scene ideas). A post with none of them lends only the person
+   * (posture, gesture, expression, framing, outfit per the clothing option); places are never swapped in.
    */
   sceneIdeaTags?: readonly string[]
-  /**
-   * Garments the user imposed (they are also in `identity`). The scene keeps its own clothes
-   * only when they already have every one of them, or a qualified form ("white bikini" for
-   * "bikini"); otherwise its outfit and exposure are left out.
-   */
+  /** Garments the user imposed (also in `identity`). The scene keeps its clothes only if they have every one (or a qualified form); else outfit and exposure go. */
   wearing?: readonly string[]
-  /**
-   * A place the user imposed (also in `identity`): the scene's place is left out, never swapped
-   * in, and pose tags tied to a support the imposed place doesn't name ("lying on bed" at a beach) go.
-   */
+  /** Place the user imposed (also in `identity`): the scene's place is dropped, and pose tags tied to a support it doesn't name go. */
   where?: readonly string[]
-  /**
-   * With `where`: a scene whose place already has every imposed place, or a qualified form,
-   * keeps its own place (as `wearing` keeps clothes that already are the garments). Off by
-   * default: the imposed place replaces the scene's whatever it is.
-   */
+  /** With `where`: a scene whose place already has every imposed place (or a qualified form) keeps it. Off: the imposed place always replaces. */
   whereKeepsPlace?: boolean
   /**
-   * The exposure tags of `scene` that belong to an act the user asked for, among those `clothes`
-   * (the fixed tags and the outfit in use) don't rule out. They stay whatever clothes the prompt
-   * ends up with: what the act shows of the bodies is part of the act, not of the clothes it was
-   * shown with. Without it, or for a scene it returns nothing for, the exposure goes with its clothes.
+   * Exposure tags of `scene` that belong to an act the user asked for, unless `clothes` rule them out. They stay
+   * whatever clothes the prompt ends with. Without it, exposure goes with its clothes.
    */
   actBody?: (scene: Scene, clothes: readonly string[]) => string[]
   /**
-   * The requests are conditions (SceneRequests.conditions; the scene may already wear or be at a
-   * variant lent by another scene). The garments of `wearing` the outfit doesn't have give up only
-   * their part of it (garmentRegion: the slots they take and their own forms), and the exposure only
-   * when that part covers the torso; the rest of the scene's clothes stays. A place that already has
-   * every `where` (or a form of it) stays, as with `whereKeepsPlace`, and the supports its own tags
-   * name stay with the pose. Off: the scene's whole outfit gives way to a garment it doesn't have.
+   * Requests are conditions (SceneRequests.conditions): garments of `wearing` the outfit lacks replace only their
+   * region (garmentRegion), and exposure only when it covers the torso; a place with every `where` stays with its
+   * supports. Off: the whole outfit gives way.
    */
   conditions?: boolean
 }
 
-/** True when the scene already has one of the picked scenes' own tags. */
 export function sceneHasIdeaTag(scene: Scene, tags: readonly string[]): boolean {
   if (tags.length === 0) return false
   const wanted = new Set(tags)
@@ -98,8 +75,7 @@ const LIGHT_STATE = /\b(blush(ing)?|sweat(ing|drop)?|tears?|teardrops?)\b/
 /** Harm, dirt and intoxication: never lent, whatever their slot ("blood", "bloody", "injury", "drunk"). */
 const HARM = /\b(blood\w*|bleeding|injur\w*|bruis\w*|wound\w*|dirt\w*|drunk)\b/
 
-/** True for a tag a post that doesn't match the picked scene may lend: the person's pose, face and framing. */
-export function isPersonTag(tag: string, overrides: Record<string, string>): boolean {
+function isPersonTag(tag: string, overrides: Record<string, string>): boolean {
   if (HARM.test(tag)) return false
   const slot = getTagSlotFromOverrides(tag, overrides)?.slot
   if (!slot) return false
@@ -107,12 +83,7 @@ export function isPersonTag(tag: string, overrides: Record<string, string>): boo
   return PERSON_SLOTS.has(slot)
 }
 
-/**
- * `units` reduced to the person: posture, gesture, expression and framing by the
- * taxonomy's slots (isPersonTag), and the outfit with its exposure (the clothing
- * option decides on those), less anything about harm. No place, extras, combat,
- * movement, interaction, hair state or unclassified tags.
- */
+/** `units` reduced to the person (isPersonTag slots, plus outfit and exposure for the clothing option), minus harm; no place, extras, hair state or unclassified tags. */
 function personOnly(units: SceneUnits, overrides: Record<string, string>): void {
   units.place = []
   units.extras = []
@@ -130,10 +101,7 @@ export interface ScenePrompt {
   locked: string[]
   rating: SceneRating
   aspect?: number
-  /**
-   * Post each unit came from. `skeleton` is the base scene; the other units appear
-   * only when they were swapped in from another scene.
-   */
+  /** Post each unit came from; units other than `skeleton` appear only when swapped in. */
   sources: { skeleton: number; face?: number; camera?: number; place?: number; outfit?: number; pose?: number }
   /** With imposed garments (`ComposeOptions.wearing`): the scene's own clothes already have them, so they stayed. */
   sceneWears?: boolean
@@ -147,10 +115,8 @@ export function outfitWears(outfit: readonly string[], wearing: readonly string[
 }
 
 
-export const PLAIN_BACKGROUND = 'simple background'
-/** Chance that each swappable unit is replaced in `remix` mix. */
-export const SWAP_CHANCE = 0.5
-/** Donors tried for a swap before the scene keeps its own unit. */
+const PLAIN_BACKGROUND = 'simple background'
+const SWAP_CHANCE = 0.5
 const MAX_DONOR_TRIES = 6
 /** Extra passes allowed to reach `count` prompts when the pool has fewer scenes. */
 const ATTEMPTS_PER_PROMPT = 6
@@ -163,8 +129,6 @@ const SWAP_PARTS: Record<SwapUnit, UnitName[]> = {
   place: ['place'],
   outfit: ['outfit', 'exposure'],
 }
-
-// ── Header ────────────────────────────────────────────────────────────────────
 
 const countTag = (n: number, kind: 'girl' | 'boy'): string => `${n}${kind}${n > 1 ? 's' : ''}`
 const isOpenCount = (tag: string): boolean => {
@@ -181,15 +145,10 @@ const countOf = (tag: string | undefined): number => (tag ? Number(COUNT_TAG_RE.
 interface Header {
   /** Count and pairing tags, written before the identity. */
   tags: string[]
-  /** The identity without the tags that moved to the header. */
   identity: string[]
 }
 
-/**
- * Count and pairing tags of the prompt. Counts and pairing tags of the identity are
- * respected; what the scene adds (a partner, hetero...) is written after them. `solo`
- * and `solo focus` never stay with more than one person.
- */
+/** Count and pairing tags of the prompt: the identity's first, then what the scene adds. `solo` / `solo focus` never stay with more than one person. */
 function buildHeader(identity: string[], scene: Scene, subject: 'girl' | 'boy', overrides: Record<string, string>): Header {
   const fromIdentity = identity.filter(isCompositionPattern)
   const rest = identity.filter((tag) => !isCompositionPattern(tag))
@@ -223,37 +182,24 @@ function buildHeader(identity: string[], scene: Scene, subject: 'girl' | 'boy', 
   return { tags: Array.from(new Set(header)), identity: rest }
 }
 
-// ── Dangling references ───────────────────────────────────────────────────────
-
 const AFTER_GARMENT = /^(.+) (?:lift|lifted|pull|pulled|aside|tug|tugged|removed|down|up)$/
 const BEFORE_GARMENT = /^(?:open|unbuttoned|torn) (.+)$/
 const AROUND = /^(.+?) around .+$/
 const GENERIC_CLOTHES = new Set(['clothes', 'clothing'])
 
-/**
- * Verbs a scene only uses with an object: "holding" needs something held. With the
- * object gone (extras off, the cleaner, another unit swapped in) the verb is left
- * pointing at nothing. The measured relations say this for most such tags ("reverse
- * grip" requires a weapon, "drinking" something in hand); these are the ones they
- * can't: verbs too general to require one kind of object, and "dual wielding",
- * which falls short of the measured threshold.
- */
+/** Verbs only used with an object ("holding"). The measured relations cover most; these are too general to require one object kind, plus "dual wielding" (below the threshold). */
 const OBJECT_VERBS = new Set(['holding', 'carrying', 'riding', 'wielding'])
 const HANDLING_TAGS = new Set(['dual wielding'])
-/** Until the measured relations load, the tags they cover that the composer used to list by hand. */
+/** Stand-in until the measured relations load. */
 const HANDLING_BEFORE_LOAD = new Set(['reverse grip'])
-/** Categories whose tags can be the object of those verbs (a sword, a horse). */
 const OBJECT_CATEGORIES = new Set(['equipment', 'creature'])
 /** Slots of things carried in the hand: what a generic grip verb ("holding") can refer to. */
 export const HAND_SLOTS: ReadonlySet<string> = new Set(['equipment:handheld', 'equipment:weapon'])
-/** Verbs a creature can be the object of ("riding" a horse, "carrying" a cat). */
 const CREATURE_VERBS = new Set(['riding', 'carrying'])
 
 /**
- * Whether `tag` can be what `verb` refers to. A hand object or a weapon can; a prop or a
- * creature only when the measured relations say people hold it (a flower, a rabbit; not a
- * bed or a dog), or a creature for "riding" and "carrying". Before the relations load,
- * any object or creature counts.
+ * Whether `tag` can be what `verb` refers to: a hand object or weapon, a prop or creature the relations say people
+ * hold (a flower, a rabbit; not a bed), or a creature for riding / carrying. Before the relations load, any object or creature.
  */
 function canBeHeld(tag: string, verb: string, overrides: Record<string, string>, relations: TagRelations | null): boolean {
   const info = getTagSlotFromOverrides(tag, overrides)
@@ -272,12 +218,9 @@ export function isVerbTag(tag: string): boolean {
 }
 
 /**
- * Whether the measured relations say `tag` needs an object: it requires something of an
- * equipment or creature slot. For an interaction between people (it needs company, or its
- * slot is an interaction), the requirement counts only when a thing backs it ("shared
- * umbrella" requires "umbrella"): one backed only by a verb filed in that slot is not an
- * object. "princess carry" requires "carrying", filed with the hand objects, and what is
- * carried is the other person.
+ * Whether the measured relations say `tag` needs an object (requires an equipment or creature slot). For interactions
+ * between people it counts only when a thing backs it ("shared umbrella" needs "umbrella"; "princess carry" needs the
+ * verb "carrying", and what is carried is the other person).
  */
 export function needsObject(tag: string, overrides: Record<string, string>, relations: TagRelations | null): boolean {
   if (!relations) return false
@@ -292,26 +235,15 @@ export function needsObject(tag: string, overrides: Record<string, string>, rela
   })
 }
 
-/**
- * Whether `tag` is something `verb` can refer to in a prompt: an object it can hold, or a tag
- * that names what the verb acts on ("holding sword"; "holding hands" is an interaction, not an object).
- */
+/** Whether `tag` is something `verb` can refer to: a holdable object, or a "verb X" tag ("holding sword"; "holding hands" is an interaction). */
 function objectOf(verb: string, tag: string, overrides: Record<string, string>, relations: TagRelations | null): boolean {
   if (canBeHeld(tag, verb, overrides, relations)) return true
   return OBJECT_VERBS.has(verb) && tag.startsWith(`${verb} `) && getTagSlotFromOverrides(tag, overrides)?.category !== 'pose'
 }
 
-/** Comparable form of a garment word: "panties" and "panty" match, "shorts" and "short" too. */
-function stem(word: string): string {
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-}
 const lastWord = (phrase: string): string => phrase.slice(phrase.lastIndexOf(' ') + 1)
 
-/**
- * The garment a clothing-state tag refers to ("skirt lift" -> "skirt", "open shirt" -> "shirt"),
- * or null when the tag is not a reference. `*` stands for any clothing ("torn clothes").
- */
+/** The garment a clothing-state tag refers to ("skirt lift" -> "skirt"), `*` for any clothing ("torn clothes"), or null. */
 function garmentReferenced(tag: string, overrides: Record<string, string>): string | null {
   if (tag.startsWith('no ')) return null
   const phrase = AFTER_GARMENT.exec(tag)?.[1] ?? BEFORE_GARMENT.exec(tag)?.[1] ?? AROUND.exec(tag)?.[1]
@@ -322,11 +254,7 @@ function garmentReferenced(tag: string, overrides: Record<string, string>): stri
   return isClothing ? stem(word) : null
 }
 
-/**
- * The garment a tag refers to by the measured relations: a clothing tag it requires and
- * names ("skirt lift" requires "skirt"; "panties aside" requires "panties"). Null when the
- * relations don't say ("open shirt" only requires "open clothes": the shape rules decide).
- */
+/** The garment a tag refers to by the measured relations ("skirt lift" requires "skirt"); null when they don't say ("open shirt": the shape rules decide). */
 function measuredGarment(tag: string, relations: TagRelations, overrides: Record<string, string>): string | null {
   if (tag.startsWith('no ')) return null
   // A tag that ends in a garment is one ("white shirt", "turtleneck shirt"), whatever it requires.
@@ -341,23 +269,17 @@ function measuredGarment(tag: string, relations: TagRelations, overrides: Record
   return null
 }
 
-/** Tags of `tags` that only make sense with an object: the bare grip verbs, and what the measured relations say needs one. */
 function objectVerbs(tags: readonly string[], overrides: Record<string, string>, relations: TagRelations | null): string[] {
   return tags.filter(
     (tag) =>
       OBJECT_VERBS.has(tag) ||
       HANDLING_TAGS.has(tag) ||
       (!relations && HANDLING_BEFORE_LOAD.has(tag)) ||
-      // The measured relations: a tag that requires an object ("drinking" needs something in hand).
       needsObject(tag, overrides, relations)
   )
 }
 
-/**
- * Tags among `tags` that refer to something nothing else names: a lifted skirt needs a
- * skirt in the prompt, a bare "holding" needs a "holding X" or an object. Referring
- * tags do not count as naming the garment.
- */
+/** Tags that refer to something nothing else names (a lifted skirt without a skirt, a bare "holding"). Referring tags don't count as naming the garment. */
 export function danglingReferences(
   tags: string[],
   overrides: Record<string, string>,
@@ -385,11 +307,7 @@ export function danglingReferences(
   return dangling
 }
 
-/**
- * `tags` without the references to garments nothing else names. Tags in `keep` (the
- * header and the identity) stay whatever they say. The rule composePack applies, for
- * callers that change the tags afterwards (a cleanup step may drop the garment).
- */
+/** `tags` without references to garments nothing else names; tags in `keep` stay. For callers that change tags after composePack. */
 export function dropDanglingReferences(
   tags: string[],
   keep: readonly string[],
@@ -401,8 +319,6 @@ export function dropDanglingReferences(
   const kept = new Set(keep)
   return tags.filter((tag) => kept.has(tag) || !dangling.has(tag))
 }
-
-// ── Swaps ─────────────────────────────────────────────────────────────────────
 
 const peopleKey = (scene: Scene): string => (scene.people ? `${scene.people.girls}g${scene.people.boys}b` : 'open')
 
@@ -419,27 +335,12 @@ export function placeFits(scene: Scene, donor: Scene): boolean {
   return true
 }
 
-function shuffled<T>(items: T[], rng: () => number): T[] {
-  const out = items.slice()
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
-
-// ── Composition ───────────────────────────────────────────────────────────────
-
 export function composePack(pool: ScenePool, options: ComposeOptions): { prompts: ScenePrompt[]; shortBy: number } {
   const prompts = Array.from(composePackPrompts(pool, options))
   return { prompts, shortBy: Math.max(0, options.count - prompts.length) }
 }
 
-/**
- * The prompts of composePack one at a time, in the same order: a caller that
- * stops early skips the work of the rest, and one that pauses between them keeps
- * the page responsive.
- */
+/** composePack one prompt at a time, in the same order, so callers can stop early or yield to the page. */
 export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): Generator<ScenePrompt> {
   const overrides = options.overrides ?? {}
   const rng = createSeededRng(options.seed)
@@ -454,7 +355,6 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
     for (const id of situation.sceneIds) situationOf.set(id, situation.id)
   }
 
-  /** Scenes that can lend `unit` to `scene`, best source first. */
   const donorsFor = (scene: Scene, unit: SwapUnit): Scene[] => {
     const others = (list: Scene[]) => list.filter((donor) => donor.postId !== scene.postId && donor.units[unit].length > 0)
     const sameSituation = others(members.get(situationOf.get(scene.postId) ?? '') ?? [])
@@ -489,12 +389,10 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
     const header = buildHeader(options.identity, scene, options.subject, overrides)
     const fixed = [...header.tags, ...header.identity]
 
-    // A post that has nothing of the picked scene lends only the person.
     const ideaTags = options.sceneIdeaTags ?? []
     if (ideaTags.length > 0 && !sceneHasIdeaTag(scene, ideaTags)) personOnly(units, overrides)
 
-    // Clothing and scenery choices that do not depend on the mix. What the scene's
-    // character showed went with their clothes: another outfit leaves it behind.
+    // What the scene's character showed went with their clothes: another outfit leaves it behind.
     if (options.clothing === 'own') {
       units.outfit = []
       units.exposure = []
@@ -522,7 +420,7 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
       if (!wanted) return
       const parts = SWAP_PARTS[unit]
       const current = parts.flatMap((part) => units[part])
-      const donors = shuffled(donorsFor(scene, unit), rng).slice(0, MAX_DONOR_TRIES)
+      const donors = shuffle(donorsFor(scene, unit), rng).slice(0, MAX_DONOR_TRIES)
       for (const donor of donors) {
         const candidate = parts.flatMap((part) => donor.units[part])
         if (candidate.join('|') === current.join('|')) continue
@@ -550,8 +448,7 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
     // With conditions, the garments the outfit already has (or a form of them) own nothing.
     const wears = options.conditions === true ? wearing.filter((garment) => units.outfit.some((tag) => isQualifiedVariant(tag, garment))) : []
     if (wearing.length > 0 && !sceneWears) {
-      // Each missing garment takes only its part of the outfit; a whole outfit (an outfit-slot
-      // garment) takes all of it, and without conditions it goes with whatever it was shown with.
+      // A missing garment takes only its part of the outfit; a whole-outfit garment takes all of it.
       const region = garmentRegion(wearing.filter((garment) => !wears.includes(garment)), overrides)
       const whole = region.slots.has('clothing:outfit')
       if (options.conditions === true || !whole) {
@@ -569,7 +466,6 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
       if (act.length > 0) units.exposure = [...units.exposure, ...act]
     }
 
-    // The identity wins over anything the scene says about the same thing.
     const identityTags = new Set(fixed)
     for (const unit of UNIT_ORDER) units[unit] = units[unit].filter((tag) => !identityTags.has(tag))
     // Clothes that already are the imposed garments don't clash with them.
@@ -580,8 +476,7 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
     )
     if (clashing.size > 0) for (const unit of UNIT_ORDER) units[unit] = units[unit].filter((tag) => !clashing.has(tag))
 
-    // A place the identity pins (a scene idea's "beach") wins over a plain background
-    // (Scenery: Plain, or the scene's own), as the identity wins any other clash.
+    // A place the identity pins (a scene idea's "beach") wins over a plain background.
     if (fixed.some((tag) => isSceneTag(tag, overrides))) {
       for (const unit of UNIT_ORDER) units[unit] = units[unit].filter((tag) => !isPlainBackgroundTag(tag))
     }
@@ -627,8 +522,6 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
   }
 }
 
-// ── One unit from another scene ───────────────────────────────────────────────
-
 /** Where a lent unit's scene is recorded in ScenePrompt.sources. */
 export type LentSource = Exclude<keyof ScenePrompt['sources'], 'skeleton'>
 
@@ -649,12 +542,7 @@ export function lentScene(base: Scene, donor: Scene, parts: readonly UnitName[])
   return { ...base, units, rating, anchors: anchorsIn(units, [...base.anchors, ...donor.anchors]) }
 }
 
-/**
- * `base` with the units in `parts` taken from `donor` (null: the base as it is), composed as a
- * Faithful prompt of its own: the same steps as any scene (identity, imposed garments and place,
- * conflicts against the identity, dangling references), and no swaps. `source` records the donor
- * in `sources`. Null when the composer gives nothing.
- */
+/** `base` with `parts` from `donor` (null: unchanged), composed as a Faithful prompt with the usual steps and no swaps; `source` records the donor. Null when the composer gives nothing. */
 export function composeLent(
   pool: ScenePool,
   base: Scene,

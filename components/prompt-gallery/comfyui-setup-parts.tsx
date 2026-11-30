@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * The pieces the ComfyUI settings panel and the setup guide share: the
- * connection check, the address field, the workflow list and file drop, the
- * role summary, the options and the test run. Both load on demand.
- */
+// Pieces shared by the ComfyUI settings panel and the setup guide.
 import dynamic from "next/dynamic"
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react"
 import { AlertCircle, CheckCircle2, FileUp, Loader2, RefreshCw, Trash2 } from "lucide-react"
@@ -45,9 +41,9 @@ export const ComfyUIWorkflowViewer = dynamic(loadViewer, {
   ),
 })
 
-export const TEST_PROMPT = "a red apple on a wooden table, soft daylight"
+const TEST_PROMPT = "a red apple on a wooden table, soft daylight"
 
-export function testDescription(workflow: SavedComfyWorkflow | null): string {
+function testDescription(workflow: SavedComfyWorkflow | null): string {
   if (!workflow) return ""
   const small = workflow.roles.width && workflow.roles.height ? " at a small size" : ""
   return workflow.roles.prompt
@@ -55,16 +51,12 @@ export function testDescription(workflow: SavedComfyWorkflow | null): string {
     : `Runs this workflow as it is${small}, since it has no prompt input.`
 }
 
-// --- Copy ---------------------------------------------------------------------
-
-export const IMPORT_ERRORS: Record<ImportError, string> = {
+const IMPORT_ERRORS: Record<ImportError, string> = {
   "ui-format": `This file has an editor workflow, which can't be sent as is. ${BRIDGE_PUBLISH_STEP} Or save it with Export (API) and add the .json here.`,
   "no-workflow": "No workflow found in this file. Use a .png saved by ComfyUI or a .json from Export (API).",
   "invalid-json": "This file couldn't be read as a workflow. Save it again from ComfyUI and retry.",
   "unsupported-file": "Only .png and .json files work here.",
 }
-
-// --- Helpers ------------------------------------------------------------------
 
 /** Ends ComfyUI's messages with a period, so they read as sentences. */
 function sentence(text: string): string {
@@ -94,7 +86,7 @@ function refText(workflow: SavedComfyWorkflow, ref: InputRef | null): string | n
 }
 
 /** Saves an import as a workflow. A re-import keeps the user's roles while they still fit. */
-export function toSaved(imported: ImportedWorkflow, objectInfo: ObjectInfo | null, previous?: SavedComfyWorkflow, bridgeId?: string): SavedComfyWorkflow {
+function toSaved(imported: ImportedWorkflow, objectInfo: ObjectInfo | null, previous?: SavedComfyWorkflow, bridgeId?: string): SavedComfyWorkflow {
   const detected = detectRoles(imported.api, objectInfo ?? undefined).roles
   const roles = previous && rolesFit(imported.api, previous.roles) ? previous.roles : detected
   return {
@@ -109,14 +101,7 @@ export function toSaved(imported: ImportedWorkflow, objectInfo: ObjectInfo | nul
   }
 }
 
-// --- Connection ---------------------------------------------------------------
-
-/**
- * The connection state for `url`, from the status the settings row and the
- * gallery chip share. Opening the panel checks again unless a result is only
- * seconds old; so does coming back to the tab (after installing the add-on,
- * say). A result for an older address counts as "still checking".
- */
+// Opening the panel or returning to the tab re-checks unless the result is only seconds old.
 const PANEL_STATUS_MAX_AGE_MS = 5000
 
 export function useDiagnosis(url: string, active: boolean) {
@@ -131,7 +116,6 @@ export function useDiagnosis(url: string, active: boolean) {
     return () => window.removeEventListener("focus", onFocus)
   }, [active, url])
 
-  /** "Check again": also spins the button while it runs. */
   const check = useCallback(async () => {
     setChecking(true)
     try {
@@ -251,8 +235,6 @@ export function StatusLine({ diagnosis, checking, onCheck }: { diagnosis: Diagno
     </div>
   )
 }
-
-// --- Workflows ------------------------------------------------------------------
 
 export function BridgeList({
   items,
@@ -464,8 +446,6 @@ export function RoleSummary({ workflow, missingNodes }: { workflow: SavedComfyWo
   )
 }
 
-// --- Options and test ---------------------------------------------------------
-
 const OPTION_ROWS: { key: keyof ComfyOptions; label: string; hint: string }[] = [
   { key: "randomSeed", label: "New seed each time", hint: "Use a random seed instead of the workflow's" },
   { key: "matchPostResolution", label: "Match the post's aspect ratio", hint: "Width and height follow the post, at a size models handle well" },
@@ -488,7 +468,7 @@ export function OptionList({ options, onChange }: { options: ComfyOptions; onCha
   )
 }
 
-/** The test job: send, cancel, and free it when the panel closes or the address changes. Lives in the panel, so the setup steps can read it. */
+/** Lives in the panel so the setup steps can read it; freed when the panel closes or the address changes. */
 export function useTestJob(url: string, workflow: SavedComfyWorkflow | null, options: ComfyOptions, open: boolean) {
   const [jobId, setJobId] = useState<string | null>(null)
   const [sendError, setSendError] = useState(false)
@@ -501,7 +481,6 @@ export function useTestJob(url: string, workflow: SavedComfyWorkflow | null, opt
     jobRef.current = jobId
   }, [jobId])
 
-  // Closing the panel or changing the address drops the test, as before it ran.
   useEffect(() => {
     if (!open) return
     return () => {
@@ -620,7 +599,6 @@ function TestStatus({ line, job, lowMotion }: { line: { text: ReactNode; isError
   )
 }
 
-/** The live preview while it runs, then the result. */
 function TestImage({ image, done }: { image: string | undefined; done: boolean }) {
   return (
     <div className="flex h-56 items-center justify-center overflow-hidden rounded-lg bg-muted/40 sm:h-64">
@@ -689,12 +667,7 @@ export function TestRun({
   )
 }
 
-// --- Data from ComfyUI ---------------------------------------------------------
-
-/**
- * Calls `tick` every `ms` while `active` and the tab is visible, and once
- * right away when the tab comes back. Hidden tabs don't poll at all.
- */
+/** Calls `tick` every `ms` while `active` and the tab is visible, and once when the tab comes back. */
 export function usePollWhileVisible(active: boolean, ms: number, tick: () => void) {
   const latest = useRef(tick)
   useEffect(() => {
@@ -714,18 +687,13 @@ export function usePollWhileVisible(active: boolean, ms: number, tick: () => voi
   }, [active, ms])
 }
 
-/**
- * The workflows published from ComfyUI. Every load takes a ticket; only the
- * newest one may write, so a slow answer for an older address or an earlier
- * Refresh never overwrites (or clears) a newer one.
- */
+/** Workflows published from ComfyUI. Only the load holding the newest ticket may write, so a slow older answer never overwrites a newer one. */
 export function useBridgeWorkflows(url: string, active: boolean, pollMs?: number) {
   const [state, setState] = useState<{ url: string; items: BridgeWorkflowSummary[] | null; failed: boolean }>({ url, items: null, failed: false })
   const [loading, setLoading] = useState(false)
   const ticket = useRef(0)
   const polling = useRef(false)
 
-  /** Fetches the list; only the load holding the newest ticket may write. */
   const load = useCallback(
     (mine: number) =>
       createComfyClient(url)
@@ -752,7 +720,6 @@ export function useBridgeWorkflows(url: string, active: boolean, pollMs?: number
     }
   }, [active, load])
 
-  /** The Refresh button: spins until its own answer is in. */
   const refresh = () => {
     const mine = ++ticket.current
     setLoading(true)
@@ -761,8 +728,7 @@ export function useBridgeWorkflows(url: string, active: boolean, pollMs?: number
     })
   }
 
-  // The setup guide polls while its step is on screen, so a workflow published
-  // in ComfyUI shows up without a click. A poll never overlaps another load.
+  // A poll never overlaps another load.
   usePollWhileVisible(active && pollMs !== undefined, pollMs ?? 0, () => {
     if (loading || polling.current) return
     polling.current = true
@@ -794,8 +760,6 @@ export function useObjectInfo(url: string, active: boolean): ObjectInfo | null {
   return info?.url === url ? info.info : null
 }
 
-// --- Panel parts ----------------------------------------------------------------
-
 export type Settings = ReturnType<typeof useComfyUISettings>
 
 /** Import from the bridge or a file, save it and make it the workflow in use. */
@@ -816,7 +780,6 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
     return true
   }
 
-  /** Both imports resolve to whether the workflow is now in use. */
   const fromBridge = async (item: BridgeWorkflowSummary): Promise<boolean> => {
     setBusyId(item.id)
     setNotice(null)

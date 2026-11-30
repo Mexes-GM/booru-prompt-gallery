@@ -1,70 +1,19 @@
-
 import { splitCommaSeparatedTags, joinTags } from '@/lib/utils/tag-utils'
 
 export const applyWeights = (prompt: string, weights: Record<string, number>): string => {
     if (!prompt) return ""
 
-    // Split by comma to respect tag boundaries
-    const tags = splitCommaSeparatedTags(prompt)
-
-    const processedTags = tags.map(tag => {
-        // Parse current tag to extract base name and current weight
-        const weightMatch = tag.match(/^\((.*):([0-9.]+)\)$/)
-        let baseTag = tag
-        let currentWeight = 1.0
-
-        if (weightMatch) {
-            baseTag = weightMatch[1]
-            currentWeight = parseFloat(weightMatch[2])
-        } else {
-            const simpleParenMatch = tag.match(/^\((.*)\)$/)
-            if (simpleParenMatch && !tag.includes(':')) {
-                baseTag = simpleParenMatch[1]
-                currentWeight = 1.1
-            }
-        }
-
-        baseTag = baseTag.trim()
-
-        // Check if there is a global weight for this base tag.
-        // Keys in the weights map are normalized (lowercase) by cleanPrompt.
-
-        const lowerBase = baseTag.toLowerCase()
-        if (weights[lowerBase] !== undefined) {
-            const newWeight = weights[lowerBase]
-            // If weight is exactly 1.0, treat it as "default/pass-through"
-            // This allows the key to exist in the global map (for the Manage modal)
-            // without overriding local weights or forcing (tag:1.0) syntax.
-            if (newWeight === 1.0) return tag 
-            
-            return `(${baseTag}:${newWeight})`
-        }
-
-        // Return original if no global weight
-        return tag
+    const processedTags = splitCommaSeparatedTags(prompt).map(tag => {
+        const baseTag = parseTagString(tag).text
+        // Keys in the weights map are lowercase (cleanPrompt normalizes them).
+        const newWeight = weights[baseTag.toLowerCase()]
+        if (newWeight === undefined) return tag
+        // 1.0 is pass-through: the key stays listed in Manage without forcing (tag:1.0).
+        if (newWeight === 1.0) return tag
+        return `(${baseTag}:${newWeight})`
     })
 
     return joinTags(processedTags)
-}
-
-export const extractWeights = (prompt: string): Record<string, number> => {
-    if (!prompt) return {}
-
-    const weights: Record<string, number> = {}
-    const tags = splitCommaSeparatedTags(prompt)
-
-    tags.forEach(tag => {
-        const weightMatch = tag.match(/^\((.*):([0-9.]+)\)$/)
-        if (weightMatch) {
-            const baseTag = weightMatch[1].trim()
-            const weight = parseFloat(weightMatch[2])
-            if (!isNaN(weight)) {
-                weights[baseTag] = weight
-            }
-        }
-    })
-
-    return weights
 }
 
 /** A tag read from prompt syntax: the tag itself and, when the text gave one, its weight. */

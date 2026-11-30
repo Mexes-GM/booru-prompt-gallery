@@ -1,14 +1,7 @@
 /**
- * Tags that place a prompt in the "explicit" content rating, as opposed to
- * "questionable". The line is the one lib/background-context.ts already draws:
- * a depicted act (SEXUAL_ACT_TAGS) is explicit, exposure alone (NUDITY_TAGS)
- * is not. Pack Mode uses it both ways — an explicit source keeps every prompt
- * on-rating, a questionable source keeps these tags out.
- *
- * Exact tags come from SEXUAL_ACT_TAGS; the word list below also catches
- * their many variants ("rough sex", "cum on hair") by whole word. Whole words
- * on purpose: the pack vocabulary's own rating flag is a substring match
- * ("butterfly", "sundress"), far too loose for this.
+ * Tags that place a prompt in the "explicit" rating rather than "questionable", on the line lib/background-context.ts
+ * draws: a depicted act (SEXUAL_ACT_TAGS) is explicit, exposure alone (NUDITY_TAGS) is not. The word list also catches
+ * variants ("rough sex") by whole word, because the vocabulary's substring flag is too loose ("butterfly").
  */
 import { SEXUAL_ACT_TAGS } from "../background-context"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
@@ -36,14 +29,12 @@ function cleanTag(tag: string): string {
     .trim()
 }
 
-/** True when `tag` (weights, parentheses and underscores ignored) belongs to the explicit rating. */
 export function isExplicitTag(tag: string): boolean {
   const clean = cleanTag(tag)
   if (SEXUAL_ACT_TAGS.has(clean) || EXPLICIT_TAGS.has(clean)) return true
   return clean.split(" ").some((w) => EXPLICIT_WORDS.has(w))
 }
 
-/** True when a comma-separated prompt contains at least one explicit tag. */
 export function promptHasExplicitTag(prompt: string): boolean {
   return prompt.split(",").some((tag) => isExplicitTag(tag))
 }
@@ -56,10 +47,7 @@ export interface RatingPass {
   count: number
 }
 
-/**
- * How a pack of `count` prompts is generated for a source rating: one pass
- * for a single rating, two for "both" (explicit half first, rounding up).
- */
+/** Passes for `count` prompts: one for a single rating, two for "both" (explicit half first, rounding up). */
 export function ratingPasses(rating: PackRatingMode | null, count: number): RatingPass[] {
   if (rating === "explicit") return [{ rule: "require", count }]
   if (rating === "questionable" || rating === "sfw") return [{ rule: "forbid", count }]
@@ -70,7 +58,6 @@ export function ratingPasses(rating: PackRatingMode | null, count: number): Rati
   return [{ rule: null, count }]
 }
 
-/** The generatePackPrompts options a rule maps to. */
 export function ratingRuleArgs(rule: RatingRule): {
   requiredTag?: (tag: string) => boolean
   forbiddenTag?: (tag: string) => boolean

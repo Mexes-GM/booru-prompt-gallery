@@ -1,29 +1,21 @@
 /**
  * How many people a post shows, by gender, read in the vocabulary of the site it comes from.
  *
- * Danbooru-like sites (Danbooru, Gelbooru, Aibooru) count everyone: "1girl, 2boys" says the picture
- * has one girl and two boys, and a gender without a count tag is absent. Rule34 doesn't: its posts
- * often carry the count of one gender only, or none, and say who is there with presence tags ("male",
- * "female", "multiple males") and group tags ("mmf threesome", "group sex"). Read the Danbooru way, a
- * Rule34 post tagged "1girls, male" is a girl alone (wrong) and one tagged "female, male" has no
- * known people (lost). The search side already speaks each site's vocabulary (cast.ts
- * compositionQuery: "1girls" and the threesome tags on Rule34); this is the way back.
+ * Danbooru-like sites count everyone ("1girl, 2boys"; a gender without a count is absent). Rule34 often counts one
+ * gender only, or none, and says who is there with presence tags ("male", "multiple males") and group tags
+ * ("mmf threesome"). Read the Danbooru way, "1girls, male" would be a girl alone and "female, male" unknown. The search
+ * side already speaks each site's vocabulary (cast.ts compositionQuery); this is the way back.
  *
- * The rule gives a composition only when the tags pin it down, and otherwise null with what is known
- * for sure (at least so many of each gender) and why. Measured on 1029 Rule34 posts (ENG-9): of the
- * posts whose counts agree with their presence tags, 91 % of those that count a boy carry "male",
- * but 28 % of those that count no boy carry it too (the count is incomplete, not the picture);
- * "mmf threesome" is one girl and two boys in 97 %; "foursome" is four people in 13 of 13;
- * "threesome" next to one gender's count is three people in 95 % (75 of 79), alone only 86 %;
- * "fff threesome" 22 %, "solo" with one presence tag 81 %, "female" alone 85 %: none of those gives a
- * number. Hiding one gender's counts on those posts, the rule recovers 164 of 167 it deduces; the 3
- * others are posts whose own count and "threesome" disagree.
+ * A composition is given only when the tags pin it down; otherwise null, with what is certain (atLeast) and why.
+ * Measured on Rule34 posts: "mmf threesome" is one girl and two boys in 97 %, "foursome" is four people in 13 of 13,
+ * "threesome" next to one gender's count is three people in 95 % (alone only 86 %). "fff threesome", "solo" with one
+ * presence tag and "female" alone are too unreliable to give a number.
  */
 import type { BooruProvider } from '../../booru/types'
 import { COUNT_TAG_RE, type Permanence } from './permanence'
 import { derivedRead } from './vocabulary'
 
-export interface PostPeople {
+interface PostPeople {
   /** The people of the picture, or null when the tags don't pin them down. */
   people: { girls: number; boys: number } | null
   /** What is certain either way: at least so many girls and boys. */
@@ -31,7 +23,7 @@ export interface PostPeople {
   reason: PeopleReason
 }
 
-export type PeopleReason =
+type PeopleReason =
   /** Count tags for every gender present (or the site's own convention says the rest are absent). */
   | 'counts'
   /** A group tag of known make-up ("mmf threesome" on Rule34), the presence tags agreeing. */
@@ -44,15 +36,10 @@ export type PeopleReason =
   | 'contradiction'
   /** A futa count (third kind the composition doesn't hold). */
   | 'futa'
-  /** Nothing says how many people there are. */
   | 'none'
 
-/**
- * The way a site writes who is in the picture: Danbooru's counts ("1girl, 2boys"), Rule34's mix of
- * counts and gender tags ("1girls, male"), or e621's gender and body-type tags with no count at all
- * ("female, male, duo"; cast.ts searches it that way). The prompt is written in Danbooru's.
- */
-export type PeopleVocabulary = 'danbooru' | 'rule34' | 'e621'
+/** The way a site writes who is in the picture: Danbooru's counts, Rule34's counts plus gender tags, or e621's gender and body-type tags with no count (cast.ts searches it that way). The prompt is written in Danbooru's. */
+type PeopleVocabulary = 'danbooru' | 'rule34' | 'e621'
 
 export const peopleVocabulary = (provider: BooruProvider | undefined): PeopleVocabulary =>
   provider === 'rule34' ? 'rule34' : provider === 'e621' || provider === 'floofgens' ? 'e621' : 'danbooru'
@@ -72,10 +59,8 @@ const GROUPS: Record<string, { girls: number; boys: number }> = {
   'mmm threesome': { girls: 0, boys: 3 },
 }
 /**
- * Tags that say how many people there are in all. "foursome" always (13 of 13 counted Rule34 posts
- * whose counts agree with their presence tags); "threesome" only next to the count of one gender and
- * the presence tag of the other (75 of 79: the rest are mis-tagged groups of four or five); alone it
- * is 86 %, and with presence tags only 89 %: not enough to give a number.
+ * Tags that give the total number of people. "foursome" always (13 of 13); "threesome" only next to one gender's count
+ * and the other's presence tag (75 of 79, the rest are mis-tagged larger groups); alone it is too unreliable (86 %).
  */
 const TOTALS: Record<string, { people: number; needsCount: boolean }> = {
   foursome: { people: 4, needsCount: false },
@@ -83,22 +68,15 @@ const TOTALS: Record<string, { people: number; needsCount: boolean }> = {
 }
 /** Tags of groups larger than the totals above: next to them, a total is not to be trusted. */
 const BIGGER = new Set(['gangbang', 'orgy'])
-/** Tags that say the picture has more than one person. */
 const CROWD = new Set(['threesome', 'foursome', 'group sex', 'gangbang', 'orgy', 'group', 'duo', 'trio', 'mmf threesome', 'ffm threesome', 'fff threesome', 'mmm threesome'])
-/** Tags that say both genders are there. */
 const MIXED = new Set(['hetero', 'straight', 'male/female'])
 const FUTA_COUNT = /^(\d+futas?|multiple futa)$/
 
-// ── The site's own words for the people ──────────────────────────────────────
-
-/** The genders Rule34 and e621 name people by: the ones the presence tags above read ("female", "male"). */
 const GENDER_WORDS = Object.keys(PRESENCE).filter((tag) => !tag.startsWith('multiple '))
 /**
- * What kind of being each person is, as Rule34 and e621 tag it next to the gender: after the genders
- * and the futa words, the words those sites use most for a participant in their own relation tags
- * ("anthro penetrating human", "human on feral", "humanoid penetrated", "human female"): measured on
- * 1029 Rule34 posts, human in 28 such tags, anthro 19, feral 15, humanoid 10. Danbooru doesn't tag
- * them alone; it files the being by its features ("animal ears", "furry female"), which the look keeps.
+ * What kind of being each person is, as Rule34 and e621 tag it next to the gender: the words those sites use most for a
+ * participant in relation tags ("anthro penetrating human"). Danbooru files the being by its features ("animal ears"),
+ * which the look keeps.
  */
 const KIND_WORDS = ['human', 'anthro', 'feral', 'humanoid']
 /** How those sites say who is with whom by orientation: "straight" is Rule34's "hetero" (MIXED above). */
@@ -109,12 +87,9 @@ const HEAD_COUNT_WORDS = ['duo', 'trio', 'group']
 const alt = (words: readonly string[]) => words.join('|')
 const PERSON = `(?:${alt([...GENDER_WORDS, ...KIND_WORDS])})`
 /**
- * Tags made only of those words and the words that tie people together: who is there ("female",
- * "multiple males", "human female", "partial male"), who the picture is about ("female focus",
- * "male only"), who is with whom ("male/female", "anthro on anthro", "male penetrating female",
- * "female penetrated"), the orientation ("straight", "lesbian sex") and the head count by word
- * ("trio", "group"). Words for the third kind ("futa", "intersex") are left alone: the prompt's
- * header has no way to say them.
+ * Tags made only of those words and the words that tie people together: who is there ("human female"), who the picture is
+ * about ("female focus"), who is with whom ("anthro on anthro"), orientation and head count by word. Words for the third
+ * kind ("futa", "intersex") are left alone: the prompt's header cannot say them.
  */
 const SITE_PEOPLE_RE = new RegExp(
   [
@@ -131,12 +106,11 @@ const KIND_RE = new RegExp(`^(?:${alt(KIND_WORDS)})$`)
 
 /**
  * What a tag is in the people vocabulary of a site that writes them its own way (Rule34, e621):
- *  - `people`: it says who is in the picture or how they pair up. The prompt's header says that
- *    from the scene's people and act ("1girl, 2boys, hetero"), so the tag never travels with a scene.
- *  - `kind`: the kind of being a person is ("human", "anthro"): who they are, not what the picture
- *    shows, like a hair colour. A named character's comes from their look, not from another post.
- * Null for any other tag, and for every tag of a site that writes people Danbooru's way: there the
- * people are its counts, which the scene reads as it always has.
+ *  - `people`: who is in the picture or how they pair up. The prompt's header says that from the scene's people and act,
+ *    so the tag never travels with a scene.
+ *  - `kind`: the kind of being ("human", "anthro"): who they are, like a hair colour. A named character's comes from
+ *    their look, not from another post.
+ * Null for any other tag, and for every tag of a Danbooru-style site.
  */
 export function sitePeopleRole(tag: string, vocabulary: PeopleVocabulary): 'people' | 'kind' | null {
   if (vocabulary === 'danbooru') return null
@@ -144,15 +118,8 @@ export function sitePeopleRole(tag: string, vocabulary: PeopleVocabulary): 'peop
   return SITE_PEOPLE_RE.test(tag) ? 'people' : null
 }
 
-// ── Traits written with a gender ─────────────────────────────────────────────
-
-/**
- * A trait of one person, written with that person's gender: "light-skinned female", "black-haired
- * female", "fat male", "nude female". Rule34 and e621 tag most traits this way; Danbooru does it for
- * a few, each with data of its own ("dark-skinned male" is anatomy, "faceless male" identity).
- */
-export interface GenderedTrait {
-  /** Whose trait it is. */
+/** A trait of one person written with their gender ("light-skinned female", "fat male"). Rule34 and e621 tag most traits this way; Danbooru a few, each with data of its own. */
+interface GenderedTrait {
   gender: 'girl' | 'boy'
   /** The trait read on its own: "light skin", "black hair", "fat", "nude". */
   core: string
@@ -164,7 +131,6 @@ export interface GenderedTrait {
 const GENDERED_RE = new RegExp(`^(.+) (${alt(GENDER_WORDS)})$`)
 /** A compound adjective made from a noun: "light-skinned" is "light skin", "black-haired" "black hair". */
 const COMPOUND_RE = /^(.+?)[- ]([a-z]+?)ed$/
-/** Slots that hold a trait of a person: their body, hair, eyes, what they are, what they wear. */
 const PERSON_SLOT_RE = /^(appearance|clothing):/
 const DEMOGRAPHICS = 'appearance:demographics'
 
@@ -174,10 +140,7 @@ function nounsOf(stem: string): string[] {
   return Array.from(new Set([stem, single, `${stem}e`, `${stem}s`, `${stem}es`]))
 }
 
-/**
- * The two-word tags of a person's slot, by their last word ("dark skin", "pale skin", "shiny skin"
- * under "skin"), with the slot they share (null when they disagree). Worked out once per overrides.
- */
+/** The two-word tags of a person's slot, by last word ("dark skin", "pale skin" under "skin"), with the slot they share (null when they disagree). Worked out once per overrides. */
 interface Family { slot: string | null; members: string[] }
 const families = new WeakMap<Record<string, string>, Map<string, Family>>()
 const sameFamily = (a: Family | undefined, b: Family | undefined) => a === b || (!!a && !!b && a.slot === b.slot && a.members.join('|') === b.members.join('|'))
@@ -204,25 +167,16 @@ function familiesOf(overrides: Record<string, string>): Map<string, Family> {
 }
 
 const genderOf = (word: string): 'girl' | 'boy' => (word === 'female' ? 'girl' : 'boy')
-/**
- * Share of a family that must agree on a permanence for a core no tag spells to take it. The "skin"
- * family: 15 of its 18 tags are lasting colours ("dark skin", "pale skin"), 3 surface states ("shiny
- * skin", "cracked skin").
- */
+/** Share of a family that must agree on a permanence for a core no tag spells to take it ("skin": 15 of 18 tags are lasting colours, 3 surface states). */
 const FAMILY_AGREEMENT = 0.75
 
 /**
- * The trait a tag like "light-skinned female" writes, read on its own, when the tag has no data of
- * its own: no exact slot but its gender's ("appearance:demographics", which a suffix lookup gives it
- * from "female"), and no permanence beyond the default. The core is the words before the gender, or
- * the noun a compound adjective is made from ("light-skinned" -> "light skin"). Its slot and
- * permanence come from the taxonomy, or, for a core no tag spells exactly, from the two-word tags
- * that share its noun, when they share its slot and most agree on how long it lasts ("dark skin",
- * "pale skin", "white skin": lasting anatomy).
- * It must be a trait of a person (an appearance or clothing slot, not a head count). Null otherwise:
- * a tag that names two people ("clothed female nude male"), a word the data doesn't know
- * ("voluptuous female"), or a tag with data of its own ("dark-skinned male" is anatomy, "faceless
- * male" identity).
+ * The trait a tag like "light-skinned female" writes, read on its own, when the tag has no data of its own (no slot
+ * beyond its gender's "appearance:demographics", no permanence beyond the default). The core is the words before the
+ * gender, or the noun a compound adjective is made from ("light-skinned" -> "light skin"). Its slot and permanence come
+ * from the taxonomy or, for a core no tag spells exactly, from the two-word tags sharing its noun when they share a slot
+ * and most agree on permanence. It must be a person's trait (appearance or clothing slot). Null for a tag naming two
+ * people, a word the data doesn't know ("voluptuous female"), or a tag with data of its own ("faceless male").
  */
 export function genderedTrait(tag: string, overrides: Record<string, string>, permanence: (tag: string) => Permanence): GenderedTrait | null {
   const m = GENDERED_RE.exec(tag)
@@ -250,7 +204,6 @@ export function genderedTrait(tag: string, overrides: Record<string, string>, pe
   return null
 }
 
-/** The Danbooru reading the scene extraction has always done: counts, open counts, absent means none. */
 function danbooruPeople(tags: readonly string[]): PostPeople {
   let girls = 0
   let boys = 0
@@ -355,9 +308,8 @@ function rule34People(tags: readonly string[]): PostPeople {
 }
 
 /**
- * The people of a post with these tags (pack form: spaces, lower case), read in the vocabulary of
- * `provider`. Without a provider, for a Danbooru-like site, and for e621 (whose posts carry no count
- * to read; nothing measured yet for a reading of its own), the Danbooru reading.
+ * The people of a post with these tags (pack form: spaces, lower case), read in the vocabulary of `provider`. Without a
+ * provider, for Danbooru-like sites and for e621 (no count to read), the Danbooru reading.
  */
 export function postPeople(tags: readonly string[], provider?: BooruProvider): PostPeople {
   return peopleVocabulary(provider) === 'rule34' ? rule34People(tags) : danbooruPeople(tags)

@@ -8,7 +8,7 @@ import { feedbackHandler } from './routes/feedback'
 import { healthHandler } from './routes/health'
 import { versionHandler } from './routes/version'
 import { convertPromptHandler } from './routes/convert-prompt'
-import { corsHeaders, getCorsHeaders } from './utils'
+import { getCorsHeaders } from './utils'
 import { imageProxyHandler } from './routes/image-proxy'
 import { securityTxtHandler, robotsTxtHandler } from './routes/security-txt'
 import { posthogIngestHandler } from './routes/posthog-ingest'
@@ -17,7 +17,6 @@ import { Env } from './types'
 
 const router = AutoRouter()
 
-// API routes
 router.get('/api/posts', postsHandler)
 router.post('/api/favorites', favoritesHandler)
 router.get('/api/booru/tags', booruTagsHandler)
@@ -28,25 +27,19 @@ router.get('/api/health', healthHandler)
 router.get('/api/version', versionHandler)
 router.post('/api/llm/convert', convertPromptHandler)
 
-// Security
 router.get('/security.txt', securityTxtHandler)
 
-// PostHog reverse-proxy (analytics events + session recordings). Moved off the
-// Next.js app's Vercel rewrites to keep ingestion from consuming Fluid Active
-// CPU. Matches GET (assets/decide) and POST (events/recordings); OPTIONS
-// preflight is served by the global handler below.
+// OPTIONS preflight is answered before routing (see fetch below).
 router.all('/ingest/*', posthogIngestHandler)
 
-// Image proxy — legacy path (already deployed, used by NEXT_PUBLIC_IMAGE_PROXY_URL)
+// Image proxy (NEXT_PUBLIC_IMAGE_PROXY_URL points at the root path).
 router.get('/', imageProxyHandler)
 
-// OPTIONS preflight — use dynamic CORS based on request origin
 router.options('*', (request: Request) => new Response(null, {
   status: 204,
   headers: getCorsHeaders(request.headers.get('Origin')),
 }))
 
-// 404
 router.all('*', (request: Request) => new Response(JSON.stringify({ error: 'Not found' }), {
   status: 404,
   headers: { 'Content-Type': 'application/json', ...getCorsHeaders(request.headers.get('Origin')) },
@@ -54,7 +47,7 @@ router.all('*', (request: Request) => new Response(JSON.stringify({ error: 'Not 
 
 export default {
   async fetch(request: Request, env: Record<string, string | undefined>, ctx: ExecutionContext): Promise<Response> {
-    // Handle security.txt before router (itty-router doesn't match /.well-known/ paths)
+    // itty-router doesn't match /.well-known/ paths.
     const url = new URL(request.url)
     if (url.pathname === '/.well-known/security.txt') {
       return securityTxtHandler()
@@ -86,11 +79,9 @@ export default {
     for (const [k, v] of Object.entries(requestCorsHeaders)) {
       headers.set(k, v)
     }
-    // Access-Control-Allow-Origin echoes the caller's origin, and most API
-    // responses are cacheable (Cache-Control: public). Without Vary: Origin a
-    // browser that visited the Vercel deployment reuses that cached response
-    // (ACAO = vercel.app) on the Netlify one — or vice versa — and the CORS
-    // check fails. Seen live on /api/booru/tags.
+    // ACAO echoes the caller's origin on cacheable responses: without
+    // Vary: Origin a browser reuses one deployment's cached response on
+    // another and the CORS check fails.
     const vary = headers.get('Vary')
     if (!vary?.split(',').some((v) => v.trim().toLowerCase() === 'origin')) {
       headers.set('Vary', vary ? `${vary}, Origin` : 'Origin')

@@ -1,27 +1,18 @@
 /**
- * Permanence: whether a tag describes who the subject IS or what a picture SHOWS.
- *
- * The slot of a tag (hair, posture, setting...) says what kind of thing it is;
- * permanence is a second, independent label:
+ * Permanence: whether a tag describes who the subject IS or what a picture SHOWS; independent of the tag's slot.
  *
  *  - `identity`    stays with the character (hair colour, eye colour, species...).
  *  - `state`       depends on the picture (pose, clothing worn, exposure, place...).
  *  - `composition` how many people there are and how they pair up.
- *  - `signature`   an accessory that usually belongs to the character, but that a
- *                  picture can also just show (glasses, a hat).
- *  - `relative`    only means something next to who the donor is: a comparison
- *                  between the people of the picture (age or size difference,
- *                  interspecies) or with the donor's canon version (cosplay,
- *                  alternate costume, genderswap). Meaningless once the scene
- *                  is moved onto another character.
+ *  - `signature`   an accessory that usually belongs to the character but a picture can also just show (glasses, a hat).
+ *  - `relative`    only means something next to the donor: a comparison between the people of the picture or with the
+ *                  donor's canon version (cosplay, alternate costume, genderswap); meaningless on another character.
  *
- * A tag a list of the data file names has that permanence whatever its slot.
- * Otherwise the default of its slot applies, so the lists stay small:
- *
- *  - appearance:hair | eyes | anatomy   default identity; `state` lists the exceptions.
- *  - appearance:demographics            default state; `composition` and `identity` list exceptions.
- *  - clothing:headwear | eyewear | accents  default state; `signature` lists the exceptions.
- *  - any other slot, or a tag without a slot   state.
+ * A tag in a list of the data file has that permanence whatever its slot; otherwise its slot's default applies:
+ *  - appearance:hair | eyes | anatomy   identity (`state` lists exceptions).
+ *  - appearance:demographics            state (`composition` and `identity` list exceptions).
+ *  - clothing:headwear | eyewear | accents  state (`signature` lists exceptions).
+ *  - any other slot, or none   state.
  */
 import { getTagSlotFromOverrides } from '../../tag-taxonomy'
 
@@ -37,7 +28,6 @@ export interface PermanenceData {
   relative?: readonly string[]
 }
 
-/** "1girl", "2boys", "6+girls", "3others". */
 export const COUNT_TAG_RE = /^(\d+)(\+?)\s?(girls?|boys?|others?)$/
 /** Open-ended counts: "multiple girls", "6+boys". */
 export const OPEN_COUNT_RE = /^(multiple (girls|boys|others)|\d+\+(girls|boys|others))$/
@@ -57,10 +47,7 @@ const COMPOSITION_RE = new RegExp(
   ].join('|')
 )
 
-/**
- * The donor compared with their canon version: a cosplay of someone, an
- * alternate costume, hairstyle or colouring, a genderswap, an aged-up take.
- */
+/** The donor compared with their canon version: cosplay, alternate costume/hairstyle/colouring, genderswap, aged-up. */
 const CANON_RELATIVE_RE =
   /(^cosplay$|\(cosplay\)$|^(official )?alternate (costume|hairstyle|hair colou?r|hair length|eye colou?r|skin colou?r|breast size|species)\b|^adapted costume$|^costume switch$|^genderswap\b|^aged (up|down)$)/
 
@@ -72,7 +59,12 @@ const IDENTITY_BY_DEFAULT = new Set(['appearance:hair', 'appearance:eyes', 'appe
 
 const normalize = (tag: string): string => tag.toLowerCase().replace(/_/g, ' ').trim()
 
-/** True for tags that describe the people count or pairing, whatever the data says. */
+/** Comparable form of a word: "panties" and "panty", "ears" and "ear" match. */
+export function stem(word: string): string {
+  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+}
+
 export function isCompositionPattern(tag: string): boolean {
   return COMPOSITION_RE.test(normalize(tag))
 }
@@ -82,15 +74,11 @@ export function isCanonRelativeTag(tag: string): boolean {
   return CANON_RELATIVE_RE.test(normalize(tag))
 }
 
-/** True for tags that name a family relationship between the people of a picture. */
 export function isKinshipTag(tag: string): boolean {
   return KINSHIP_RE.test(normalize(tag))
 }
 
-/**
- * Builds the permanence lookup. `overrides` maps tag (spaces) to
- * "category:subcategory"; slots resolve by suffix too, so "blue skirt" has the slot of "skirt".
- */
+/** Builds the permanence lookup. `overrides` maps tag (spaces) to "category:subcategory"; slots resolve by suffix too ("blue skirt" has the slot of "skirt"). */
 export function createPermanence(
   data: PermanenceData,
   overrides: Record<string, string>

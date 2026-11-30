@@ -4,11 +4,7 @@ import { useJoyride, ACTIONS, ORIGIN, STATUS, type Status, type Step } from "rea
 import { Sparkles, Search, Copy, SlidersHorizontal, LayoutGrid, HelpCircle } from "lucide-react"
 import { TourTooltip, TOUR_OPTIONS, type TourStepData } from "@/components/tour-tooltip"
 
-/**
- * Six glanceable steps: one line each, one target per idea. Anything a user
- * can discover by looking (card size, theme, favorites count) is left out on
- * purpose — the tour only points at what's easy to miss.
- */
+/** One line per step, pointing only at what's easy to miss. */
 const STEPS: Step[] = [
   {
     target: "body",
@@ -54,19 +50,15 @@ const STEPS: Step[] = [
   },
 ]
 
-/**
- * The Joyride half of the main tour, loaded only when the tour is about to
- * run (see MainTour), so first paint doesn't wait on react-joyride.
- */
+/** The Joyride half of MainTour, loaded only when the tour is about to run. */
 export function MainTourJoyride({ run, onDone }: { run: boolean; onDone: () => void }) {
   const { Tour } = useJoyride({
     continuous: true,
     run,
     scrollToFirstStep: true,
     tooltipComponent: TourTooltip,
-    // Extra offset keeps the spotlight clear of the sticky "Tags to Add" bar.
-    // Tapping the dimmed overlay ends the tour: session replays showed mobile
-    // users stuck under it, tapping everywhere except the tooltip buttons.
+    // The offset clears the sticky bar. Tapping the overlay ends the tour:
+    // mobile users got stuck under it, tapping everywhere but the buttons.
     options: { ...TOUR_OPTIONS, scrollOffset: 180, overlayClickAction: "close" },
     steps: STEPS,
     onEvent: ({ action, origin, status }) => {

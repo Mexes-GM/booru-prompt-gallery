@@ -1,27 +1,19 @@
 "use client"
 
-/**
- * One ComfyUI job as a picture box beside a Pack prompt. The box takes the
- * shape of the size the row sent before anything arrives, so the row doesn't
- * jump; the send, the queue spot, the steps and the live preview show inside
- * it, then the result, which opens full size in the app's viewer.
- *
- * Same job logic as the footers' one-line row (useInlineJob); only the layout
- * differs. Give it its width with `className`; the height follows the image.
- */
+// A Pack row's job box: it takes the sent size's shape before anything arrives, so the row doesn't jump.
+// Give it its width with `className`; the height follows the image.
 import { memo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { AlertCircle, Loader2, X } from "lucide-react"
+import { AlertCircle, Loader2 } from "lucide-react"
 import { errorLine, queueLabel, stepLabel, stepProgress } from "@/lib/comfyui/job-copy"
 import { previewAspect } from "@/lib/comfyui/image-view"
 import { cn } from "@/lib/utils"
 import { ComfyImageViewer } from "./comfyui-image-viewer"
 import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
-import { useInlineJob, type ComfyInlineJobProps } from "./comfyui-inline-job"
+import { JobDismissButton, useInlineJob, type ComfyInlineJobProps } from "./comfyui-inline-job"
 import { COMFY_EASE, developProps, iconProps, swapProps, useComfyMotion } from "./comfyui-motion"
 
-export interface ComfySideJobProps extends ComfyInlineJobProps {
-  /** The size the row sent, for the box's shape before the image is in. */
+interface ComfySideJobProps extends ComfyInlineJobProps {
   width?: number | null
   height?: number | null
 }
@@ -141,21 +133,7 @@ function ComfySideJobInner({ jobId, api, launching, onDismiss, returnFocus, widt
       <AnimatePresence initial={false} mode="popLayout">
         {kind !== "sending" && (
           <motion.span key={kind === "queued" || kind === "running" ? "cancel" : "close"} className="absolute right-1 top-1 grid place-items-center" {...icon}>
-            {kind === "queued" || kind === "running" ? (
-              <button type="button" onClick={cancel} aria-label="Cancel generation" title="Cancel" className={CORNER_BUTTON}>
-                <X aria-hidden className="size-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={close}
-                aria-label={kind === "error" ? "Dismiss the error" : "Close the generated image"}
-                title={kind === "error" ? "Dismiss" : "Close"}
-                className={CORNER_BUTTON}
-              >
-                <X aria-hidden className="size-3.5" />
-              </button>
-            )}
+            <JobDismissButton kind={kind} onCancel={cancel} onClose={close} className={CORNER_BUTTON} iconClassName="size-3.5" />
           </motion.span>
         )}
       </AnimatePresence>
@@ -170,11 +148,7 @@ function ComfySideJobInner({ jobId, api, launching, onDismiss, returnFocus, widt
 
 export const ComfySideJob = memo(ComfySideJobInner)
 
-/**
- * Wraps a row's picture box so it develops in beside the prompt and leaves the
- * same way. `onExitComplete` tells the row when the box is gone, so the row
- * keeps its column until then.
- */
+/** `onExitComplete` tells the row when the box is gone, so it keeps its column until then. */
 export function ComfySideJobPresence({
   show,
   onExitComplete,

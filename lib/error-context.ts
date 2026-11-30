@@ -1,11 +1,7 @@
-// Diagnostic context for the recurring React #185 ("Maximum update depth
-// exceeded") crash, suspected to be caused by browser auto-translation (Google
-// Translate mutating the DOM under React) while many favorites load.
-//
-// Everything here is attached as PostHog super properties (setErrorContext),
-// so it rides on every subsequent event — including autocaptured exceptions —
-// without sending extra events. The single exception is the one-shot
-// `browser_translation_detected` event, fired at most once per page load.
+// Context for React #185 ("Maximum update depth exceeded"), suspected to come from browser
+// auto-translation mutating the DOM while many favorites load. Sent as PostHog super
+// properties, so it rides on later events and exceptions; the only event of its own is
+// `browser_translation_detected`, at most once per page load.
 
 import { capture } from "@/lib/posthog-queue"
 import { setErrorContext } from "@/lib/error-reporting"
@@ -67,13 +63,9 @@ export function getTranslationState(): TranslationState {
 let tracingStarted = false
 
 /**
- * Watch for the browser starting to translate the page and record it the
- * moment it happens, so a subsequent #185 crash carries `page_translated`.
- *
- * Cost control: we only observe `<html>` class/lang changes (Google Translate
- * toggles `translated-ltr`/`translated-rtl` there) plus direct `<body>` child
- * insertions (its `<ins class="skiptranslate">` banner). We do NOT observe the
- * whole subtree, and we disconnect after the first detection.
+ * Records the moment the page starts being translated, so a later #185 crash carries
+ * `page_translated`. Only <html> class/lang changes and direct <body> children (Google
+ * Translate's banner) are observed, never the subtree, until the first detection.
  */
 export function initTranslationTracing(): void {
   if (tracingStarted || typeof window === "undefined" || typeof MutationObserver === "undefined") return
@@ -101,7 +93,6 @@ export function initTranslationTracing(): void {
         nav_languages: state.navigatorLanguages,
         translate_attr: state.translateAttr,
       })
-      // One-shot: translation is a sticky state toggle, so stop observing.
       observer?.disconnect()
     }
   }
@@ -124,21 +115,16 @@ export function initTranslationTracing(): void {
     }
   })
 
-  // <html> attributes (translated-ltr/rtl, lang) — reliable + cheap.
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "lang"],
   })
-  // <body> direct children only (Google Translate banner) — no subtree.
   if (document.body) {
     observer.observe(document.body, { childList: true })
   }
 }
 
-// ── Favorites load context ───────────────────────────────────────────────────
-// The #185 crash correlates with loading many favorites while signed in. These
-// record how far the favorites load got, so a crash event shows the count and
-// progress at the time it happened.
+// How far the favorites load got, since #185 correlates with loading many of them.
 
 export interface FavoritesTrace {
   count: number

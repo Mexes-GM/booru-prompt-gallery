@@ -1,14 +1,8 @@
 "use client"
 
 /**
- * Who else is in the picture. Shown when the pose needs more than one person (then it
- * says so: "This pose needs 2 people"), when the user set the people, or when the scenes
- * come in more than one make-up; each option says how many scenes it has.
- *
- * With `onToggle` the options are marked one by one: the pack mixes every make-up marked
- * (one at least). Make-ups with no room for the characters are shown, not offered, and
- * say why. Without it (a one-part pack, where the scene that repeats sets the people) it
- * is a single choice.
+ * Who else is in the picture. With `onToggle` the pack mixes every make-up marked (one at least);
+ * without it (a one-part pack) it is a single choice.
  */
 import { memo, useId, useMemo } from "react"
 import { Check, Users } from "lucide-react"

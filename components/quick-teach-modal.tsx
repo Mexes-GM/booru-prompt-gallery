@@ -8,22 +8,20 @@ import {
   QuickFlowWelcomeScreen,
   QuickFlowSummaryScreen,
   QuickFlowStatBlock,
+  QuickFlowTopBar,
+  QuickFlowEmptyState,
+  QuickFlowWikiLink,
+  QuickFlowSkipUndo,
   type QuickFlowPhase,
 } from "@/components/quick-flow-modal"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   GraduationCap,
   Sparkles,
-  Loader2,
-  Undo2,
-  SkipForward,
-  BookOpenText,
   CheckCircle2,
   ArrowLeft,
-  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProviderWikiUrl } from "@/lib/constants"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { toastError } from "@/lib/toast-error"
 import {
@@ -44,71 +42,51 @@ interface QuickTeachModalProps {
 
 type Phase = QuickFlowPhase
 
-const CATEGORY_CONFIG: Array<{
-  id: TagCategory
-  label: string
-  key: string
-  icon: LucideIcon
-  accent: string
-  activeAccent: string
-}> = [
+const CATEGORY_ACCENTS: Array<{ id: TagCategory; accent: string; activeAccent: string }> = [
   {
     id: "appearance",
-    label: TAG_CATEGORIES.appearance.label,
-    key: "1",
-    icon: TAG_CATEGORY_ICONS.appearance,
     accent: "border-cat-appearance-border bg-cat-appearance/5 text-cat-appearance-text hover:border-cat-appearance hover:bg-cat-appearance-soft",
     activeAccent: "border-cat-appearance bg-cat-appearance/20 text-cat-appearance-text font-semibold ring-1 ring-cat-appearance/40",
   },
   {
     id: "clothing",
-    label: TAG_CATEGORIES.clothing.label,
-    key: "2",
-    icon: TAG_CATEGORY_ICONS.clothing,
     accent: "border-cat-clothing-border bg-cat-clothing/5 text-cat-clothing-text hover:border-cat-clothing hover:bg-cat-clothing-soft",
     activeAccent: "border-cat-clothing bg-cat-clothing/20 text-cat-clothing-text font-semibold ring-1 ring-cat-clothing/40",
   },
   {
     id: "equipment",
-    label: TAG_CATEGORIES.equipment.label,
-    key: "3",
-    icon: TAG_CATEGORY_ICONS.equipment,
     accent: "border-cat-equipment-border bg-cat-equipment/5 text-cat-equipment-text hover:border-cat-equipment hover:bg-cat-equipment-soft",
     activeAccent: "border-cat-equipment bg-cat-equipment/20 text-cat-equipment-text font-semibold ring-1 ring-cat-equipment/40",
   },
   {
     id: "pose",
-    label: TAG_CATEGORIES.pose.label,
-    key: "4",
-    icon: TAG_CATEGORY_ICONS.pose,
     accent: "border-cat-pose-border bg-cat-pose/5 text-cat-pose-text hover:border-cat-pose hover:bg-cat-pose-soft",
     activeAccent: "border-cat-pose bg-cat-pose/20 text-cat-pose-text font-semibold ring-1 ring-cat-pose/40",
   },
   {
     id: "scenery",
-    label: TAG_CATEGORIES.scenery.label,
-    key: "5",
-    icon: TAG_CATEGORY_ICONS.scenery,
     accent: "border-cat-scenery-border bg-cat-scenery/5 text-cat-scenery-text hover:border-cat-scenery hover:bg-cat-scenery-soft",
     activeAccent: "border-cat-scenery bg-cat-scenery/20 text-cat-scenery-text font-semibold ring-1 ring-cat-scenery/40",
   },
   {
     id: "creature",
-    label: TAG_CATEGORIES.creature.label,
-    key: "6",
-    icon: TAG_CATEGORY_ICONS.creature,
     accent: "border-cat-creature-border bg-cat-creature/5 text-cat-creature-text hover:border-cat-creature hover:bg-cat-creature-soft",
     activeAccent: "border-cat-creature bg-cat-creature/20 text-cat-creature-text font-semibold ring-1 ring-cat-creature/40",
   },
   {
     id: "other",
-    label: TAG_CATEGORIES.other.label,
-    key: "7",
-    icon: TAG_CATEGORY_ICONS.other,
     accent: "border-border bg-muted/40 text-muted-foreground hover:border-muted-foreground/60 hover:bg-muted",
     activeAccent: "border-muted-foreground/60 bg-muted text-foreground font-semibold ring-1 ring-border",
   },
 ]
+
+// Keys 1-7 follow this order.
+const CATEGORY_CONFIG = CATEGORY_ACCENTS.map((cat, i) => ({
+  ...cat,
+  label: TAG_CATEGORIES[cat.id].label,
+  key: String(i + 1),
+  icon: TAG_CATEGORY_ICONS[cat.id],
+}))
 
 const REFILL_THRESHOLD = 4
 const REFILL_TARGET = 15
@@ -136,7 +114,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
   const reviewedCount = history.length
   const suggestedCount = decisions.length
 
-  // Reset local state when modal closes
   useEffect(() => {
     if (!open) {
       const timer = setTimeout(() => {
@@ -152,7 +129,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
     }
   }, [open, reset])
 
-  // Keep queue topped up while in playing phase
   useEffect(() => {
     if (phase === "playing" && remainingInBuffer <= REFILL_THRESHOLD && !isLoading) {
       refill(REFILL_TARGET)
@@ -167,7 +143,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
   const [undoneStack, setUndoneStack] = useState<QuickTeachCard[]>([])
   const displayedCard = undoneStack.length > 0 ? undoneStack[undoneStack.length - 1] : current
 
-  // Reset expanded category whenever card changes
   useEffect(() => {
     setExpandedCategory(null)
   }, [displayedCard?.tag])
@@ -201,7 +176,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
       window.setTimeout(() => dequeue(), GLOW_HOLD_MS)
     }
 
-    // Persist classification immediately via server action
     void submitTeachClassification(
       decision.tagName,
       category,
@@ -263,7 +237,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
       const decToRevert = last.decision
       setDecisions(prev => prev.filter(dec => dec !== decToRevert))
 
-      // Revert database row or pending suggestion
       void revertTeachClassification(decToRevert.tagName, {
         suggestionId: decToRevert.suggestionId,
         wasAutoApproved: decToRevert.wasAutoApproved,
@@ -279,14 +252,12 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
     }
   }, [])
 
-  // Clear flash highlight after GLOW_HOLD_MS
   useEffect(() => {
     if (!flashCategory) return
     const timer = setTimeout(() => setFlashCategory(null), GLOW_HOLD_MS)
     return () => clearTimeout(timer)
   }, [flashCategory])
 
-  // --- Keyboard Shortcuts ---
   useEffect(() => {
     if (phase !== "playing" || !displayedCard || flashCategory) return
 
@@ -295,14 +266,12 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return
 
-      // Enter approves prediction if available
       if (e.key === "Enter" && displayedCard.proposedCategory && displayedCard.proposedSubcategory) {
         e.preventDefault()
         classify(displayedCard.proposedCategory, displayedCard.proposedSubcategory)
         return
       }
 
-      // Subcategories selection or Categories selection based on active state
       if (expandedCategory) {
         const subcategories = TAG_SUBCATEGORIES[expandedCategory] as readonly string[]
         const keyNum = parseInt(e.key, 10)
@@ -312,14 +281,13 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
           return
         }
 
-        // Backspace returns to categories when inside subcategories view
+        // Backspace: back to categories here, undo at the top level.
         if (e.key === "Backspace") {
           e.preventDefault()
           setExpandedCategory(null)
           return
         }
       } else {
-        // 1-7 enters corresponding category
         const categoryMatch = CATEGORY_CONFIG.find(c => c.key === e.key)
         if (categoryMatch) {
           e.preventDefault()
@@ -327,7 +295,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
           return
         }
 
-        // Backspace undoes at top level
         if (e.key === "Backspace") {
           e.preventDefault()
           handleUndo()
@@ -335,21 +302,18 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
         }
       }
 
-      // 'z' always undoes
       if (e.key.toLowerCase() === "z") {
         e.preventDefault()
         handleUndo()
         return
       }
 
-      // Space or 's' skips
       if (e.key === " " || e.key.toLowerCase() === "s") {
         e.preventDefault()
         skip()
         return
       }
 
-      // Escape goes back to categories or finishes session
       if (e.key === "Escape") {
         e.preventDefault()
         if (expandedCategory) {
@@ -403,8 +367,6 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
   )
 }
 
-// --- Welcome Screen ---
-
 function WelcomeScreen({ onStart }: { onStart: () => void }) {
   return (
     <QuickFlowWelcomeScreen
@@ -441,8 +403,6 @@ function WelcomeScreen({ onStart }: { onStart: () => void }) {
     />
   )
 }
-
-// --- Playing Screen ---
 
 interface PlayingScreenProps {
   card: QuickTeachCard | null
@@ -481,23 +441,11 @@ function PlayingScreen({
 }: PlayingScreenProps) {
   return (
     <div className="flex flex-col h-[85vh] max-h-[720px] overflow-y-auto">
-      {/* Top bar: progress + finish */}
-      <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
-        <div className="flex items-center gap-2 text-sm">
-          <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
-          <Badge variant="secondary" className="font-mono text-primary-text">{suggestedCount} classified</Badge>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onFinish}
-          className="h-7 text-xs text-muted-foreground active:scale-[0.96] transition-transform duration-150"
-        >
-          Finish
-        </Button>
-      </div>
+      <QuickFlowTopBar badgesClassName="flex items-center gap-2 text-sm" onFinish={onFinish}>
+        <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
+        <Badge variant="secondary" className="font-mono text-primary-text">{suggestedCount} classified</Badge>
+      </QuickFlowTopBar>
 
-      {/* Card stage */}
       <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 gap-4 relative overflow-y-auto">
         <span className="sr-only" aria-live="polite" role="status">
           {card ? `Current tag: ${card.tag}` : isLoading ? "Loading more tags" : error ?? "No more tags right now"}
@@ -520,17 +468,15 @@ function PlayingScreen({
                 flashCategory ? CATEGORY_CONFIG.find(c => c.id === flashCategory)?.activeAccent : "border-border"
               )}
             >
-              {/* Tag Name in Large Typography */}
               <span className="text-2xl sm:text-3xl font-semibold leading-tight break-words">
                 {card.tag}
               </span>
 
-              {/* Tag Post Count Badge */}
               <Badge variant="outline" className="text-xs font-mono font-normal text-muted-foreground">
                 {card.postCount.toLocaleString()} posts
               </Badge>
 
-              {/* Prediction & Confidence Line (Zero mention of AI / Jev) */}
+              {/* No mention of AI here. */}
               {card.proposedCategory && card.proposedSubcategory && (
                 <div className="flex flex-col items-center gap-2 mt-1 w-full">
                   <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -545,7 +491,6 @@ function PlayingScreen({
                     )}
                   </div>
 
-                  {/* 1-Click Accept Prediction Shortcut */}
                   <Button
                     type="button"
                     size="sm"
@@ -561,43 +506,10 @@ function PlayingScreen({
                 </div>
               )}
 
-              {/* Booru Wiki lookup link */}
-              <Button
-                asChild
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground active:scale-[0.96] transition-transform duration-150 mt-1"
-              >
-                <a
-                  href={getProviderWikiUrl("danbooru", card.tag)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <BookOpenText className="w-3.5 h-3.5" />
-                  Look up on Booru Wiki
-                </a>
-              </Button>
+              <QuickFlowWikiLink tag={card.tag} className="mt-1" />
             </motion.div>
           ) : (
-            <motion.div
-              key="loading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center gap-3 text-muted-foreground"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-8 h-8 animate-spin" />
-                  <span className="text-sm">Fetching tags for review…</span>
-                </>
-              ) : error ? (
-                <span className="text-sm text-center max-w-xs">{error}</span>
-              ) : (
-                <span className="text-sm">All caught up for now!</span>
-              )}
-            </motion.div>
+            <QuickFlowEmptyState key="loading" isLoading={isLoading} error={error} loadingText="Fetching tags for review…" doneText="All caught up for now!" />
           )}
         </AnimatePresence>
 
@@ -608,7 +520,6 @@ function PlayingScreen({
         )}
       </div>
 
-      {/* Category / Subcategory Stage (In-place replacement with smooth transition) */}
       <div className="p-4 pt-2 shrink-0 min-h-[240px] flex flex-col justify-end">
         <AnimatePresence mode="wait" initial={false}>
           {!expandedCategory ? (
@@ -650,7 +561,6 @@ function PlayingScreen({
               transition={{ duration: 0.14, ease: "easeOut" }}
               className="flex flex-col gap-2.5"
             >
-              {/* Header with Back button and Active Category pill */}
               <div className="flex items-center justify-between px-0.5">
                 <Button
                   type="button"
@@ -676,7 +586,6 @@ function PlayingScreen({
                 })()}
               </div>
 
-              {/* Subcategories Grid */}
               <div className={cn(
                 "grid gap-2 max-h-[240px] overflow-y-auto pr-0.5",
                 TAG_SUBCATEGORIES[expandedCategory].length > 4 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
@@ -711,38 +620,16 @@ function PlayingScreen({
         </AnimatePresence>
       </div>
 
-      {/* Bottom Bar: Skip & Undo */}
-      <div className="flex items-center gap-2 p-4 pt-1 shrink-0">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!card || isLocked}
-          onClick={onSkip}
-          className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150"
-        >
-          <SkipForward className="w-3.5 h-3.5" />
-          Skip
-          <kbd className="ml-1 text-[10px] font-mono opacity-60">Space</kbd>
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!canUndo}
-          onClick={onUndo}
-          className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150"
-        >
-          <Undo2 className="w-3.5 h-3.5" />
-          Undo
-          <kbd className="ml-1 text-[10px] font-mono opacity-60">Z</kbd>
-        </Button>
-      </div>
+      <QuickFlowSkipUndo
+        className="flex items-center gap-2 p-4 pt-1 shrink-0"
+        skipDisabled={!card || isLocked}
+        undoDisabled={!canUndo}
+        onSkip={onSkip}
+        onUndo={onUndo}
+      />
     </div>
   )
 }
-
-// --- Summary Screen ---
 
 function SummaryScreen({
   reviewedCount,

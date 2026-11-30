@@ -1,15 +1,7 @@
 "use client"
 
-/**
- * Read-only drawing of a ComfyUI workflow where the user checks and changes
- * which inputs the site writes (prompt, seed, size) and which node's image it
- * shows (output). Loaded on demand by the ComfyUI panel: @xyflow/react stays
- * out of the main bundle.
- *
- * Two ways to assign a role, with the same result:
- * - click a value in the graph and pick a role from its menu (pointer);
- * - the role list beside the graph (keyboard and screen readers).
- */
+// Loaded on demand so @xyflow/react stays out of the main bundle. Roles are assigned from a value's menu in
+// the graph (pointer) or from the role list beside it (keyboard and screen readers).
 import "@xyflow/react/dist/style.css"
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, type CSSProperties } from "react"
 import {
@@ -82,8 +74,6 @@ function roleOfInput(roles: Roles, ref: InputRef): RoleKey | null {
 
 type WorkflowFlowNode = Node<{ node: GraphNode }, "workflow">
 type GroupFlowNode = Node<{ node: GraphNode }, "subgraph">
-
-// --- Graph nodes ------------------------------------------------------------
 
 function RoleChip({ role, className }: { role: RoleKey; className?: string }) {
   return (
@@ -272,8 +262,6 @@ const GroupNodeView = memo(function GroupNodeView({ data }: NodeProps<GroupFlowN
 // Not "group": xyflow styles its built-in group type with a filled box.
 const NODE_TYPES = { workflow: WorkflowNodeView, subgraph: GroupNodeView }
 
-// --- Role list ---------------------------------------------------------------
-
 const NONE = "__none__"
 
 function choiceLabel(api: ApiWorkflow, ref: InputRef): string {
@@ -445,8 +433,6 @@ function RoleList({ onFocusNode, focusPromptRequest }: { onFocusNode: (nodeId: s
     </div>
   )
 }
-
-// --- Viewer -------------------------------------------------------------------
 
 const DetectionContext = createContext<ReturnType<typeof detectRoles> | null>(null)
 function useRoleDetection() {

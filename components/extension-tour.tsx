@@ -7,7 +7,6 @@ import { CompactTourTooltip, TOUR_OPTIONS, type TourStepData } from "@/component
 
 const TOUR_STORAGE_KEY = "booru_extension_tour_done"
 
-/** Four one-liners covering the Pocket's core loop: target → send → bulk → tune. */
 const STEPS: Step[] = [
   {
     target: "#extension-target-btn",
@@ -40,7 +39,7 @@ const STEPS: Step[] = [
 ]
 
 interface ExtensionTourProps {
-  /** Bump this number to (re)start the tour, e.g. from the Help button. */
+  /** Bump to (re)start the tour. */
   runSignal?: number
 }
 
@@ -50,9 +49,7 @@ export function ExtensionTour({ runSignal }: ExtensionTourProps) {
   // Auto-start on first visit only.
   useEffect(() => {
     if (localStorage.getItem(TOUR_STORAGE_KEY) === "1") return
-    // Persist immediately at auto-start (not only on FINISH/SKIP) so an
-    // interrupted tour — reload, tab close, or a missing step target that
-    // stalls Joyride before FINISHED — doesn't re-trigger on every visit.
+    // Saved at auto-start, so an interrupted tour (reload, a missing target stalling Joyride) doesn't re-trigger.
     try { localStorage.setItem(TOUR_STORAGE_KEY, "1") } catch {}
     setRun(true)
   }, [])
@@ -62,7 +59,6 @@ export function ExtensionTour({ runSignal }: ExtensionTourProps) {
     setRun(false)
   }, [])
 
-  // Manual replay. A counter (not a boolean) so every click restarts it.
   useEffect(() => {
     if (runSignal && runSignal > 0) setRun(true)
   }, [runSignal])

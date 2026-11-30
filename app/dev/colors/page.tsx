@@ -7,9 +7,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-// Catálogo visual de los tokens de lib/theme/palette.mjs. Solo en desarrollo.
-// Usa estilos inline con var(--token) porque los nombres de rol son dinámicos
-// y Tailwind no generaría clases construidas en tiempo de ejecución.
+// Dev-only catalog of the lib/theme/palette.mjs tokens. Inline var(--token)
+// styles because Tailwind cannot generate classes built at runtime.
 
 type Theme = "light" | "dark"
 type Role = (typeof colorRoles)[number]

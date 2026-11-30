@@ -9,7 +9,6 @@ import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
 import { getProviderSearchUrl } from "@/lib/constants"
 import type { SavedArtist } from "@/hooks/use-saved-artists"
 import { getDanbooruProxyUrl } from "@/lib/proxy-url"
@@ -29,17 +28,16 @@ const PROVIDER_LABELS: Record<string, string> = {
     floofgens: "Floofgens",
 }
 
-export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
+function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
     const [imageError, setImageError] = useState(false)
 
     const displayName = artist.artistTag.replace(/_/g, " ")
     const providerLabel = PROVIDER_LABELS[artist.provider.toLowerCase()] || artist.provider
 
     const thumbnailUrl = useMemo(() => {
-        if (!artist.thumbnailUrl) return artist.thumbnailUrl
-        const isDanbooru = artist.provider === 'danbooru' || artist.thumbnailUrl.includes('donmai.us')
-        const finalUrl = isDanbooru ? getDanbooruProxyUrl(artist.thumbnailUrl) : artist.thumbnailUrl
-        return finalUrl
+        const url = artist.thumbnailUrl
+        if (!url) return url
+        return artist.provider === 'danbooru' || url.includes('donmai.us') ? getDanbooruProxyUrl(url) : url
     }, [artist.thumbnailUrl, artist.provider])
 
     const handleSearch = () => onSearch(artist.artistTag, artist.provider)
@@ -74,7 +72,6 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                     }
                 }}
             >
-                {/* Image section — matches masonry card proportions (3/4) */}
                 <div className="relative bg-muted overflow-hidden aspect-[3/4]">
                     {thumbnailUrl && !imageError ? (
                         <Image
@@ -101,7 +98,6 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                         </div>
                     )}
 
-                    {/* Top-left: provider badge */}
                     <div className="absolute top-2 left-2 pointer-events-none">
                         <Badge
                             variant="secondary"
@@ -112,7 +108,6 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                         </Badge>
                     </div>
 
-                    {/* Top-right: hover actions (delete) */}
                     <div
                         className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
                         onClick={(e) => e.stopPropagation()}
@@ -124,10 +119,7 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                                     variant="secondary"
                                     onClick={handleRemoveClick}
                                     aria-label={`Remove saved artist ${displayName}`}
-                                    className={cn(
-                                        "glass-effect h-7 w-7 transition-all",
-                                        "text-muted-foreground hover:text-destructive-text",
-                                    )}
+                                    className="glass-effect h-7 w-7 transition-all text-muted-foreground hover:text-destructive-text"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" />
                                 </Button>
@@ -136,7 +128,6 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                         </Tooltip>
                     </div>
 
-                    {/* Artist name overlaid at bottom of image */}
                     <div className="absolute inset-x-0 bottom-0 p-2.5">
                         <h3 className="text-overlay-foreground font-semibold text-sm leading-tight line-clamp-2 drop-shadow-[0_1px_2px_color-mix(in_oklab,var(--overlay)_90%,transparent)]">
                             {displayName}
@@ -144,7 +135,6 @@ export function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                     </div>
                 </div>
 
-                {/* Action footer — mirrors masonry card footer style */}
                 <div className="p-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                     <Tooltip>
                         <TooltipTrigger asChild>

@@ -1,9 +1,4 @@
-/**
- * Pure preset table for Pack Mode's "Variety" slider. Each level maps to the
- * axis parameters the generation engine already understands (`axisTagModes`,
- * `axisMinCounts`, exploration temperature) — see the design spec
- * `docs/superpowers/specs/2026-09-27-pack-mode-simplification-design.md` §5.1.
- */
+/** Pure preset table for Pack Mode's "Variety" slider: each level maps to axis parameters the engine understands (`axisTagModes`, `axisMinCounts`, exploration temperature). */
 import type { TagCategory } from '../tag-classifier'
 import type { AxisTagMode } from './pack-generator'
 
@@ -20,7 +15,7 @@ export const VARIETY_LABELS: Record<VarietyLevel, string> = {
   5: 'Chaotic',
 }
 
-export interface VarietyPresetResult {
+interface VarietyPresetResult {
   axisTagModes: Partial<Record<TagCategory, AxisTagMode>>
   axisMinCounts: Partial<Record<TagCategory, number>>
   temperature: number
@@ -29,11 +24,7 @@ export interface VarietyPresetResult {
 /** Categories bundled at the "Balanced" level; every other active axis goes individual. */
 const BALANCED_BUNDLE_CATEGORIES: ReadonlySet<TagCategory> = new Set(['clothing', 'equipment'])
 
-/**
- * Computes the axis modes/min-counts/temperature for a Variety level, over
- * only the axes that are actually active (unlocked). `axisMaxPerPrompt` is
- * the same per-axis ceiling `regenerate` already clamps against.
- */
+/** Axis modes/min-counts/temperature for a Variety level over the active (unlocked) axes; `axisMaxPerPrompt` is the ceiling `regenerate` clamps against. */
 export function varietyPreset(
   level: VarietyLevel,
   activeAxes: readonly TagCategory[],
@@ -80,22 +71,14 @@ export function varietyPreset(
   return { axisTagModes, axisMinCounts, temperature }
 }
 
-/** Type guard for values read back from storage. */
-export function isValidVarietySetting(x: unknown): x is VarietySetting {
-  return x === 'custom' || (typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 5)
-}
-
-/** True when two per-category records hold the same entries. */
-export function sameCategoryRecord<T>(a: Partial<Record<TagCategory, T>>, b: Partial<Record<TagCategory, T>>): boolean {
+function sameCategoryRecord<T>(a: Partial<Record<TagCategory, T>>, b: Partial<Record<TagCategory, T>>): boolean {
   const keys = Object.keys(a) as TagCategory[]
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
 /**
- * A preset's per-category counts, except that a category the user switched Off (0)
- * stays Off. Returns `current` itself when nothing changes, so re-applying the same
- * preset doesn't count as an update (the preset is re-applied from an effect whose
- * inputs depend on these counts: a new object every time would never settle).
+ * A preset's per-category counts, except categories switched Off (0) stay Off. Returns `current` itself when nothing changes:
+ * the preset is re-applied from an effect that depends on these counts, so a new object every time would never settle.
  */
 export function presetCounts(
   current: Partial<Record<TagCategory, number>>,
@@ -108,7 +91,6 @@ export function presetCounts(
   return sameCategoryRecord(current, next) ? current : next
 }
 
-/** A preset's modes, or `current` itself when they're the same. */
 export function presetModes(
   current: Partial<Record<TagCategory, AxisTagMode>>,
   preset: Partial<Record<TagCategory, AxisTagMode>>

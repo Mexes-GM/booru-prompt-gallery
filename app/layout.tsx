@@ -24,8 +24,7 @@ const fontMono = Geist_Mono({
   variable: '--font-mono',
 })
 
-// Base URL: set NEXT_PUBLIC_APP_URL in your deployment environment (Vercel or Netlify).
-// Falls back to Vercel auto-detected URL, then hardcoded default.
+// NEXT_PUBLIC_APP_URL, else the Vercel-detected URL, else the Netlify default.
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL 
   || (process.env.NEXT_PUBLIC_VERCEL_URL ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}` : '')
   || 'https://booru-prompt-gallery.netlify.app'
@@ -125,9 +124,7 @@ export const metadata: Metadata = {
   other: {
     'msapplication-TileColor': themeHex.light.primary,
     'msapplication-config': '/browserconfig.xml',
-    // Emits <meta name="google" content="notranslate"> — reinforces the
-    // translate="no" attribute so Chrome/Google Translate never rewrites the
-    // DOM and triggers React #185. See SENTRY-FULVOUS-ANCHOR-7.
+    // Backs up translate="no" (see the <html> tag below).
     google: 'notranslate',
   },
   verification: {
@@ -170,11 +167,8 @@ export default function RootLayout({
   }
 
   return (
-    // translate="no" + the notranslate class opt the app out of browser/Google
-    // auto-translation. Chrome (esp. on mobile, for non-English locales like
-    // es-419) otherwise rewrites text nodes into <font> wrappers, mutating the
-    // DOM out from under React and triggering "Maximum update depth exceeded"
-    // (React #185) crashes. See SENTRY-FULVOUS-ANCHOR-7.
+    // translate="no" and `notranslate` opt out of browser translation: Chrome
+    // otherwise wraps text nodes in <font>, mutating the DOM under React (React #185).
     <html lang="en" translate="no" suppressHydrationWarning>
       <body className={`${fontSans.variable} ${fontMono.variable} font-sans notranslate`} suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />

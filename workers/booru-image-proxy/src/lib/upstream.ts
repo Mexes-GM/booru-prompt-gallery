@@ -1,14 +1,6 @@
-// ---------------------------------------------------------------------------
-// Single outbound fetch helper for every booru API call the Worker makes.
-//
-// Retry policy (the ONLY retry layer for Worker-proxied calls — the frontend
-// does not retry /api/* 5xx on top of this, see lib/api-client.ts):
-//   - network error / timeout, 502, 503, 504 → retry once after a short backoff
-//   - 429 → retry once only if Retry-After is short (≤ MAX_INLINE_RETRY_S);
-//           otherwise surface it to the caller with its retryAfter
-//   - any other non-2xx (400/401/403/404/410/422…) → never retried: the same
-//           request would fail again and only adds load on the provider
-// ---------------------------------------------------------------------------
+// Outbound fetch for every booru API call, and the only retry layer (the
+// frontend does not retry /api/* 5xx). Network errors, timeouts and 502/503/504
+// retry once; 429 retries only when Retry-After is short; other non-2xx never.
 
 export class UpstreamError extends Error {
   constructor(
@@ -46,7 +38,7 @@ function parseRetryAfter(value: string | null): number | undefined {
   return Math.max(0, Math.ceil((date - Date.now()) / 1000))
 }
 
-export interface UpstreamFetchOptions {
+interface UpstreamFetchOptions {
   headers?: Record<string, string>
   timeoutMs?: number
   /** Extra attempts after the first one (default 1). */

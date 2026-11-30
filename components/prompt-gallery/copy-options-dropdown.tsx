@@ -13,28 +13,19 @@ import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
 import { cn } from "@/lib/utils"
 import type { ReactNode } from "react"
 
-export interface CopyOptionsDropdownProps {
+interface CopyOptionsDropdownProps {
   classifiedTags: ClassifiedTags
   onCopyCategory: (category: TagCategory) => void
   disabled?: boolean
-  /** Renders the exact DropdownMenuTrigger content (grid uses an icon-only
-   *  ghost-styled button that shares its group with the primary action;
-   *  list uses a standalone bordered button) — kept as a render prop instead
-   *  of a fixed style/size union so each call site's existing trigger button
-   *  (and its className/variant, which differ meaningfully between the two
-   *  layouts) doesn't need to be forced into a shared shape. */
+  /** The DropdownMenuTrigger child; each call site styles its own button. */
   trigger: ReactNode
-  /** Extra class names for DropdownMenuContent (grid raises z-index above its
-   *  in-place-expand overlay; list doesn't need to). */
   contentClassName?: string
-  /** Adds "Copy as" items: this card's prompt in another format, once,
-   *  without changing the format setting. */
+  /** Adds "Copy as" items: the prompt in another format, once, without changing the setting. */
   copyAs?: {
     current: PromptFormat
     onSelect: (format: PromptFormat) => void
   }
-  /** Adds "Send as" items above "Copy as" (ComfyUI mode): this card's prompt
-   *  in a format, sent to ComfyUI once. Uses copyAs's current format. */
+  /** Adds "Send as" items above "Copy as" (ComfyUI mode). Uses copyAs's current format. */
   sendAs?: (format: PromptFormat) => void
 }
 
@@ -45,12 +36,6 @@ const CATEGORY_ITEMS: { category: TagCategory; label: string; Icon: typeof Mount
   { category: "appearance", label: "Appearance", Icon: Smile },
 ]
 
-/**
- * "Copy Options" dropdown shared by masonry-item.tsx's grid view.
- * Lists the prompt formats ("Copy as", when `copyAs` is given) and the
- * per-category copy actions (scenery/pose/clothing/appearance, each with its
- * tag count).
- */
 export function CopyOptionsDropdown({
   classifiedTags,
   onCopyCategory,

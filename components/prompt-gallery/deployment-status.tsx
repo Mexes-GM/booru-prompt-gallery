@@ -78,11 +78,7 @@ function StatusPill({
   )
 }
 
-/**
- * Live status badges for the Vercel and Netlify deployments.
- * Data comes from the same-origin /api/status route (UptimeRobot-backed when
- * configured, otherwise live health pings), CDN-cached so this is cheap.
- */
+/** Live status badges for the Vercel and Netlify deployments, from the CDN-cached /api/status. */
 export function DeploymentStatusBadges() {
   const { data } = useSWR<StatusResponse>("/api/status", fetcher, {
     refreshInterval: 60_000,
@@ -120,10 +116,8 @@ export function DeploymentStatusBadges() {
 }
 
 /**
- * "Mirror" tab (search panel's top edge) that always points to the *other* deployment.
- * On Netlify it links to the Vercel deployment, and vice versa.
- * Defaults to the Netlify mirror during SSR / before hydration, matching the
- * primary (Vercel) deployment.
+ * "Mirror" tab that points to the other deployment. Before hydration it shows the Netlify mirror,
+ * matching the primary (Vercel) deployment.
  */
 export function MirrorLink() {
   const [mirror, setMirror] = useState<{ label: string; href: string }>({
@@ -132,12 +126,9 @@ export function MirrorLink() {
   })
 
   useEffect(() => {
-    const host = window.location.hostname
-    if (host.includes("netlify")) {
-      setMirror({ label: "Vercel Mirror", href: SOCIAL_URLS.VERCEL })
-    } else {
-      setMirror({ label: "Netlify Mirror", href: SOCIAL_URLS.NETLIFY })
-    }
+    setMirror(window.location.hostname.includes("netlify")
+      ? { label: "Vercel Mirror", href: SOCIAL_URLS.VERCEL }
+      : { label: "Netlify Mirror", href: SOCIAL_URLS.NETLIFY })
   }, [])
 
   return (

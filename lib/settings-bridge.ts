@@ -1,12 +1,6 @@
 /**
- * Cross-context settings sync via BroadcastChannel.
- *
- * BroadcastChannel is the browser-native API for same-origin messaging
- * between tabs, iframes, and web workers. More reliable than the 'storage'
- * event (which can be suppressed in extension iframes).
- *
- * Used by both the main web app and the extension iframe to keep
- * preferences in sync in real time.
+ * Live settings sync between the web app's tabs and the extension iframe. BroadcastChannel
+ * rather than the 'storage' event, which extension iframes can suppress.
  */
 const CHANNEL_NAME = "booru-settings-sync"
 
@@ -15,7 +9,6 @@ let _listeners: Array<(event: MessageEvent) => void> = []
 
 function getChannel(): BroadcastChannel {
   if (typeof window === "undefined") {
-    // SSR guard — return a no-op proxy
     return new Proxy({} as BroadcastChannel, {
       get: () => () => {},
     })
@@ -38,14 +31,9 @@ function getChannel(): BroadcastChannel {
 export type SyncMessage = {
   type: "SETTING_CHANGED"
   key: string
-  /** JSON-stringified value (so we can pass primitives and objects uniformly) */
   valueJson: string
 }
 
-/**
- * Broadcast a setting change to all same-origin contexts
- * (web app tabs, extension iframes, etc.)
- */
 export function broadcastSettingChange(key: string, value: unknown): void {
   try {
     const msg: SyncMessage = {
@@ -55,14 +43,11 @@ export function broadcastSettingChange(key: string, value: unknown): void {
     }
     getChannel().postMessage(msg)
   } catch {
-    // BroadcastChannel might not be available (e.g., very old browsers)
+    // No BroadcastChannel (very old browsers).
   }
 }
 
-/**
- * Subscribe to settings changes from other contexts.
- * Returns an unsubscribe function.
- */
+/** Changes made in other contexts. Returns the unsubscribe function. */
 export function onSettingsChange(
   callback: (key: string, value: unknown) => void
 ): () => void {
@@ -81,8 +66,6 @@ export function onSettingsChange(
   }
 
   _listeners.push(listener)
-
-  // Ensure channel is initialized
   getChannel()
 
   return () => {

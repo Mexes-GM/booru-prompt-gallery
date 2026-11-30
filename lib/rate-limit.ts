@@ -2,14 +2,8 @@ import { Ratelimit } from "@upstash/ratelimit"
 import { redis } from "./redis"
 import { NEXT_LIMITS } from "./limits"
 
-// ---------------------------------------------------------------------------
-// In-memory fallback rate limiter
-//
-// If Upstash Redis is unreachable, we fall back to an in-memory sliding
-// window so the app can continue operating without saturating Danbooru.
-// The limits are intentionally stricter than the Redis-backed defaults to
-// provide a safety margin while Redis is degraded.
-// ---------------------------------------------------------------------------
+// In-memory fallback while Upstash is unreachable, with stricter limits than the
+// Redis-backed ones as a safety margin.
 
 interface RateLimitResult {
   success: boolean
@@ -53,7 +47,6 @@ class InMemoryRatelimit {
     }
   }
 
-  // Periodic cleanup of stale entries
   cleanup(): void {
     const now = Date.now()
     for (const [key, entry] of this.counters) {
@@ -64,7 +57,7 @@ class InMemoryRatelimit {
   }
 }
 
-// Singleton instances for fallback — shared across invocations on same instance
+// Shared across invocations on the same instance.
 const fallbackDanbooruApi = new InMemoryRatelimit(NEXT_LIMITS.danbooruApiFallback.max, NEXT_LIMITS.danbooruApiFallback.windowS * 1000)
 
 function logFallback(layer: string, reason: string): void {
@@ -77,21 +70,10 @@ function logFallback(layer: string, reason: string): void {
   }))
 }
 
-// ---------------------------------------------------------------------------
-// Short-circuit for already-blocked keys (Fase 1 — redis-optimization-plan.md)
-//
-// Upstash charges per command, even for rejected requests: a hammering IP
-// (incident: ~4,000 req/hour from one user) costs the same 1-2 commands per
-// request whether it's allowed or rejected. Once a key has been rejected by
-// Upstash, we remember it in memory until its reset time and short-circuit
-// all further checks locally — no Upstash call at all. This only ever makes
-// rejection cheaper; it never lets a request through that Upstash would have
-// blocked (fail-closed).
-//
-// Per-instance/isolate memory is best-effort (not shared across Vercel
-// function instances), but a hammering abuser keeps hitting the same warm
-// instance, so this captures the bulk of the amplification in practice.
-// ---------------------------------------------------------------------------
+// Upstash charges per command, rejected requests included, so a key Upstash rejected is
+// remembered until its reset and rejected locally. It only makes rejection cheaper, never
+// lets through what Upstash would block. Per-instance memory is best-effort, but a
+// hammering client keeps hitting the same warm instance.
 
 const blockedUntil = new Map<string, number>()
 
@@ -120,22 +102,16 @@ function cleanupBlocked(): void {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Rate limiter factory with automatic Upstash → in-memory fallback
-// ---------------------------------------------------------------------------
-
 async function safeLimit(
   upstashLimiter: Ratelimit | null,
   fallbackLimiter: InMemoryRatelimit,
   key: string,
   label: string
 ): Promise<RateLimitResult> {
-  // Fase 1: reject already-known-blocked keys without touching Upstash.
   const shortCircuited = isShortCircuited(key)
   if (shortCircuited) return shortCircuited
 
   if (!upstashLimiter) {
-    // Development mode or no Redis configured — use in-memory directly
     return fallbackLimiter.limit(key)
   }
 
@@ -152,22 +128,12 @@ async function safeLimit(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Public rate limiters
-//
-// Si Upstash Redis NO está configurado (variables de entorno faltantes),
-// se usa el fallback en memoria directamente. Esto garantiza que el rate
-// limiting funcione incluso sin cuenta de Upstash.
-// ---------------------------------------------------------------------------
-
-export interface SafeRatelimit {
+interface SafeRatelimit {
   limit(key: string): Promise<RateLimitResult>
 }
 
-// Protects Danbooru-bound API endpoints from excessive calls.
-// Danbooru has a global 10 req/s limit shared per IP address.
-// All Vercel functions share the same outbound IP, so we must
-// throttle our own users to avoid exhausting the shared bucket.
+// Danbooru allows 10 req/s per IP, and every Vercel function shares one outbound IP,
+// so our own users are throttled to keep that bucket. Without Redis, in memory only.
 export function getDanbooruApiRateLimit(): SafeRatelimit | null {
   if (process.env.NODE_ENV === 'development') return null
 
@@ -187,25 +153,11 @@ export function getDanbooruApiRateLimit(): SafeRatelimit | null {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Merged per-IP + global check — Fase 2 (redis-optimization-plan.md)
-//
-// One EVAL per request: fixed-window INCR for a per-client counter and a
-// shared global counter. Used by /api/download, which serves two very
-// different workloads:
-//
-//  - `danbooruApi`: explicit downloads that count against Danbooru's shared
-//    origin budget (tight per-IP window + 1s global burst cap).
-//  - `image`: inline <img> fallbacks for the gallery grid (`inline=1`). A
-//    masonry page renders ~60 cards at once, so these need their own, much
-//    larger bucket — sharing the API caps above made a single page of images
-//    trip the limiter, and the resulting image errors paused infinite scroll.
-//
-// Fixed window: the TTL is set only when a counter is created (or repaired if
-// it has none). Re-running EXPIRE on every hit slid the expiry forward, so
-// under steady traffic a counter never reset and the shared global key
-// blocked every user until the whole site went quiet for a full window.
-// ---------------------------------------------------------------------------
+// One EVAL per request: fixed-window INCR of a per-client and a global counter, for
+// /api/download. `danbooruApi` is explicit downloads against Danbooru's shared budget;
+// `image` is the grid's inline <img> fallbacks, which need a much larger bucket (a page
+// renders ~60 cards at once). The TTL is set only on create (or repair): re-running EXPIRE
+// on every hit slid the window, so under steady traffic the global key never reset.
 
 const MERGED_LIMIT_SCRIPT = `
   local user = redis.call('INCR', KEYS[1])
@@ -215,7 +167,7 @@ const MERGED_LIMIT_SCRIPT = `
   return {user, global}
 `
 
-export type CombinedLimitProfile = 'danbooruApi' | 'image'
+type CombinedLimitProfile = 'danbooruApi' | 'image'
 
 const COMBINED_PROFILES = {
   danbooruApi: { limits: NEXT_LIMITS.danbooruCombined, prefix: 'danbooru-combined:' },
@@ -227,7 +179,7 @@ const combinedFallbacks: Record<CombinedLimitProfile, InMemoryRatelimit> = {
   image: new InMemoryRatelimit(NEXT_LIMITS.image.perIp.max, NEXT_LIMITS.image.perIp.windowS * 1000),
 }
 
-export interface CombinedLimitResult {
+interface CombinedLimitResult {
   /** Per-client counter; block when `userCount > userMax`. */
   userCount: number
   /** Effective per-key limit for this request (scaled up for authed users). */
@@ -253,9 +205,8 @@ export async function getCombinedLimit(
   userId?: string | null
 ): Promise<CombinedLimitResult> {
   const { limits, prefix } = COMBINED_PROFILES[profile]
-  // Flag-gated, default off: an authenticated user is keyed by user id and
-  // gets `authedMultiplier`× the per-IP allowance. When userId is null (flag off
-  // or anonymous), the key and limit are IDENTICAL to the non-adaptive behavior.
+  // userId is only passed when adaptive limits are on: then the user is keyed by id with
+  // `authedMultiplier`x the allowance. Null keeps the per-IP key and limit unchanged.
   const authed = Boolean(userId)
   const userMax = authed ? limits.perIp.max * limits.authedMultiplier : limits.perIp.max
   const userKey = authed ? `${prefix}user:authed:${userId}` : `${prefix}user:${clientIp}`
@@ -272,7 +223,6 @@ export async function getCombinedLimit(
 
   if (!redis) return fromFallback()
 
-  // Fase 1: already-known-blocked key — skip Redis entirely.
   const shortCircuited = isShortCircuited(userKey)
   if (shortCircuited) {
     return { ...allow, userCount: userMax + 1, degraded: false, retryAfterS: Math.max(1, Math.ceil((shortCircuited.reset - Date.now()) / 1000)) }
@@ -285,9 +235,8 @@ export async function getCombinedLimit(
       [String(limits.perIp.windowS), String(limits.global.windowS)]
     ) as [number, number]
 
-    // Only the client's OWN overage is remembered: a global-cap rejection is
-    // shared back-pressure, not this client's fault, and must not lock them
-    // out for a whole per-IP window.
+    // Only the client's own overage is remembered: a global-cap rejection is shared
+    // back-pressure and must not lock them out for a whole per-IP window.
     rememberIfBlocked(userKey, {
       success: userCount <= userMax,
       limit: userMax,

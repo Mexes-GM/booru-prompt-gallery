@@ -15,11 +15,8 @@ interface UsePresetsAndHistoryArgs {
 }
 
 /**
- * "Tags to add" presets and the copy history: loads both from storage once the
- * client has mounted, keeps them in sync across tabs/the extension via
- * `onSettingsChange`, and exposes the save/load/delete preset handlers plus the
- * derived `previouslyCopiedPostIds` set. The preset dialog's open/name state is
- * also owned here since it's only ever used alongside `savePreset`.
+ * "Tags to add" presets and the copy history: loaded once the client has mounted and kept in
+ * sync across tabs/the extension via `onSettingsChange`. Also owns the preset dialog state.
  */
 export function usePresetsAndHistory({ isClient, addInput, setAddInput, toast }: UsePresetsAndHistoryArgs) {
   const [presets, setPresets] = useState<TagPreset[]>([])
@@ -27,27 +24,18 @@ export function usePresetsAndHistory({ isClient, addInput, setAddInput, toast }:
   const [presetName, setPresetName] = useState("")
   const [history, setHistory] = useState<HistoryItem[]>([])
 
-  const previouslyCopiedPostIds = useMemo(() => {
-    return new Set(history.reduce<number[]>((acc, item) => {
-      if (item.postId !== undefined) acc.push(item.postId)
-      return acc
-    }, []))
-  }, [history])
+  const previouslyCopiedPostIds = useMemo(
+    () => new Set(history.flatMap((item) => (item.postId !== undefined ? [item.postId] : []))),
+    [history],
+  )
 
   useEffect(() => {
-    if (isClient) {
-      setPresets(userPreferences.getAddTagsPresets())
-    }
+    if (!isClient) return
+    setPresets(userPreferences.getAddTagsPresets())
+    setHistory(userPreferences.getHistory())
   }, [isClient])
 
-  useEffect(() => {
-    if (isClient) {
-      setHistory(userPreferences.getHistory())
-      // Logic for old storage keys or manual loading removed - now handled by usePersistentState
-    }
-  }, [isClient])
-
-  // Listen for preset/history changes from extension/other tabs via BroadcastChannel
+  // Changes from the extension or other tabs.
   useEffect(() => {
     return onSettingsChange((key) => {
       if (key === STORAGE_KEYS.ADD_TAGS_PRESETS) {
@@ -58,7 +46,6 @@ export function usePresetsAndHistory({ isClient, addInput, setAddInput, toast }:
     })
   }, [])
 
-  // --- Preset Handlers ---
   const savePreset = () => {
     if (!presetName.trim() || !addInput.trim()) return
     const newPresets = userPreferences.addAddTagsPreset({ name: presetName, content: addInput })
@@ -80,7 +67,6 @@ export function usePresetsAndHistory({ isClient, addInput, setAddInput, toast }:
     toast({ title: "Preset deleted", description: "Preset removed successfully." })
   }
 
-  // --- History Handlers ---
   const addToHistory = (item: Omit<HistoryItem, 'id' | 'timestamp'>) => {
     userPreferences.addToHistory(item)
     setHistory(userPreferences.getHistory())

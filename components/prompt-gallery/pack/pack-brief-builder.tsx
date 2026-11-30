@@ -1,16 +1,9 @@
 "use client"
 
 /**
- * The pack builder made of the brief: Who, Wearing, Doing, Where, Also and Never, a line
- * on how well the scenes fit, Generate, and the prompts. It owns the pack's whole state
- * (usePackBrief), its source (usePackSources), the characters' looks and the engine (usePackBriefScenes); the gallery only gives
- * it the environment (taxonomy, booru, search, exit) and the characters it starts with; it
- * reads and edits the app's prompt settings itself (usePackPromptSettings, "Customize prompt").
- *
- * A full screen of its own: while it is open the gallery is hidden behind it and does no work
- * (PromptGallery), and focus stays inside until it closes. Before generating it shows the brief,
- * the fit line and Generate; after, the prompts, with the brief folded into one line that opens
- * it again.
+ * The pack builder made of the brief. It owns the pack's whole state, its source and the engine;
+ * the gallery only gives it the environment and the start. A full-screen modal: while open the
+ * gallery is hidden behind it and does no work, and focus stays inside until it closes.
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { AlertTriangle, ChevronDown, Info, Package, X } from "lucide-react"
@@ -31,8 +24,8 @@ import { usePackSources, type UsePackSourcesResult } from "@/hooks/use-pack-sour
 import { useTagSuggestions } from "@/hooks/use-tag-suggestions"
 import { briefShown, summaryLineShown, useBuilderLayout } from "./builder-layout"
 import { useStableCallback } from "@/hooks/use-stable-callback"
-import { usePackComfySend, type PackSendRow } from "@/hooks/use-pack-comfy-send"
-import { packSendRequest } from "@/lib/pack/pack-comfy-send"
+import { usePackComfySend } from "@/hooks/use-pack-comfy-send"
+import { once, packSendRow, usePackAddResolution, usePromptBody, warnTagsCopied, warnTagsSent } from "./pack-results"
 import { useNaturalPrompt, usePromptFormat } from "@/hooks/use-natural-prompt"
 import { useTagSlotEnrichment } from "@/hooks/use-tag-slot-enrichment"
 import { usePackPromptSettings } from "@/hooks/use-pack-prompt-settings"
@@ -43,7 +36,6 @@ import { safeTrack, track } from "@/lib/analytics"
 import { recordPromptCopy } from "@/lib/support-prompt"
 import { copyText } from "@/lib/clipboard"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
-import type { ComfySent } from "../comfyui-send"
 import type { BooruPost, BooruProvider } from "@/lib/booru/types"
 import {
   addLook as addLookInBrief,
@@ -114,7 +106,8 @@ import type { PackPrompt } from "@/lib/pack/pack-generator"
 import { preferredSearchIds, type SourcePlan } from "@/lib/pack/source-plan"
 import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
-import { convertPromptOnce, preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
+import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
+
 import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { cn } from "@/lib/utils"
 import { PROVIDERS, PROVIDER_LABELS } from "../provider-select"
@@ -132,7 +125,8 @@ import { PackBriefPanel } from "./pack-brief-panel"
 import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
 import type { BriefOffer } from "./pack-brief-panel"
-import { ResultRow } from "./result-row"
+import { ResultRow, type ResultRowProps } from "./result-row"
+
 import { SLOTS, briefSummaryParts, characterName, companionsLabel, showTag, type CharacterInfo, type SlotId, type TagSuggestion } from "./slots"
 import { UndoNotice } from "./undo-notice"
 import { useCharacterIndex } from "./cast-picker"
@@ -143,9 +137,8 @@ import { userPreferences } from "@/lib/storage"
 
 /** Where a pack starts from: each way into Pack Mode. */
 export type PackBriefStart =
-  /** The pack kept across a reload (lib/pack/saved-pack.ts). */
   | { kind: "restored"; saved: SavedPack }
-  /** `cast`: several characters picked at once (lib/pack/brief.ts addCast), each with their gender; the pack is one per prompt. */
+  /** `cast`: several characters picked at once, each with their gender; the pack is one per prompt. */
   | { kind: "characters"; names: readonly string[]; cast?: readonly CastMember[] }
   | { kind: "card"; post: BooruPost }
   | { kind: "prompt"; text: string }
@@ -158,10 +151,10 @@ interface Correction {
   tag: string
   snapshot: BriefPackResult
   format: PromptFormat
-  /** The brief before the correction, and right after it (null until it lands). */
+  /** briefAfter is null until the correction lands. */
   briefBefore: PackBrief
   briefAfter: PackBrief | null
-  /** waiting: the brief has the change, the remake hasn't started; running; done (Undo offered). */
+  /** waiting: the brief has the change, the remake hasn't started; done: Undo offered. */
   status: "waiting" | "running" | "done"
   message: string | null
 }
@@ -175,32 +168,25 @@ type StartNote =
   | { kind: "search"; skipped: string[] }
 
 export interface PackBriefBuilderProps {
-  /** Where the pack starts. A new start needs a new `key` on the builder. */
+  /** A new start needs a new `key` on the builder. */
   start: PackBriefStart
-  /** Shown; while hidden the pack stays as it is. */
+  /** While hidden the pack stays as it is. */
   open: boolean
   /** Opens the entry dialog for another pack; this one stays if the user cancels. */
   onNewPack: () => void
-  /** The app's tag slots. The builder looks up the ones they don't cover itself, and keeps them. */
+  /** The app's tag slots; the builder looks up the ones they don't cover itself. */
   tagOverrides: Record<string, string>
   provider: BooruProvider
-  /**
-   * The rating a pack starts with when none is saved. The builder keeps its own and saves it in the
-   * preference it shares with the classic builder; `onRatingChange` only hears about it.
-   */
+  /** The rating when none is saved; the builder keeps and saves its own, `onRatingChange` only hears of it. */
   initialRating: PackRatingMode
   onRatingChange?: (rating: PackRatingMode) => void
-  /** The gallery's search, for a brief without a named character. */
+  /** For a brief without a named character. */
   gallerySearch: string
   onExit: () => void
-  /** Opens the pack's card or character in the classic builder. */
   onOpenClassic?: () => void
 }
 
-/**
- * The brief a start makes, and what to say about it. Pure: nothing is written while rendering.
- * `permanence`: the permanence data, to make it again once it has loaded (usePackBrief placeWith).
- */
+/** The brief a start makes, and what to say about it. Pure. `permanence` remakes it once that data has loaded. */
 function begin(
   start: PackBriefStart,
   overrides: Record<string, string>,
@@ -212,7 +198,7 @@ function begin(
     case "characters":
       return { brief: start.cast ? addCast(emptyBrief(), start.cast) : briefFromCharacters([...start.names]), note: { kind: "characters" } }
     case "card": {
-      // The card's characters come from the post's own character field, known to the taxonomy or not.
+      // From the post's own character field, known to the taxonomy or not.
       const characters = splitTags(start.post.tag_string_character ?? "")
       const tags = splitTags(`${start.post.tag_string ?? ""} ${start.post.tag_string_character ?? ""}`)
       const { brief, offered } = briefFromCardPost(tags, characters, overrides, permanence)
@@ -230,33 +216,26 @@ function begin(
 }
 
 /**
- * Shell: the screen and its header, a modal dialog over the whole app. Closed, it stays mounted
- * (the pack and its posts wait here) but inert: not shown, not focusable, and the environment it
- * works from is held as it was when it closed, so nothing is fetched, timed or worked out until
- * it opens again.
+ * Closed, the screen stays mounted (the pack and its posts wait here) but inert, with its
+ * environment held as it was, so nothing is fetched or worked out until it opens again.
  */
 export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefBuilderProps) {
   const { start, open, tagOverrides, onExit, onNewPack, onOpenClassic } = props
-  // The slots of tags the app's don't cover, looked up for this pack and kept here: the lookups
-  // that every page of posts brings re-render the pack, never the gallery behind it.
+  // Kept here so the lookups every page of posts brings re-render the pack, never the gallery.
   const slots = useTagSlotEnrichment(tagOverrides)
   const overrides = slots.overrides
   const [begun] = useState(() => ({
     ...begin(start, tagOverrides),
-    // The same start with the permanence data: the brief above may be made before it loads.
     remake: (permanence: (tag: string) => Permanence) => begin(start, tagOverrides, permanence).brief,
   }))
   const pack = usePackBrief(overrides, begun.brief, { seeded: start.kind === "restored", remake: begun.remake })
-  // The environment while open; held while closed.
-  // The pack keeps the booru and gallery search it was started with, open or closed; only
-  // "New pack" takes the gallery's current ones. Its own controls (site, rating) stay live:
-  // another site is another source, like another rating.
+  // The pack keeps the booru and gallery search it started with; only "New pack" takes the
+  // gallery's current ones.
   const [startSource, setStartSource] = useState(() => start.kind === "restored"
     ? { provider: start.saved.provider, gallerySearch: start.saved.gallerySearch }
     : { provider: props.provider, gallerySearch: props.gallerySearch })
   const onProviderChange = useCallback((provider: BooruProvider) => setStartSource((s) => ({ ...s, provider })), [])
-  // The rating is the pack's own, like its site: saved in the preference the classic builder
-  // reads, never set in the gallery while the pack is open.
+  // Saved in the preference the classic builder reads, never set in the gallery while open.
   const [rating, setRating] = useState<PackRatingMode>(() => {
     try {
       return storedPackRating(userPreferences.getPackSourceAnswers(), props.initialRating)
@@ -285,10 +264,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
   }
   const env = { ...(open || !held ? props : held), ...startSource, onProviderChange, overrides, enrichTagSlots: slots.enrich, rating }
 
-  // Focus goes into the screen when it opens and back where it was when it closes. The element
-  // that opened it is read before the gallery is hidden (a layout effect runs before the browser
-  // moves focus off hidden elements); an item of a menu or a dialog that goes away with it hands
-  // over to the control that opened that menu or dialog (a card's "More actions").
+  // The opener is read in a layout effect, before the browser moves focus off the hidden gallery.
   const headingRef = useRef<HTMLHeadingElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
   const returnRef = useRef<HTMLElement | null>(null)
@@ -298,8 +274,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
     handingOverRef.current = true
     onOpenClassic?.()
   }, [onOpenClassic])
-  // While closed: the last control used in the page, read as it gets focus (a menu item is then
-  // still in its open menu, and resolves to the menu's trigger).
+  // Read as it gets focus, while a menu item is still in its open menu (it resolves to the trigger).
   const lastOutsideRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (open) return
@@ -321,8 +296,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
       return
     }
     if (!wasOpen) return
-    // Another builder or dialog took over (the classic builder): it places focus itself, and focus
-    // moved into the page behind it would leave it there.
+    // Another builder or dialog took over and places focus itself.
     const handedOver = handingOverRef.current
     handingOverRef.current = false
     if (handedOver || otherModalOpen(screenRef.current)) return
@@ -335,7 +309,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
   useEffect(() => {
     if (open) headingRef.current?.focus({ preventScroll: true })
   }, [open])
-  // Tab and Shift+Tab go round inside the screen: the guards at each end send focus to the other end.
+  // The guards at each end send Tab and Shift+Tab round to the other end.
   const focusEdge = useCallback((edge: "first" | "last") => {
     const items = tabbablesIn(screenRef.current)
     const item = edge === "first" ? items[0] : items[items.length - 1]
@@ -343,12 +317,9 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
   }, [])
   const titleId = useId()
 
-  // While open, focus never rests outside the screen and Escape closes it wherever focus is.
-  // Focus that leaves for something outside (the page's skip link, the body after a dialog over
-  // the pack closes) comes back to the last control used in the screen, or to its title; menus,
-  // dialogs over the pack and the notifications keep theirs. Escape is heard on the document,
-  // after everything inside: whatever handles it first (a list, a menu, a dialog over the pack)
-  // stops it or marks it handled, and the pack stays.
+  // While open, focus that leaves for the page comes back to the last control used (or the title);
+  // layers over the pack and the notifications keep theirs. Escape is heard on the document, after
+  // anything inside that handles it first.
   const lastInsideRef = useRef<HTMLElement | null>(null)
   const onExitRef = useRef(onExit)
   useLayoutEffect(() => {
@@ -358,8 +329,6 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
     if (!open) return
     const screen = screenRef.current
     if (!screen) return
-    // A control from an earlier opening is not where this one left off: until a control is used,
-    // focus comes back to the title.
     lastInsideRef.current = null
     const bringBack = () => {
       const last = lastInsideRef.current
@@ -377,7 +346,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
     let timer: ReturnType<typeof setTimeout> | undefined
     const onFocusOut = (e: FocusEvent) => {
       if (e.relatedTarget) return
-      // Focus going nowhere (to the body): checked once the move is over.
+      // Focus going to the body: checked once the move is over.
       clearTimeout(timer)
       timer = setTimeout(() => {
         const active = document.activeElement
@@ -402,7 +371,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
     }
   }, [open])
 
-  // Shown while open, and for the moment the closing animation takes; inert from the moment it closes.
+  // Shown until the closing animation ends; inert from the moment it closes.
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
   useEffect(() => {
@@ -410,8 +379,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
     const timer = setTimeout(() => setShown(false), EXIT_MS)
     return () => clearTimeout(timer)
   }, [open, shown])
-  // A click on the backdrop closes, as Escape does; one that started inside the panel (selecting
-  // text and letting go outside) doesn't.
+  // A backdrop click that started inside the panel (selecting text) doesn't close.
   const pressedBackdropRef = useRef(false)
 
   return (
@@ -421,11 +389,9 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
         className={cn(
           "group/pack fixed inset-0 z-50",
           !open && "pointer-events-none motion-reduce:hidden",
-          // Last, so it wins over the rest: closed and done animating is not shown.
           !shown && "hidden",
         )}
       >
-        {/* The gallery shows through, dimmed and blurred; on a phone the sheet covers it whole. */}
         <div
           aria-hidden
           onPointerDown={(e) => { pressedBackdropRef.current = e.target === e.currentTarget }}
@@ -442,22 +408,18 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
         />
         <div
           ref={screenRef}
-          // A dialog only while open: closed, it stays mounted (inert, then hidden), and the page's
-          // checks for an open dialog (the option dropdowns, the release dialog) would find it.
+          // A dialog only while open: the page's checks for an open dialog would find it closed too.
           role={open ? "dialog" : undefined}
           aria-modal={open ? true : undefined}
           aria-labelledby={open ? titleId : undefined}
           inert={!open}
-          // A click on an empty part of the panel gives focus to the panel itself, as a dialog does:
-          // with nowhere to go, focus would fall to the page and be brought back to the last control,
-          // and a list closed by that click (a field's suggestions) would open again.
+          // A click on empty panel focuses the panel: otherwise focus falls to the page, is brought
+          // back to the last control, and a list that click closed opens again.
           tabIndex={-1}
           className={cn(
             "outline-none",
-            // Phone: a sheet over the whole screen, clear of the notch and the home indicator.
             "absolute inset-0 flex flex-col overflow-clip bg-background",
             "max-sm:pt-[env(safe-area-inset-top)] max-sm:pl-[env(safe-area-inset-left)] max-sm:pr-[env(safe-area-inset-right)]",
-            // Wider: a panel over the app, with the dimmed gallery showing on every side.
             "sm:inset-4 sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
             "lg:inset-x-[max(3rem,calc(50vw-39rem))] lg:inset-y-[max(2rem,calc(50dvh-31rem))]",
             "group-data-[state=open]/pack:animate-in group-data-[state=open]/pack:fade-in-0 group-data-[state=open]/pack:slide-in-from-bottom-6 sm:group-data-[state=open]/pack:slide-in-from-bottom-3 sm:group-data-[state=open]/pack:zoom-in-[0.98] group-data-[state=open]/pack:duration-300",
@@ -465,7 +427,7 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
             "ease-out-strong motion-reduce:animate-none",
           )}
         >
-          <span tabIndex={open ? 0 : -1} aria-hidden="true" data-focus-guard="" className="sr-only" onFocus={() => focusEdge("last")} />
+          <FocusGuard open={open} onFocus={() => focusEdge("last")} />
           <PackHeader
             titleId={titleId}
             headingRef={headingRef}
@@ -478,14 +440,18 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
             onExit={onExit}
           />
           <BriefWorkspace {...env} open={open} pack={pack} startNote={begun.note} />
-          <span tabIndex={open ? 0 : -1} aria-hidden="true" data-focus-guard="" className="sr-only" onFocus={() => focusEdge("first")} />
+          <FocusGuard open={open} onFocus={() => focusEdge("first")} />
         </div>
       </div>
     </TooltipProvider>
   )
 })
 
-/** Layers over or inside the pack that own their keys and their focus: menus, lists, dialogs, popovers. */
+const FocusGuard = ({ open, onFocus }: { open: boolean; onFocus: () => void }) => (
+  <span tabIndex={open ? 0 : -1} aria-hidden="true" data-focus-guard="" className="sr-only" onFocus={onFocus} />
+)
+
+/** Layers over or inside the pack that own their keys and their focus. */
 const LAYER = "[role='menu'], [role='listbox'], [role='dialog'], [role='alertdialog'], [data-radix-popper-content-wrapper]"
 
 /** Outside the screen, focus may rest in a layer over it or in the notifications, nowhere else. */
@@ -493,17 +459,14 @@ function focusAllowedOutside(el: Element | null): boolean {
   return !!el && el !== document.body && !!el.closest(`${LAYER}, [role='region'][aria-label^='Notifications']`)
 }
 
-/** A modal dialog open besides the pack's screen (another builder took over). */
+/** A modal dialog open besides the pack's screen. */
 function otherModalOpen(screen: HTMLElement | null): boolean {
   return Array.from(document.querySelectorAll("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']")).some((el) => el !== screen)
 }
 
 const isFocusable = (el: HTMLElement) => el.isConnected && el !== document.body && !el.closest("[inert]") && el.getClientRects().length > 0
 
-/**
- * Where focus goes back to when the pack closes: the element that opened it, or, when that is an
- * item of a menu or a dialog that closes with it, the control that opened that menu or dialog.
- */
+/** The element that opened the pack, or the control that opened the menu or dialog it was in. */
 function returnTargetOf(active: Element | null): HTMLElement | null {
   if (!(active instanceof HTMLElement) || active === document.body) return null
   const layer = active.closest<HTMLElement>("[role='menu'], [role='dialog'], [role='alertdialog']")
@@ -525,14 +488,10 @@ function tabbablesIn(root: HTMLElement | null): HTMLElement[] {
   )
 }
 
-/** How long the panel takes to go when it closes (its exit animation). */
+/** The panel's exit animation. */
 const EXIT_MS = 160
 
-/**
- * The panel's header: what it is, where its scenes come from (site and rating, one control), a
- * new pack, the classic builder, and Close. On a phone the title and Close share the first line
- * and the rest wraps below them, so Close is always in view.
- */
+/** On a phone the title and Close share the first line and the rest wraps below, so Close stays in view. */
 const PackHeader = memo(function PackHeader({
   titleId,
   headingRef,
@@ -564,14 +523,7 @@ const PackHeader = memo(function PackHeader({
           {BUILDER_TEXT.title}
         </h2>
         <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:order-none sm:ml-auto sm:w-auto sm:flex-nowrap">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onNewPack}
-            title={BUILDER_TEXT.newPackHint}
-            className="h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11"
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={onNewPack} title={BUILDER_TEXT.newPackHint} className={HEADER_BUTTON}>
             {BUILDER_TEXT.newPack}
           </Button>
           {onOpenClassic && (
@@ -582,13 +534,12 @@ const PackHeader = memo(function PackHeader({
               onClick={onOpenClassic}
               title={BUILDER_SWITCH_TEXT.classicHint}
               aria-label={BUILDER_SWITCH_TEXT.classic}
-              className="h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11"
+              className={HEADER_BUTTON}
             >
               <span className="sm:hidden">{BUILDER_SWITCH_TEXT.classicShort}</span>
               <span className="max-sm:hidden">{BUILDER_SWITCH_TEXT.classic}</span>
             </Button>
           )}
-          {/* Where the scenes come from: the site and the rating, read together. */}
           <div className="flex h-8 items-stretch rounded-lg bg-muted/70 p-0.5 pointer-coarse:h-11 pointer-coarse:p-0">
             <ProviderMenu value={provider} rating={rating} onChange={onProviderChange} />
             <span aria-hidden className="my-1.5 w-px bg-border" />
@@ -611,6 +562,8 @@ const PackHeader = memo(function PackHeader({
   )
 })
 
+const HEADER_BUTTON = "h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11"
+
 const MENU_TRIGGER = cn(
   "inline-flex max-w-[12rem] items-center gap-1 rounded-md px-2.5 text-[13px] font-medium text-foreground",
   "transition-[background-color,box-shadow] duration-150 ease-out-strong",
@@ -618,7 +571,16 @@ const MENU_TRIGGER = cn(
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 )
 
-/** The site the scenes come from, as the gallery's menu lists them; changing it is another source for the pack. */
+function MenuTrigger({ label, name }: { label: string; name: string }) {
+  return (
+    <DropdownMenuTrigger aria-label={`${name}: ${label}`} className={MENU_TRIGGER}>
+      <span className="truncate">{label}</span>
+      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+    </DropdownMenuTrigger>
+  )
+}
+
+/** The site the scenes come from, as the gallery's menu lists them. */
 const ProviderMenu = memo(function ProviderMenu({
   value,
   rating,
@@ -628,7 +590,8 @@ const ProviderMenu = memo(function ProviderMenu({
   rating: PackRatingMode
   onChange: (provider: BooruProvider) => void
 }) {
-  // Whether the gallery's adult-content confirmation was given, read when the menu opens.
+  // The gallery's adult-content confirmation, read when the menu opens.
+
   const [adultAcknowledged, setAdultAcknowledged] = useState(false)
   const choices = useMemo(() => packProviderChoices(PROVIDERS, rating, adultAcknowledged), [rating, adultAcknowledged])
   const label = PROVIDER_LABELS[value]
@@ -639,10 +602,7 @@ const ProviderMenu = memo(function ProviderMenu({
         if (isOpen) setAdultAcknowledged(userPreferences.getRule34Acknowledged())
       }}
     >
-      <DropdownMenuTrigger aria-label={`${BUILDER_TEXT.providerMenu}: ${label}`} className={MENU_TRIGGER}>
-        <span className="truncate">{label}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      </DropdownMenuTrigger>
+      <MenuTrigger label={label} name={BUILDER_TEXT.providerMenu} />
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{BUILDER_TEXT.providerMenu}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as BooruProvider)}>
@@ -670,10 +630,7 @@ const RatingMenu = memo(function RatingMenu({ value, onChange }: { value: PackRa
   const label = RATING_OPTIONS.find((o) => o.value === value)?.label ?? RATING_OPTIONS[0].label
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger aria-label={`${BUILDER_TEXT.ratingMenu}: ${label}`} className={MENU_TRIGGER}>
-        <span className="truncate">{label}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      </DropdownMenuTrigger>
+      <MenuTrigger label={label} name={BUILDER_TEXT.ratingMenu} />
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{BUILDER_TEXT.ratingMenu}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as PackRatingMode)}>
@@ -690,10 +647,7 @@ const RatingMenu = memo(function RatingMenu({ value, onChange }: { value: PackRa
 
 // ── The source ───────────────────────────────────────────────────────────────────
 
-/**
- * Runs the source plan. Mounted only while the plan has something to search:
- * usePackSources fetches page 1 of every search on mount.
- */
+/** Mounted only while the plan has something to search: usePackSources fetches page 1 of every search on mount. */
 function BriefSource({
   plan,
   conditions,
@@ -701,7 +655,7 @@ function BriefSource({
   onResult,
 }: {
   plan: SourcePlan
-  /** The conditions' supply (conditionSupply): a donor search pages only while its condition is short. */
+  /** A donor search pages only while its condition is short. */
   conditions: readonly ConditionSupply[]
   count: number
   onResult: (result: UsePackSourcesResult | null) => void
@@ -722,20 +676,29 @@ const NO_IDS: string[] = []
 const NO_PROGRESS: never[] = []
 const NO_DONORS: number[] = []
 const UNDO_MS = 6000
+
+/** Clears an Undo notice after UNDO_MS. */
+function useClearAfterUndo(value: object | null, set: (value: null) => void) {
+  useEffect(() => {
+    if (!value) return
+    const timer = setTimeout(() => set(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [value, set])
+}
+
 /** Changes to the pack wait this long before it is saved for the next visit. */
 const SAVE_DELAY_MS = 600
 
 /** A sentence that ends with its stop, once. */
 const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
-/** A tag of a prompt as the brief spells it: no weight, no brackets ("kashima (kancolle)" keeps its qualifier). */
+/** A prompt's tag without weight or brackets ("kashima (kancolle)" keeps its qualifier). */
 const bareToken = (token: string) => readWeightedTag(token).tag
 
 /**
- * The slot of the brief a typed tag lands in, by its role (routeTag); null for a people count
- * (it sets People) and "people" for a pairing or focus ("hetero": People sets it, never a tag).
- * A tag about the people who are not the characters (`othersTag`) goes to Others wherever it is
- * typed; typed in Others, a look of anyone and a tag nothing knows stay there.
+ * The slot a typed tag lands in: null for a people count and "people" for a pairing or focus
+ * (People sets both). A tag about the others goes to Others wherever it is typed; typed in
+ * Others, a look of anyone and a tag nothing knows stay there.
  */
 function landsIn(
   tag: string,
@@ -757,7 +720,7 @@ function landsIn(
   return typedRole(tag, typedIn, overrides, suggested) ?? "style"
 }
 
-/** What an autocomplete suggestion said a tag is (slotSuggestions' kind); none for a typed tag. */
+/** What an autocomplete suggestion said a tag is; none for a typed tag. */
 function suggestedKind(picked?: TagSuggestion): SuggestedKind | undefined {
   if (!picked) return undefined
   if (picked.kind === "Artist") return "artist"
@@ -766,7 +729,6 @@ function suggestedKind(picked?: TagSuggestion): SuggestedKind | undefined {
   return picked.kind ? undefined : "general"
 }
 
-/** What the shell works out for the workspace: the pack's own site, rating and tag slots. */
 interface WorkspaceEnv {
   onProviderChange: (provider: BooruProvider) => void
   /** The app's slots plus the ones looked up for this pack. */
@@ -788,20 +750,18 @@ function BriefWorkspace({
   startNote,
 }: PackBriefBuilderProps & WorkspaceEnv & { pack: UsePackBriefResult; startNote: StartNote }) {
   const { brief, preferences } = pack
-  // Random characters: the engine works from the brief with the drawn ones in Who (castBrief).
+  // Random characters: the engine works from the brief with the drawn ones in Who.
   const engineBrief = useMemo(() => castBrief(brief), [brief])
   const count = preferences.promptCount
   const restored = start.kind === "restored" ? start.saved : null
-  // A new pack starts with the characters' usual outfit. A pack saved with the library as its
-  // outfit (no longer offered here) reads as "each scene's".
+  // A pack saved with the library as its outfit (no longer offered) reads as "each scene's".
   const [outfit, setOutfit] = useState<BriefOutfit>(() => (restored ? menuOutfit(restored.outfit) : NEW_PACK_OUTFIT))
-  // A pack kept across a reload gets its pool back once the source is done loading (from the last render).
+  // A restored pack gets its pool back once the source is done loading (from the last render).
   const [sourceSettled, setSourceSettled] = useState(false)
-  // Collecting: the pool can't have enough scenes yet, whatever they turn out to be, so pages keep
-  // coming by themselves and the scenes that fit are worked out once they stop (from the last render).
+  // The pool can't have enough scenes yet: pages keep coming and the scenes that fit are worked
+  // out once they stop (from the last render).
   const [collecting, setCollecting] = useState(false)
 
-  // ── Source ──────────────────────────────────────────────────────────────────────
   const [source, setSource] = useState<UsePackSourcesResult | null>(null)
 
   const posts = source?.allPosts ?? NO_POSTS
@@ -811,22 +771,19 @@ function BriefWorkspace({
     () => (originOf && ownKey ? preferredPostIds(originOf, new Set(ownKey.split("||"))) : []),
     [originOf, ownKey]
   )
-  // Posts only the donor searches brought: they lend clothes or a place to the scenes.
+  // Posts only the donor searches brought: they lend clothes or a place.
   const [donorKey, setDonorKey] = useState("")
   const donorPosts = useMemo(
     () => (originOf && donorKey ? preferredPostIds(originOf, new Set(donorKey.split("||"))) : NO_DONORS),
     [originOf, donorKey]
   )
 
-  // The pack's own prompt format: the gallery's until one is picked in this pack, and picking one
-  // here never changes the gallery's cards. Kept with this pack only: the next pack starts from
-  // the gallery's format again.
+  // The gallery's format until one is picked here; picking one never changes the gallery's cards.
   const { format: galleryFormat, fullDetail } = usePromptFormat()
   const [ownFormat, setFormat] = useState<PromptFormat | undefined>(undefined)
   const promptFormat = packPromptFormat({ promptFormat: ownFormat }, galleryFormat)
   const copy = useCallback((text: string, format: PromptFormat) => copyPackText(text, format, provider), [provider])
-  // The app's prompt settings (Tags to add and exclude, Find & Replace, weights…), the same ones
-  // the gallery uses: read and edited here, never passed in. The pack's clothes are set in Wearing.
+  // The app's prompt settings, the same ones the gallery uses: read and edited here.
   const { settings: promptSettings, cleanOptions, globalWeights, isGlobalWeightsEnabled } = usePackPromptSettings()
 
   const engine = usePackBriefScenes({
@@ -850,27 +807,24 @@ function BriefWorkspace({
     isGlobalWeightsEnabled,
   })
   const { plan, identity, candidates, candidatesPending, result, isGenerating, othersTag } = engine
-  // The start's tags placed before the permanence data loaded go where it says, once it has.
+  // Tags placed before the permanence data loaded go where it says, once it has.
   const { placeWith } = pack
   const { permanence } = engine
   useEffect(() => {
     if (permanence) placeWith(permanence)
   }, [permanence, placeWith])
-  // The searches of the character's own posts (and of a mixed pack's compositions): their posts'
-  // scenes go first. Read from the plan of the previous render (the plan needs the posts to settle).
+  // The character's own searches go first. Read from the previous render's plan (it needs the posts).
   const planOwnKey = preferredSearchIds(plan).join("||")
   if (planOwnKey !== ownKey) setOwnKey(planOwnKey)
   const planDonorKey = plan.donors.map((s) => s.id).join("||")
   if (planDonorKey !== donorKey) setDonorKey(planDonorKey)
   const searching = plan.scenes.some((s) => s.tags.length > 0)
 
-  // ── What fits ───────────────────────────────────────────────────────────────────
-  // One-part packs ("Only the outfit"…) leave out variants, a list of their own: back on
-  // "Whole scene" the scenes left out before are as they were.
+  // One-part packs leave out variants, a list of their own: back on "Whole scene" the scenes left
+  // out before are as they were.
   const axis = oneAxis(brief)
   const leftOutList = axis ? brief.leftOutVariants ?? NO_IDS : brief.leftOut
   const leftOut = useMemo(() => new Set(leftOutList), [leftOutList])
-  // The source ran out without a single post: there is nothing to wait for.
   const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
   const usable = useMemo(
     () => (candidates ? candidates.filter((c) => !leftOut.has(String(c.postId))) : noPosts ? [] : null),
@@ -878,41 +832,33 @@ function BriefWorkspace({
   )
   const poses = pack.requests.select
   const have = usable ? (poses.length > 0 && !axis ? usable.filter((c) => c.hasPose).length : usable.length) : 0
-  // Pages go one at a time to the search that can bring most; one the pace limit doesn't
-  // allow yet waits and goes by itself (usePackSources). By itself the pack stops at
-  // its automatic request cap (autoRequestCap); "Find more scenes" goes on from there.
+  // By itself the pack stops at its automatic request cap; "Find more scenes" goes on from there.
   const canLoad = !!source && !source.noMoreResults && !source.failed && !source.sessionCapReached && source.requests < source.autoRequestCap
   // While the pool alone says there can't be enough scenes yet, the next page goes as soon as the
-  // pool has taken the last one, without waiting for the scenes that fit (they wait for the batch).
+  // pool has taken the last one, without waiting for the scenes that fit.
   const collectingNow = open && canLoad && engine.sceneEstimate !== null && engine.sceneEstimate < count
   if (collectingNow !== collecting) setCollecting(collectingNow)
   const needMore = (collectingNow && !engine.poolBehind) || (!!usable && !candidatesPending && have < count)
-  // Short of scenes: fetch more pages until there are enough, every search has run out or
-  // the cap is reached (then the fit line says what there is).
   useEffect(() => {
     if (open && needMore && canLoad && source && !source.isLoadingMore && !source.waiting) source.loadMore()
   }, [open, needMore, canLoad, source])
   const loadingPosts = !!source?.isLoadingMore || (searching && !source)
-  // One state for any failed load (the pack data or a page of posts): one line, one retry.
+  // Any failed load (the pack data or a page of posts): one line, one retry.
   const loadError = engine.loadFailed || !!source?.failed
-  // Waiting for roles is not searching: the button says what is missing.
   const rolesMissing = identity.missingRoles.length > 0
   const finding = !loadError && !rolesMissing && (loadingPosts || (needMore && canLoad) || (!candidates && searching && !noPosts))
   const settledNow = !!source && !finding && !source.waiting && !loadError
   if (settledNow !== sourceSettled) setSourceSettled(settledNow)
   const canOfferSensitive = rating === "sfw" && plan.sensitive === "excluded" && !finding
-  // Nothing stops the loading for good any more: a page waits for the pace limit and goes
-  // by itself, and past the cap "Find more scenes" is on the loaded line.
+  // Nothing stops the loading for good: past the cap "Find more scenes" is on the loaded line.
   const paused = false
   const waiting = !!source?.waiting && !loadError
-  // A page asked for by hand: searching while it is on its way, then whether it brought
-  // new scenes. `seen` once the request is in flight; `before` the scenes there were.
+  // A page asked for by hand: `seen` once the request is in flight; `before` the scenes there were.
   const [manual, setManual] = useState<{ before: number; seen: boolean; nothingNew: boolean } | null>(null)
   const sourceLoading = !!source?.isLoadingMore
   const usableCount = usable?.length ?? 0
   if (manual && !manual.nothingNew) {
     if (sourceLoading && !manual.seen) setManual({ ...manual, seen: true })
-    // The page failed: nothing is on its way, the offer comes back.
     else if (!manual.seen && source?.failed) setManual(null)
     else if (manual.seen && !sourceLoading && !candidatesPending) {
       setManual(usableCount > manual.before ? null : { ...manual, nothingNew: true })
@@ -924,11 +870,8 @@ function BriefWorkspace({
     setManual(null)
   }
   const loadOnePage = useCallback(() => {
-    // Only a page really asked for shows "searching".
     if (source?.loadMore()) setManual({ before: usableCount, seen: false, nothingNew: false })
   }, [source, usableCount])
-  // What the scenes were found in, and the way to ask the site for more whenever it has more
-  // (the automatic loading stops once there are enough scenes; this goes on by hand).
   const loadedNow = source
     ? loadedState({
         posts: posts.length,
@@ -947,14 +890,13 @@ function BriefWorkspace({
     () =>
       loadedPosts > 0
         ? {
-            // The posts that give scenes, and the donors' apart: the same numbers How it searches adds up.
+            // The donors apart: the same numbers "How it searches" adds up.
             text: BUILDER_TEXT.loadedFrom(loadedPosts - donorPosts.length, PROVIDER_LABELS[provider], loadedAll, donorPosts.length),
             onFindMore: loadedMore ? loadOnePage : undefined,
           }
         : null,
     [loadedPosts, loadedAll, loadedMore, provider, loadOnePage, donorPosts.length]
   )
-  // What the pack searches, folded under the fit line until asked for.
   const searchesId = useId()
   const [searchesOpen, setSearchesOpen] = useState(false)
   const toggleSearches = useCallback(() => setSearchesOpen((v) => !v), [])
@@ -967,8 +909,7 @@ function BriefWorkspace({
   const axisNote = useMemo(() => (axis ? { axis, requested: axisRequests(brief, axis) } : null), [axis, brief])
   const peopleNote = pickedPeopleNote({ picked: brief.people, available: engine.available, using: engine.people, cast: identity.cast })
 
-  // A correction from the results remakes the prompts itself: no "generate again" for it
-  // while it runs. A pack made from another source (booru, rating, characters) is out of date.
+  // A correction remakes the prompts itself: no "generate again" for it while it runs.
   const [correction, setCorrection] = useState<Correction | null>(null)
   const correcting = !!correction && correction.status !== "done"
   const stale = !!result && (engine.sourceChanged || (!correcting && (result.brief !== engineBrief || result.count !== count || result.outfit !== outfit)))
@@ -983,7 +924,7 @@ function BriefWorkspace({
     if (loadError) return []
     const predicted = () => predictFit({ candidates: usable, count, poses, finding, canOfferSensitive, paused, axis: axisNote, conditions: engine.conditionSupply })
     if (!result) return mergeFitNotes(withSearchProgress([...lead, ...predicted()], progress))
-    // Out of date: the last pack's notes are about another brief; the line speaks of the brief as it is.
+    // Out of date: the last pack's notes are about another brief.
     if (stale) return mergeFitNotes(withSearchProgress([{ kind: "stale" }, ...lead, ...predicted()], progress))
     const after = issuesFit({
       issues: result.issues,
@@ -997,7 +938,7 @@ function BriefWorkspace({
     })
     return mergeFitNotes(withSearchProgress([...lead, ...after], progress))
   }, [result, usable, count, poses, finding, canOfferSensitive, paused, axisNote, peopleNote, brief.people, identity.cast, have, stale, sourceLoading, manual, loadError, source?.noMoreResults, engine.conditionSupply])
-  // A page waiting for the pace limit: said in place of "Finding scenes…", gone once it goes.
+  // A page waiting for the pace limit is said in place of "Finding scenes…".
   const lineNotes = useMemo(() => withWaiting(notes, waiting), [notes, waiting])
   const { setIncludeSensitive } = pack
   const includeSensitive = useCallback(() => setIncludeSensitive(true), [setIncludeSensitive])
@@ -1011,15 +952,11 @@ function BriefWorkspace({
     [lineNotes, includeSensitive, loadOnePage, source?.scrollLimited]
   )
 
-  // ── Layout and folding ──────────────────────────────────────────────────────────
-  // Wide windows: the brief and the prompts in two columns, always (nothing folds). Narrower
-  // ones: one column, where the brief folds or is a line (see builder-layout.ts).
   const layout = useBuilderLayout()
   const columns = layout === "columns"
-  // One column: a pack kept across a reload with its prompts comes back as a made pack does, prompts first.
+  // One column: a restored pack with prompts comes back folded, as a made pack does.
   const [folded, setFolded] = useState(() => !!restored?.result?.prompts.length)
   const [openedFromSummary, setOpenedFromSummary] = useState(false)
-  // One column: a pack just made folds the brief away, so the prompts come first.
   const [wasGenerating, setWasGenerating] = useState(false)
   const [briefOpenNarrow, setBriefOpenNarrow] = useState(false)
   if (wasGenerating !== isGenerating) {
@@ -1034,25 +971,20 @@ function BriefWorkspace({
     setFolded(false)
     setOpenedFromSummary(true)
   }, [])
-  // On a phone the brief is a line that opens and closes in place: what the pack will be,
-  // the fit line, Generate and the prompts come first. Focus stays on the line.
   const narrow = layout === "line"
   const toggleBriefNarrow = useCallback(() => setBriefOpenNarrow((v) => !v), [])
   const showBrief = briefShown(layout, { folded, lineOpen: briefOpenNarrow })
-  // After a pack is made, focus goes to the prompts.
   const resultsRef = useRef<HTMLDivElement>(null)
   const wasGeneratingRef = useRef(false)
   useEffect(() => {
     if (wasGeneratingRef.current && !isGenerating) {
-      // The prompts' scroller back to its top: the right column in columns, where the brief stays
-      // as it was; in one column the brief is folded by now, so the top is the summary and the fit line.
+      // In columns this scrolls only the right column; in one column the brief is folded by now.
       scrollerOf(resultsRef.current)?.scrollTo({ top: 0 })
       resultsRef.current?.focus({ preventScroll: true })
     }
     wasGeneratingRef.current = isGenerating
   }, [isGenerating])
 
-  // ── Brief edits ─────────────────────────────────────────────────────────────────
   const [routed, setRouted] = useState<{ slot: SlotId | "people"; key: number } | null>(null)
   const suggestions = useTagSuggestions(overrides)
   const { add, addOther, never, remove, unnever, removeCharacter, setRole, removeLook, restoreLook, setPeople, undo } = pack
@@ -1063,12 +995,11 @@ function BriefWorkspace({
     const kind = suggestedKind(picked)
     for (const tag of tags) {
       const dest = landsIn(tag, slot, overrides, othersTag, kind)
-      // A typed count ("2girls", "1boy", "solo") sets who is in the picture.
+      // A typed count ("2girls", "solo") sets People.
       if (dest === null) {
         counts.push(tag)
         continue
       }
-      // A pairing or a focus ("hetero") is who is in the picture: People sets it, the pack says so.
       if (dest === "people") {
         toast({ description: COMPOSITION_TEXT.setByPeople(showTag(tag)), duration: 5000 })
         elsewhere = "people"
@@ -1086,7 +1017,6 @@ function BriefWorkspace({
     }
     if (elsewhere) setRouted({ slot: elsewhere, key: Date.now() })
   }, [add, addOther, never, setPeople, overrides, cast, othersTag])
-  // Undo: the last change of the brief, for a few seconds.
   const [undoFor, setUndoFor] = useState<object | null>(null)
   const [providerUndo, setProviderUndo] = useState<{ from: BooruProvider; to: BooruProvider } | null>(null)
   const [seenBrief, setSeenBrief] = useState(brief)
@@ -1094,8 +1024,7 @@ function BriefWorkspace({
   const [undoing, setUndoing] = useState(false)
   if (seenBrief !== brief) {
     setSeenBrief(brief)
-    // The correction's own change has its own notice; any other change retires it, and from
-    // then on the brief's undo and "The pack changed…" apply.
+    // The correction's own change has its own notice; any other change retires it.
     const next = correctionAfterBriefChange(correction, brief)
     const own = next.own
     if (next.correction !== correction) setCorrection(next.correction)
@@ -1103,7 +1032,7 @@ function BriefWorkspace({
     if (undoing) setUndoing(false)
     setProviderUndo(null)
   }
-  // Another site: one notice with Undo, which goes back to the site before (and opens no notice).
+  // Undoing a site change opens no notice of its own.
   const [seenProvider, setSeenProvider] = useState(provider)
   const [undoingProvider, setUndoingProvider] = useState(false)
   if (seenProvider !== provider) {
@@ -1113,20 +1042,15 @@ function BriefWorkspace({
     setUndoFor(null)
   }
   if (!open && providerUndo) setProviderUndo(null)
-  // Never and Style defaults: set on purpose from the row, never part of the brief's Undo; the
-  // notice that confirms a change has its own Undo, which puts the defaults back as they were.
+  // Never and Style defaults are not part of the brief's Undo: their notice has its own.
   const { setRowDefaults, removeRowDefault } = pack
   const [defaultsUndo, setDefaultsUndo] = useState<{ row: DefaultRow; before: string[]; message: string } | null>(null)
   if (!open && defaultsUndo) setDefaultsUndo(null)
-  useEffect(() => {
-    if (!defaultsUndo) return
-    const timer = setTimeout(() => setDefaultsUndo(null), UNDO_MS)
-    return () => clearTimeout(timer)
-  }, [defaultsUndo])
+  useClearAfterUndo(defaultsUndo, setDefaultsUndo)
   const rowDefaultsProps = useMemo(() => {
     const prefs = pack.preferences
     const make = (row: DefaultRow, label: string) => {
-      // By the bare tag: a default saved with its weight ("(masterpiece:1.2)") marks the chip "masterpiece".
+      // By the bare tag: a default saved as "(masterpiece:1.2)" marks the chip "masterpiece".
       const saved = new Set(rowDefaults(prefs, row).map(briefTagName))
       const tags = DEFAULT_ROWS[row].tagsOf(brief)
       return {
@@ -1150,11 +1074,7 @@ function BriefWorkspace({
     setRowDefaults(defaultsUndo.row, defaultsUndo.before)
     setDefaultsUndo(null)
   }, [defaultsUndo, setRowDefaults])
-  useEffect(() => {
-    if (!providerUndo) return
-    const timer = setTimeout(() => setProviderUndo(null), UNDO_MS)
-    return () => clearTimeout(timer)
-  }, [providerUndo])
+  useClearAfterUndo(providerUndo, setProviderUndo)
   const onUndoProvider = useCallback(() => {
     if (!providerUndo) return
     setUndoingProvider(true)
@@ -1166,20 +1086,15 @@ function BriefWorkspace({
     setUndoFor(null)
     setCorrection(null)
   }
-  useEffect(() => {
-    if (!undoFor) return
-    const timer = setTimeout(() => setUndoFor(null), UNDO_MS)
-    return () => clearTimeout(timer)
-  }, [undoFor])
+  useClearAfterUndo(undoFor, setUndoFor)
   const showUndo = undoFor === brief && !!pack.lastChange
   const onUndo = useCallback(() => {
     if (undo() !== null) setUndoing(true)
     setUndoFor(null)
   }, [undo])
 
-  // ── Corrections from the results ────────────────────────────────────────────────
-  // The tag menu changes the brief and the pack is remade at once with the same seed and
-  // scenes; Undo puts brief, prompts, locks and format back as they were.
+  // A correction from the results' tag menu remakes the pack at once with the same seed and
+  // scenes; Undo puts brief, prompts, locks and format back.
   const correctionIdRef = useRef(0)
   const { addLook, addExactly } = pack
   const correct = useCallback((kind: "always" | "never", raw: string) => {
@@ -1192,17 +1107,15 @@ function BriefWorkspace({
       next = addNever(brief, tag)
       apply = () => never(tag)
     } else if (route.kind === "composition") {
-      // A pairing or a focus is who is in the picture: People sets it.
       toast({ description: COMPOSITION_TEXT.setByPeople(showTag(tag)), duration: 5000 })
       return
     } else if (route.kind === "people") {
-      // A count says who is in the picture: it goes to People, as when typed.
       const people = peopleFromCountTags([tag], cast)
       if (!people) return
       next = setPeopleInBrief(brief, people)
       apply = () => setPeople(people)
     } else if (othersTag(tag)) {
-      // "dark-skinned male" next to girls is how the others look, as when typed.
+      // "dark-skinned male" next to girls is how the others look.
       next = addOtherInBrief(brief, tag)
       apply = () => addOther(tag)
     } else if (route.kind === "look" && (identity.castSize >= 2 || !!identity.turns)) {
@@ -1216,8 +1129,7 @@ function BriefWorkspace({
       next = addLookInBrief(brief, ownerTag, tag)
       apply = () => addLook(ownerTag, tag)
     } else {
-      // Like a tag typed in Also: one the taxonomy does not know goes to Style.
-      // Always on a garment or a place of a prompt asks for that tag: exact, not any form of it.
+      // As if typed in Also, but exact: Always on a prompt's garment asks for that tag, not any form of it.
       const role = typedRole(tag, "also", overrides)
       next = addTagExactly(brief, tag, overrides, role)
       apply = () => addExactly(tag, role)
@@ -1229,12 +1141,10 @@ function BriefWorkspace({
     })
     apply()
   }, [result, engine.busy, engine.sourceChanged, engine.poolPending, overrides, brief, engineBrief.who, cast, identity.castSize, identity.turns, identity.blocks, promptFormat, never, setPeople, addLook, addExactly, othersTag, addOther])
-  // Stable: `correct` follows the brief, the slots and the engine, which change with every page of
-  // posts, and the rows would all render again for it.
+  // Stable: `correct` changes with every page of posts, and the rows would all render again.
   const onAlways = useStableCallback((tag: string) => correct("always", tag))
   const onNever = useStableCallback((tag: string) => correct("never", tag))
-  // Runs once the brief has the change (the engine's arguments follow it). Every outcome
-  // closes the notice: done offers Undo; replaced, skipped or failed goes.
+  // Runs once the brief has the change. Done offers Undo; any other outcome closes the notice.
   const { recompose, restore } = engine
   const runningRef = useRef(0)
   useEffect(() => {
@@ -1267,7 +1177,6 @@ function BriefWorkspace({
     setFormat(correction.format)
     setCorrection(null)
   }, [correction, undo, restore, setFormat])
-  // A correction notice goes after a while, like the brief's.
   useEffect(() => {
     if (correction?.status !== "done") return
     const timer = setTimeout(() => setCorrection((cur) => (cur?.id === correction.id ? null : cur)), UNDO_MS)
@@ -1285,11 +1194,9 @@ function BriefWorkspace({
     if (done) setCorrection(null)
     return done
   })
-  // Generate is another operation: a correction's notice goes.
   const { generate } = engine
-  // Random characters: the first Generate uses the draw made when they were chosen; Generate again
-  // (or a draw too short for the prompts) draws others, keeping the locked rows' characters, and
-  // generates once the engine has them and their looks.
+  // Random characters: Generate again (or a draw too short) draws others, keeping the locked rows'
+  // characters, and generates once the engine has them and their looks.
   const castIndex = useCharacterIndex(drawsCast(brief))
   const [pendingDraw, setPendingDraw] = useState<string | null>(null)
   const { redrawCast } = pack
@@ -1306,8 +1213,7 @@ function BriefWorkspace({
         provider,
         keep,
       })
-      // A draw with nobody new (the source ran out of characters) would leave Who unnamed: keep the
-      // current draw and generate with it, so the button never waits for characters that won't come.
+      // A draw with nobody new would leave Who unnamed: generate with the current one instead.
       if (redrawUsable(drawn, keep)) {
         redrawCast(drawn)
         setPendingDraw(drawKey(drawn))
@@ -1317,11 +1223,10 @@ function BriefWorkspace({
     generate()
   }, [generate, castIndex, brief, count, result, provider, redrawCast])
   const drawing = pendingDraw !== null
-  // The new draw's characters are the engine's, with their looks and a pool: now it generates.
   const engineDraw = drawKey(identity.members.map((m) => ({ tag: m.character })))
   useEffect(() => {
     if (pendingDraw === null || engineDraw !== pendingDraw || !engine.looksReady || !engine.pool || engine.busy) return
-    // The engine has the draw (its state, worked out over renders): the wait ends and the run starts.
+    // The engine has the draw (worked out over renders): the wait ends and the run starts.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPendingDraw(null)
     generate()
@@ -1333,7 +1238,6 @@ function BriefWorkspace({
   const autoGender = randomCastGender("auto", brief)
   const randomCastControl = useMemo(() => ({ autoGender, onChange: setRandomCast }), [autoGender, setRandomCast])
 
-  // ── What the start brought ──────────────────────────────────────────────────────
   // The card's outfit and pose are offered, never copied: a request is a condition.
   const { addTags } = pack
   const has = useCallback((tag: string) => brief.requests.some((r) => r.tag === normalizeTagForPack(tag)), [brief.requests])
@@ -1350,14 +1254,14 @@ function BriefWorkspace({
     }
     return out
   }, [startNote, has, addTags])
-  // Said until the first change: what the start put in, and what it left out.
+  // Said until the first change.
   const startText = pack.canUndo ? null : startNoteText(startNote, engine.poolPending)
-  // The note on a pack that came back stays in view with the brief folded: it explains the prompts.
+  // A restored pack's note stays in view with the brief folded: it explains the prompts.
   const showStartText = !!startText && (showBrief || startNote.kind === "restored")
 
-  // ── Saved for the next visit ────────────────────────────────────────────────────
-  // The pack as it is now replaces the one saved before, a moment after each change (never while
-  // rendering); a change still waiting is written when the page goes or the pack is replaced.
+  // Saved a moment after each change; a change still waiting is written when the page goes or
+  // the pack is replaced.
+
   const pendingSave = useRef<(() => void) | null>(null)
   useEffect(() => {
     const write = () => {
@@ -1387,13 +1291,12 @@ function BriefWorkspace({
     }
   }, [])
 
-  // ── What the brief shows of each character ──────────────────────────────────────
   const characterInfo = useMemo(() => {
     const out: Record<string, CharacterInfo> = {}
     for (const c of brief.who) if (c.tag) out[c.tag] = { usualLook: engine.looks[c.tag]?.look ?? [], replacedLook: engine.replacedLook[c.tag] }
     return out
   }, [brief.who, engine.looks, engine.replacedLook])
-  // With several characters, the role the pack assumes for each one (the user corrects it in Who).
+  // With several characters, the role the pack assumes for each one.
   const assumedRoles = useMemo(() => {
     const out: Record<string, CastRole | null> = {}
     brief.who.forEach((c, i) => { if (c.tag) out[c.tag] = identity.members[i]?.role ?? null })
@@ -1417,14 +1320,12 @@ function BriefWorkspace({
           : { selected: engine.peopleSelected, onToggle: onTogglePeople, blocked: engine.peopleBlocked }),
       }
     : null
-  // ── Wearing and Where as conditions ─────────────────────────────────────────────
   // Every garment, and a place, is met with a different form per prompt unless made exact.
   const exactness = useMemo(() => {
     const out: Record<string, boolean> = {}
     for (const r of brief.requests) if (canBeCondition(r, overrides)) out[r.tag] = !!r.exact
     return out
   }, [brief.requests, overrides])
-  // The library's styles: offered in the Wearing field, chosen as chips.
   const { addStyle, removeStyle } = pack
   const chosenStyles = brief.outfitStyles ?? NO_IDS
   const styleOptions = useMemo<EntryOption[]>(
@@ -1452,7 +1353,7 @@ function BriefWorkspace({
   const unusedStyles = chosenStyles.filter((style) => !engine.allowedStyles.includes(style as OutfitStyle))
   const styleNote = unusedStyles.length > 0 ? STYLE_TEXT.unused(unusedStyles) : undefined
 
-  // Others shows once the make-up has someone besides the characters (the chosen one, or the one the scenes give).
+  // Others shows once the make-up has someone besides the characters.
   const composition = engine.people ?? brief.people
   const othersApply = composition ? composition.girls + composition.boys > identity.cast.girls + identity.cast.boys : null
   const othersRow = useMemo(() => ({ applies: othersApply }), [othersApply])
@@ -1460,15 +1361,12 @@ function BriefWorkspace({
     // Several make-ups: "with 2 boys or with 3 boys".
     const label = brief.people ? briefCompositions(brief).map((p) => companionsLabel(p, identity.cast)).join(" or ") : null
     const own = briefSummaryParts(brief, label, characterInfo)
-    // Random characters: said first, as a character's name would be.
     const parts = drawsCast(brief) ? [RANDOM_CAST_TEXT.open.toLowerCase(), ...own] : own
-    // The folded line says when only one part changes.
     const changes = CHANGES_OPTIONS.find((o) => o.value === brief.changes)
-    // And when each prompt has one of the characters.
     const withTurns = castTurns(brief) ? [...parts, CAST_MODE_TEXT.turns.toLowerCase()] : parts
     return axis && changes ? [...withTurns, changes.label.toLowerCase()] : withTurns
   }, [brief, identity.cast, characterInfo, axis])
-  // Each character's name as the card shows it, by brief tag (their own searches say it).
+  // Each character's name as the card shows it, by brief tag.
   const characterNames = useMemo(() => {
     const out: Record<string, string> = {}
     for (const c of engineBrief.who) if (c.tag) out[c.tag] = characterName(c.tag, characterInfo[c.tag])
@@ -1476,13 +1374,11 @@ function BriefWorkspace({
   }, [engineBrief.who, characterInfo])
 
   const { loadFailed: dataFailed, retryLoad } = engine
-  // Retries everything that failed, data and pages; each clears its error as it starts again.
   const retryAll = useCallback(() => {
     if (dataFailed) retryLoad()
     if (source?.failed) source.retry()
   }, [dataFailed, retryLoad, source])
 
-  // ── Help: examples for an empty brief, and tips shown once ──────────────────────
   const { changeTo } = pack
   const showExamples = showBrief && !result && briefAsksNothing(brief)
   const examples = useMemo<ExampleBrief[]>(
@@ -1495,8 +1391,7 @@ function BriefWorkspace({
     const label = ex.tags.length > 0 ? `Added ${ex.tags.map((t) => t.tag).join(", ")}` : "Changed what varies"
     changeTo(briefWithExample(brief, ex, overrides), label)
   }, [brief, overrides, changeTo])
-  // Scenes left out of a saved pack (or its one-part variants): the builder no longer lists the
-  // scenes to leave them out one by one, so the ones this pool has are offered back all at once.
+  // The builder no longer lists scenes to leave out one by one, so a saved pack's are offered back at once.
   const leftOutKey = leftOutPosts(brief).join(",")
   const poolScenes = engine.pool?.scenes
   const leftOutInPool = useMemo(() => {
@@ -1510,7 +1405,7 @@ function BriefWorkspace({
     changeTo({ ...rest, leftOut: [] }, BUILDER_TEXT.putBackDone(leftOutInPool))
   }, [brief, changeTo, leftOutInPool])
   const putBack = useMemo(() => (leftOutInPool > 0 ? { count: leftOutInPool, onPutBack: putBackScenes } : undefined), [leftOutInPool, putBackScenes])
-  // Each tip shows the first time it is useful, and never again (marked as seen when shown).
+  // Each tip shows the first time it is useful, and never again.
   const [tipsSeen] = useState<ReadonlySet<string>>(() => {
     try {
       return new Set(userPreferences.getPackTipsSeen())
@@ -1531,7 +1426,6 @@ function BriefWorkspace({
   }, [resultsTip])
   const closeTip = useCallback((id: string) => setTipsClosed((prev) => new Set(prev).add(id)), [])
 
-  // ── Generate ────────────────────────────────────────────────────────────────────
   const named = engineBrief.who.some((c) => c.tag)
   const blockedReason = !named
     ? BLOCKED.noCharacter
@@ -1547,10 +1441,6 @@ function BriefWorkspace({
           ? BLOCKED.noScenes
           : undefined
 
-  // On a wide window the brief and the prompts sit side by side from the start, each scrolling on
-  // its own: what changes in the brief shows on the fit line and the prompts at once. Generate is
-  // at the foot of the prompts' column. On a phone, tablet or narrow window: one column, the brief
-  // (or its line), the fit line, the prompts, and Generate at the panel's bottom edge.
   const hasPrompts = !!result && result.prompts.length > 0
   // Columns, before the first prompts: what the pack will make heads the prompts' column.
   const preview = columns && !hasPrompts
@@ -1574,7 +1464,7 @@ function BriefWorkspace({
 
       {preview && <PackPreview parts={summary} count={count} />}
 
-      {/* One live region for the fit line and the run: the lines themselves stay quiet. */}
+      {/* One live region for the fit line and the run. */}
       <p className="sr-only" role="status" aria-live="polite">
         {isGenerating ? BUILDER_TEXT.generatingSpoken : fitStates.map((st) => sentence(fitText(st).spoken)).join(" ")}
       </p>
@@ -1582,7 +1472,6 @@ function BriefWorkspace({
         <div className="space-y-1.5">
           {fitStates.map((state, i) => (
             <FitLine
-              // Several notes of one kind (one per tag) need their own key.
               key={`${state.kind}:${"tag" in state ? state.tag : i}`}
               lead={i === 0}
               announce={false}
@@ -1629,18 +1518,16 @@ function BriefWorkspace({
           onReroll={onReroll}
           onAlways={onAlways}
           onNever={onNever}
-          // Links go to the site the prompts came from; after a change of source, until Generate, none.
+          // After a change of source, no links until Generate.
           postProvider={engine.sourceChanged ? undefined : provider}
         />
       )}
     </div>
   )
 
-  // Generate stays in view whatever is scrolled: under the prompts in columns, at the panel's
-  // bottom edge (above the home indicator) in one column.
+  // Generate and the Undo notices stay in view whatever is scrolled.
   const footer = (
     <footer className="flex-shrink-0 border-t border-border/60 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-3">
-      {/* Notices with Undo sit with Generate: always in view, whatever the brief or the list shows. */}
       <div className="mb-3 empty:hidden">
         {correction?.status === "done" && correction.message ? (
           <UndoNotice message={correction.message} onUndo={undoCorrection} onDismiss={() => setCorrection(null)} />
@@ -1688,12 +1575,9 @@ function BriefWorkspace({
               {startText}
             </p>
           )}
-          {summaryLineShown(layout, folded) &&
-            (narrow ? (
-              <BriefSummary parts={summary} onExpand={toggleBriefNarrow} expanded={briefOpenNarrow} />
-            ) : (
-              <BriefSummary parts={summary} onExpand={expand} />
-            ))}
+          {summaryLineShown(layout, folded) && (
+            <BriefSummary parts={summary} onExpand={narrow ? toggleBriefNarrow : expand} expanded={narrow && briefOpenNarrow} />
+          )}
           {showBrief && (
             <PackBriefPanel
               brief={brief}
@@ -1754,7 +1638,7 @@ function BriefWorkspace({
   )
 }
 
-/** What scrolls `el` into view: its nearest ancestor that scrolls (a column, or the panel's body). */
+/** The nearest ancestor of `el` that scrolls. */
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {
   for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node)
@@ -1780,13 +1664,7 @@ function startNoteText(note: StartNote, poolPending: boolean): string | null {
   }
 }
 
-// ── Results ──────────────────────────────────────────────────────────────────────
-
-/**
- * Copies a pack's text without the gallery: no card is marked copied and no gallery state changes.
- * The rows and the toolbar say whether it was copied, a failure included (COPY_FAILED), so this
- * shows nothing of its own.
- */
+/** Copies without the gallery (no card is marked copied); the rows and the toolbar say how it went. */
 async function copyPackText(text: string, format: PromptFormat, provider: BooruProvider): Promise<boolean> {
   try {
     await copyText(text)
@@ -1803,9 +1681,6 @@ async function copyPackText(text: string, format: PromptFormat, provider: BooruP
   recordPromptCopy()
   return true
 }
-
-const warnTagsCopied = () => toast({ description: BUILDER_TEXT.convertFailed, variant: "destructive", duration: 3000 })
-const warnTagsSent = () => toast({ description: BUILDER_TEXT.convertFailedSend, variant: "destructive", duration: 3000 })
 
 function Results({
   containerRef,
@@ -1830,9 +1705,8 @@ function Results({
   /** Where focus goes after a pack is made. */
   containerRef?: RefObject<HTMLDivElement | null>
   prompts: PackPrompt[]
-  /** A run is going on, or the pack is from another source: re-roll and the tag menu wait. */
+  /** Re-roll and the tag menu wait. */
   busy: boolean
-  /** Said on those controls while they wait. */
   busyReason: string
   locked: readonly number[]
   /** Prompts asked for and not made. */
@@ -1841,7 +1715,6 @@ function Results({
   onToggleLock: (index: number) => void
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
   overrides: Record<string, string>
-  /** The pack's own format (never the gallery's) and its "every detail" length, read from the app. */
   format: PromptFormat
   fullDetail: boolean
   onFormatChange: (format: PromptFormat) => void
@@ -1856,32 +1729,8 @@ function Results({
   // Text on screen per row, so a copy matches what is shown.
   const shownRef = useRef(new Map<number, string>())
 
-  const bodyOf = useCallback(async (p: PackPrompt, shown?: string): Promise<{ text: string; failed: boolean }> => {
-    if (format === "tags") return { text: p.prompt, failed: false }
-    if (shown) return { text: shown, failed: false }
-    try {
-      return { text: (await convertPromptOnce(format, naturalSourceOf(p), overrides, fullDetail)).text, failed: false }
-    } catch {
-      return { text: p.prompt, failed: true }
-    }
-  }, [format, fullDetail, naturalSourceOf, overrides])
-
-  // "Add size as [WIDTHxHEIGHT]": the old builder's preference (pack-add-resolution), kept.
-  const [withSize, setWithSize] = useState(() => {
-    try {
-      return userPreferences.getPackAddResolution()
-    } catch {
-      return false
-    }
-  })
-  const changeWithSize = useCallback((next: boolean) => {
-    setWithSize(next)
-    try {
-      userPreferences.setPackAddResolution(next)
-    } catch {
-      // Storage unavailable: the choice lasts this session.
-    }
-  }, [])
+  const bodyOf = usePromptBody(format, fullDetail, naturalSourceOf, overrides)
+  const [withSize, changeWithSize] = usePackAddResolution()
   const sizeOption = useMemo(() => ({ value: withSize, onChange: changeWithSize }), [withSize, changeWithSize])
 
   // One live region for every row's copy.
@@ -1900,9 +1749,8 @@ function Results({
   // Stable for the rows: it follows the slots, which grow with every page of posts.
   const copyRow = useStableCallback(copyOne)
 
-  // The slots the rows convert with: those of the moment the prompts were made, renewed only when
-  // the prompts change or a slot of one of their tags does. Slots looked up for the pages that
-  // keep arriving are about other posts, and every row would be converted again for them.
+  // Renewed only when the prompts change or a slot of one of their tags does: slots looked up for
+  // later pages are about other posts, and every row would be converted again for them.
   const promptTags = useMemo(() => {
     const out = new Set<string>()
     for (const p of prompts) for (const raw of p.prompt.split(",")) {
@@ -1928,37 +1776,21 @@ function Results({
   }, [prompts, bodyOf, onCopy, format, withSize])
   const allCopyNote = [copyNote, unsizedCopied > 0 ? SIZE_TEXT.unsized(unsizedCopied) : null].filter(Boolean).join(" ") || undefined
 
-  // ComfyUI mode: each row sends what its Copy copies, in the pack's format, without the
-  // "[WIDTHxHEIGHT] " prefix; the suggested size goes as the exact image size (packSendRequest).
   const comfy = usePackComfySend()
   const { sendOne, sendAll: sendRows, dismiss: dismissSend } = comfy
-  const sendRowOf = useCallback((index: number, warn: () => void, copyInstead: () => void): PackSendRow | null => {
-    const p = prompts[index]
-    if (!p) return null
-    return {
-      key: index,
-      forPrompt: p.prompt,
-      build: async () => {
-        const body = await bodyOf(p, shownRef.current.get(index))
-        if (body.failed) warn()
-        return packSendRequest(p, body.text)
-      },
-      onCopyInstead: copyInstead,
-    }
-  }, [prompts, bodyOf])
+  const sendRowOf = useCallback(
+    (index: number, p: PackPrompt, warn: () => void, copyInstead: () => void) =>
+      packSendRow(index, p, () => bodyOf(p, shownRef.current.get(index)), warn, copyInstead),
+    [bodyOf]
+  )
   const sendRow = useStableCallback((index: number) => {
-    const row = sendRowOf(index, warnTagsSent, () => void copyOne(index))
-    if (row) sendOne(row)
+    const p = prompts[index]
+    if (p) sendOne(sendRowOf(index, p, warnTagsSent, () => void copyOne(index)))
   })
   const sendAll = useCallback(() => {
-    // One warning for the whole pack when the converter can't load.
-    let warned = false
-    const warnOnce = () => {
-      if (!warned) warnTagsSent()
-      warned = true
-    }
+    const warn = once(warnTagsSent)
     const copyInstead = () => void copyAll()
-    void sendRows(prompts.flatMap((_, i) => sendRowOf(i, warnOnce, copyInstead) ?? []))
+    void sendRows(prompts.map((p, i) => sendRowOf(i, p, warn, copyInstead)))
   }, [prompts, sendRowOf, sendRows, copyAll])
   const sendOption = useMemo(
     () => (comfy.enabled ? { state: comfy.all, onSendAll: sendAll } : undefined),
@@ -1992,7 +1824,7 @@ function Results({
       <div className="space-y-1.5">
         {prompts.map((p, i) => (
           <BriefResultRow
-            // By position: a row whose prompt changes is the same row (focus stays in it).
+            // By position: a row whose prompt changes keeps focus.
             key={`row-${i}`}
             index={i}
             prompt={p}
@@ -2023,48 +1855,24 @@ function Results({
 
 /** A result row in the chosen format: tags, or the prompt converted the way a gallery card is. */
 const BriefResultRow = memo(function BriefResultRow({
-  index,
   prompt,
   format,
   fullDetail,
   naturalSourceOf,
   overrides,
   shownRef,
-  locked,
-  busy,
-  busyReason,
-  onToggleLock,
-  onCopy,
-  onReroll,
-  onAlways,
-  onNever,
   postProvider,
-  onSend,
-  sendJob,
-  sending,
-  onDismissSend,
-}: {
+  ...row
+}: Pick<ResultRowProps, "index" | "locked" | "busy" | "busyReason" | "onToggleLock" | "onCopy" | "onReroll" | "onAlways" | "onNever" | "onSend" | "sendJob" | "sending" | "onDismissSend"> & {
   postProvider?: BooruProvider
-  onSend?: (index: number) => void
-  sendJob: ComfySent | null
-  sending: boolean
-  onDismissSend: (index: number) => void
-  locked: boolean
-  busy: boolean
-  busyReason: string
-  onToggleLock: (index: number) => void
-  index: number
   prompt: PackPrompt
   format: PromptFormat
   fullDetail: boolean
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
   overrides: Record<string, string>
   shownRef: RefObject<Map<number, string>>
-  onCopy: (index: number) => Promise<boolean>
-  onReroll: (index: number) => void
-  onAlways: (tag: string) => void
-  onNever: (tag: string) => void
 }) {
+  const { index } = row
   const source = useMemo(() => naturalSourceOf(prompt), [naturalSourceOf, prompt])
   const natural = useNaturalPrompt({ enabled: true, format, fullDetail, source, overrides })
   const text = natural.prompt?.text
@@ -2076,7 +1884,7 @@ const BriefResultRow = memo(function BriefResultRow({
   const tokens = useMemo(() => promptTokens(prompt), [prompt])
   return (
     <ResultRow
-      index={index}
+      {...row}
       character={prompt.character ? characterName(prompt.character) : undefined}
       tokens={tokens}
       text={text}
@@ -2088,19 +1896,7 @@ const BriefResultRow = memo(function BriefResultRow({
       width={prompt.width}
       height={prompt.height}
       pending={format !== "tags" && natural.status === "loading"}
-      locked={locked}
-      busy={busy}
-      busyReason={busyReason}
       announce={false}
-      onToggleLock={onToggleLock}
-      onCopy={onCopy}
-      onReroll={onReroll}
-      onAlways={onAlways}
-      onNever={onNever}
-      onSend={onSend}
-      sendJob={sendJob}
-      sending={sending}
-      onDismissSend={onDismissSend}
     />
   )
 })

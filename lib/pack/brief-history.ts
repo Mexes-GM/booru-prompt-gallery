@@ -1,8 +1,4 @@
-/**
- * Undo history for the brief. Pure: every function returns a new history and leaves
- * the one it received untouched. A change is applied at once and can be taken back;
- * the history keeps the brief as it was before each change, with the change's label.
- */
+/** Undo history for the brief. Pure: every function returns a new history. Each past entry is the brief as it was before a change, with the change's label. */
 import { addCharacter, briefTagName, emptyBrief, briefTags, readBriefTag, weightedTag, type PackBrief } from './brief'
 import { normalizeTagForPack } from './pack-generator'
 import type { PackPreferences } from '../storage'
@@ -40,22 +36,17 @@ export function commit(history: BriefHistory, next: PackBrief, label: string): B
   return { present: next, past: past.length > HISTORY_LIMIT ? past.slice(past.length - HISTORY_LIMIT) : past }
 }
 
-/** Reverts the last change and says which one it was; without a past, returns the same history and null. */
 export function undo(history: BriefHistory): { history: BriefHistory; undone: string | null } {
   const last = history.past[history.past.length - 1]
   if (!last) return { history, undone: null }
   return { history: { present: last.brief, past: history.past.slice(0, -1) }, undone: last.label }
 }
 
-/** The label of the change that undo would revert. */
 export function lastChange(history: BriefHistory): string | null {
   return history.past[history.past.length - 1]?.label ?? null
 }
 
-/**
- * Starts the "never" list of a new pack with the user's defaults, except for tags the
- * brief itself asks for (a pasted prompt that carries one of them wins over the default).
- */
+/** Starts a new pack's "never" list with the user's defaults, except tags the brief itself asks for (a pasted prompt carrying one wins). */
 export function seedNever(brief: PackBrief, defaults: readonly string[]): PackBrief {
   const asked = new Set(briefTags(brief).map(normalizeTagForPack))
   // What the start already keeps out (a search's "-tag") stays, before the defaults.
@@ -71,21 +62,12 @@ export function seedNever(brief: PackBrief, defaults: readonly string[]): PackBr
   return { ...brief, never }
 }
 
-/**
- * The brief of a pack started from character names. The names enter as characters as
- * they are (nothing here asks the taxonomy, which may not know them yet): normalized,
- * without repeats, up to the cast limit. With no usable name, the unnamed character stays.
- */
+/** The brief of a pack started from character names, as they are (the taxonomy may not know them yet): normalized, deduped, up to the cast limit. With no usable name, the unnamed character stays. */
 export function briefFromCharacters(names: readonly string[]): PackBrief {
   return names.reduce(addCharacter, emptyBrief())
 }
 
-// ── Rows with defaults ───────────────────────────────────────────────────────
-
-/**
- * The rows of the brief a user can give defaults: what every new pack starts with. Adding a row is
- * declaring it here (its preference and its tags in a brief).
- */
+/** Brief rows a user can give defaults: what every new pack starts with. Adding a row is declaring it here. */
 export const DEFAULT_ROWS = {
   never: { key: 'neverDefaults', tagsOf: (brief: PackBrief) => brief.never },
   // With the weight the brief gives each tag, as it was typed: a new pack starts with it.
@@ -93,21 +75,17 @@ export const DEFAULT_ROWS = {
 } as const satisfies Record<string, { key: keyof PackPreferences; tagsOf: (brief: PackBrief) => readonly string[] }>
 export type DefaultRow = keyof typeof DEFAULT_ROWS
 
-/** A row's defaults in the preferences ([] when none). */
 export const rowDefaults = (prefs: PackPreferences, row: DefaultRow): string[] => [...(prefs[DEFAULT_ROWS[row].key] ?? [])]
 
-/** The preferences with a row's defaults set to `tags` (sanitizePackPreferences cleans them). */
 export function withRowDefaults(prefs: PackPreferences, row: DefaultRow, tags: readonly string[]): PackPreferences {
   return { ...prefs, [DEFAULT_ROWS[row].key]: [...tags] }
 }
 
-/** The preferences without `tag` in a row's defaults. */
 export function withoutRowDefault(prefs: PackPreferences, row: DefaultRow, tag: string): PackPreferences {
   const name = briefTagName(tag)
   return withRowDefaults(prefs, row, rowDefaults(prefs, row).filter((t) => briefTagName(t) !== name))
 }
 
-/** True when a row of the brief holds exactly the row's defaults (same tags, any order). */
 export function rowMatchesDefaults(brief: PackBrief, prefs: PackPreferences, row: DefaultRow): boolean {
   // The tag and its weight: "(masterpiece:1.2)" is not the same default as "masterpiece".
   const one = (tag: string) => {
@@ -118,10 +96,7 @@ export function rowMatchesDefaults(brief: PackBrief, prefs: PackPreferences, row
   return key(DEFAULT_ROWS[row].tagsOf(brief)) === key(rowDefaults(prefs, row))
 }
 
-/**
- * Starts the Style row of a new pack with the user's defaults, as typed, after what the start
- * brought; a default the start already has, or keeps out (Never), is not added: the start wins.
- */
+/** Starts the Style row with the user's defaults, as typed, after what the start brought; defaults the start already has or keeps out (Never) are skipped: the start wins. */
 export function seedStyle(brief: PackBrief, defaults: readonly string[]): PackBrief {
   const asked = new Set([...briefTags(brief), ...brief.never].map(normalizeTagForPack))
   const literal = [...brief.literal]
@@ -139,7 +114,6 @@ export function seedStyle(brief: PackBrief, defaults: readonly string[]): PackBr
   return Object.keys(weights).length > 0 ? { ...brief, literal, weights } : { ...brief, literal }
 }
 
-/** A new pack's brief with every row's defaults: Never, then Style. */
 export function seedDefaults(brief: PackBrief, prefs: PackPreferences): PackBrief {
   return seedStyle(seedNever(brief, prefs.neverDefaults), prefs.styleDefaults ?? [])
 }

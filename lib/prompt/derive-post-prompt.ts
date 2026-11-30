@@ -1,11 +1,6 @@
 /**
- * Pure (no React/hooks) derivation of a card's final displayed prompt.
- *
- * Extracted from hooks/use-card-prompt.ts (`baseContent`/`displayContent` +
- * Smart Tag Exclusion pipeline) so it can be called imperatively in a batch
- * loop — e.g. Bulk Send's "Real posts" mode, which needs to derive one clean
- * prompt per post outside of React's render cycle. `useCardPrompt` calls this
- * same function internally so both call sites can never drift apart.
+ * Pure derivation of a card's final displayed prompt, shared by `useCardPrompt` and batch
+ * callers (Bulk Send, Pack Mode) so they can never drift apart.
  */
 import {
   type BooruPost,
@@ -35,17 +30,9 @@ import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 export interface DerivePostPromptOptions {
   excludeInput: string
   addInput: string
-  /**
-   * Search query entered in the search bar (e.g. "spirit blossom syndra, 1girl, solo").
-   * Any searched prompt tag that is not present in the post's cleaned prompt will
-   * automatically be appended after the user's "Tags to add" (addInput), UNLESS
-   * autoAppendSearchTags is explicitly set to false.
-   */
+  /** The search query; searched tags missing from the prompt are appended after `addInput`. */
   searchTags?: string
-  /**
-   * Whether search-tag auto-append (see `searchTags` above) is active. Defaults
-   * to true. Exposed as a switch in the options panel.
-   */
+  /** Defaults to true. */
   autoAppendSearchTags?: boolean
   findInput?: string
   replaceInput?: string
@@ -71,11 +58,9 @@ export interface DerivePostPromptOptions {
   globalWeights?: Record<string, number>
   isGlobalWeightsEnabled?: boolean
   /**
-   * Tags the post's image shows but the post isn't tagged with (underscore
-   * names, from the added-tags dataset, see lib/added-tags.ts). They join the
-   * post's general tags before cleaning, so exclusions, Find & Replace,
-   * merging and background/outfit options treat them like any other tag.
-   * Ignored on hand-written AI prompts.
+   * Tags the image shows but the post lacks (underscore names, lib/added-tags.ts). They join
+   * the general tags before cleaning, so every option treats them like any other tag. Ignored
+   * on hand-written AI prompts.
    */
   datasetTags?: readonly string[]
 }
@@ -85,9 +70,9 @@ export interface DerivePostPromptResult {
   outfitTags: string[] | null
   /** That outfit in sentences, for the natural-language formats; null without one or once its tags are excluded. */
   outfitDescription: string | null
-  /** Final prompt string (post cleanPrompt + Smart Tag Exclusion + global weights). */
+  /** Final prompt (cleanPrompt + Smart Tag Exclusion + global weights). */
   displayContent: string
-  /** Same pipeline but without the "added tags" (addInput) — used for classification/copy. */
+  /** The same without the added tags. */
   pureDisplayContent: string
   /** displayContent before global weights are applied. */
   baseContent: string
@@ -98,17 +83,15 @@ export interface DerivePostPromptResult {
   appendedTags: AppliedTagAppend[]
   hasAppends: boolean
   conflictingTags: { tag: string; reason: string }[]
-  /** The dataset tags that made it into the final prompt, as they appear there (normalized, spaces). */
+  /** The dataset tags that made it into the final prompt (normalized, spaces). */
   datasetAddedTags: string[]
 }
 
 /**
- * The dataset tags worth adding to a post: not already on it, not excluded,
- * not typed by the user, and (with Smart Tag Exclusion) not contradicting the
- * post or the user's added tags. Returned as underscore names, the raw
- * tag_string format they're appended in.
+ * Dataset tags not on the post, not excluded, not typed by the user and (with Smart Tag
+ * Exclusion) not contradicting them, as underscore names.
  */
-export function selectDatasetTags(
+function selectDatasetTags(
   post: Pick<BooruPost, "tag_string" | "rating">,
   datasetTags: readonly string[] | undefined,
   { exclude, userTags, smartTagExclusion, experimental }: { exclude: Set<string>; userTags: string[]; smartTagExclusion: boolean; experimental: boolean },
@@ -133,21 +116,10 @@ export function selectDatasetTags(
 function buildWordReplacements(findInput: string, replaceInput: string): WordReplacementRule[] {
   const finds = splitCommaSeparatedTags(findInput)
   const replaces = splitCommaSeparatedTags(replaceInput)
-  const pairCount = Math.min(finds.length, replaces.length)
-  const rules: WordReplacementRule[] = []
-  for (let i = 0; i < pairCount; i++) {
-    rules.push({ find: finds[i], replace: replaces[i] })
-  }
-  return rules
+  return finds.slice(0, Math.min(finds.length, replaces.length)).map((find, i) => ({ find, replace: replaces[i] }))
 }
 
-/**
- * Extracts prompt-relevant tags from a search query string:
- * - Splits by comma
- * - Filters out negative tags (-tag), booru operators/metatags with colons (rating:, order:, score:, etc.)
- * - Filters out general meta tags (highres, absurdres, commentary, etc.)
- * - Normalizes tags and removes duplicates
- */
+/** A search query's prompt tags: no negated tags, metatags ("rating:general") or meta tags; normalized, unique. */
 export function extractSearchPromptTags(searchTags?: string): string[] {
   if (!searchTags || !searchTags.trim()) return []
   const raw = splitCommaSeparatedTags(searchTags)
@@ -156,16 +128,10 @@ export function extractSearchPromptTags(searchTags?: string): string[] {
 
   for (const tag of raw) {
     const trimmed = tag.trim()
-    if (!trimmed) continue
-    // Exclude negative tags (e.g. "-video", "-monochrome")
-    if (trimmed.startsWith("-")) continue
-    // Exclude booru metatags / search operators (e.g. "rating:general", "order:popular", "score:>=10", "tagcount:>=20", "has:prompt", "is:sfw")
-    if (trimmed.includes(":")) continue
+    if (!trimmed || trimmed.startsWith("-") || trimmed.includes(":")) continue
 
     const normalized = normalize(trimmed.replace(/\\/g, ""))
-    if (!normalized) continue
-    // Exclude general meta tags like "highres", "absurdres", "commentary", etc.
-    if (META_TAGS_SET.has(normalized)) continue
+    if (!normalized || META_TAGS_SET.has(normalized)) continue
 
     if (!seen.has(normalized)) {
       seen.add(normalized)
@@ -176,12 +142,7 @@ export function extractSearchPromptTags(searchTags?: string): string[] {
   return result
 }
 
-/**
- * Derive the final, cleaned prompt for a single post, applying the exact same
- * pipeline as a card in the gallery: cleanPrompt -> Smart Tag Exclusion (added
- * tags vs. base) -> cleanPrompt again with the conflict-resolved added tags ->
- * optional global weights.
- */
+/** cleanPrompt -> Smart Tag Exclusion (added tags vs. base) -> cleanPrompt with the resolved added tags -> global weights. */
 export function derivePostPrompt(
   post: BooruPost,
   options: DerivePostPromptOptions
@@ -224,15 +185,7 @@ export function derivePostPrompt(
   if (aiPrompt && removeLoRaTags) aiPrompt = removeLoRaTagsUtil(aiPrompt)
   if (aiPrompt && removeQualityTags) aiPrompt = removeQualityTagsUtil(aiPrompt)
 
-  // Include Characters, Smart Tag Combination, Smart Tag Exclusion and
-  // Prepend Artist are hidden from the UI on Aibooru posts (which show
-  // Remove LoRa/Quality Tags instead — see prompt-generation-options-panel.tsx's
-  // `booruProvider !== 'aibooru'` branch). Before this gate they were still
-  // silently applied using whatever value was last persisted, so a user could
-  // have 4 active options invisibly reshaping their prompt with no way to see
-  // or turn them off. Gating here — the single pipeline
-  // every card/Bulk Send/Pack Mode call goes through — makes the applied
-  // behavior always match what the UI actually shows, regardless of call site.
+  // These options are hidden on Aibooru posts, so they must not apply there either.
   const effectiveIncludeCharacters = isAiPost ? false : includeCharacters
   const effectiveOptimizeTags = isAiPost ? false : optimizeTags
   const effectiveSmartTagExclusion = isAiPost ? false : smartTagExclusion
@@ -241,7 +194,6 @@ export function derivePostPrompt(
 
   const normTag = (t: string) => normalize(t.replace(/\\/g, ""))
   const excludeListSet = new Set(excludeList.map(normTag).filter(Boolean))
-  // Dataset tags join the post's own general tags, so every cleaning rule below applies to them.
   const datasetExtra = isAiPost ? [] : selectDatasetTags(post, datasetTags, {
     exclude: excludeListSet,
     userTags: [...addList, ...searchPromptTags].map(normTag).filter(Boolean),
@@ -251,8 +203,7 @@ export function derivePostPrompt(
   const tagString = datasetExtra.length > 0 ? `${post.tag_string} ${datasetExtra.join(" ")}` : post.tag_string
   const datasetSet = new Set(datasetExtra.map((t) => normalize(t)))
 
-  // sharedCleaned: base pipeline with 'keep' background, no added tags — used
-  // to resolve conflicts against the tags the user wants to add.
+  // Base pipeline with the background kept and no added tags, to resolve conflicts against.
   const sharedOpts = {
     includeCharacters: effectiveIncludeCharacters, includeCopyrights: false, optimizeTags: effectiveOptimizeTags,
     exclude: excludeList, addedTags: [] as string[], tagOverrides,
@@ -266,13 +217,8 @@ export function derivePostPrompt(
     ? cleanPrompt(aiPrompt, "", "", "", sharedOpts)
     : cleanPrompt(tagString, post.tag_string_artist, post.tag_string_character, post.tag_string_copyright, sharedOpts)
 
-  // Scene context for Detailed Random, derived ONCE here and shared by both
-  // pipelines below. sharedCleaned is the right source: it still carries the
-  // post's original scenery (background mode is 'keep' for it) and is already
-  // normalized, meta-filtered and word-replaced. Deriving it separately inside
-  // each pipeline would read slightly different tag lists — the display path
-  // runs on cleanPrompt's internal classified tags, the pure path on this
-  // string — and the two could then pick DIFFERENT backgrounds for one card.
+  // Derived once from sharedCleaned (which keeps the original scenery) so both pipelines
+  // below pick the same background.
   const backgroundContext = backgroundMode === "detailed_random"
     ? deriveBackgroundContext({
         tags: sharedCleaned ? sharedCleaned.split(",").map((t) => t.trim()).filter(Boolean) : [],
@@ -280,8 +226,7 @@ export function derivePostPrompt(
       })
     : undefined
 
-  // Random outfit, picked ONCE here for the same reason as backgroundContext.
-  // Hand-written AI prompts are left as written.
+  // Picked once for the same reason; hand-written AI prompts are left as written.
   const picked = aiPrompt || !sharedCleaned
     ? null
     : pickOutfit(sharedCleaned.split(",").map((t) => t.trim()).filter(Boolean), outfitSettings, post.id)
@@ -302,23 +247,15 @@ export function derivePostPrompt(
 
   const pureContent = applyBackground(sharedCleaned)
 
-  // Verify which searched tags are missing from the prompt, and append them
-  // after the user's manual "Tags to add" (addInput).
-  const pureContentTags = pureContent
-    ? pureContent.split(",").map((t) => normalize(t.replace(/\\/g, ""))).filter(Boolean)
-    : []
-  const pureContentSet = new Set(pureContentTags)
-  const addListSet = new Set(addList.map((t) => normalize(t.replace(/\\/g, ""))).filter(Boolean))
+  // Searched tags missing from the prompt go after the user's added tags.
+  const pureContentSet = new Set(pureContent ? pureContent.split(",").map(normTag).filter(Boolean) : [])
+  const addListSet = new Set(addList.map(normTag).filter(Boolean))
 
   const missingSearchTags: string[] = []
   for (const searchedTag of searchPromptTags) {
-    const norm = normalize(searchedTag.replace(/\\/g, ""))
-    if (!norm) continue
-    if (excludeListSet.has(norm)) continue
-    if (addListSet.has(norm)) continue
-    if (pureContentSet.has(norm)) continue
-    // The outfit replaced the clothes the search asked for; adding them back
-    // would dress the character twice.
+    const norm = normTag(searchedTag)
+    if (!norm || excludeListSet.has(norm) || addListSet.has(norm) || pureContentSet.has(norm)) continue
+    // The outfit replaced the clothes the search asked for.
     if (outfit && classifyTag(norm, tagOverrides) === "clothing") continue
     missingSearchTags.push(searchedTag)
   }

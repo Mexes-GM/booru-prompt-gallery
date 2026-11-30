@@ -1,8 +1,6 @@
 /**
- * From a brief to a pack: what the scenes engine receives (who the characters are,
- * what no prompt may have, the whole ScenePackArgs) and what the interface says about
- * it (the fit line before and after generating, the People line). The React side is
- * hooks/use-pack-brief-scenes.ts; this module is pure.
+ * From a brief to a pack: the engine's arguments (characters, Never, ScenePackArgs) and what the interface says
+ * about it (fit line, People line). Pure; the React side is hooks/use-pack-brief-scenes.ts.
  */
 import { lookYieldingTo, splitSignature } from './character-identity'
 import { normalizeTagForPack, type PackPrompt } from './pack-generator'
@@ -41,7 +39,6 @@ import {
 
 // ── The characters' looks ─────────────────────────────────────────────────────
 
-/** Where a character's usual look was read from. */
 export type LookSource = 'solo' | 'pool' | 'profile' | 'loading' | 'none'
 
 export interface ResolvedLook {
@@ -52,11 +49,8 @@ export interface ResolvedLook {
   source: LookSource
 }
 
-export interface LookInputs {
-  /**
-   * Read from the character's own solo posts (useCharacterLooks). `aloneShare`: of the
-   * posts tagged "solo" that name only them, the share read as them alone (postsAloneShare).
-   */
+interface LookInputs {
+  /** Read from the character's own solo posts (useCharacterLooks). `aloneShare`: of the posts tagged "solo" that name only them, the share read as them alone. */
   solo?: { status: 'loading' | 'ready' | 'none'; look: string[] | null; subject: string[]; aloneShare?: number | null } | null
   /** typicalLook over the pack's own posts, when the pool shows only the character alone (SourcePlan.baseLookFromPool). */
   pool?: { look: string[]; subject: string[] } | null
@@ -67,20 +61,14 @@ export interface LookInputs {
 }
 
 /**
- * Least share of the posts their site tags "solo" (and that name only the character)
- * that the solo look must be read from (postsAloneShare). Those posts are the
- * character alone by the site's own word; when the reading of who is in each picture
- * sets most of them aside, it is misreading the site's people tags, and the few posts
- * left say little about the character. Half: the look then speaks for most of the
- * posts that show them alone.
+ * Least share of the site's "solo" posts (naming only the character) the solo look must be read from (postsAloneShare).
+ * Below it the reading of who is in each picture is misreading the site's people tags, and the few posts left say little.
  */
 export const MIN_SOLO_LOOK_SHARE = 0.5
 
 /**
- * The look a character is drawn with, as the old builder chose it: their solo posts
- * (when the look speaks for most of them, MIN_SOLO_LOOK_SHARE), else the pack's own
- * posts of them, else their trait profile (in a cast, only once their solo posts
- * turned out too few), else nothing but the name.
+ * The look a character is drawn with: solo posts (if they speak for most, MIN_SOLO_LOOK_SHARE), else the pack's own posts of
+ * them, else their trait profile (in a cast, only once solo posts proved too few), else the name alone.
  */
 export function resolveLook({ solo, pool, profile = [], inCast = false }: LookInputs): ResolvedLook {
   const representative = solo?.aloneShare == null || solo.aloneShare >= MIN_SOLO_LOOK_SHARE
@@ -93,8 +81,7 @@ export function resolveLook({ solo, pool, profile = [], inCast = false }: LookIn
 
 // ── Identity ──────────────────────────────────────────────────────────────────
 
-export interface BriefMember {
-  /** The character tag; '' for the unnamed character. */
+interface BriefMember {
   character: string
   /** Name, subject, look and signature accessories: what castChips reads. */
   candidates: string[]
@@ -102,9 +89,8 @@ export interface BriefMember {
   lookSource: LookSource
 }
 
-export interface BriefIdentityInput {
+interface BriefIdentityInput {
   brief: PackBrief
-  /** Keyed by the brief's character tag. */
   looks: Readonly<Record<string, ResolvedLook>>
   /** Roles a trait profile gives (roleFromProfile), keyed by character tag. */
   profileRoles?: Readonly<Record<string, CastRole | null | undefined>>
@@ -112,7 +98,7 @@ export interface BriefIdentityInput {
   overrides: Record<string, string>
 }
 
-export interface BriefIdentity {
+interface BriefIdentity {
   members: BriefMember[]
   /** One per member, from castChips. */
   blocks: CastChipsBlock[]
@@ -120,17 +106,14 @@ export interface BriefIdentity {
   identity: string[]
   /** Removed traits and the Never row (ScenePackArgs.never). */
   never: string[]
-  /** The first character's gender. */
   subject: 'girl' | 'boy'
-  /** The people the characters themselves are. */
   cast: PackPeople
   castSize: number
   /** Characters of a cast whose role nobody knows yet: the brief asks. */
   missingRoles: string[]
   /**
-   * One per prompt in turn (castTurns): each named character's identity as a pack of only them has
-   * it, in brief order. The fields above then are the first character's as a pack of one (subject,
-   * cast, castSize 1, identity), while `members`, `blocks` and `never` still cover everyone.
+   * One per prompt in turn (castTurns): each named character's identity as a pack of only them has it. The fields above are
+   * then the first character's as a pack of one, while `members`, `blocks` and `never` still cover everyone.
    */
   turns?: BriefIdentity[]
 }
@@ -139,16 +122,13 @@ const unique = (tags: readonly string[]) => Array.from(new Set(tags.filter(Boole
 const NO_LOOK: ResolvedLook = { look: [], subject: [], source: 'none' }
 
 /**
- * Who the pack's characters are for the engine, the way usePackMode and usePackScenes
- * build it for a character chosen by name: name, subject and look, with signature
- * accessories after; every permanent trait pinned, picture state left to the scene.
- * `addedLook` adds traits (and, like "Always add" did, a typed trait of a kind replaces
- * the character's own); `removedLook` takes one out and keeps it out of every prompt.
+ * Who the pack's characters are for the engine: name, subject and look, with signature accessories after; every permanent trait
+ * pinned, picture state left to the scene. `addedLook` adds traits (a typed trait of a kind replaces the character's own);
+ * `removedLook` takes one out of every prompt.
  */
 export function briefIdentity(input: BriefIdentityInput): BriefIdentity {
   const together = identityOf(input)
   if (!castTurns(input.brief)) return together
-  // One per prompt: each character as a pack of only them, through the same path.
   const turns = turnBriefs(input.brief).map((brief) => identityOf({ ...input, brief }))
   const lead = turns[0]
   return { ...together, identity: lead.identity, subject: lead.subject, cast: lead.cast, castSize: 1, missingRoles: [], turns }
@@ -201,12 +181,7 @@ function identityOf({ brief, looks, profileRoles = {}, permanence, overrides }: 
 
 // ── Clothes ───────────────────────────────────────────────────────────────────
 
-/**
- * The tags of a character's look the garments in Wearing replace: what the character
- * wears ("earrings", "fingerless gloves"), not what they are (hair, body) or their
- * signature accessories ("glasses"). The engine leaves these out of every prompt while
- * Wearing has something (isWornByCharacter); empty while Wearing is empty.
- */
+/** Tags of a character's look the garments in Wearing replace: what they wear, not what they are (hair, body) or signature accessories. Empty while Wearing is empty. */
 export function lookReplacedByWearing(
   brief: PackBrief,
   look: readonly string[],
@@ -217,11 +192,7 @@ export function lookReplacedByWearing(
   return look.filter((tag) => isWornByCharacter(tag, overrides, permanence))
 }
 
-/**
- * Where the clothes come from while Wearing is empty (the brief's outfit menu). 'library' is no
- * longer offered (the library is chosen in Wearing, by style); a pack saved with it reads as 'scene'
- * (menuOutfit).
- */
+/** Where the clothes come from while Wearing is empty (the brief's outfit menu). 'library' is no longer offered; a pack saved with it reads as 'scene' (menuOutfit). */
 export type BriefOutfit =
   | { kind: 'scene' }
   | { kind: 'usual' }
@@ -232,11 +203,7 @@ export type BriefOutfit =
 export const menuOutfit = (outfit: BriefOutfit | null | undefined): Exclude<BriefOutfit, { kind: 'library' }> =>
   !outfit || outfit.kind === 'library' ? { kind: 'scene' } : outfit
 
-/**
- * What a new pack's characters wear while Wearing is empty: their usual outfit, the one they are
- * known by. Without a named character, or one whose outfit isn't known, the engine takes each
- * scene's own (outfitSetting), and the menu says so (shownOutfit).
- */
+/** What a new pack's characters wear while Wearing is empty: their usual outfit. Without a named character or a known outfit the engine takes each scene's own (outfitSetting). */
 export const NEW_PACK_OUTFIT: BriefOutfit = { kind: 'usual' }
 
 /** The outfit choice as the menu shows it: the usual outfit reads as each scene's when there is none to take. */
@@ -252,16 +219,11 @@ export function packOutfitStyles(rating: PackRatingMode): OutfitStyle[] {
   return OUTFIT_STYLES.filter((style) => rating !== 'sfw' || !ADULT_OUTFIT_STYLES.includes(style))
 }
 
-/**
- * How much of each library outfit the pack puts in a prompt: the brief's choice (main pieces by
- * default) when it asks for library styles. Without styles the library only lends the garments
- * Wearing asks for, so its outfits stay whole.
- */
+/** How much of each library outfit goes in a prompt: the brief's choice (main pieces by default) with library styles; otherwise outfits stay whole, since the library only lends the garments Wearing asks for. */
 export function packOutfitDetail(brief: Pick<PackBrief, 'outfitStyles' | 'outfitDetail'>): OutfitDetail {
   return brief.outfitStyles?.length ? brief.outfitDetail ?? 'simple' : 'full'
 }
 
-/** The library's outfits of `styles` at `detail`, as the engine takes them (ScenePackArgs.outfitLibrary). */
 export function packLibraryOutfits(library: readonly Outfit[], styles: readonly OutfitStyle[], detail: OutfitDetail): LibraryOutfit[] {
   const allowed = new Set(styles)
   return library
@@ -269,7 +231,6 @@ export function packLibraryOutfits(library: readonly Outfit[], styles: readonly 
     .map((o) => ({ outfitId: o.id, tags: outfitTags(o, detail).map(normalizeTagForPack), style: o.style }))
 }
 
-/** The engine's clothing option for an outfit choice, and what it needs to apply. */
 export function outfitSetting(
   outfit: BriefOutfit,
   wearingAsked: boolean,
@@ -286,37 +247,20 @@ export function outfitSetting(
 
 // ── The engine's arguments ────────────────────────────────────────────────────
 
-export interface BriefPackEnv {
-  overrides: Record<string, string>
+type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases'> & {
   permanence: (tag: string) => Permanence
-  count: number
-  seed: number
-  /** The composition the pack uses (defaultComposition / castComposition). */
   people: PackPeople | null
-  /** Posts the source found as the character's own. */
-  preferredPosts?: readonly number[]
   outfit: BriefOutfit
   /** For 'usual' and 'official': each character's outfit tags, keyed by character tag (normalized). */
   characterOutfits?: ReadonlyMap<string, readonly string[]>
-  /** For 'library': the outfits drawn for this pack. */
-  library?: readonly LibraryOutfit[]
-  clean: ScenePackArgs['clean']
-  resolution?: ScenePackArgs['resolution']
   /** One-part pack: the scene that repeats when the brief doesn't choose one (the one a pack was made with). */
   baseScene?: number
-  /**
-   * Wearing and Where met as conditions (briefConditions) and the library styles asked for. Missing:
-   * every request exact, as before.
-   */
+  /** Wearing and Where met as conditions (briefConditions) and the library styles asked for. Missing: every request exact. */
   conditions?: readonly string[]
   outfitStyles?: readonly string[]
   /** Posts that only lend clothes or a place (the donor searches'); they must be in the pool. */
   donorPosts?: readonly number[]
-  /** The library outfits allowed at the pack's rating, for the conditions and the styles. */
-  outfitLibrary?: readonly LibraryOutfit[]
-  /** Other names of each condition (auto_suggest_tags.aliases). */
-  conditionAliases?: Readonly<Record<string, readonly string[]>>
-  /** The make-ups the pack mixes (ScenePackArgs.compositions), only those with room for the characters; one or none: `people`. */
+  /** The make-ups the pack mixes, only those with room for the characters; one or none: `people`. */
   compositions?: readonly PackPeople[]
 }
 
@@ -416,10 +360,7 @@ export type FitNote =
   | { kind: 'paused'; nothingNew?: boolean }
   /** A page waits for the site's pace limit and goes by itself. */
   | { kind: 'waiting' }
-  /**
-   * Wearing or Where met as conditions: `variants` different forms across `prompts` prompts.
-   * `what` names the tags ("bikini and thighhighs"), or the library styles ("swimwear").
-   */
+  /** Wearing or Where met as conditions: `variants` different forms across `prompts` prompts; `what` names the tags or library styles. */
   | { kind: 'variety'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; prompts: number }
   /** In `prompts` prompts no form of the condition was found: the tags went in as typed (`partial`: some of them). */
   | { kind: 'as-written'; role: 'wearing' | 'where'; what: string; prompts: number; partial: boolean; styles?: boolean }
@@ -427,9 +368,7 @@ export type FitNote =
   | { kind: 'condition-supply'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; asked: number }
   /** One-part pack: how many values of the part go with the scene that repeats. */
   | { kind: 'axis-fit'; axis: OneAxis; variations: number }
-  /** One-part pack: the variants are being worked out. */
   | { kind: 'finding-variants'; axis: OneAxis }
-  /** The People option chosen has no room for every character. */
   | { kind: 'people-short-of-cast' }
   /** The page the user asked for brought no new scene; `exhausted`: the source has nothing more. */
   | { kind: 'no-new'; exhausted: boolean }
@@ -443,13 +382,12 @@ export type FitNote =
       offerSensitive?: boolean
     }
 
-export const poseWords = (poses: number) => (poses === 1 ? 'this pose' : 'these poses')
+const poseWords = (poses: number) => (poses === 1 ? 'this pose' : 'these poses')
 
-export interface PredictInput {
+interface PredictInput {
   /** Scenes the pack can use (sceneCandidates, without the left-out ones); null until worked out. */
   candidates: readonly Pick<SceneCandidate, 'hasPose'>[] | null
   count: number
-  /** The requested poses (SceneRequests.select). */
   poses: readonly string[]
   /** More posts are on their way, or will be fetched to reach `count`. */
   finding: boolean
@@ -457,7 +395,6 @@ export interface PredictInput {
   canOfferSensitive: boolean
   /** Fetching stopped at the pace limit and the source has more: the line offers another page. */
   paused?: boolean
-  /** One-part pack: the part that changes and what was asked for on it. */
   axis?: { axis: OneAxis; requested: readonly string[] } | null
   /** Wearing and Where met as conditions, with the different forms loaded (conditionSupply). */
   conditions?: readonly ConditionSupply[]
@@ -474,14 +411,11 @@ export interface ConditionSupply {
 }
 
 /**
- * The different forms of a role's conditions the pack has to offer, counted the way the engine
- * counts its variants (condition-variety): a form is the tags a scene would lend, compared as a
- * set (valueKey). Garments: the part of each scene's outfit in the garments' region, from scenes
- * that wear them all with no other whole garment over them (layersOver); library outfits that wear
- * them too. Places: each scene's place that has them all. Styles: the library outfits of those
- * styles (meeting the garments, if any). `scenes` are every scene loaded, the donors' included;
- * `library` the outfits allowed at the rating. A forecast: the engine also skips donors of another
- * make-up and donors that clash with a scene, so it can come out lower, never higher.
+ * The different forms of a role's conditions the pack has to offer, counted as the engine counts its variants (condition-variety):
+ * a form is the tags a scene would lend, compared as a set (valueKey). Garments: the part of each scene's outfit in their region,
+ * from scenes that wear them all with no other whole garment over (layersOver), plus library outfits that wear them. Places: each
+ * scene's place that has them all. Styles: the library outfits of those styles. `scenes` includes donors; `library` is what the
+ * rating allows. A forecast: the engine also skips donors of another make-up and clashing donors, so it can come out lower, never higher.
  */
 export function conditionSupply({ role, tags, styles = [], scenes, library = [], overrides, aliases = {}, permanence }: {
   role: 'wearing' | 'where'
@@ -544,18 +478,13 @@ export function conditionSupply({ role, tags, styles = [], scenes, library = [],
   return { role, tags: [...tags], variants: keys.size }
 }
 
-/**
- * The conditions whose donor search should bring more pages: fewer different forms loaded
- * than prompts asked for, counted on the loaded scenes. Library styles are left out: their
- * forms are the library's outfits, which more pages don't add to.
- */
+/** Conditions whose donor search should bring more pages: fewer different forms loaded than prompts asked for. Library styles are left out (more pages don't add library outfits). */
 export function shortConditionRoles(conditions: readonly ConditionSupply[], count: number): Array<'wearing' | 'where'> {
   return conditions
     .filter((c) => c.tags.length > 0 && (c.styles?.length ?? 0) === 0 && c.variants < count)
     .map((c) => c.role)
 }
 
-/** "bikini and thighhighs". */
 const andList = (tags: readonly string[]) =>
   tags.length <= 1 ? tags.join('') : `${tags.slice(0, -1).join(', ')} and ${tags[tags.length - 1]}`
 
@@ -572,10 +501,8 @@ function supplyNotes(conditions: readonly ConditionSupply[] | undefined, count: 
 }
 
 /**
- * What the fit line says before generating, from the scenes that fit and how many
- * prompts were asked for. With poses it follows the engine's ladder: each scene with
- * the pose once, then again with other parts (REUSES_PER_SCENE), then the pose imposed
- * on the scenes that can take it; the rest is missing.
+ * What the fit line says before generating. With poses it follows the engine's ladder: each scene with the pose once, then again
+ * with other parts (REUSES_PER_SCENE), then the pose imposed on scenes that can take it; the rest is missing.
  */
 export function predictFit(input: PredictInput): FitNote[] {
   const notes = [...predictNotes(input), ...supplyNotes(input.conditions, input.count, input.finding)]
@@ -614,18 +541,15 @@ function predictNotes({ candidates, count, poses, finding, canOfferSensitive, ax
   return canOfferSensitive ? [{ kind: 'few-rated' }, ...notes] : notes
 }
 
-export interface IssuesInput {
+interface IssuesInput {
   issues: readonly ScenePackIssue[]
   count: number
   made: number
   /** The characters themselves, so a composition reads as who else is there. */
   cast: PackPeople
-  /** Scenes that fit (for the line when nothing went wrong). */
   scenes: number | null
   canOfferSensitive: boolean
-  /** As in PredictInput. */
   paused?: boolean
-  /** One-part pack: the part that changes (the line counts its variants, not scenes). */
   axis?: OneAxis | null
 }
 
@@ -669,10 +593,7 @@ function issueNotes({ issues, count, made, cast, scenes, canOfferSensitive, axis
   return canOfferSensitive && lacking ? [{ kind: 'few-rated' }, ...notes] : notes
 }
 
-/**
- * A `condition-variety` issue as the fit line says it: how many different forms there were, and
- * the prompts that got the tags as typed (a whole lack, or a donor that met only some tags).
- */
+/** A `condition-variety` issue as the fit line says it: how many forms there were, and the prompts that got the tags as typed. */
 function varietyNotes(issue: Extract<ScenePackIssue, { kind: 'condition-variety' }>): FitNote[] {
   const prompts = issue.fromScene + issue.fromDonors + issue.fromLibrary + issue.imposed
   if (prompts === 0) return []
@@ -685,10 +606,8 @@ function varietyNotes(issue: Extract<ScenePackIssue, { kind: 'condition-variety'
 }
 
 /**
- * One fact, one sentence: notes that say the same thing with other words become one,
- * the most concrete. The offer of sensitive pictures joins the line that says the pack is
- * short; what stays on the changing part joins the line that counts its variants; a page
- * that brought nothing joins the offer to search again.
+ * One fact, one sentence: notes saying the same thing become one, the most concrete (the sensitive offer joins "short"; kept tags
+ * join the variants line; a page with nothing new joins the search-again offer).
  */
 export function mergeFitNotes(notes: readonly FitNote[]): FitNote[] {
   let out = [...notes]
@@ -713,21 +632,17 @@ export function mergeFitNotes(notes: readonly FitNote[]): FitNote[] {
 
 // ── Another set of prompts ────────────────────────────────────────────────────
 
-export interface RotationPlan {
-  /** Scenes this run doesn't use (the ones the last runs of this cycle used). */
+interface RotationPlan {
   exclude: number[]
-  /** Scenes this run uses first. */
   preferred: number[]
   /** The cycle starts again: too few scenes are left. */
   reset: boolean
 }
 
 /**
- * Where the next Generate takes its scenes from, for the same brief: away from the scenes
- * the runs of this cycle already used, while the rest are enough for the prompts asked;
- * then the cycle starts again, with the scenes left over first. The source's own posts
- * (the character's) still go first. `available`: the scenes that fit (in a one-part pack,
- * the variants, never the scene that repeats).
+ * Where the next Generate takes its scenes from, for the same brief: away from scenes this cycle already used while the rest are
+ * enough, then the cycle restarts with the leftovers first. The source's own posts still go first. `available`: scenes that fit
+ * (in a one-part pack, the variants, never the repeating scene).
  */
 export function rotationPlan({ available, used, needed, own }: {
   available: readonly number[]
@@ -748,25 +663,17 @@ export function rotationPlan({ available, used, needed, own }: {
   return { exclude: [], preferred: ownLeft.length > 0 ? ownLeft : remaining, reset: true }
 }
 
-/** The scenes a cycle has used after a run. */
 export const rotationAfter = (plan: RotationPlan, before: readonly number[], usedNow: readonly number[]): number[] =>
   Array.from(new Set([...(plan.reset ? [] : before), ...usedNow]))
 
-export interface SearchProgress {
-  /** A page is on its way, asked for by the builder or by the user. */
+interface SearchProgress {
   loading: boolean
-  /** Scenes that fit so far. */
   found: number
   /** The page the user asked for came back without a new scene. */
   nothingNew?: { exhausted: boolean } | null
 }
 
-/**
- * The fit line with the source's progress on top: while a page is on its way it says
- * it is searching (the offer of another page goes until it lands); a page asked for
- * by hand that brought nothing new says so, and when the source has nothing more the
- * offer goes for good.
- */
+/** The fit line with the source's progress on top: searching while a page is on its way; a hand-asked page with nothing new says so, and when the source is exhausted the offer goes for good. */
 export function withSearchProgress(notes: readonly FitNote[], progress: SearchProgress): FitNote[] {
   if (progress.loading) {
     const rest = notes.filter((n) => n.kind !== 'finding' && n.kind !== 'paused' && n.kind !== 'fit')
@@ -780,11 +687,7 @@ export function withSearchProgress(notes: readonly FitNote[], progress: SearchPr
   return at < 0 ? [...rest, note] : [...rest.slice(0, at), note, ...rest.slice(at)]
 }
 
-/**
- * The fit line while a page waits for the site's pace limit: "waiting" in place of
- * "Finding scenes…" (and of a pause, which can't be: the page goes by itself), first;
- * the line as it was once the page goes.
- */
+/** The fit line while a page waits for the site's pace limit: "waiting" replaces "Finding scenes…" and any pause. */
 export function withWaiting(notes: readonly FitNote[], waiting: boolean): FitNote[] {
   if (!waiting) return [...notes]
   return [{ kind: 'waiting' }, ...notes.filter((n) => n.kind !== 'finding' && n.kind !== 'paused' && n.kind !== 'waiting')]
@@ -792,24 +695,16 @@ export function withWaiting(notes: readonly FitNote[], waiting: boolean): FitNot
 
 // ── People ────────────────────────────────────────────────────────────────────
 
-export interface PeopleLineInput {
-  /** The requested poses. */
+interface PeopleLineInput {
   poses: readonly string[]
   /** True for a pose only a scene that has it can give and that needs someone else (poseNeedsScene). */
   needsCompany: (tag: string) => boolean
-  /** poseCompositions. */
   compositions: readonly PoseComposition[]
-  /** The composition the pack uses. */
   current: PackPeople | null
   /** The people the user set (brief.people), e.g. by typing "2girls". */
   picked?: PackPeople | null
-  /** Every composition of the pool (with room for the cast): the options when no pose asks for company. */
   available?: readonly PoseComposition[]
-  /**
-   * Also shown whenever the scenes come in more than one make-up (the pack uses one and
-   * leaves the others out): those with the requested poses when there are poses, else
-   * every one of the pool, each with its count.
-   */
+  /** Also shown when scenes come in more than one make-up: those with the requested poses, else every one of the pool, each with its count. */
   whenSeveral?: boolean
 }
 
@@ -817,10 +712,8 @@ const samePeople = (a: PackPeople | null | undefined, b: PackPeople | null | und
   !!a && !!b && a.girls === b.girls && a.boys === b.boys
 
 /**
- * The People line: shown when a requested pose needs more than one person and some
- * scene has it, when the user set who is in the picture (then a composition the
- * pool lacks is listed too, with no scenes), or, with `whenSeveral`, when the scenes
- * come in more than one make-up.
+ * The People line: shown when a requested pose needs more than one person and some scene has it, when the user set who is in the
+ * picture, or with `whenSeveral` when scenes come in more than one make-up.
  */
 export function peopleLineState({ poses, needsCompany, compositions, current, picked, available = [], whenSeveral = false }: PeopleLineInput): {
   options: PoseComposition[]
@@ -832,8 +725,7 @@ export function peopleLineState({ poses, needsCompany, compositions, current, pi
     return { options: [...compositions], value: current, poseNeeds: sizes.length > 0 ? Math.min(...sizes) : 2 }
   }
   const several = poses.length > 0 ? compositions : available
-  // The pack's own make-up is missing from the scenes (a cast of three girls whose scenes all have a
-  // boy): the line offers the ones there are, since the pack takes none of them unasked (packComposition).
+  // The pack's own make-up is missing from the scenes: offer the ones there are, since the pack takes none unasked (packComposition).
   const elsewhere = several.length > 0 && !several.some((o) => samePeople(o.people, current))
   if (!picked) return whenSeveral && (several.length >= 2 || elsewhere) ? { options: [...several], value: current } : null
   const options = [...available]
@@ -849,7 +741,6 @@ export function castPeopleNote(picked: PackPeople | null, cast: PackPeople): Fit
 /** The fit line's word on the people the user set, when the pool has no scene of them. */
 export function pickedPeopleNote({ picked, available, using, cast }: {
   picked: PackPeople | null
-  /** Every composition of the pool; null while it isn't built. */
   available: readonly { people: PackPeople }[] | null
   using: PackPeople | null
   cast: PackPeople
@@ -858,12 +749,7 @@ export function pickedPeopleNote({ picked, available, using, cast }: {
   return { kind: 'people-missing', asked: { ...picked }, using, cast }
 }
 
-/**
- * The people a typed count asks for ("2girls", "1boy", "solo"), given who the
- * characters are. A gender the tags don't mention keeps the cast's own count, so
- * "1boy" next to one girl is a girl and a boy; never fewer than the cast. Null when
- * no tag is a count.
- */
+/** The people a typed count asks for ("2girls", "solo"). A gender the tags don't mention keeps the cast's own count, never fewer than the cast. Null when no tag is a count. */
 export function peopleFromCountTags(tags: readonly string[], cast: PackPeople): PackPeople | null {
   let girls: number | null = null
   let boys: number | null = null
@@ -883,20 +769,13 @@ export function peopleFromCountTags(tags: readonly string[], cast: PackPeople): 
 
 // ── Starts from a prompt or a search ──────────────────────────────────────────
 
-/**
- * A pasted prompt's brief with its people counts applied: "1girl, 1boy" sets People to
- * one of each. Counts say everyone in the picture, so they don't add to the cast.
- */
+/** A pasted prompt's brief with its people counts applied ("1girl, 1boy" sets People). Counts say everyone in the picture, so they don't add to the cast. */
 export function withPromptPeople(brief: PackBrief, peopleTags: readonly string[]): PackBrief {
   const people = peopleFromCountTags(peopleTags, { girls: 0, boys: 0 })
   return people && people.girls + people.boys > 0 ? setPeople(brief, people) : brief
 }
 
-/**
- * A gallery card's brief: its characters from the post's own character field (a name the
- * taxonomy doesn't know yet is still a character), its look, and its outfit and pose
- * offered apart (briefFromCard). `permanence`: see lib/pack/brief.ts routePermanence.
- */
+/** A gallery card's brief: characters from the post's own character field (even unknown names), its look, and outfit and pose offered apart (briefFromCard). */
 export function briefFromCardPost(
   tags: readonly string[],
   characters: readonly string[],
@@ -907,20 +786,12 @@ export function briefFromCardPost(
   return { brief: characters.reduce((b, name) => addCharacter(b, name), brief), offered }
 }
 
-/**
- * The tags of a gallery search a pack can use: everything but search filters
- * ("rating:general", "order:score"); a "-tag" counts (it goes to Never).
- */
+/** The tags of a gallery search a pack can use: all but search filters ("order:score"); a "-tag" counts (it goes to Never). */
 export function usableSearchTags(search: string): string[] {
   return search.split(',').map((t) => t.trim()).filter((t) => t && t !== '-' && !t.includes(':'))
 }
 
-/**
- * The brief a gallery search starts: its tags go where a pasted prompt's would, a
- * "-tag" goes to Never, the character the results are about is in Who, and search
- * filters ("rating:general", "order:score") stay out and come back in `skipped`.
- * `permanence`: see lib/pack/brief.ts routePermanence.
- */
+/** The brief a gallery search starts: tags go where a pasted prompt's would, "-tag" to Never, the results' character to Who; filters stay out and come back in `skipped`. */
 export function briefFromSearch(
   search: string,
   overrides: Record<string, string>,
@@ -942,16 +813,13 @@ export function briefFromSearch(
 // ── Examples for an empty brief ───────────────────────────────────────────────
 
 /** A ready-made request the empty brief offers: tags to add (by row), or what changes. */
-export interface BriefExample {
+interface BriefExample {
   id: string
   tags: ReadonlyArray<{ tag: string; role: 'wearing' | 'doing' | 'where' }>
   changes?: Exclude<ChangesAxis, 'scene'>
 }
 
-/**
- * The examples the empty brief offers, all with tags of the taxonomy and safe for any
- * content rating. Picking one fills the brief for the character already in Who.
- */
+/** Examples the empty brief offers: taxonomy tags, safe at any content rating. Picking one fills the brief for the character already in Who. */
 export const BRIEF_EXAMPLES: readonly BriefExample[] = [
   { id: 'beach-day', tags: [{ tag: 'sundress', role: 'wearing' }, { tag: 'beach', role: 'where' }] },
   { id: 'library', tags: [{ tag: 'sitting', role: 'doing' }, { tag: 'library', role: 'where' }] },
@@ -959,7 +827,6 @@ export const BRIEF_EXAMPLES: readonly BriefExample[] = [
   { id: 'outfits', tags: [], changes: 'outfit' },
 ]
 
-/** The brief with an example's requests (and what changes) added. */
 export function briefWithExample(brief: PackBrief, example: BriefExample, overrides: Record<string, string>): PackBrief {
   let next = example.tags.reduce((b, { tag, role }) => addTag(b, tag, overrides, role), brief)
   if (example.changes) next = { ...next, changes: example.changes }
@@ -972,19 +839,14 @@ export const briefAsksNothing = (brief: PackBrief): boolean =>
 
 // ── Suggestions ───────────────────────────────────────────────────────────────
 
-/** A tag the lookup returned (lib/supabase/client-queries.ts's TagResult). */
-export interface FoundTag { name: string; postCount: number; category: number }
+interface FoundTag { name: string; postCount: number; category: number }
 
 /** Danbooru tag categories, and the word Style shows for the ones that are not general. */
 const GENERAL = 0
 const CHARACTER = 4
 const STYLE_KINDS: Readonly<Record<number, string | undefined>> = { 0: undefined, 1: 'Artist', 3: 'Series', 5: 'Meta' }
 
-/**
- * What a slot of the brief offers while typing: characters in Who; general tags,
- * artists, series and meta tags in Style; general tags the taxonomy files as appearance
- * in Others (`overrides` says which); general tags elsewhere.
- */
+/** What a slot offers while typing: characters in Who; general, artist, series and meta tags in Style; appearance tags in Others (per `overrides`); general tags elsewhere. */
 export function slotSuggestions(
   found: readonly FoundTag[],
   slot: 'who' | 'style' | 'look' | 'other',
@@ -1011,11 +873,9 @@ export function slotSuggestions(
 // ── Results ───────────────────────────────────────────────────────────────────
 
 /**
- * A pack's rows after the engine made (or remade) the free ones. `slots[k]` is the row
- * the k-th prompt the engine makes goes to; a locked row keeps what it has. With fewer
- * prompts than slots, the rows left without one go and the rest close up (locked rows
- * keep their order); with more, the extra ones go at the end. Returns the rows, which
- * of them are locked, and the slots for the next remake.
+ * A pack's rows after the engine made (or remade) the free ones. `slots[k]` is the row the k-th prompt goes to; locked rows keep
+ * theirs. With fewer prompts than slots the unfilled rows go and the rest close up; with more, extras go at the end.
+ * Returns the rows, which are locked, and the slots for the next remake.
  */
 export function placeRows<T>(
   previous: readonly T[],
@@ -1024,8 +884,7 @@ export function placeRows<T>(
   fresh: readonly T[]
 ): { rows: T[]; locked: number[]; slots: number[] } {
   const length = Math.max(previous.length, ...slots.map((s) => s + 1), 0)
-  // A row stays as it is when it is locked, or when no slot remakes it (it was locked when
-  // the pack was made and unlocked since): it is never dropped for being outside the slots.
+  // A row stays when locked, or when no slot remakes it (locked when the pack was made, unlocked since).
   const cells: Array<{ row: T; slot: number | null } | null> = Array.from({ length }, (_, i) =>
     i < previous.length && (locked.has(i) || !slots.includes(i)) ? { row: previous[i], slot: null } : null
   )
@@ -1053,19 +912,12 @@ export function placeRows<T>(
 
 // ── Operations on a pack ────────────────────────────────────────────────────────
 
-/**
- * The running operation after the one with `id` ends (applied, replaced, failed or never
- * started): it clears only itself. One that replaced it keeps the indicator.
- */
+/** The running operation after the one with `id` ends: it clears only itself; one that replaced it keeps the indicator. */
 export function opAfterEnd<T extends { id: number }>(current: T | null, id: number): T | null {
   return current && current.id === id ? null : current
 }
 
-/**
- * A correction's notice when the brief changes: the first change after it is its own (it
- * keeps the notice and learns the brief it made); any other retires it, and from then on
- * the brief's own undo applies.
- */
+/** A correction's notice when the brief changes: the first change after it is its own (keeps the notice); any other retires it. */
 export function correctionAfterBriefChange<C extends { briefBefore: unknown; briefAfter: unknown | null }>(
   correction: C | null,
   brief: unknown
@@ -1084,10 +936,8 @@ export function changedRows(before: readonly { prompt: string }[], after: readon
 }
 
 /**
- * Where a Generate puts its rows: it replaces the pack, so only locked rows stay. The pack
- * has `count` rows (or as many as there are locked rows); a locked row keeps its place, and
- * one past the new end takes the last free place, in order. `at` maps a new row to the old
- * row it keeps; `slots` are the rows the engine fills, in order.
+ * Where a Generate puts its rows: it replaces the pack, so only locked rows stay. A locked row keeps its place, and one past the
+ * new end takes the last free place. `at` maps a new row to the old row it keeps; `slots` are the rows the engine fills.
  */
 export function generateLayout(locked: Iterable<number>, count: number): { length: number; at: Map<number, number>; slots: number[] } {
   const sorted = Array.from(new Set(locked)).sort((a, b) => a - b)
@@ -1106,11 +956,7 @@ export function generateLayout(locked: Iterable<number>, count: number): { lengt
   return { length, at, slots: Array.from({ length }, (_, i) => i).filter((i) => !at.has(i)) }
 }
 
-/**
- * The rows of a Generate: the locked rows where `generateLayout` put them, and the fresh
- * prompts in the free slots (fewer prompts: the free rows left over go). A row locked while
- * the run was going keeps its prompt. Nothing else of the old pack survives.
- */
+/** The rows of a Generate: locked rows where `generateLayout` put them, fresh prompts in the free slots. A row locked while the run was going keeps its prompt. */
 export function placeGenerated<T>(
   previous: readonly T[],
   layout: { length: number; at: ReadonlyMap<number, number>; slots: readonly number[] },
@@ -1145,10 +991,8 @@ export function placeGenerated<T>(
 }
 
 /**
- * The posts the next Generate prefers: the source's own ones (the character's posts) the
- * last pack didn't use, while there are enough for the prompts asked; otherwise the source's
- * own ones as they are, so "another set" never changes what the source puts first. A source
- * without posts of its own prefers the scenes the last pack didn't use.
+ * The posts the next Generate prefers: the source's own the last pack didn't use while enough remain; else its own as they are,
+ * so "another set" never changes what the source puts first. Without own posts, the scenes the last pack didn't use.
  */
 export function preferredForAgain(own: readonly number[], used: ReadonlySet<number>, poolScenes: readonly number[], needed: number): number[] {
   if (used.size === 0) return [...own]
@@ -1171,11 +1015,7 @@ export function keptRows(length: number, locked: ReadonlySet<number>, slots: rea
   return out
 }
 
-/**
- * The character a look tag of a prompt belongs to: the one whose identity block has it.
- * Null when no block or more than one has it (the scene's own hair, a shared trait): then
- * nobody gets it without asking.
- */
+/** The character a look tag belongs to: the one whose identity block has it. Null when none or several do (scene's own hair, shared trait). */
 export function lookOwner(tag: string, blocks: ReadonlyArray<{ character: string; pinned: readonly string[] }>): string | null {
   const name = normalizeTagForPack(tag)
   const owners = blocks.filter((b) => b.character && b.pinned.some((t) => normalizeTagForPack(t) === name))
@@ -1201,9 +1041,8 @@ export const promptTokens = (prompt: Pick<PackPrompt, 'prompt'>): string[] =>
 // ── Where the scenes come from ────────────────────────────────────────────────
 
 /** A booru the pack can take its scenes from, as the pack's site menu offers it. */
-export interface PackProviderChoice {
+interface PackProviderChoice {
   provider: BooruProvider
-  /** False: shown, not offered, with `reason`. */
   available: boolean
   /** Rule34 is adult-only: the gallery asks once before showing it, and the pack does not ask in its place. */
   reason?: 'adult-consent'
@@ -1211,12 +1050,7 @@ export interface PackProviderChoice {
   note?: 'no-sensitive'
 }
 
-/**
- * The boorus a pack can switch to, in the gallery's order. Every pack rating exists on
- * every booru (planRatings maps them); the safe rating's sensitive pictures do not
- * exist on e621 and floofgens, so a safe pack there is said to be safe only. Rule34 waits
- * for the gallery's adult-content confirmation.
- */
+/** The boorus a pack can switch to, in the gallery's order. The safe rating's sensitive pictures don't exist on e621 and floofgens (said as safe only); Rule34 waits for the gallery's adult confirmation. */
 export function packProviderChoices(
   providers: readonly BooruProvider[],
   rating: PackRatingMode,
@@ -1229,12 +1063,7 @@ export function packProviderChoices(
   })
 }
 
-/**
- * What the fit line says of the posts loaded, and whether it offers "Find more scenes":
- * whenever the site has more for this search and nothing else is loading or waiting
- * (a pause for the request pace has its own offer). Null while there is nothing to
- * say: no posts yet, a failed load, or scenes still being found.
- */
+/** What the fit line says of the posts loaded, and whether it offers "Find more scenes": when the site has more and nothing is loading or waiting. Null while there is nothing to say. */
 export function loadedState(s: {
   posts: number
   noMoreResults: boolean
@@ -1256,10 +1085,8 @@ export const promptSize = (p: Pick<PackPrompt, 'width' | 'height'>): string | nu
   p.width && p.height ? `${p.width}×${p.height}` : null
 
 /**
- * The text a copy puts on the clipboard: one prompt per line, each with its suggested
- * size in front as "[WIDTHxHEIGHT] " when `withSize` (the form the extension's Import List
- * reads, withResolutionPrefix); a prompt without a size goes without one. `bodies` are
- * the prompts in the chosen format. `unsized` counts the prompts that went without.
+ * The text a copy puts on the clipboard: one prompt per line, with "[WIDTHxHEIGHT] " in front when `withSize` (Import List form,
+ * withResolutionPrefix); unsized prompts go without. `bodies`: prompts in the chosen format; `unsized` counts those without.
  */
 export function packCopyText(
   prompts: readonly Pick<PackPrompt, 'width' | 'height'>[],
@@ -1273,35 +1100,24 @@ export function packCopyText(
 
 // ── What the pack is made from ────────────────────────────────────────────────
 
-/**
- * The key of everything in the brief that changes what the pack is made from: all of it but the
- * scenes left out (in a whole-scene pack they don't rebuild the pool or the sheet) and the
- * variants left out. A field the brief gains is in it by default; the make-ups mixed in too.
- */
+/** Key of everything in the brief that changes what the pack is made from: all but the scenes left out (in a whole-scene pack they don't rebuild the pool) and the variants left out. */
 export function coreKeyOf(brief: PackBrief): string {
   const { leftOut, leftOutVariants, ...rest } = brief
   void leftOutVariants
   return JSON.stringify([rest, oneAxis(brief) ? leftOut : null])
 }
 
-/**
- * Whether a requested pose needs a scene that has it (poseNeedsScene), read in the scenes'
- * spelling as the engine reads it (spelling.ts, with the permanence lookup when given): Rule34's
- * "female on top" is asked as Danbooru's "girl on top". For the People line's "needs company".
- */
+/** Whether a requested pose needs a scene that has it (poseNeedsScene), read in the scenes' spelling (spelling.ts): Rule34's "female on top" is asked as "girl on top". For the People line's "needs company". */
 export function poseNeedsCompany(tag: string, overrides: Record<string, string>, permanence?: (tag: string) => Permanence, relations?: TagRelations | null): boolean {
   const spelled = requestSpelling(tag, overrides, permanence)
   return relations === undefined ? poseNeedsScene(spelled, overrides) : poseNeedsScene(spelled, overrides, relations)
 }
 
 /**
- * The most scenes of a pool that can fit the pack, read from the pool alone (sceneCandidates takes
- * seconds on a large pool; this, a few milliseconds): the scenes that fit are among the pool's
- * scenes of the make-up in use, less those `removed` (left out, donors'); with requested poses,
- * among those that have them all (`poses`, from poseCompositions with the same removed scenes).
- * Several make-ups marked (`mix`, two or more): the pool's scenes of any of them (`allScenes`), as
- * the engine mixes them (poolForCompositions). Null when it can't be told this way: no make-up yet,
- * a one-part pack (its variants come from donors), or poses the pool can't read (`poses` empty).
+ * The most scenes of a pool that can fit the pack, from the pool alone (sceneCandidates takes seconds on a large pool; this, ms):
+ * the pool's scenes of the make-up in use, less those `removed`; with requested poses, those that have them all (`poses`). With
+ * several make-ups (`mix`): scenes of any of them (`allScenes`), as the engine mixes them (poolForCompositions). Null when it can't
+ * be told: no make-up yet, a one-part pack, or poses the pool can't read (`poses` empty).
  */
 export function sceneEstimate({ scenes, allScenes, people, mix = [], poses, hasPoses, removed, oneAxis = false }: {
   scenes: ReadonlyArray<{ postId: number; people?: PackPeople | null }>
@@ -1327,11 +1143,7 @@ export function sceneEstimate({ scenes, allScenes, people, mix = [], poses, hasP
   return source.filter((scene) => !out.has(scene.postId)).length
 }
 
-/**
- * The make-ups People can offer: only those with room for the characters, one or several (never
- * "1 boy" for a girl alone), with the requested poses' and the pool's apart; and the ones without
- * room, each once, shown but not offered. The default make-up is chosen among `fitting` only.
- */
+/** The make-ups People can offer: only those with room for the characters (never "1 boy" for a girl alone); the ones without room are shown, not offered. The default is chosen among `fitting` only. */
 export function peopleChoices<T extends { people: PackPeople }>({ compositions, poses, cast, hasPoses }: {
   compositions: readonly T[]
   poses: readonly T[]
@@ -1348,14 +1160,11 @@ export function peopleChoices<T extends { people: PackPeople }>({ compositions, 
 }
 
 /**
- * The make-up a pack uses, out of peopleChoices. Its scenes have exactly the people the pack names
- * (`cast`: one character alone, or the cast's girls and boys) unless the user asked for company:
+ * The make-up a pack uses, out of peopleChoices: exactly the people the pack names (`cast`) unless the user asked for company:
  *  - a People pick (`picked`, also a typed count) the pool has, which wins;
  *  - for one character, the base's own count tags (`declared`, "1girl, 1boy" on a card);
- *  - a requested act that needs more people than the pack names (`companyPose`, for one
- *    character): then the make-ups of the scenes that have it, as the People line offers them.
- * A make-up with room to spare is otherwise never the default: three girls never get a boy nobody
- * asked for because the only scene found had one. Null when the pool has no allowed make-up.
+ *  - a requested act needing more people than named (`companyPose`): the make-ups of scenes that have it.
+ * A make-up with room to spare is otherwise never the default (three girls never get a boy nobody asked for). Null when none is allowed.
  */
 export function packComposition<T extends PoseComposition>({ choices, cast, isCast, subject, picked = null, declared = null, character = true, companyPose = false }: {
   choices: { fitting: readonly T[]; fittingPoses: readonly T[] }
@@ -1364,9 +1173,7 @@ export function packComposition<T extends PoseComposition>({ choices, cast, isCa
   subject: 'girl' | 'boy'
   picked?: PackPeople | null
   declared?: PackPeople | null
-  /** The base is a character chosen by name (defaultComposition). */
   character?: boolean
-  /** A requested pose needs someone else (poseNeedsCompany). */
   companyPose?: boolean
 }): PackPeople | null {
   if (picked && choices.fitting.some((c) => samePeople(c.people, picked))) return { girls: picked.girls, boys: picked.boys }

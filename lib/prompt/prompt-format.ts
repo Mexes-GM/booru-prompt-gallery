@@ -8,7 +8,7 @@ export type NaturalPromptFormat = Exclude<PromptFormat, "tags">
 
 export const PROMPT_FORMATS: readonly PromptFormat[] = ["tags", "anima", "flux2", "moss"]
 
-export interface PromptFormatInfo {
+interface PromptFormatInfo {
   /** Menu and settings label. */
   label: string
   /** Short name for the Customize prompt summary. */

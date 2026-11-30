@@ -18,9 +18,8 @@
  * Both formats map to the same fields. A flat tag list (the mode ignored) still
  * parses: every tag lands in `tag_string` and the category fields stay empty.
  *
- * Twin of workers/booru-image-proxy/src/lib/booru/providers/e621-format.ts
- * (the Worker cannot import from the app). Keep both identical;
- * __tests__/e621-format.verify.ts checks that they give the same output.
+ * The Worker re-exports this module from
+ * workers/booru-image-proxy/src/lib/booru/providers/e621-format.ts.
  */
 
 /** `mode` query parameter for e621-engine post requests: tags grouped by category. */

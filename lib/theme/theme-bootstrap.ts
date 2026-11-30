@@ -1,10 +1,6 @@
 /**
- * Anti-flash theme bootstrap. The shared ThemeProvider only mounts next-themes
- * AFTER hydration (it returns bare children until `mounted`), so the initial
- * HTML carries no theme class and would paint LIGHT for a frame on dark setups.
- * This blocking inline script runs during body parse — before the React app
- * paints — and applies the resolved theme (reading next-themes' "theme" key,
- * defaulting to "system") so the page opens already in the correct theme.
+ * Blocking inline script that applies next-themes' stored theme before the first paint:
+ * the ThemeProvider mounts only after hydration, so dark setups would flash light.
  */
 export const themeBootstrapScript = `(function () {
   try {

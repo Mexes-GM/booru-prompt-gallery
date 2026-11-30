@@ -46,78 +46,48 @@ export async function downloadHandler(
   const urlDomain = parsed.hostname
   const isDanbooru = isDanbooruHost(urlDomain)
 
-  // Image CDN hosts only — never an API/site host, so this route cannot be used
-  // to read provider API pages through our Worker.
+  // CDN hosts only, so this cannot relay provider API pages.
   if (parsed.protocol !== 'https:' || !isAllowedImageHost(urlDomain)) {
     return errorResponse('URL domain not allowed', 403)
   }
 
   const redis = getRedis(env)
 
-  // Rate limit + circuit breaker — applies to ALL providers hitting external APIs
   if (redis) {
-    const clientIp = getClientIp(request)
+    const userKey = `ratelimit:booru:${getClientIp(request)}`
+    const limits = isDanbooru ? WORKER_LIMITS.downloadDanbooru : WORKER_LIMITS.downloadOther
+    const tooMany = () => errorResponse(
+      'Too many downloads. Please wait before downloading another image.',
+      429,
+      { 'Retry-After': '10', ...NO_STORE }
+    )
 
+    if (isBlocked(userKey)) return tooMany()
+
+    let userCount: number
+    let globalCount = 0
     if (isDanbooru) {
-      const userKey = `ratelimit:booru:${clientIp}`
-      const globalKey = 'ratelimit:danbooru:global:download'
-
-      // Fase 1: already-known-blocked IP — reject without touching Redis.
-      if (isBlocked(userKey)) {
-        return errorResponse(
-          'Too many downloads. Please wait before downloading another image.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-
-      // Single EVAL: atomically INCR+EXPIRE both per-IP and global keys
-      const result = await redis.eval(MERGED_RATELIMIT_SCRIPT, [userKey, globalKey], [String(WORKER_LIMITS.downloadDanbooru.perIp.windowS)]) as number[]
-      const userCount = result?.[0] ?? 0
-      const globalCount = result?.[1] ?? 0
-
-      if (userCount > WORKER_LIMITS.downloadDanbooru.perIp.max) {
-        markBlocked(userKey, WORKER_LIMITS.downloadDanbooru.perIp.windowS)
-        logRateLimitBlock(request, { surface: 'download', keyType: 'anon', scope: 'per-ip', origin: 'danbooru' })
-        return errorResponse(
-          'Too many downloads. Please wait before downloading another image.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-      clearBlocked(userKey)
-
-      if (globalCount > WORKER_LIMITS.downloadDanbooru.global.max) {
-        logRateLimitBlock(request, { surface: 'download', keyType: 'anon', scope: 'global', origin: 'danbooru' })
-        return errorResponse(
-          'Danbooru requests are temporarily throttled. Please wait a moment.',
-          429,
-          { 'Retry-After': '2', ...NO_STORE }
-        )
-      }
+      const result = await redis.eval(MERGED_RATELIMIT_SCRIPT, [userKey, 'ratelimit:danbooru:global:download'], [String(limits.perIp.windowS)]) as number[]
+      userCount = result?.[0] ?? 0
+      globalCount = result?.[1] ?? 0
     } else {
-      const userKey = `ratelimit:booru:${clientIp}`
+      userCount = await redis.incrWithExpire(userKey, limits.perIp.windowS)
+    }
 
-      // Fase 1: already-known-blocked IP — reject without touching Redis.
-      if (isBlocked(userKey)) {
-        return errorResponse(
-          'Too many downloads. Please wait before downloading another image.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
+    if (userCount > limits.perIp.max) {
+      markBlocked(userKey, limits.perIp.windowS)
+      logRateLimitBlock(request, { surface: 'download', keyType: 'anon', scope: 'per-ip', origin: isDanbooru ? 'danbooru' : urlDomain })
+      return tooMany()
+    }
+    clearBlocked(userKey)
 
-      const userCount = await redis.incrWithExpire(userKey, WORKER_LIMITS.downloadOther.perIp.windowS)
-      if (userCount > WORKER_LIMITS.downloadOther.perIp.max) {
-        markBlocked(userKey, WORKER_LIMITS.downloadOther.perIp.windowS)
-        logRateLimitBlock(request, { surface: 'download', keyType: 'anon', scope: 'per-ip', origin: urlDomain })
-        return errorResponse(
-          'Too many downloads. Please wait before downloading another image.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-      clearBlocked(userKey)
+    if (isDanbooru && globalCount > WORKER_LIMITS.downloadDanbooru.global.max) {
+      logRateLimitBlock(request, { surface: 'download', keyType: 'anon', scope: 'global', origin: 'danbooru' })
+      return errorResponse(
+        'Danbooru requests are temporarily throttled. Please wait a moment.',
+        429,
+        { 'Retry-After': '2', ...NO_STORE }
+      )
     }
 
     if (isDanbooru) {

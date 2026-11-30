@@ -1,19 +1,14 @@
 /**
- * Pack Mode's content rating lives in two places a user can set: the
- * "Source of variations" rating selector and a `rating:` tag typed into the
- * search. Both end up in the same booru query, so `rating:general` from the
- * selector plus `rating:explicit` from the search matched nothing and the
- * pools were silently filled from the generic vocabulary instead. These
- * helpers make the search's `rating:` tag drive the selector, and summarize
- * which ratings the loaded posts actually have.
+ * The search's `rating:` tag drives the "Source of variations" rating selector: both end up in the same booru query,
+ * so `rating:general` plus `rating:explicit` matched nothing and pools were silently filled from the generic vocabulary.
+ * Also summarizes which ratings the loaded posts have.
  */
 import type { BooruPost } from "../booru/types"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 
 type RatingLevel = "sfw" | "questionable" | "explicit"
 
-// `s` is left out on purpose: it means "sensitive" on Danbooru but "safe" on
-// e621, and the selector has no "sensitive" option to map it to.
+// `s` is left out: "sensitive" on Danbooru but "safe" on e621, and the selector has no "sensitive" option.
 const RATING_VALUES: Record<string, RatingLevel> = {
   g: "sfw",
   general: "sfw",
@@ -32,18 +27,13 @@ function modeFromLevels(levels: Set<RatingLevel>): PackRatingMode | null {
   return null
 }
 
-export interface RatingFromTags {
+interface RatingFromTags {
   /** Rating the search asks for, or null when it names none (or one the selector can't express). */
   rating: PackRatingMode | null
-  /** The search tags without the rating tags that produced `rating`. */
   tags: string
 }
 
-/**
- * Reads `rating:x` / `-rating:x` tags out of a comma-separated search. Only
- * strips them when they resolve to a rating the selector can express, so an
- * unrecognized or contradictory rating tag is left for the booru to handle.
- */
+/** Reads `rating:x` / `-rating:x` tags out of a comma-separated search; only strips ones that resolve to a rating the selector can express, leaving others to the booru. */
 export function splitRatingFromTags(searchTags: string): RatingFromTags {
   const parts = searchTags.split(",").map((t) => t.trim()).filter(Boolean)
   const wanted = new Set<RatingLevel>()
@@ -68,7 +58,6 @@ export function splitRatingFromTags(searchTags: string): RatingFromTags {
   return { rating, tags: parts.filter((p) => !ratingParts.has(p)).join(", ") }
 }
 
-/** Applies a search `rating:` tag to the answers' rating mode, removing it from the tags. */
 export function normalizePackSourceRating<T extends { ratingMode: PackRatingMode; searchTags: string }>(answers: T): T {
   const { rating, tags } = splitRatingFromTags(answers.searchTags)
   if (!rating) return answers

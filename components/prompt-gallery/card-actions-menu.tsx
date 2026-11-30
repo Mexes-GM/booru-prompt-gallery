@@ -21,16 +21,12 @@ interface CardActionsMenuProps {
     onConvert: () => void
     onDownload: () => void
     onOpenOriginal: () => void
-    /** Outside Pack Mode only — activates it with this post as the base. */
+    /** Outside Pack Mode only. */
     onMakePack?: () => void
 }
 
-/**
- * Secondary card actions (save artist, convert, download, view original),
- * collapsed behind a single "⋯" trigger so the card's hover state only adds
- * two controls (favorite + this menu). Lives in its own component so the
- * useSavedArtists context subscription doesn't re-render the memoized card.
- */
+/** Secondary card actions behind "⋯". Its own component so the useSavedArtists
+ *  subscription doesn't re-render the memoized card. */
 export function CardActionsMenu({
     post,
     booruProvider,
