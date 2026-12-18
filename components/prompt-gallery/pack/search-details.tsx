@@ -24,12 +24,10 @@ interface SearchDetailsProps {
   site: string
   /** The site's tag limit per search. */
   limit: number
-  /** The Invented scenes switch, where this deployment has a scene model. */
-  invented?: { on: boolean; status: InventedScenesStatus; inPool: number; onToggle: (on: boolean) => void } | null
   className?: string
 }
 
-export const SearchDetails = memo(function SearchDetails({ id, plan, progress, character, characterNames, site, limit, invented = null, className }: SearchDetailsProps) {
+export const SearchDetails = memo(function SearchDetails({ id, plan, progress, character, characterNames, site, limit, className }: SearchDetailsProps) {
   const leftOut = leftOutSentence(plan.leftOut, site, limit)
   return (
     <div id={id} className={cn("space-y-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs", className)}>
@@ -84,24 +82,30 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
       <p className="text-muted-foreground">{ratingsSentence(plan.ratings)}</p>
       {leftOut && <p className="text-warning-text">{leftOut}</p>}
       <p className="text-muted-foreground">{SEARCH_RULE}</p>
-      {invented && <InventedRow id={`${id}-invented`} {...invented} />}
     </div>
   )
 })
 
-/** Scenes the scene model writes join the pool; the line under it says how far the model got. */
-function InventedRow({ id, on, status, inPool, onToggle }: { id: string; on: boolean; status: InventedScenesStatus; inPool: number; onToggle: (on: boolean) => void }) {
+export interface InventedSwitchProps {
+  on: boolean
+  status: InventedScenesStatus
+  inPool: number
+  onToggle: (on: boolean) => void
+}
+
+/** Scenes the scene model writes join the pool; the line under it says how far the model got. Shown under the fit line. */
+export const InventedScenesSwitch = memo(function InventedScenesSwitch({ id, on, status, inPool, onToggle }: InventedSwitchProps & { id: string }) {
   const line = on ? inventedScenesLine(status, inPool) : null
   const warn = status.phase === "failed" || status.phase === "unavailable"
   return (
-    <div className="border-t border-border/60 pt-1">
+    <div className="rounded-xl border border-border/60 bg-muted/20 px-3.5 text-xs">
       <SwitchRow id={id} label={INVENTED_TEXT.title} hint={INVENTED_TEXT.hint} checked={on} onChange={onToggle} />
       {line && (
-        <p className={cn("flex items-center gap-1.5 pb-1", warn ? "text-warning-text" : "text-muted-foreground")} role="status">
+        <p className={cn("flex items-center gap-1.5 pb-2.5", warn ? "text-warning-text" : "text-muted-foreground")} role="status">
           {(status.phase === "loading" || status.phase === "generating") && <Loader2 className="size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}
           {line}
         </p>
       )}
     </div>
   )
-}
+})

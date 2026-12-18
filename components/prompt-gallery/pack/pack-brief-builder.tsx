@@ -111,7 +111,7 @@ import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/pro
 import { cn } from "@/lib/utils"
 import { PROVIDERS, PROVIDER_LABELS } from "../provider-select"
 import { getProviderTagLimit } from "@/lib/booru/tag-limits"
-import { SearchDetails } from "./search-details"
+import { InventedScenesSwitch, SearchDetails } from "./search-details"
 import { savedResultOf, type SavedPack } from "@/lib/pack/saved-pack"
 import { BUILDER_SWITCH_TEXT } from "./builder-switch"
 import type { EntryOption } from "./tag-entry"
@@ -1466,6 +1466,7 @@ function BriefWorkspace({
           ))}
         </div>
       )}
+      {inventedSwitch && named && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
       {searchesToggle?.open && (
         <SearchDetails
           id={searchesId}
@@ -1475,7 +1476,6 @@ function BriefWorkspace({
           characterNames={characterNames}
           site={PROVIDER_LABELS[provider]}
           limit={getProviderTagLimit(provider)}
-          invented={inventedSwitch}
         />
       )}
       {showExamples && (
