@@ -145,6 +145,7 @@ function isBrief(v: unknown): v is PackBrief {
     && optional(v.outfitStyles, isStrings)
     && optional(v.outfitPicks, (p) => isObj(p) && Object.values(p).every((ids) => Array.isArray(ids) && ids.every(isNum)))
     && optional(v.outfitDetail, (d) => d === 'simple' || d === 'full')
+    && optional(v.invented, (x) => x === true)
     && optional(v.peopleMix, (m) => Array.isArray(m) && m.every(isPeople))
     && optional(v.castMode, (m) => m === 'together' || m === 'turns')
     && optional(v.randomCast, isRandomCast)

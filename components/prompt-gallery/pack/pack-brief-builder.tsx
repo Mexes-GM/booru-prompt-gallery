@@ -1325,7 +1325,12 @@ function BriefWorkspace({
       .filter((s) => s.outfits.length > 0),
     onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
   }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
-  const { setOutfitDetail } = pack
+  const { setOutfitDetail, setInvented } = pack
+  const engineInvented = engine.invented
+  const inventedSwitch = useMemo(
+    () => (engineInvented.available ? { on: !!brief.invented, status: engineInvented.status, inPool: engineInvented.inPool, onToggle: setInvented } : null),
+    [engineInvented, brief.invented, setInvented]
+  )
   const outfitDetail = useMemo(() => ({ value: brief.outfitDetail ?? "simple", onChange: setOutfitDetail }), [brief.outfitDetail, setOutfitDetail])
   const unusedStyles = chosenStyles.filter((style) => !engine.allowedStyles.includes(style as OutfitStyle))
   const styleNote = unusedStyles.length > 0 ? STYLE_TEXT.unused(unusedStyles) : undefined
@@ -1470,6 +1475,7 @@ function BriefWorkspace({
           characterNames={characterNames}
           site={PROVIDER_LABELS[provider]}
           limit={getProviderTagLimit(provider)}
+          invented={inventedSwitch}
         />
       )}
       {showExamples && (

@@ -27,7 +27,7 @@ const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: strin
 
 // This release's notes, in any order (KIND_META sorts them).
 const NOTES: UpdateNote[] = [
-  { kind: 'new', title: 'Invented scenes', body: 'In the classic Pack builder, turn on Invented scenes to add scenes written by a small AI model to the pool, for more variety. The model runs in your browser and downloads once, about 9 MB, the first time you turn it on.' },
+  { kind: 'new', title: 'Invented scenes', body: 'In Pack Mode, open How it searches and turn on Invented scenes to mix scenes written by a small AI model in with the real posts, for more variety. The model runs in your browser and downloads once, about 9 MB, the first time you turn it on. The classic builder has the same switch.' },
 ]
 
 const SORTED_NOTES = [...NOTES].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)

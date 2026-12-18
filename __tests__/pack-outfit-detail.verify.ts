@@ -6,7 +6,7 @@
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/pack-outfit-detail.verify.ts
  */
 import assert from "node:assert/strict"
-import { addOutfitStyle, emptyBrief, removeOutfitStyle, setOutfitDetail, setOutfitPicks, type PackBrief } from "../lib/pack/brief"
+import { addOutfitStyle, emptyBrief, removeOutfitStyle, setInvented, setOutfitDetail, setOutfitPicks, type PackBrief } from "../lib/pack/brief"
 import { briefFromCharacters } from "../lib/pack/brief-history"
 import {
   briefIdentity,
@@ -235,6 +235,23 @@ check("a saved pack keeps its picks; broken picks drop the saved value", () => {
   assert.deepEqual(back.brief.outfitPicks, { summer: [0] })
   const good = stored(savedPackToStore(input(brief), 1)) as Record<string, unknown>
   assert.equal(readSavedPack({ ...good, brief: { ...(good.brief as object), outfitPicks: { summer: ["x"] } } }), null)
+})
+
+check("invented scenes: an option of the brief, saved with the pack", () => {
+  const brief = briefFromCharacters(["tifa lockhart"])
+  const on = setInvented(brief, true)
+  assert.equal(on.invented, true)
+  assert.equal(brief.invented, undefined, "the input brief is never changed")
+  assert.equal(setInvented(on, true), on, "no new history entry")
+  assert.notEqual(coreKeyOf(on), coreKeyOf(brief), "turning it on is a change of the pack")
+  const off = setInvented(on, false)
+  assert.equal("invented" in off, false, "off: the field goes")
+  assert.equal(coreKeyOf(off), coreKeyOf(brief))
+  const back = readSavedPack(stored(savedPackToStore(input(on), 1)))
+  assert.ok(back)
+  assert.equal(back.brief.invented, true)
+  const good = stored(savedPackToStore(input(on), 1)) as Record<string, unknown>
+  assert.equal(readSavedPack({ ...good, brief: { ...(good.brief as object), invented: "yes" } }), null)
 })
 
 console.log(`pack-outfit-detail: ${passed} checks passed`)

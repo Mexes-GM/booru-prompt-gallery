@@ -15,7 +15,7 @@ import type { CastRole } from "@/lib/pack/scene/cast"
 import { outfitTags } from "@/lib/pack/character-outfits"
 import type { SceneIdeaControls } from "@/hooks/use-pack-mode"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
-import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
+import { INVENTED_TEXT, inventedScenesLine } from "./pack/pack-text"
 import { PackSceneIdeas, previewTags } from "./pack-scene-ideas"
 import { AddTagsField } from "./add-tags-field"
 import { PinnedConflicts, pinnedConflictLines } from "./pack-category-list"
@@ -182,26 +182,6 @@ function SwitchRow({ id, title, hint, checked, onChange }: { id: string; title: 
       </span>
     </div>
   )
-}
-
-/** Where the invented scenes are; `inPool` counts them after the pool's own filters. */
-function inventedScenesLine(status: InventedScenesStatus, inPool: number): string | null {
-  switch (status.phase) {
-    case "loading":
-      return status.progress === null
-        ? "Downloading the model (about 9 MB, only the first time)…"
-        : `Downloading the model (about 9 MB, only the first time)… ${Math.round(status.progress * 100)}%`
-    case "generating":
-      return status.count > 0 ? `${plural(inPool, "invented scene")} in the pool. Writing new ones…` : "Writing scenes…"
-    case "ready":
-      return `${plural(inPool, "invented scene")} in the pool.`
-    case "unavailable":
-      return "Invented scenes aren't available on this site."
-    case "failed":
-      return "Couldn't load the model. Turn this off and on again to retry."
-    default:
-      return null
-  }
 }
 
 /** Select it to pin it or leave it to the scene; the X removes it. */
@@ -755,8 +735,8 @@ function PackScenesPanelComponent({
             <div className="space-y-1">
               <SwitchRow
                 id="pack-scene-invented"
-                title="Invented scenes"
-                hint="Adds scenes written by a small AI model to the pool, for more variety. They aren't real posts, so some may not make sense."
+                title={INVENTED_TEXT.title}
+                hint={INVENTED_TEXT.hint}
                 checked={settings.inventedScenes === true}
                 onChange={(v) => set("inventedScenes", v)}
               />

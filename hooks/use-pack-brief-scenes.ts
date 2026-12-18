@@ -72,6 +72,9 @@ import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { getCharacterTraits, getNoCharacterTraits, loadCharacterTraits, subscribeCharacterTraits } from "@/lib/prompt/natural-prompt-loader"
 import { useCharacterLooks } from "./use-character-looks"
+import { useInventedScenes, type InventedScenesStatus } from "./use-invented-scenes"
+import { SCENE_MODEL_BASE_URL } from "@/lib/scene-model/client"
+import { inventedScenesOn } from "@/lib/scene-model/protocol"
 import { useDebounce } from "./use-debounce"
 import { useOutfitLibrary } from "./use-outfit-settings"
 import type { PackRatingMode } from "./use-pack-seed-search"
@@ -236,6 +239,8 @@ export interface UsePackBriefScenesResult {
   /** The source has posts the pool hasn't taken yet (their tag slots are being looked up). */
   poolBehind: boolean
   generate: () => void
+  /** Scenes the model writes for the pack (brief.invented); `available` false where this deployment has no model. */
+  invented: { available: boolean; status: InventedScenesStatus; inPool: number }
   /** Remakes the pack for the brief as it is now (a correction from the results). */
   recompose: () => Promise<RecomposeOutcome>
   /** Puts a pack back as it was (Undo of a correction). */
@@ -334,7 +339,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       clearTimeout(timer)
     }
   }, [livePosts, livePreferred, liveDonors, enrichTagSlots])
-  const { posts, preferredPosts, donorPosts } = taken
+  const { posts, preferredPosts: sourcePreferred, donorPosts } = taken
   const poolBehind = taken.posts !== livePosts
 
   // From a key, not from `brief.who`: every edit makes a new array, and everything downstream would be worked out again.
@@ -521,11 +526,38 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, base, companyPose])
   const people = useMemo(() => fromPeopleKey(peopleKey), [peopleKey])
 
+  // Invented scenes (lib/pack/scene/invented.ts): written in the background for the pack's make-up,
+  // then added to its pool like real posts. Only where this deployment has a scene model.
+  const inventedOn = inventedScenesOn(coreBrief.invented, SCENE_MODEL_BASE_URL)
+  const invented = useInventedScenes({
+    enabled: inventedOn,
+    posts: rated,
+    contentRating: rating,
+    people,
+    identity: identity.identity,
+    characters: named,
+    fixed: identity.identity,
+    never: identity.never,
+    enrichTags: enrichTagSlots,
+  })
+  const inventedPosts = invented.posts
+  const refreshInvented = invented.refresh
+  // The source's own posts go first in a pack: invented scenes count as own, or a character with
+  // many posts would never get one.
+  const preferredPosts = useMemo(
+    () => (inventedPosts.length > 0 && sourcePreferred.length > 0 ? [...sourcePreferred, ...inventedPosts.map((p) => p.id)] : sourcePreferred),
+    [sourcePreferred, inventedPosts]
+  )
+
   const pool = useMemo(() => {
     if (!basePool || !permanence) return null
+    // Invented posts are new on every batch: they stay out of the source's cache.
+    if (inventedPosts.length > 0 && people) {
+      return buildScenePool([...rated, ...inventedPosts], { overrides, permanence, subject, cast: castPeopleMemo, tagKind: (tag) => tagKinds.get(tag), people, provider })
+    }
     if (!people || peopleKey === peopleKeyOf(basePool.stats.composition)) return basePool
     return buildScenePool(rated, { overrides, permanence, subject, cast: castPeopleMemo, tagKind: (tag) => tagKinds.get(tag), people, provider, cache: poolCache })
-  }, [basePool, permanence, people, peopleKey, rated, overrides, subject, castPeopleMemo, tagKinds, provider, poolCache])
+  }, [basePool, permanence, people, peopleKey, rated, overrides, subject, castPeopleMemo, tagKinds, provider, poolCache, inventedPosts])
 
   const peopleLine = useMemo(
     () => peopleLineState({
@@ -852,6 +884,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const generate = useCallback(() => {
     if (!pool || missingRoles.length > 0) return
     const id = startOp("generate")
+    // The next pack gets new invented scenes; this one uses those already in the pool.
+    if (inventedOn) refreshInvented()
     // Locked rows stay in their place, every other row is new, and none is made from a locked row's scene.
     const before = resultRef.current
     const previous = before?.prompts ?? []
@@ -922,7 +956,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         endOp(id)
       }
     })()
-  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, candidateState, deferCandidates, candidateArgs, turnIdentities, turnCharacters])
+  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, candidateState, deferCandidates, candidateArgs, turnIdentities, turnCharacters, inventedOn, refreshInvented])
 
   /**
    * Same seed, same pool (unless the brief asks for other people), same scene order. Rows that are
@@ -1019,6 +1053,13 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     [provider, characterTags, rating]
   )
 
+  const inventedStatus = invented.status
+  const inventedInPool = pool?.stats.invented ?? 0
+  const inventedState = useMemo(
+    () => ({ available: SCENE_MODEL_BASE_URL !== null, status: inventedStatus, inPool: inventedInPool }),
+    [inventedStatus, inventedInPool]
+  )
+
   return useMemo(() => ({
     plan,
     looks,
@@ -1061,8 +1102,9 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     reroll,
     naturalSourceOf,
     looksReady,
+    invented: inventedState,
   }), [
     plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
-    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady,
+    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, inventedState,
   ])
 }
