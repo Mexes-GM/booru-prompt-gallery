@@ -21,6 +21,10 @@ export const BLOCKED = {
   roles: "Choose Girl or Boy for each character",
   waiting: "Waiting for scenes",
   noScenes: "No scenes to make prompts from. Try changing what they're doing.",
+  /** Where this site has the scene model, the same with the way out it offers. */
+  noScenesInvent: "No scenes to make prompts from. Add invented scenes or change what they're doing.",
+  /** No character named, only a look: invented scenes can make the pack. */
+  noCharacterInvent: "Pick a character, or turn on Invented scenes to use your own",
 } as const
 
 export const BUILDER_TEXT = {
@@ -552,6 +556,8 @@ export const WHO_MANY_TEXT = {
 /** "Invented scenes": scenes the scene model writes, in both builders. */
 export const INVENTED_TEXT = {
   title: "Invented scenes",
+  /** On the fit line of a pack short of scenes: turns the option on. */
+  add: "Add invented scenes",
   hint: "Adds scenes written by a small AI model to the pool, for more variety. They aren't real posts, so some may not make sense.",
 }
 

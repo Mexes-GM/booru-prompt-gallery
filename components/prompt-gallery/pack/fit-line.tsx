@@ -5,7 +5,7 @@ import { memo } from "react"
 import { AlertTriangle, Check, ChevronDown, Hourglass, Info, Pause, Repeat2, RotateCcw, Search, Shuffle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { BUILDER_TEXT, fitText, type FitState } from "./pack-text"
+import { BUILDER_TEXT, INVENTED_TEXT, fitText, type FitState } from "./pack-text"
 
 const TONE: Record<FitState["kind"], { icon: typeof Check; className: string }> = {
   finding: { icon: Search, className: "text-muted-foreground" },
@@ -39,6 +39,8 @@ interface FitLineProps {
   announce?: boolean
   /** For a short pack that more pictures could fill: the offer of sensitive pictures on its line. */
   onIncludeSensitive?: () => void
+  /** Where the scene model can write scenes and the option is off: turns it on, offered on a line that says the pack is short. */
+  onInvent?: () => void
   /** "from 240 posts on Danbooru so far", with "Find more scenes" while the site has more. Not announced. */
   loaded?: { text: string; onFindMore?: () => void }
   /** The toggle that shows what the pack searches (the panel is the caller's, `controls` its id). */
@@ -50,8 +52,11 @@ interface FitLineProps {
   className?: string
 }
 
-export const FitLine = memo(function FitLine({ state, announce = true, onIncludeSensitive, loaded, searches, putBack, lead = false, className }: FitLineProps) {
+export const FitLine = memo(function FitLine({ state, announce = true, onIncludeSensitive, onInvent, loaded, searches, putBack, lead = false, className }: FitLineProps) {
   const offer = (state.kind === "short" || state.kind === "few-variations") && state.offerSensitive ? onIncludeSensitive : undefined
+  // Invented scenes have the brief's poses, garments and places, so they fill any of these shortages
+  // (not a short library style: they add no library outfit).
+  const invent = state.kind === "short" || state.kind === "few-variations" || (state.kind === "condition-supply" && !state.styles) ? onInvent : undefined
   const { text, spoken } = fitText(state)
   const { icon: Icon, className: tone } = TONE[state.kind]
   return (
@@ -100,6 +105,11 @@ export const FitLine = memo(function FitLine({ state, announce = true, onInclude
       {offer && (
         <Button type="button" variant="outline" size="sm" onClick={offer} className="h-7 px-2.5 text-xs pointer-coarse:h-11">
           Include sensitive
+        </Button>
+      )}
+      {invent && (
+        <Button type="button" variant="outline" size="sm" onClick={invent} className="h-7 px-2.5 text-xs pointer-coarse:h-11">
+          {INVENTED_TEXT.add}
         </Button>
       )}
       {state.kind === "paused" && (

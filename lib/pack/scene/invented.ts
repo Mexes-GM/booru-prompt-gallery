@@ -14,8 +14,60 @@ const INVENTED_SCENES_SHARE = 0.25
 export const MIN_INVENTED_SCENES = 8
 export const MAX_INVENTED_SCENES = 30
 
-export function inventedSceneCount(realPosts: number): number {
-  return Math.min(MAX_INVENTED_SCENES, Math.max(MIN_INVENTED_SCENES, Math.round(INVENTED_SCENES_SHARE * realPosts)))
+/** Most invented scenes asked for to fill a short pack (tens of ms each, in the browser). */
+export const MAX_FILL_SCENES = 40
+/** Invented scenes asked for each missing one: some don't make it through the pool's filters (near-copies, other people). */
+const FILL_MARGIN = 1.25
+
+/** How many scenes to ask the model for: a share of the real posts, or, when the pack is `missing` scenes, enough to cover them (up to MAX_FILL_SCENES). */
+export function inventedSceneCount(realPosts: number, missing = 0): number {
+  const share = Math.min(MAX_INVENTED_SCENES, Math.max(MIN_INVENTED_SCENES, Math.round(INVENTED_SCENES_SHARE * realPosts)))
+  if (missing <= 0) return share
+  return Math.min(MAX_FILL_SCENES, Math.max(share, Math.ceil(missing * FILL_MARGIN)))
+}
+
+/**
+ * Scenes the pack lacks from real posts alone: the prompts asked for less the real scenes that fit (with poses, those that have
+ * them), or less the real forms of a Wearing or Where condition, whichever is more. Invented scenes are left out of the count
+ * so that adding them doesn't change how many are asked for. Library styles don't count: invented scenes add no library outfit.
+ */
+export function scenesMissing({ count, candidates, leftOut, poses, conditions }: {
+  count: number
+  candidates: readonly { postId: number; hasPose: boolean; invented?: boolean }[]
+  /** Scenes the user left out, by id as the brief keeps them. */
+  leftOut: ReadonlySet<string>
+  /** Poses are asked for (and the pack is not one-part): only scenes that have them count. */
+  poses: boolean
+  conditions: readonly { tags: readonly string[]; styles?: readonly string[]; variants: number }[]
+}): number {
+  const real = candidates.filter((c) => !c.invented && !leftOut.has(String(c.postId)) && (!poses || c.hasPose)).length
+  let missing = count - real
+  for (const c of conditions) {
+    if (c.tags.length > 0 && (c.styles?.length ?? 0) === 0) missing = Math.max(missing, count - c.variants)
+  }
+  return Math.max(0, missing)
+}
+
+/** The brief's scene requests every invented scene must have (Doing, Wearing, Where), so it counts as a scene that has them; none of `never`. */
+export function inventedSceneTags(requests: { select: readonly string[]; wearing: readonly string[]; where: readonly string[] }, never: readonly string[] = []): string[] {
+  const banned = new Set(never.map(normalizeTagForPack))
+  const out: string[] = []
+  for (const tag of [...requests.select, ...requests.wearing, ...requests.where]) {
+    const name = normalizeTagForPack(tag)
+    if (name && !banned.has(name) && !out.includes(name)) out.push(name)
+  }
+  return out
+}
+
+/**
+ * The people of a pack made of invented scenes alone (no real post to read them from): the People pick if it has room for the
+ * characters, else the count tags the character came with (`declared`), else just the characters.
+ */
+export function inventedOnlyPeople({ picked, declared, cast }: { picked: PackPeople | null; declared: PackPeople | null; cast: PackPeople }): PackPeople {
+  const holds = (p: PackPeople | null): p is PackPeople => !!p && p.girls + p.boys > 0 && p.girls >= cast.girls && p.boys >= cast.boys
+  if (holds(picked)) return { girls: picked.girls, boys: picked.boys }
+  if (holds(declared)) return { girls: declared.girls, boys: declared.boys }
+  return { girls: cast.girls, boys: cast.boys }
 }
 
 export const isInventedPost = (post: Pick<BooruPost, '_invented'>): boolean => post._invented === true

@@ -731,6 +731,12 @@ function BriefWorkspace({
   const [source, setSource] = useState<UsePackSourcesResult | null>(null)
 
   const posts = source?.allPosts ?? NO_POSTS
+  const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
+  const named = engineBrief.who.some((c) => c.tag)
+  // No character named, only a look (a prompt or card of an original character): invented scenes can make its pack.
+  const original = !named && engineBrief.who.some((c) => c.addedLook.length > 0)
+  // Nothing to search for such a pack (from the last render: it needs the plan).
+  const [nothingToSearch, setNothingToSearch] = useState(false)
   const [ownKey, setOwnKey] = useState("")
   const originOf = source?.originOf
   const preferredPosts = useMemo(
@@ -760,6 +766,7 @@ function BriefWorkspace({
     restored: restored?.result ?? null,
     sourceSettled,
     deferCandidates: collecting,
+    noPosts: noPosts || nothingToSearch,
     provider,
     rating,
     includeSensitive: preferences.includeSensitive,
@@ -785,16 +792,16 @@ function BriefWorkspace({
   const planDonorKey = plan.donors.map((s) => s.id).join("||")
   if (planDonorKey !== donorKey) setDonorKey(planDonorKey)
   const searching = plan.scenes.some((s) => s.tags.length > 0)
+  if ((!searching && !named) !== nothingToSearch) setNothingToSearch(!searching && !named)
 
   // One-part packs leave out variants, a list of their own: back on "Whole scene" the scenes left
   // out before are as they were.
   const axis = oneAxis(brief)
   const leftOutList = axis ? brief.leftOutVariants ?? NO_IDS : brief.leftOut
   const leftOut = useMemo(() => new Set(leftOutList), [leftOutList])
-  const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
   const usable = useMemo(
-    () => (candidates ? candidates.filter((c) => !leftOut.has(String(c.postId))) : noPosts ? [] : null),
-    [candidates, leftOut, noPosts]
+    () => (candidates ? candidates.filter((c) => !leftOut.has(String(c.postId))) : noPosts && !engine.invented.only ? [] : null),
+    [candidates, leftOut, noPosts, engine.invented.only]
   )
   const poses = pack.requests.select
   const have = usable ? (poses.length > 0 && !axis ? usable.filter((c) => c.hasPose).length : usable.length) : 0
@@ -814,6 +821,14 @@ function BriefWorkspace({
   const rolesMissing = identity.missingRoles.length > 0
   const finding = !loadError && !rolesMissing && (loadingPosts || (needMore && canLoad) || (!candidates && searching && !noPosts))
   const settledNow = !!source && !finding && !source.waiting && !loadError
+  // Invented scenes on and the model still writing while the pack is short: more scenes are on their way.
+  const inventedOn = engine.invented.available && !!brief.invented
+  const inventedBusy = inventedOn && (engine.invented.status.phase === "loading" || engine.invented.status.phase === "generating")
+  const findingScenes = finding || (inventedBusy && have < count)
+  // A pack short of scenes (or with none) where the model could write more: the fit line offers it.
+  const { setInvented } = pack
+  const turnOnInvented = useCallback(() => setInvented(true), [setInvented])
+  const offerInvent = engine.invented.available && !brief.invented && (named || original) ? turnOnInvented : undefined
   if (settledNow !== sourceSettled) setSourceSettled(settledNow)
   const canOfferSensitive = rating === "sfw" && plan.sensitive === "excluded" && !finding
   // Nothing stops the loading for good: past the cap "Find more scenes" is on the loaded line.
@@ -888,7 +903,7 @@ function BriefWorkspace({
       nothingNew: manual?.nothingNew ? { exhausted: !!source?.noMoreResults } : null,
     }
     if (loadError) return []
-    const predicted = () => predictFit({ candidates: usable, count, poses, finding, canOfferSensitive, paused, axis: axisNote, conditions: engine.conditionSupply })
+    const predicted = () => predictFit({ candidates: usable, count, poses, finding: findingScenes, canOfferSensitive, paused, axis: axisNote, conditions: engine.conditionSupply })
     if (!result) return mergeFitNotes(withSearchProgress([...lead, ...predicted()], progress))
     // Out of date: the last pack's notes are about another brief.
     if (stale) return mergeFitNotes(withSearchProgress([{ kind: "stale" }, ...lead, ...predicted()], progress))
@@ -903,7 +918,7 @@ function BriefWorkspace({
       axis: oneAxis(result.brief),
     })
     return mergeFitNotes(withSearchProgress([...lead, ...after], progress))
-  }, [result, usable, count, poses, finding, canOfferSensitive, paused, axisNote, peopleNote, brief.people, identity.cast, have, stale, sourceLoading, manual, loadError, source?.noMoreResults, engine.conditionSupply])
+  }, [result, usable, count, poses, findingScenes, canOfferSensitive, paused, axisNote, peopleNote, brief.people, identity.cast, have, stale, sourceLoading, manual, loadError, source?.noMoreResults, engine.conditionSupply])
   // A page waiting for the pace limit is said in place of "Finding scenes…".
   const lineNotes = useMemo(() => withWaiting(notes, waiting), [notes, waiting])
   const { setIncludeSensitive } = pack
@@ -1325,7 +1340,7 @@ function BriefWorkspace({
       .filter((s) => s.outfits.length > 0),
     onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
   }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
-  const { setOutfitDetail, setInvented } = pack
+  const { setOutfitDetail } = pack
   const engineInvented = engine.invented
   const inventedSwitch = useMemo(
     () => (engineInvented.available ? { on: !!brief.invented, status: engineInvented.status, inPool: engineInvented.inPool, onToggle: setInvented } : null),
@@ -1408,20 +1423,21 @@ function BriefWorkspace({
   }, [resultsTip])
   const closeTip = useCallback((id: string) => setTipsClosed((prev) => new Set(prev).add(id)), [])
 
-  const named = engineBrief.who.some((c) => c.tag)
-  const blockedReason = !named
-    ? BLOCKED.noCharacter
+  const blockedReason = !named && !(original && inventedOn)
+    ? original && engine.invented.available ? BLOCKED.noCharacterInvent : BLOCKED.noCharacter
     : drawing || (drawsCast(brief) && !engine.looksReady)
       ? BLOCKED.waiting
     : identity.missingRoles.length > 0
       ? BLOCKED.roles
-      : noPosts
-        ? BLOCKED.noScenes
+      : noPosts && !engine.invented.only
+        ? offerInvent ? BLOCKED.noScenesInvent : BLOCKED.noScenes
         : !engine.pool
         ? BLOCKED.waiting
-        : usable && usable.length === 0 && !finding
-          ? BLOCKED.noScenes
-          : undefined
+        : usable && usable.length === 0 && !findingScenes
+          ? offerInvent ? BLOCKED.noScenesInvent : BLOCKED.noScenes
+          : usable && usable.length === 0
+            ? BLOCKED.waiting
+            : undefined
 
   const hasPrompts = !!result && result.prompts.length > 0
   // Columns, before the first prompts: what the pack will make heads the prompts' column.
@@ -1459,6 +1475,7 @@ function BriefWorkspace({
               announce={false}
               state={state}
               onIncludeSensitive={includeSensitive}
+              onInvent={offerInvent}
               putBack={i === 0 ? putBack : undefined}
               loaded={i === fitStates.length - 1 && !isGenerating ? loaded ?? undefined : undefined}
               searches={i === fitStates.length - 1 && searchesToggle ? searchesToggle : undefined}
@@ -1466,7 +1483,7 @@ function BriefWorkspace({
           ))}
         </div>
       )}
-      {inventedSwitch && named && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
+      {inventedSwitch && (named || original) && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
       {searchesToggle?.open && (
         <SearchDetails
           id={searchesId}
