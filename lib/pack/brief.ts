@@ -353,14 +353,15 @@ export const isAmbienceTag = (tag: string, overrides: Record<string, string>, pe
 /** A row of the brief a tag can be typed in. `style` is the row of `literal`. */
 export type TypedRow = 'who' | RequestRole | 'style'
 
-/** What a suggestion of the autocomplete said a tag is: a general tag, or an artist, a work, a meta tag. */
-export type SuggestedKind = 'general' | 'artist' | 'copyright' | 'meta'
+/** What a suggestion of the autocomplete said a tag is: a general tag, or a character, an artist, a work, a meta tag. */
+export type SuggestedKind = 'general' | 'character' | 'artist' | 'copyright' | 'meta'
 
 /**
  * The request role for `addTag` when a tag is typed in a row; undefined puts a literal tag in
  * `literal` (the Style row). A tag with a role goes where its role says, wherever it is typed. A
  * tag nothing knows: "@name" goes to Style; one picked from a suggestion follows what the
- * suggestion said (a general tag to Also; an artist, a work or a meta tag to Style); typed in
+ * suggestion said (a general tag to Also; an artist, a work or a meta tag to Style; a character
+ * is added with addCharacter, never through here); typed in
  * Wearing, Doing or Where it stays there; typed anywhere else it goes to Style, which the prompt
  * carries first and as typed.
  */

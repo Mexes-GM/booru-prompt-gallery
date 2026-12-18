@@ -56,8 +56,6 @@ import {
   briefTagName,
   routeTag,
   typedRole,
-  briefRole,
-  type SuggestedKind,
   setPeople as setPeopleInBrief,
   castTurns,
   addCast,
@@ -72,6 +70,7 @@ import type { Permanence } from "@/lib/pack/scene/permanence"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
 import { getTagSlotFromOverrides } from "@/lib/tag-taxonomy"
 import { normalizeTagForPack } from "@/lib/pack/pack-generator"
+import { landsIn, suggestedKindFor } from "./typed-tag"
 import { splitTags } from "@/lib/utils/tag-utils"
 import {
   axisRequests,
@@ -731,41 +730,6 @@ const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 /** A tag of a prompt as the brief spells it: no weight, no brackets ("kashima (kancolle)" keeps its qualifier). */
 const bareToken = (token: string) => readWeightedTag(token).tag
 
-/**
- * The slot of the brief a typed tag lands in, by its role (routeTag); null for a people count
- * (it sets People) and "people" for a pairing or focus ("hetero": People sets it, never a tag).
- * A tag about the people who are not the characters (`othersTag`) goes to Others wherever it is
- * typed; typed in Others, a look of anyone and a tag nothing knows stay there.
- */
-function landsIn(
-  tag: string,
-  typedIn: SlotId,
-  overrides: Record<string, string>,
-  othersTag: (tag: string) => boolean,
-  suggested?: SuggestedKind,
-): SlotId | "people" | null {
-  const route = routeTag(tag, overrides)
-  if (route.kind === "people") return null
-  if (route.kind === "composition") return "people"
-  if (typedIn === "never") return "never"
-  if (route.kind === "character") return "who"
-  if (othersTag(tag)) return "others"
-  if (typedIn === "others" && (route.kind === "look" || briefRole(tag, overrides).kind === "aspect")) return "others"
-  if (route.kind === "look") return "who"
-  if (route.kind === "request") return route.role
-  if (typedIn === "others") return briefRole(tag, overrides).kind === "unknown" ? "others" : "style"
-  return typedRole(tag, typedIn, overrides, suggested) ?? "style"
-}
-
-/** What an autocomplete suggestion said a tag is (slotSuggestions' kind); none for a typed tag. */
-function suggestedKind(picked?: TagSuggestion): SuggestedKind | undefined {
-  if (!picked) return undefined
-  if (picked.kind === "Artist") return "artist"
-  if (picked.kind === "Series") return "copyright"
-  if (picked.kind === "Meta") return "meta"
-  return picked.kind ? undefined : "general"
-}
-
 /** What the shell works out for the workspace: the pack's own site, rating and tag slots. */
 interface WorkspaceEnv {
   onProviderChange: (provider: BooruProvider) => void
@@ -1055,13 +1019,13 @@ function BriefWorkspace({
   // ── Brief edits ─────────────────────────────────────────────────────────────────
   const [routed, setRouted] = useState<{ slot: SlotId | "people"; key: number } | null>(null)
   const suggestions = useTagSuggestions(overrides)
-  const { add, addOther, never, remove, unnever, removeCharacter, setRole, removeLook, restoreLook, setPeople, undo } = pack
+  const { add, addCharacter, addOther, never, remove, unnever, removeCharacter, setRole, removeLook, restoreLook, setPeople, undo } = pack
   const cast = identity.cast
   const onAddTags = useCallback((tags: string[], slot: SlotId, picked?: TagSuggestion) => {
     let elsewhere: SlotId | "people" | null = null
     const counts: string[] = []
-    const kind = suggestedKind(picked)
     for (const tag of tags) {
+      const kind = suggestedKindFor(tag, slot, picked, suggestions.suggestions)
       const dest = landsIn(tag, slot, overrides, othersTag, kind)
       // A typed count ("2girls", "1boy", "solo") sets who is in the picture.
       if (dest === null) {
@@ -1075,6 +1039,8 @@ function BriefWorkspace({
         continue
       }
       if (slot === "never") never(tag)
+      // Suggestions spell names as the booru does ("loona_(helluva_boss)"); the brief uses spaces.
+      else if (kind === "character") addCharacter(tag.replace(/_/g, " "))
       else if (dest === "others") addOther(tag)
       else add(tag, typedRole(tag, slot === "others" ? "style" : slot, overrides, kind))
       if (dest !== slot) elsewhere = dest
@@ -1085,7 +1051,7 @@ function BriefWorkspace({
       elsewhere = "people"
     }
     if (elsewhere) setRouted({ slot: elsewhere, key: Date.now() })
-  }, [add, addOther, never, setPeople, overrides, cast, othersTag])
+  }, [add, addCharacter, addOther, never, setPeople, overrides, cast, othersTag, suggestions.suggestions])
   // Undo: the last change of the brief, for a few seconds.
   const [undoFor, setUndoFor] = useState<object | null>(null)
   const [providerUndo, setProviderUndo] = useState<{ from: BooruProvider; to: BooruProvider } | null>(null)
