@@ -4,32 +4,20 @@ import { X } from 'lucide-react'
 import type { TagCategory } from '@/lib/tag-classifier'
 import { CATEGORY_CHIP_CLASS } from './category-chip-styles'
 
-export interface RemovableTagChipProps {
+interface RemovableTagChipProps {
   text: string
   category: TagCategory
   onRemove: () => void
   /** How many selected posts share this tag; shown as a badge when above 1. */
   count?: number
-  /** "explode": scale up + blur on exit, with a red hover overlay and an
-   *  absolutely-positioned X revealed on hover (Merge's original look).
-   *  "fade": simple opacity/scale fade on exit, X shown inline at full
-   *  opacity (Pack Builder's AxisEditor chip look). Both share the exact
-   *  same entrance spring ({ stiffness: 500, damping: 30 }) — only the exit
-   *  animation and hover chrome differ, which is why this prop exists
-   *  instead of forcing one look on both call sites. */
+  /** "explode": scale up + blur on exit, red hover overlay, X revealed on hover (Merge).
+   *  "fade": opacity/scale fade on exit, X always inline (Pack Builder). Same entrance spring. */
   exitVariant?: 'explode' | 'fade'
-  /** When true, drops the layout/scale animation in favor of a plain
-   *  opacity fade (prefers-reduced-motion). Only applies to the "fade"
-   *  variant — Merge's "explode" variant is always animated (matching its
-   *  original behavior, since it never exposed a reduced-motion path). */
+  /** Plain opacity fade instead of layout/scale; only the "fade" variant honors it. */
   reducedMotion?: boolean
 }
 
-/**
- * Removable tag chip shared by the Merge/Variations and Pack Builder sticky
- * footers. Category color comes from the shared
- * CATEGORY_CHIP_CLASS map (category-chip-styles.ts).
- */
+/** Removable tag chip shared by the Merge/Variations and Pack Builder sticky footers. */
 export const RemovableTagChip = memo(({ text, category, onRemove, count, exitVariant = 'explode', reducedMotion = false }: RemovableTagChipProps) => {
   if (exitVariant === 'fade') {
     return (

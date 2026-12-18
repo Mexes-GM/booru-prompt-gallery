@@ -10,11 +10,7 @@ interface ArtistGridSectionProps {
   onRemove: (provider: string, artistTag: string) => void
 }
 
-/**
- * Wraps the saved-artists grid shown when the "Artists" virtual favorites
- * folder is active. `onSearch` is owned by the caller (it needs to switch
- * provider, fire analytics, and exit favorites view), not reimplemented here.
- */
+/** The saved-artists grid of the "Artists" virtual favorites folder. */
 export function ArtistGridSection({ show, artists, onSearch, onRemove }: ArtistGridSectionProps) {
   if (!show) return null
 

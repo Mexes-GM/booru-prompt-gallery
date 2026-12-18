@@ -1,10 +1,8 @@
 "use client"
 
 /**
- * The scenes engine for a pack's brief: the source plan, each character's look, the
- * scene pool, the compositions a pose offers, the scenes that fit, and the prompts.
- * The brief's counterpart of usePackScenes (which keeps serving the old builder); the
- * mapping itself lives in lib/pack/brief-pack.ts.
+ * The scenes engine for a pack's brief (the old builder keeps usePackScenes); the mapping
+ * itself lives in lib/pack/brief-pack.ts.
  *
  * Order of calls (the engine's contract): pool of every composition (its scenes the
  * characters' own) -> poseCompositions -> packComposition with the poses and the user's
@@ -44,8 +42,7 @@ import {
   type BriefOutfit,
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
-import { cleanSyntheticPrompt, type BulkSendCleanOptions } from "@/lib/pack/bulk-send"
-import { chosenOutfit, loadCharacterOutfits, outfitTags, type CharacterOutfits } from "@/lib/pack/character-outfits"
+import { chosenOutfit, outfitTags } from "@/lib/pack/character-outfits"
 import { poolSoloShare, profileIdentity, subjectForPool, typicalLook, typicalSubject } from "@/lib/pack/character-identity"
 import { normalizeTagForPack, type PackPrompt } from "@/lib/pack/pack-generator"
 import { packNaturalSource } from "@/lib/pack/pack-natural"
@@ -54,11 +51,9 @@ import { loadPackVocabulary, loadedTagBaseline, tagBaselineOf } from "@/lib/pack
 import { resolutionForAspect } from "@/lib/pack/prompt-resolution"
 import { MAX_LOOK_SEARCHES, planSources, type AppearanceSearch, type SourcePlan } from "@/lib/pack/source-plan"
 import { holdsCast, roleFromProfile, roleFromSubject, type CastRole } from "@/lib/pack/scene/cast"
-import { createPermanence, type Permanence, type PermanenceData } from "@/lib/pack/scene/permanence"
-import type { TagKind } from "@/lib/pack/scene/scene"
+import type { Permanence } from "@/lib/pack/scene/permanence"
 import { buildScenePool, compositionOfIdentity, compositionsOf, createScenePoolCache, type PackPeople, type ScenePool } from "@/lib/pack/scene/scene-pool"
 import {
-  gelbooruTagKinds,
   generateScenePackAsync,
   poseCompositions,
   postsForRating,
@@ -72,24 +67,30 @@ import {
   type ScenePackArgs,
   type ScenePackIssue,
 } from "@/lib/pack/scene-pack"
-import { clampMaxLongSide } from "@/lib/extension/generation-resolution"
 import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
-import { getCharacterTraits, getNoCharacterTraits, loadCharacterTraits, loadTraitAliases, subscribeCharacterTraits } from "@/lib/prompt/natural-prompt-loader"
-import { userPreferences } from "@/lib/storage"
-import { fetchGelbooruTagCategories } from "@/lib/supabase/client-queries"
-import { yieldToPage, nextPaint } from "@/lib/utils/yield-to-page"
+import { getCharacterTraits, getNoCharacterTraits, loadCharacterTraits, subscribeCharacterTraits } from "@/lib/prompt/natural-prompt-loader"
 import { useCharacterLooks } from "./use-character-looks"
 import { useDebounce } from "./use-debounce"
 import { useOutfitLibrary } from "./use-outfit-settings"
 import type { PackRatingMode } from "./use-pack-seed-search"
+import {
+  fromPeopleKey,
+  peopleKeyOf,
+  sceneCleaner,
+  sceneRunControl,
+  sizePrefs,
+  useCharacterOutfitData,
+  useGelbooruTagKinds,
+  usePermanence,
+  type UsePackScenesArgs,
+} from "./use-pack-scenes"
 import { useTagRelations } from "./use-tag-relations"
 
 /** Edits wait this long before the source plan (and so the searches) follows them. */
 export const PLAN_DELAY_MS = 400
 /** Edits wait this long before the scenes that fit are worked out again. */
 const CANDIDATES_DELAY_MS = 150
-const GELBOORU_LOOKUP_TIMEOUT_MS = 8000
 /** New posts wait at most this long for the slots of their tags before the pool takes them anyway. */
 const SLOTS_WAIT_MS = 4000
 const NO_POSES: PoseComposition[] = []
@@ -110,28 +111,18 @@ export interface UsePackBriefScenesArgs {
   outfit: BriefOutfit
   overrides: Record<string, string>
   enrichTagSlots: (tags: string[]) => Promise<boolean>
-  cleanOptions: Pick<
-    BulkSendCleanOptions,
-    "excludeInput" | "addInput" | "findInput" | "replaceInput" | "includeCharacters" | "optimizeTags" | "smartTagExclusion" | "experimentalPromptRules"
-  >
+  cleanOptions: UsePackScenesArgs["cleanOptions"]
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
   /** Posts only the donor searches brought (they lend clothes or a place, never a scene of their own). */
   donorPosts?: readonly number[]
-  /**
-   * The results of a pack kept across a reload (lib/pack/saved-pack.ts), made from `brief` and
-   * `outfit` as they are on the first render unless they say otherwise. Read once.
-   */
+  /** A pack kept across a reload, made from `brief` and `outfit` as on the first render unless it says otherwise. Read once. */
   restored?: SavedResult | null
-  /**
-   * The source isn't fetching or about to fetch pages: a pack kept across a reload takes the pool
-   * then (re-rolls and corrections work on it), not the first page's.
-   */
+  /** The source isn't fetching or about to: a restored pack takes the pool then, not the first page's. */
   sourceSettled?: boolean
   /**
-   * The source is still bringing pages by itself because the pool can't have enough scenes yet
-   * (`sceneEstimate` below the count): the scenes that fit wait until it stops, so they are
-   * worked out once for the batch of pages instead of once per page.
+   * The source is still bringing pages because the pool can't have enough scenes yet: the scenes
+   * that fit wait until it stops, worked out once for the batch instead of once per page.
    */
   deferCandidates?: boolean
 }
@@ -145,11 +136,11 @@ export interface PackMade {
   preferredPosts: readonly number[]
   /** Scenes of the rows locked at Generate: never used again. */
   lockedScenes: readonly number[]
-  /** Scenes this run left aside because the last runs of the same brief used them (another set). */
+  /** Scenes left aside because the last runs of the same brief used them (another set). */
   skipScenes?: readonly number[]
   /** The row each prompt of the engine went to. */
   slots: readonly number[]
-  /** One-part pack: the scene that repeats (part of how it was made, for Undo and corrections). */
+  /** One-part pack: the scene that repeats. */
   baseScene?: number
   /** Rows re-rolled since, in order, each with its seed and the slot of its row (if any). */
   rerolls: ReadonlyArray<{ index: number; seed: number; slot?: number }>
@@ -157,7 +148,7 @@ export interface PackMade {
   sourceKey: string
   /** Kept across a reload: `pool` is a stand-in until the source's posts are back. */
   restored?: true
-  /** One character per prompt: the character (normalized tag) of each prompt the engine made, in order (assignTurns). */
+  /** One character per prompt: the character (normalized tag) of each prompt the engine made, in order. */
   turns?: readonly string[]
 }
 
@@ -191,29 +182,26 @@ export interface UsePackBriefScenesResult {
   /** Each named character's look as read (before the user's edits), keyed by brief tag. */
   looks: Readonly<Record<string, ResolvedLook>>
   identity: ReturnType<typeof briefIdentity>
-  /** Per character, the tags of their look the garments in Wearing replace (lookReplacedByWearing). */
+  /** Per character, the tags of their look the garments in Wearing replace. */
   replacedLook: Readonly<Record<string, string[]>>
-  /** True for a look tag about the people who are not the characters (isOthersTag), wherever it is typed. */
+  /** True for a look tag about the people who are not the characters, wherever it is typed. */
   othersTag: (tag: string) => boolean
   /** Wearing and Where met as conditions, with the loaded pictures that meet them (for the fit line's forecast). */
   conditionSupply: readonly ConditionSupply[]
   /** Outfits of the library per style allowed at the pack's rating; empty until the library loads. */
   styleCounts: Readonly<Partial<Record<OutfitStyle, number>>>
-  /** Styles of the library allowed at the pack's rating. */
   allowedStyles: readonly OutfitStyle[]
   /** The first character's official outfits, by name. */
   officialOutfits: string[]
-  /** The first character's usual outfit is known (their outfit data has loaded). */
+  /** The first character's outfit data has loaded. */
   usualOutfitKnown: boolean
-  /** The permanence data has loaded. */
   ready: boolean
-  /** The permanence lookup once its data has loaded, else null. */
   permanence: ((tag: string) => Permanence) | null
   loadFailed: boolean
   retryLoad: () => void
   /** The pool of the composition in use; null until it can be built. */
   pool: ScenePool | null
-  /** poseCompositions: what the requested poses offer. */
+  /** What the requested poses offer. */
   poses: PoseComposition[]
   /** The composition in use. */
   people: PackPeople | null
@@ -230,23 +218,20 @@ export interface UsePackBriefScenesResult {
   candidatesPending: boolean
   result: BriefPackResult | null
   isGenerating: boolean
-  /** A correction is being applied. */
   isCorrecting: boolean
   /** Any run is going on: re-roll and the tag menu wait for it. */
   busy: boolean
-  /** The pack was made from another source (booru, rating, characters): corrections and re-rolls need Generate first. */
+  /** The pack was made from another source: corrections and re-rolls need Generate first. */
   sourceChanged: boolean
-  /** A pack kept across a reload whose posts aren't back yet: corrections and re-rolls wait for them. */
+  /** A restored pack whose posts aren't back yet: corrections and re-rolls wait for them. */
   poolPending: boolean
   /**
-   * The most scenes that can fit (with the requested poses, if any), read from the pool alone; null
-   * when it can't be told cheaply (one-part pack, no pool; lib/pack/brief-pack.ts sceneEstimate). Never below the
-   * scenes that fit: while it is below the count, more pages are needed whatever they are.
+   * The most scenes that can fit, read from the pool alone; null when it can't be told cheaply.
+   * Never below the scenes that fit: while it is below the count, more pages are needed.
    */
   sceneEstimate: number | null
   /** The source has posts the pool hasn't taken yet (their tag slots are being looked up). */
   poolBehind: boolean
-  /** Generates; `count` defaults to the brief's. */
   generate: () => void
   /** Remakes the pack for the brief as it is now (a correction from the results). */
   recompose: () => Promise<RecomposeOutcome>
@@ -256,23 +241,8 @@ export interface UsePackBriefScenesResult {
   /** Replaces one prompt with another scene. False when there is none left. */
   reroll: (index: number) => boolean
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
-  /** Every named character's trait profile has been looked for (found or not): their look won't change while it loads. */
+  /** Every named character's trait profile has been looked for: their look won't change while it loads. */
   looksReady: boolean
-}
-
-function sizePrefs() {
-  try {
-    return { maxLongSide: clampMaxLongSide(userPreferences.getMatchResolutionMaxLongSide()), strictCap: userPreferences.getMatchResolutionStrictCap() }
-  } catch {
-    return { maxLongSide: 1536, strictCap: false }
-  }
-}
-
-const peopleKeyOf = (people: PackPeople | null | undefined) => (people ? `${people.girls}/${people.boys}` : "")
-const fromPeopleKey = (key: string): PackPeople | null => {
-  if (!key) return null
-  const [girls, boys] = key.split("/").map(Number)
-  return { girls, boys }
 }
 
 /** Every appearance search, once. */
@@ -296,6 +266,38 @@ function postTagNames(posts: readonly BooruPost[]): string[] {
   return Array.from(out)
 }
 
+/** The make-ups of the scenes that can be a prompt's scene: the donors' posts only lend, so they count in none. */
+function compositionsWithoutDonors(pool: ScenePool, donorPosts: readonly number[] | undefined) {
+  if (!donorPosts?.length) return pool.stats.compositions
+  const donors = new Set(donorPosts)
+  return compositionsOf((pool.allScenes ?? pool.scenes).filter((scene) => !donors.has(scene.postId)))
+}
+
+/** The scenes that fit (up to two seconds of work); null when working them out failed. */
+function candidatesOf(pool: ScenePool, args: ScenePackArgs): SceneCandidate[] | null {
+  try {
+    return sceneCandidates(pool, args)
+  } catch (err) {
+    console.error("Working out the pack's scenes failed:", err)
+    return null
+  }
+}
+
+/** A run's scene choices on the engine's arguments: its preferred posts, and its locked and skipped scenes left out. */
+function withRunScenes(args: ScenePackArgs, made: PackMade, preferredPosts: readonly number[]): ScenePackArgs {
+  return {
+    ...args,
+    preferredPosts,
+    removedScenes: [...(args.removedScenes ?? []), ...made.lockedScenes, ...(made.skipScenes ?? [])],
+  }
+}
+
+/** Issues of a run, counted over the whole pack (rows it didn't remake included). */
+function withKept(issues: ScenePackIssue[], kept: number): ScenePackIssue[] {
+  return kept === 0 ? issues : issues.map((issue) =>
+    issue.kind === "few-scenes" || issue.kind === "few-variations" ? { ...issue, prompts: issue.prompts + kept } : issue)
+}
+
 export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefScenesResult {
   const {
     brief, posts: livePosts, preferredPosts: livePreferred, provider, rating, includeSensitive, gallerySearch, promptCount, outfit, overrides,
@@ -306,10 +308,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const deferCandidates = !!args.deferCandidates
   const relations = useTagRelations(true)
 
-  // ── The posts the pack works from ─────────────────────────────────────────────
-  // A page joins once the slots of its tags have been looked up (or after SLOTS_WAIT_MS): a page
-  // and its slots arrive a moment apart, and each would rebuild the pool and work out the scenes
-  // that fit again. The slots land just before the page, so both change in one render.
+  // A page joins once the slots of its tags have been looked up (or after SLOTS_WAIT_MS): page and
+  // slots arrive a moment apart and each would rebuild the pool; this way both change in one render.
   const [taken, setTaken] = useState(() => ({ posts: livePosts, preferredPosts: livePreferred, donorPosts: liveDonors }))
   useEffect(() => {
     let active = true
@@ -334,16 +334,13 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const { posts, preferredPosts, donorPosts } = taken
   const poolBehind = taken.posts !== livePosts
 
-  // ── Who: trait profiles and the characters' looks ─────────────────────────────
-  // From a key, not from `brief.who`: every edit of the brief makes a new array, and
-  // everything downstream (looks, identity, the scenes that fit) would be worked out again.
+  // From a key, not from `brief.who`: every edit makes a new array, and everything downstream would be worked out again.
   const namedKey = brief.who.flatMap((c) => (c.tag ? [c.tag] : [])).join("|")
   const named = useMemo(() => (namedKey ? namedKey.split("|") : NO_NAMES), [namedKey])
-  /** Where the posts come from: a pack made from another one can't be corrected on it. */
   const sourceKey = `${provider}|${rating}|${rating === "sfw" ? includeSensitive : ""}|${namedKey}`
   const traitData = useSyncExternalStore(subscribeCharacterTraits, getCharacterTraits, getNoCharacterTraits)
-  // The names whose trait profile has been looked for (found or not): until then a character past
-  // MAX_LOOK_SEARCHES gets no look search, so a profile that arrives a moment later costs none.
+  // Until a name's trait profile has been looked for, a character past MAX_LOOK_SEARCHES gets no
+  // look search, so a profile that arrives a moment later costs none.
   const [traitsLooked, setTraitsLooked] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
     if (!namedKey) return
@@ -381,18 +378,16 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     if (tags.length > 0) void enrichTagSlots(tags).catch(() => false)
   }, [profileLooks, enrichTagSlots])
 
-  // ── The source plan ───────────────────────────────────────────────────────────
   // Edits settle before the searches follow them.
   const plannedBrief = useDebounce(brief, PLAN_DELAY_MS)
   const env = useMemo(() => ({ provider, rating, includeSensitive, gallerySearch }), [provider, rating, includeSensitive, gallerySearch])
   const plannedNamed = useMemo(() => plannedBrief.who.flatMap((c) => (c.tag ? [c] : [])), [plannedBrief])
-  // Who has a trait profile, in brief order (SourcePlanEnv.profiled); one not looked for yet past the
-  // first MAX_LOOK_SEARCHES counts as having one.
+  // Who has a trait profile, in brief order; one not looked for yet past the first MAX_LOOK_SEARCHES counts as having one.
   const profiledKey = plannedNamed.map((c, i) => (profileOf(c.tag!) || (i >= MAX_LOOK_SEARCHES && !traitsLooked.has(c.tag!)) ? "1" : "0")).join("")
   const profiled = useMemo(() => profiledKey.split("").map((x) => x === "1"), [profiledKey])
   const looksReady = named.every((n) => traitsLooked.has(n))
-  // The appearance searches don't depend on the roles but for whether the pool is the
-  // base character's: ask for both plans' searches, so a role that arrives later finds them.
+  // The appearance searches depend on the roles only for whether the pool is the base character's:
+  // ask for both plans' searches, so a role that arrives later finds them.
   const lookSearches = useMemo(() => {
     const known = planSources(plannedBrief, { ...env, profiled, roles: plannedNamed.map((c) => c.role ?? profileRoles[c.tag!] ?? null) })
     const asGroup = plannedNamed.length >= 2 ? planSources(plannedBrief, { ...env, profiled, roles: plannedNamed.map(() => "girl" as const) }).appearance : []
@@ -415,7 +410,6 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     return planSources(plannedBrief, { ...env, roles, profiled, conditions: briefConditions(plannedBrief, overrides), ...(mix.length >= 2 ? { compositions: mix } : {}) })
   }, [plannedBrief, plannedNamed, env, soloOf, profileRoles, overrides, profiled])
 
-  // ── Looks ─────────────────────────────────────────────────────────────────────
   const base = named[0] ?? null
   // The pool reads the base character's look only when it shows them alone (the plan says so):
   // a search by name brings them with company too, other people's hair and eyes in the same posts.
@@ -441,41 +435,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     return out
   }, [named, soloOf, soloShare, poolLook, profileLooks])
 
-  // ── Permanence data ───────────────────────────────────────────────────────────
-  const [permanenceData, setPermanenceData] = useState<PermanenceData | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [loadAttempt, setLoadAttempt] = useState(0)
-  useEffect(() => {
-    if (permanenceData) return
-    const controller = new AbortController()
-    fetch("/tag-permanence.json", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`tag-permanence.json: HTTP ${res.status}`)
-        return res.json()
-      })
-      .then((data) => {
-        if (!data || typeof data !== "object" || !Array.isArray(data.state)) throw new Error("Invalid tag-permanence.json format")
-        setPermanenceData(data as PermanenceData)
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return
-        console.error("Failed to load tag permanence:", err)
-        setLoadFailed(true)
-      })
-    return () => controller.abort()
-  }, [permanenceData, loadAttempt])
-  const retryLoad = useCallback(() => {
-    setLoadFailed(false)
-    setLoadAttempt((n) => n + 1)
-  }, [])
-  const permanence = useMemo(() => (permanenceData ? createPermanence(permanenceData, overrides) : null), [permanenceData, overrides])
+  const { permanence, loadFailed, retryLoad } = usePermanence(true, overrides)
   // Where a typed tag goes reads the same permanence data (what lasts, what belongs to the picture).
   useEffect(() => { setRoutePermanence(permanence ?? undefined) }, [permanence])
 
-  // ── Identity ─────────────────────────────────────────────────────────────────
   // Everything but the left-out scenes: leaving a scene out must not rebuild the pool or the candidates.
-  // A one-part pack keeps the whole-scene choices (they rule out scenes) and keeps its
-  // variants left out in the list; the scene that repeats is part of it.
+  // A one-part pack keeps the whole-scene choices (they rule out scenes) and its variants left out.
   const axis = oneAxis(brief)
   const coreKey = coreKeyOf(brief)
   const coreBrief = useMemo<PackBrief>(
@@ -503,40 +468,13 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const castKey = peopleKeyOf(cast)
   const isCast = castSize >= 2
 
-  // ── The pool ──────────────────────────────────────────────────────────────────
-  // The slots of the posts' tags are looked up as they arrive (see "The posts the pack works from").
   const rated = useMemo(() => postsForRating(posts as BooruPost[], rating), [posts, rating])
   const postKinds = useMemo(() => tagKindsFromPosts(rated), [rated])
-
-  // Gelbooru: its own tag list tells names apart, as in usePackScenes.
   const lookupNames = useMemo(() => (provider === "gelbooru" ? untypedTags(rated, postKinds, overrides) : null), [provider, rated, postKinds, overrides])
-  const lookupKey = lookupNames ? lookupNames.join("\n") : null
-  const [lookup, setLookup] = useState<{ key: string; kinds: Map<string, TagKind> | null } | null>(null)
-  useEffect(() => {
-    if (lookupKey === null || !lookupNames) return
-    let active = true
-    const timer = setTimeout(() => { if (active) setLookup({ key: lookupKey, kinds: null }) }, GELBOORU_LOOKUP_TIMEOUT_MS)
-    fetchGelbooruTagCategories(lookupNames)
-      .then((categories) => { if (active) setLookup({ key: lookupKey, kinds: gelbooruTagKinds(categories) }) })
-      .catch(() => { if (active) setLookup({ key: lookupKey, kinds: null }) })
-      .finally(() => clearTimeout(timer))
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [lookupKey, lookupNames])
-  const waitingForLookup = lookupKey !== null && lookup === null
-  const tableKinds = lookupKey !== null ? lookup?.kinds ?? null : null
-  const tagKinds = useMemo(() => {
-    if (!tableKinds) return postKinds
-    const merged = new Map(tableKinds)
-    if (lookupKey !== lookup?.key) lookupNames?.forEach((tag) => { if (!merged.has(tag)) merged.set(tag, "unlisted") })
-    postKinds.forEach((kind, tag) => merged.set(tag, kind))
-    return merged
-  }, [postKinds, tableKinds, lookupKey, lookup, lookupNames])
+  const { waitingForLookup, tagKinds } = useGelbooruTagKinds(lookupNames, postKinds, false)
 
   const castPeopleMemo = useMemo(() => fromPeopleKey(castKey)!, [castKey])
-  // One cache of scene work per source: a new page reads only its new posts. Each entry is checked
+  // One cache of scene work per source: a new page reads only its new posts. Entries are checked
   // before use, so it can outlive any change; another site starts a new one to free the memory.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const poolCache = useMemo(() => createScenePoolCache(), [provider])
@@ -550,8 +488,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const requests = useMemo(() => toSceneRequests(coreBrief), [coreBrief])
   const leftOutKey = brief.leftOut.join(",")
   const poseArgs = useMemo(
-    // The donors' posts only lend: they are no scene of the pack, so they count in no composition.
-    // With the permanence lookup, the poses are read in the scenes' spelling by the engine's whole rule (spelling.ts).
+    // The donors' posts only lend: they count in no composition. With the permanence lookup, the
+    // poses are read in the scenes' spelling by the engine's whole rule (spelling.ts).
     () => ({ requests, never: identity.never, overrides, permanence: permanence ?? undefined, removedScenes: [...(leftOutKey ? leftOutKey.split(",").map(Number) : []), ...(donorPosts ?? [])] }),
     // `relations` is read inside poseCompositions: a new value means new answers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -560,16 +498,9 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const poses = useMemo(() => (basePool ? poseCompositions(basePool, poseArgs) : NO_POSES), [basePool, poseArgs])
 
   const firstCandidates = identity.members[0]?.candidates ?? NO_NAMES
-  // The make-ups of the scenes that can be a prompt's scene: the donors' posts only lend, so
-  // they count in none (the pool's own stats count every scene).
-  const sceneCompositions = useMemo(() => {
-    if (!basePool) return null
-    if (!donorPosts?.length) return basePool.stats.compositions
-    const donors = new Set(donorPosts)
-    return compositionsOf((basePool.allScenes ?? basePool.scenes).filter((scene) => !donors.has(scene.postId)))
-  }, [basePool, donorPosts])
-  // The make-ups with room for the characters (one or several), the requested poses' apart; those
-  // without room are only shown, once (peopleChoices). Null until the pool is built.
+  const sceneCompositions = useMemo(() => (basePool ? compositionsWithoutDonors(basePool, donorPosts) : null), [basePool, donorPosts])
+  // The make-ups with room for the characters, the requested poses' apart; those without room are
+  // only shown. Null until the pool is built.
   const choices = useMemo(
     () => (sceneCompositions ? peopleChoices({ compositions: sceneCompositions, poses, cast: castPeopleMemo, hasPoses: requests.select.length > 0 }) : null),
     [sceneCompositions, poses, castPeopleMemo, requests.select.length]
@@ -582,7 +513,6 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   )
   const peopleKey = useMemo(() => {
     if (!basePool || !choices || missingRoles.length > 0) return ""
-    // Exactly the characters, unless the user asked for company (packComposition).
     const declared = isCast ? null : compositionOfIdentity(firstCandidates)
     return peopleKeyOf(packComposition({ choices, cast: castPeopleMemo, isCast, subject, picked: brief.people, declared, character: !!base, companyPose }))
   }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, base, companyPose])
@@ -617,21 +547,18 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   }, [mixKey, castPeopleMemo, people])
   const peopleBlocked = choices?.blocked ?? NO_POSES
 
-  // ── One character per prompt ──────────────────────────────────────────────────
-  // Each character's prompts come from the pool of their own composition, as a pack of only them:
-  // the first character's is the pack's pool; a character of the other gender gets one of their own.
+  // One character per prompt: each character's prompts come from the pool of their own composition,
+  // as a pack of only them. The first character's is the pack's pool; the other gender gets its own.
   const turnIdentities = identity.turns
   const turnCharacters = useMemo(() => turnIdentities?.map((t) => t.members[0]?.character ?? "") ?? NO_NAMES, [turnIdentities])
   const otherPools = useMemo(() => {
     const out = new Map<"girl" | "boy", { pool: ScenePool; people: PackPeople | null }>()
     if (!turnIdentities || !permanence || waitingForLookup || rated.length === 0) return out
-    const donors = new Set(donorPosts ?? [])
     for (const t of turnIdentities) {
       if (t.subject === subject || out.has(t.subject)) continue
       const ctx = { overrides, permanence, subject: t.subject, cast: t.cast, tagKind: (tag: string) => tagKinds.get(tag), provider, cache: poolCache }
       const base = buildScenePool(rated, { ...ctx, people: t.cast })
-      const compositions = donors.size > 0 ? compositionsOf((base.allScenes ?? base.scenes).filter((scene) => !donors.has(scene.postId))) : base.stats.compositions
-      const own = peopleChoices({ compositions, poses: poseCompositions(base, poseArgs), cast: t.cast, hasPoses: requests.select.length > 0 })
+      const own = peopleChoices({ compositions: compositionsWithoutDonors(base, donorPosts), poses: poseCompositions(base, poseArgs), cast: t.cast, hasPoses: requests.select.length > 0 })
       const chosen = packComposition({ choices: own, cast: t.cast, isCast: false, subject: t.subject, picked: coreBrief.people, companyPose })
       const pool = chosen && peopleKeyOf(chosen) !== peopleKeyOf(base.stats.composition) ? buildScenePool(rated, { ...ctx, people: chosen }) : base
       out.set(t.subject, { pool, people: chosen })
@@ -645,8 +572,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     const own = t.subject === subject ? (pool ? { pool, people } : null) : otherPools.get(t.subject) ?? null
     return own ? { identity: t, pool: own.pool, people: own.people } : null
   }, [turnIdentities, subject, pool, people, otherPools])
-  // The character's own posts among the preferred ones (the plan searched each one's own posts):
-  // posts that name them. Without own searches the preferred posts are anyone's and stay as they are.
+  // The character's own posts among the preferred ones (posts that name them). Without own
+  // searches the preferred posts are anyone's and stay as they are.
   const postCharacters = useMemo(() => {
     if (!turnIdentities) return null
     const out = new Map<number, Set<string>>()
@@ -658,9 +585,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       postCharacters && preferredPosts.length > 0 ? ids.filter((id) => postCharacters.get(id)?.has(character)) : [...ids],
     [postCharacters, preferredPosts]
   )
-  // The most scenes that can fit, from the pool alone: the scenes that fit are some of the pool's
-  // scenes of the make-ups in use (with the poses, those that have them all), less those left out
-  // and the donors'. Unknown for a one-part pack or poses the pool can't read.
+  // The scenes that fit are some of the pool's scenes of the make-ups in use (with the poses, those
+  // that have them all), less those left out and the donors'.
   const sceneEstimate = useMemo(
     () => (pool && missingRoles.length === 0
       ? estimateScenes({
@@ -677,26 +603,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     [pool, people, axis, peopleSelected, missingRoles.length, requests.select.length, poses, poseArgs]
   )
 
-  // ── Clothes ───────────────────────────────────────────────────────────────────
-  const [outfitData, setOutfitData] = useState<ReadonlyMap<string, CharacterOutfits | null>>(() => new Map())
-  useEffect(() => {
-    if (!namedKey) return
-    let active = true
-    const names = namedKey.split("|").map(normalizeTagForPack)
-    void loadTraitAliases()
-      .then((aliases) => Promise.all(names.map(async (name) => [name, await loadCharacterOutfits(name, aliases)] as const)))
-      .then((entries) => {
-        if (!active) return
-        setOutfitData((prev) => {
-          if (entries.every(([name, outfits]) => prev.get(name) === outfits)) return prev
-          const next = new Map(prev)
-          entries.forEach(([name, outfits]) => next.set(name, outfits))
-          return next
-        })
-      })
-      .catch(() => {})
-    return () => { active = false }
-  }, [namedKey])
+  const outfitData = useCharacterOutfitData(namedKey, true)
   const firstOutfits = base ? outfitData.get(normalizeTagForPack(base)) ?? null : null
   const officialOutfits = useMemo(() => firstOutfits?.official.map((o) => o.name) ?? NO_NAMES, [firstOutfits])
   const usualOutfitKnown = !!firstOutfits
@@ -721,8 +628,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     for (const o of outfitLibrary) if (allowedStyles.includes(o.style)) out[o.style] = (out[o.style] ?? 0) + 1
     return out
   }, [outfitLibrary, allowedStyles])
-  // Every outfit allowed at the rating, for the conditions and the styles (ScenePackArgs.outfitLibrary):
-  // whole, or at the brief's detail when it asks for styles (packOutfitDetail).
+  // Every outfit allowed at the rating, whole or at the brief's detail when it asks for styles (packOutfitDetail).
   const libraries = useMemo<Readonly<Record<"simple" | "full", LibraryOutfit[]>>>(
     () => ({ simple: packLibraryOutfits(outfitLibrary, allowedStyles, "simple"), full: packLibraryOutfits(outfitLibrary, allowedStyles, "full") }),
     [outfitLibrary, allowedStyles]
@@ -742,8 +648,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     () => (aliases.key === conditionsKey ? aliases.names : knownAliases(conditions)),
     [aliases, conditionsKey, conditions]
   )
-  // The different forms of each condition the loaded scenes and the library offer, for the fit
-  // line before generating: what condition-variety will count, at most.
+  // The forms of each condition the loaded scenes and the library offer, for the fit line before
+  // generating: what condition-variety will count, at most.
   const supply = useMemo(() => {
     if (!basePool) return []
     const scenes = basePool.allScenes ?? basePool.scenes
@@ -758,16 +664,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     ]
   }, [basePool, requests, conditions, coreBrief.outfitStyles, allowedStyles, conditionLibrary, overrides, conditionAliases, permanence])
 
-  // ── Arguments ─────────────────────────────────────────────────────────────────
   const characterTags = useMemo(() => named.map(normalizeTagForPack), [named])
-  // The prompt settings, with the characters a prompt names ("Include characters" puts their names in).
+  // The characters a prompt names ("Include characters" puts their names in).
   const cleanFor = useCallback(
-    (characters: readonly string[]): ScenePackArgs["clean"] => (tags, locked) => cleanSyntheticPrompt(
-      tags,
-      [...characters],
-      { ...cleanOptions, optimizeTags: false, tagOverrides: overrides, globalWeights, isGlobalWeightsEnabled, lockedTags: locked },
-      locked
-    ),
+    (characters: readonly string[]) => sceneCleaner(characters, { cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled }),
     [cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled]
   )
   const clean = useMemo(() => cleanFor(characterTags), [cleanFor, characterTags])
@@ -796,10 +696,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     },
     [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases]
   )
-  /**
-   * The engine's arguments for the brief. One character per prompt: those of a pack of only
-   * `character` (the first one by default), their identity, composition and own posts.
-   */
+  /** The engine's arguments; one character per prompt: those of a pack of only `character` (the first by default). */
   const argsFor = useCallback(
     (forBrief: PackBrief, seed: number, count: number, baseScene?: number, character?: string): ScenePackArgs => {
       if (turnIdentities) {
@@ -815,7 +712,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     },
     [turnIdentities, turnCharacters, turnOf, preferredFor, envFor, identity, people, preferredPosts, castPeopleMemo, cleanFor, clean]
   )
-  /** The pool a prompt for `character` comes from: the pack's (`made`'s) for the first character's gender, else their own. */
+  /** The pool a prompt for `character` comes from: the pack's for the first character's gender, else their own. */
   const poolFor = useCallback((character: string | undefined, packPool: ScenePool): ScenePool | null => {
     if (!turnIdentities || !character) return packPool
     const t = turnIdentities.find((x) => x.members[0]?.character === character)
@@ -823,8 +720,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     return otherPools.get(t.subject)?.pool ?? null
   }, [turnIdentities, subject, otherPools])
 
-  // The pack made last (see "Generating and correcting" below).
-  // A pack kept across a reload starts with its rows; its pool comes with the posts (below).
+  // A restored pack starts with its rows; its pool comes with the posts (below).
   const [result, setResult] = useState<BriefPackResult | null>(() => restoredArgs
     ? {
         prompts: restoredArgs.prompts,
@@ -847,7 +743,6 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const resultRef = useRef(result)
   useEffect(() => { resultRef.current = result }, [result])
 
-  // ── The scenes that fit (deferred: up to a second and a half of work) ─────────
   // A one-part pack with locked rows keeps repeating the scene those rows repeat.
   const keptBase = axis && result && result.locked.length > 0 ? result.made.baseScene : undefined
   const [candidateState, setCandidateState] = useState<{ pool: ScenePool; args: unknown; axis: string | null; list: SceneCandidate[] } | null>(null)
@@ -855,19 +750,14 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     () => (pool && missingRoles.length === 0 ? argsFor(coreBrief, 1, 1, keptBase) : null),
     [pool, missingRoles, argsFor, coreBrief, keptBase]
   )
-  // While the source is still bringing the pages the pool needs, they wait (`deferCandidates`): one
-  // run for the batch of pages, not one per page (sceneCandidates takes up to two seconds).
+  // While the source is still bringing the pages the pool needs, they wait (`deferCandidates`).
   useEffect(() => {
     if (!pool || !candidateArgs || deferCandidates) return
     let active = true
     const timer = setTimeout(() => {
       if (!active) return
-      try {
-        const list = sceneCandidates(pool, candidateArgs)
-        if (active) setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list })
-      } catch (err) {
-        console.error("Working out the pack's scenes failed:", err)
-      }
+      const list = candidatesOf(pool, candidateArgs)
+      if (active && list) setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list })
     }, CANDIDATES_DELAY_MS)
     return () => {
       active = false
@@ -876,11 +766,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   }, [pool, candidateArgs, deferCandidates])
   const candidatesPending = !!pool && !!candidateArgs && (candidateState?.pool !== pool || candidateState?.args !== candidateArgs)
 
-  // ── Generating and correcting ─────────────────────────────────────────────────
-  // A pack is a function of (brief, source, seed, locked rows, re-rolls): Generate draws a
-  // seed; a correction remakes the free rows with the same seed, pool and scene order; a
-  // re-roll is replayed with its own seed. One operation runs at a time: each has an id,
-  // only the newest is applied, and every one clears its own indicator in `finally`.
+  // A pack is a function of (brief, source, seed, locked rows, re-rolls): Generate draws a seed; a
+  // correction remakes the free rows with the same seed, pool and scene order; a re-roll is replayed
+  // with its own seed. Each operation has an id, only the newest is applied, and each clears its
+  // own indicator in `finally`.
   const [op, setOp] = useState<{ id: number; kind: "generate" | "correct" } | null>(null)
   // The scenes used by the runs of one brief (another set each time; see generate).
   const rotationRef = useRef<{ brief: PackBrief; used: number[] } | null>(null)
@@ -892,53 +781,26 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   }, [])
   // Only the operation that still owns the indicator clears it: one that replaced it keeps it.
   const endOp = useCallback((id: number) => setOp((cur) => opAfterEnd(cur, id)), [])
-  const control = useCallback((id: number) => {
-    let first = true
-    return {
-      pause: () => {
-        if (!first) return yieldToPage()
-        first = false
-        return nextPaint()
-      },
-      cancelled: () => opRef.current !== id,
-    }
-  }, [])
-
-  /** The engine's arguments for a run of `made`. */
-  const runArgs = useCallback((forBrief: PackBrief, made: PackMade): ScenePackArgs => {
-    const base = argsFor(forBrief, made.seed, made.genCount, made.baseScene)
-    return {
-      ...base,
-      preferredPosts: made.preferredPosts,
-      removedScenes: [...(base.removedScenes ?? []), ...made.lockedScenes, ...(made.skipScenes ?? [])],
-    }
-  }, [argsFor])
 
   /**
    * A run of `made`: the engine once, or with one character per prompt, once per character
-   * (generateTurnsAsync), each with their share of `made.turns`, the run's scene choices (preferred
-   * posts, locked and skipped scenes) and their own pool.
+   * (generateTurnsAsync), each with their share of `made.turns`, the run's scene choices and their own pool.
    */
-  const runPack = useCallback(async (forBrief: PackBrief, made: PackMade, ctl: ReturnType<typeof control>) => {
+  const runPack = useCallback(async (forBrief: PackBrief, made: PackMade, ctl: ReturnType<typeof sceneRunControl>) => {
     // The engine works on the bare tags; the brief's weights go on the finished prompts, over the global ones.
     const weigh = <R extends { prompts: PackPrompt[] }>(out: R | null): R | null =>
       out && forBrief.weights ? { ...out, prompts: out.prompts.map((p) => weighPrompt(p, forBrief)) } : out
-    if (!made.turns) return weigh(await generateScenePackAsync(made.pool, runArgs(forBrief, made), ctl))
+    if (!made.turns) {
+      const args = withRunScenes(argsFor(forBrief, made.seed, made.genCount, made.baseScene), made, made.preferredPosts)
+      return weigh(await generateScenePackAsync(made.pool, args, ctl))
+    }
     return weigh(await generateTurnsAsync(made.turns, (character) => {
       const from = poolFor(character, made.pool)
       if (!from) return null
       const args = argsFor(forBrief, made.seed, made.genCount, made.baseScene, character)
-      return {
-        character,
-        pool: from,
-        args: {
-          ...args,
-          preferredPosts: preferredFor(character, made.preferredPosts),
-          removedScenes: [...(args.removedScenes ?? []), ...made.lockedScenes, ...(made.skipScenes ?? [])],
-        },
-      }
+      return { character, pool: from, args: withRunScenes(args, made, preferredFor(character, made.preferredPosts)) }
     }, ctl))
-  }, [runArgs, poolFor, argsFor, preferredFor])
+  }, [poolFor, argsFor, preferredFor])
 
   /** The character a row is for, one per prompt: its own while still in Who, else whoever has fewest rows. */
   const rowCharacter = useCallback((rows: readonly PackPrompt[], index: number): string | undefined => {
@@ -948,6 +810,15 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     return assignTurns([index], turnCharacters, rows.filter((_, i) => i !== index).map((p) => p.character))[0]
   }, [turnIdentities, turnCharacters])
 
+  /** Another scene for row `index` with `seed`, still the row's character's; null when none is left. */
+  const rerollRow = useCallback((rows: readonly PackPrompt[], index: number, seed: number, made: PackMade, forBrief: PackBrief) => {
+    const character = rowCharacter(rows, index)
+    const from = poolFor(character, made.pool)
+    const fresh = from ? rerollScenePrompt(from, rows, index, argsFor(forBrief, seed, made.genCount, made.baseScene, character)) : null
+    const weighed = fresh && weighPrompt(fresh, forBrief)
+    return weighed && character ? { ...weighed, character } : weighed
+  }, [argsFor, rowCharacter, poolFor])
+
   /** Replays the re-rolls on fresh rows: each on the row its slot went to, if that row is still free. */
   const replayRerolls = useCallback((rows: PackPrompt[], locked: ReadonlySet<number>, slots: readonly number[], made: PackMade, forBrief: PackBrief) => {
     let out = rows
@@ -955,22 +826,13 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     for (const r of made.rerolls) {
       const index = r.slot !== undefined ? slots[r.slot] : r.index
       if (index === undefined || index >= out.length || locked.has(index)) continue
-      const character = rowCharacter(out, index)
-      const from = poolFor(character, made.pool)
-      const made1 = from ? rerollScenePrompt(from, out, index, argsFor(forBrief, r.seed, made.genCount, made.baseScene, character)) : null
-      const weighed = made1 && weighPrompt(made1, forBrief)
-      const replacement = weighed && character ? { ...weighed, character } : weighed
+      const replacement = rerollRow(out, index, r.seed, made, forBrief)
       if (!replacement) continue
       out = out.map((p, i) => (i === index ? replacement : p))
       kept.push({ ...r, index })
     }
     return { rows: out, rerolls: kept }
-  }, [argsFor, rowCharacter, poolFor])
-
-  /** Issues of a run, counted over the whole pack (rows it didn't remake included). */
-  const withKept = (issues: ScenePackIssue[], kept: number): ScenePackIssue[] =>
-    kept === 0 ? issues : issues.map((issue) =>
-      issue.kind === "few-scenes" || issue.kind === "few-variations" ? { ...issue, prompts: issue.prompts + kept } : issue)
+  }, [rerollRow])
 
   // The first candidate of a one-part pack is the scene that repeats: the one Generate repeats.
   // Only from the list made for this pool, part and arguments (not one still being replaced).
@@ -980,36 +842,29 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const generate = useCallback(() => {
     if (!pool || missingRoles.length > 0) return
     const id = startOp("generate")
-    // Generate replaces the pack: locked rows stay in their place, every other row is new,
-    // and none is made from a locked row's scene.
+    // Locked rows stay in their place, every other row is new, and none is made from a locked row's scene.
     const before = resultRef.current
     const previous = before?.prompts ?? []
     const locked = new Set((before?.locked ?? []).filter((i) => i < previous.length))
     const layout = generateLayout(locked, promptCount)
     const slots = layout.slots
     // A one-part pack repeats one scene: what a row holds of its own is its donor.
-    const ownScene = (p: PackPrompt | undefined) => {
+    const ownScene = (p: PackPrompt | undefined): number[] => {
       const scene = p?.scene
-      if (!scene) return undefined
-      return axis ? scene.donors?.find((d) => d !== scene.postId) : scene.postId
-    }
-    const lockedScenes = Array.from(locked).flatMap((i) => {
-      const own = ownScene(previous[i])
+      if (!scene) return []
+      const own = axis ? scene.donors?.find((d) => d !== scene.postId) : scene.postId
       return own !== undefined ? [own] : []
-    })
-    // Generate again draws another set: for the same brief, the scenes the last runs used
-    // stay aside while the rest are enough, then the cycle starts again. The source's own
-    // posts still go first; in a one-part pack the variants turn, never the scene that repeats.
+    }
+    const lockedScenes = Array.from(locked).flatMap((i) => ownScene(previous[i]))
+    // Generate again draws another set: for the same brief, the scenes the last runs used stay
+    // aside while the rest are enough, then the cycle starts again. The source's own posts still
+    // go first; in a one-part pack the variants turn, never the scene that repeats.
     let listed = candidateState?.pool === pool && (candidateState.axis ?? null) === (axis ?? null) ? candidateState.list : null
     // Generate while pages are still coming: the scenes that fit, held for the batch, are worked
     // out now, so the pack is the one these posts make.
     if (!listed && deferCandidates && candidateArgs) {
-      try {
-        listed = sceneCandidates(pool, candidateArgs)
-        setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list: listed })
-      } catch (err) {
-        console.error("Working out the pack's scenes failed:", err)
-      }
+      listed = candidatesOf(pool, candidateArgs)
+      if (listed) setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list: listed })
     }
     const leftOutIds = new Set(leftOutPosts(brief))
     const lockedSet = new Set(lockedScenes)
@@ -1017,12 +872,11 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       .filter((pid) => !leftOutIds.has(pid) && !lockedSet.has(pid))
     const cycle = rotationRef.current?.brief === brief ? rotationRef.current.used : []
     const turn = rotationPlan({ available, used: cycle, needed: slots.length, own: preferredPosts })
-    const preferred = turn.preferred
     const made: PackMade = {
       pool,
       seed: Math.floor(Math.random() * 1e9),
       genCount: slots.length,
-      preferredPosts: preferred,
+      preferredPosts: turn.preferred,
       lockedScenes,
       skipScenes: turn.exclude,
       slots,
@@ -1036,15 +890,9 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     const startedWith = { brief, count: promptCount, outfit }
     void (async () => {
       try {
-        const out = await runPack(brief, made, control(id))
+        const out = await runPack(brief, made, sceneRunControl(() => opRef.current !== id))
         if (opRef.current !== id || !out) return
-        rotationRef.current = {
-          brief,
-          used: rotationAfter(turn, cycle, out.prompts.flatMap((p) => {
-            const own = ownScene(p)
-            return own !== undefined ? [own] : []
-          })),
-        }
+        rotationRef.current = { brief, used: rotationAfter(turn, cycle, out.prompts.flatMap((p) => ownScene(p))) }
         // Applied on the pack as it is now: a row locked meanwhile keeps its prompt.
         setResult((prev) => {
           const now = new Set(prev?.locked ?? [])
@@ -1064,12 +912,11 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         endOp(id)
       }
     })()
-  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, control, candidateState, deferCandidates, candidateArgs, turnIdentities, turnCharacters])
+  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, candidateState, deferCandidates, candidateArgs, turnIdentities, turnCharacters])
 
   /**
-   * Remakes the pack for the brief as it is now: same seed, same pool (unless the brief
-   * asks for other people), same scene order. Rows that are locked, or that no slot
-   * remakes, stay. Says what happened, so the caller always closes its notice.
+   * Same seed, same pool (unless the brief asks for other people), same scene order. Rows that are
+   * locked, or that no slot remakes, stay. Says what happened, so the caller always closes its notice.
    */
   const recompose = useCallback(async (): Promise<RecomposeOutcome> => {
     const before = resultRef.current
@@ -1084,7 +931,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       ? (kept.turns ? { ...kept, turns: undefined } : kept)
       : turnsKept ? kept : { ...kept, turns: assignTurns(kept.slots, turnCharacters, others) }
     try {
-      const out = await runPack(brief, made, control(id))
+      const out = await runPack(brief, made, sceneRunControl(() => opRef.current !== id))
       if (opRef.current !== id || !out) return { status: "superseded" }
       // On the pack as it is now (locks changed meanwhile count).
       const now = resultRef.current ?? before
@@ -1112,9 +959,9 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     } finally {
       endOp(id)
     }
-  }, [pool, missingRoles, sourceKey, startOp, endOp, brief, outfit, runPack, replayRerolls, control, turnIdentities, turnCharacters])
+  }, [pool, missingRoles, sourceKey, startOp, endOp, brief, outfit, runPack, replayRerolls, turnIdentities, turnCharacters])
 
-  /** Puts a pack back exactly as it was (Undo of a correction). Cancels a run on its way. */
+  /** Cancels a run on its way. */
   const restore = useCallback((snapshot: BriefPackResult | null) => {
     opRef.current++
     setOp(null)
@@ -1137,12 +984,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     if (!now || op || index < 0 || index >= now.prompts.length || now.locked.includes(index)) return false
     if (now.made.sourceKey !== sourceKey || now.made.restored) return false
     const seed = Math.floor(Math.random() * 1e9)
-    // One character per prompt: the row stays the same character's.
-    const character = rowCharacter(now.prompts, index)
-    const from = poolFor(character, now.made.pool)
-    const made1 = from ? rerollScenePrompt(from, now.prompts, index, argsFor(brief, seed, now.made.genCount, now.made.baseScene, character)) : null
-    const fresh = made1 && weighPrompt(made1, brief)
-    const replacement = fresh && character ? { ...fresh, character } : fresh
+    const replacement = rerollRow(now.prompts, index, seed, now.made, brief)
     if (!replacement) return false
     const slot = now.made.slots.indexOf(index)
     setResult((prev) => (prev ? {
@@ -1154,9 +996,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       },
     } : prev))
     return true
-  }, [op, sourceKey, brief, argsFor, rowCharacter, poolFor])
+  }, [op, sourceKey, brief, rerollRow])
 
-  // ── Natural-language formats ──────────────────────────────────────────────────
   const naturalSourceOf = useCallback(
     (prompt: PackPrompt) => packNaturalSource(prompt, {
       provider,
@@ -1190,8 +1031,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     peopleLine,
     peopleSelected,
     peopleBlocked,
-    // Another part (or none) than the one asked for is another list: not shown as this one.
-    // Nothing when there is nothing to work them out from (roles missing, no pool).
+    // Another part (or none) than the one asked for is another list. Nothing when there is nothing
+    // to work them out from (roles missing, no pool).
     candidates: pool && candidateArgs && candidateState && candidateState.axis === (axis ?? null) ? candidateState.list : null,
     candidatesPending,
     result,

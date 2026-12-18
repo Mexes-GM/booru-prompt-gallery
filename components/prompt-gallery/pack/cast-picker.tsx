@@ -1,16 +1,10 @@
 "use client"
 
 /**
- * Several characters at once, for Who: the most posted ones, or the ones of a series typed with
- * suggestions, by gender, as many as the stepper says, drawn at random from the top or most popular
- * first. The names to be added are shown before adding; Shuffle draws others.
- *
- * - CastPickerForm: the form, also used by the entry dialog.
- * - CastPickerButton: "Add several" in Who, opening the form in a popover.
- *
- * The characters come from the static index (lib/pack/cast-picker.ts): no request to any site.
+ * Several characters at once, for Who, and random characters. The characters come from the
+ * static index (lib/pack/cast-picker.ts): no request to any site.
  */
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Dices, Minus, Plus, Shuffle, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -40,7 +34,7 @@ export function useCharacterIndex(enabled = true): CharacterIndex | null {
 }
 
 /** How many the stepper starts at. */
-export const DEFAULT_CAST_COUNT = 6
+const DEFAULT_CAST_COUNT = 6
 
 type SourceKind = "popular" | "series"
 
@@ -74,7 +68,7 @@ const STEP =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
   "disabled:pointer-events-none disabled:opacity-40"
 
-export interface CastPickerFormProps {
+interface CastPickerFormProps {
   /** The pack's site: Rule34 gets its own names for the characters. */
   provider: BooruProvider
   /** Characters already in the pack (any spelling): never picked again. */
@@ -346,32 +340,29 @@ function SeriesField({ index, value, onChange }: { index: CharacterIndex; value:
   )
 }
 
-export interface CastPickerButtonProps extends Omit<CastPickerFormProps, "className"> {
-  className?: string
-}
-
-/** "Add several" in Who: the picker in a popover, closed once the characters are added. */
-export const CastPickerButton = memo(function CastPickerButton({ onAdd, className, ...form }: CastPickerButtonProps) {
-  const [open, setOpen] = useState(false)
+/** A picker's form in a popover. */
+function PickerPopover({ open, onOpenChange, label, trigger, title, titleClass, children }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  label?: string
+  trigger: ReactNode
+  title: string
+  titleClass: string
+  children: ReactNode
+}) {
   const titleId = useId()
-  const added = useCallback((members: CastMember[]) => {
-    onAdd(members)
-    setOpen(false)
-  }, [onAdd])
   return (
-    <Popover open={open} onOpenChange={setOpen} closeOnScroll={false}>
+    <Popover open={open} onOpenChange={onOpenChange} closeOnScroll={false}>
       <PopoverTrigger
-        aria-label={T.openSpoken}
+        aria-label={label}
         className={cn(
           "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground pointer-coarse:h-11",
           "transition-[color,background-color] duration-150 ease-out-strong",
           "hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          className,
         )}
       >
-        <Users className="size-3.5 text-mode-pack-text" aria-hidden />
-        {T.open}
+        {trigger}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -379,14 +370,32 @@ export const CastPickerButton = memo(function CastPickerButton({ onAdd, classNam
         aria-labelledby={titleId}
         className="w-[min(22rem,calc(100vw-1.5rem))] max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain p-4"
       >
-        <h3 id={titleId} className="mb-3 text-sm font-semibold text-foreground">{T.title}</h3>
-        <CastPickerForm {...form} onAdd={added} />
+        <h3 id={titleId} className={`${titleClass} text-sm font-semibold text-foreground`}>{title}</h3>
+        {children}
       </PopoverContent>
     </Popover>
   )
-})
+}
 
-// ── Random characters ─────────────────────────────────────────────────────────
+/** "Add several" in Who, closed once the characters are added. */
+export const CastPickerButton = memo(function CastPickerButton({ onAdd, ...form }: Omit<CastPickerFormProps, "className">) {
+  const [open, setOpen] = useState(false)
+  const added = useCallback((members: CastMember[]) => {
+    onAdd(members)
+    setOpen(false)
+  }, [onAdd])
+  const trigger = (
+    <>
+      <Users className="size-3.5 text-mode-pack-text" aria-hidden />
+      {T.open}
+    </>
+  )
+  return (
+    <PickerPopover open={open} onOpenChange={setOpen} label={T.openSpoken} trigger={trigger} title={T.title} titleClass="mb-3">
+      <CastPickerForm {...form} onAdd={added} />
+    </PickerPopover>
+  )
+})
 
 type RandomGender = RandomCast["gender"]
 
@@ -397,20 +406,19 @@ const RANDOM_GENDER_CHOICES: Choice<RandomGender>[] = [
   { value: "any", label: T.any },
 ]
 
-export interface RandomCastFormProps {
+interface RandomCastFormProps {
   provider: BooruProvider
   /** The current choice, to change it; null for a new one. */
   value: RandomCast | null
-  /** What Auto is with the pack's People (lib/pack/random-cast.ts randomCastGender). */
+  /** What Auto is with the pack's People. */
   autoGender: CastGender
-  /** Prompts the pack makes: one character each. */
+  /** One character per prompt. */
   promptCount: number
   onSubmit: (randomCast: RandomCast) => void
-  className?: string
 }
 
 /** Random characters: where they come from and their gender; Use draws one per prompt. */
-export const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit, className }: RandomCastFormProps) {
+const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit }: RandomCastFormProps) {
   const index = useCharacterIndex(true)
   const [source, setSource] = useState<SourceKind>(value?.source.kind ?? "popular")
   const [series, setSeries] = useState<SeriesEntry | null>(() => {
@@ -436,9 +444,9 @@ export const RandomCastForm = memo(function RandomCastForm({ provider, value, au
     onSubmit({ source: castSource, gender, drawn })
   }
 
-  if (!index) return <p className={cn("text-sm text-muted-foreground", className)} role="status">{T.loading}</p>
+  if (!index) return <p className="text-sm text-muted-foreground" role="status">{T.loading}</p>
   return (
-    <div className={cn("space-y-3", className)}>
+    <div className="space-y-3">
       <p className="text-xs text-muted-foreground text-pretty">{R.intro}</p>
       <ChoiceGroup choices={SOURCE_CHOICES} value={source} onChange={setSource} label={T.sourceLabel} className="w-full [&>button]:flex-1" />
       {source === "series" && <SeriesField index={index} value={shownSeries} onChange={setSeries} />}
@@ -462,45 +470,29 @@ export const RandomCastForm = memo(function RandomCastForm({ provider, value, au
   )
 })
 
-export interface RandomCastButtonProps extends Omit<RandomCastFormProps, "className" | "value"> {
+interface RandomCastButtonProps extends Omit<RandomCastFormProps, "value"> {
   value?: RandomCast | null
   /** The trigger's text; "Random characters" by default. */
   label?: string
-  className?: string
 }
 
-/** "Random characters" in an empty Who (or "Change" on its chip): the form in a popover. */
-export const RandomCastButton = memo(function RandomCastButton({ onSubmit, label = R.open, className, value = null, ...form }: RandomCastButtonProps) {
+/** "Random characters" in an empty Who (or "Change" on its chip). */
+export const RandomCastButton = memo(function RandomCastButton({ onSubmit, label = R.open, value = null, ...form }: RandomCastButtonProps) {
   const [open, setOpen] = useState(false)
-  const titleId = useId()
   const submitted = useCallback((randomCast: RandomCast) => {
     onSubmit(randomCast)
     setOpen(false)
   }, [onSubmit])
+  const trigger = (
+    <>
+      {!value && <Dices className="size-3.5 text-mode-pack-text" aria-hidden />}
+      {label}
+    </>
+  )
   return (
-    <Popover open={open} onOpenChange={setOpen} closeOnScroll={false}>
-      <PopoverTrigger
-        aria-label={value ? undefined : R.openSpoken}
-        className={cn(
-          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground pointer-coarse:h-11",
-          "transition-[color,background-color] duration-150 ease-out-strong",
-          "hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          className,
-        )}
-      >
-        {!value && <Dices className="size-3.5 text-mode-pack-text" aria-hidden />}
-        {label}
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        aria-labelledby={titleId}
-        className="w-[min(22rem,calc(100vw-1.5rem))] max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain p-4"
-      >
-        <h3 id={titleId} className="mb-2 text-sm font-semibold text-foreground">{R.title}</h3>
-        <RandomCastForm {...form} value={value} onSubmit={submitted} />
-      </PopoverContent>
-    </Popover>
+    <PickerPopover open={open} onOpenChange={setOpen} label={value ? undefined : R.openSpoken} trigger={trigger} title={R.title} titleClass="mb-2">
+      <RandomCastForm {...form} value={value} onSubmit={submitted} />
+    </PickerPopover>
   )
 })
+

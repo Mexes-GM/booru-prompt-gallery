@@ -1,12 +1,6 @@
 /**
- * Scene extraction: a booru post seen as a coherent scene that can be transplanted
- * onto another character.
- *
- * Every post of a pool was tagged as a whole by one person, so what it shows
- * (pose, act, expression, camera, clothing, place) is consistent. `extractScene`
- * keeps that and takes out what belongs to the person who happened to be in it:
- * their name, their permanent traits, the people count (kept apart as `pairing`
- * so the prompt header can be written from the new character).
+ * Scene extraction: a booru post seen as a coherent scene that can be transplanted onto another
+ * character. The donor's identity (name, permanent traits, people count kept as `pairing`) is stripped.
  */
 import type { BooruPost, BooruProvider } from '../../booru/types'
 import { genderedTrait, peopleVocabulary, postPeople, sitePeopleRole } from './people'
@@ -21,15 +15,11 @@ import { hasGarmentQualifier, isFranchiseGarment, isQualifiedName } from './fran
 import { isEnvironmentTag } from '../background-coherence'
 import { canonicalSpelling } from './spelling'
 
-/**
- * Types a booru gives its tags. 'deprecated' is a tag the booru retired; 'unlisted' is
- * one a complete list of the booru's tags doesn't have (a new or very rare name).
- */
+/** 'deprecated': retired by the booru; 'unlisted': missing from a complete tag list (new or very rare). */
 export type TagKind = 'general' | 'artist' | 'copyright' | 'character' | 'meta' | 'deprecated' | 'unlisted'
 
 export type SceneRating = 'g' | 's' | 'q' | 'e'
 
-/** The blocks a scene is made of; each one is real inside and is swapped as a whole. */
 export interface SceneUnits {
   /** Posture, act, gesture, interaction. */
   skeleton: string[]
@@ -70,7 +60,7 @@ export interface Scene {
   typicality?: number
   /** Physical supports that tie pose and place together ("bed", "wall"), plus indoors / outdoors. */
   anchors: string[]
-  /** Written by the scene model, not taken from a real post (lib/pack/scene/invented.ts). */
+  /** Written by the scene model, not taken from a real post. */
   invented?: true
 }
 
@@ -84,33 +74,17 @@ export interface SceneContext {
   cast?: { girls: number; boys: number }
   /** Number of pool posts that carry the tag. Without it, no unclassified tag is filtered by support. */
   poolSupport?: (tag: string) => number
-  /**
-   * Number of different characters / series (as listed on the posts) among the posts that
-   * carry the tag. A name, or a work title the database does not know, shows up only
-   * with one of them. Leave it out for pools of a single character.
-   */
+  /** Distinct characters / series among the posts carrying the tag; a name shows up with only one. Omit for single-character pools. */
   poolSources?: (tag: string) => number
-  /**
-   * What the booru itself says a tag is. A tag typed as artist, copyright, character or meta
-   * is never part of a scene; `undefined` means no data and the support filter applies.
-   */
+  /** What the booru types the tag as; artist/copyright/character/meta never join a scene. `undefined`: no data, support filter applies. */
   tagKind?: (tag: string) => TagKind | undefined
   /** Place tags of the pool together with their word suffixes ("bunk bed" adds "bed"). */
   poolPlace?: ReadonlySet<string>
-  /**
-   * Share of the pool's posts that carry the tag. A trait of the other people
-   * of a picture, or a comparison between them, travels only when the source is
-   * about it (THEME_SHARE): "dark-skinned male" in a pool searched for it.
-   */
+  /** Share of the pool's posts carrying the tag. Traits of other people travel only when the source is about them (THEME_SHARE). */
   poolShare?: (tag: string) => number
   /** A tag with no type and no slot that is most likely a name the booru didn't type (see names.ts). */
   looksLikeName?: (tag: string) => boolean
-  /**
-   * The site the posts come from: who is in a picture is read in its vocabulary (people.ts
-   * postPeople; Rule34 counts with "male" / "female" and group tags), and the site's own words for
-   * the people ("female", "straight", "male/female", "anthro") stay out of the scene (sitePeopleRole).
-   * Missing: the Danbooru reading.
-   */
+  /** Site the posts come from: people are read in its vocabulary (people.ts) and its own people words stay out of the scene. Default: Danbooru. */
   provider?: BooruProvider
 }
 
@@ -123,7 +97,6 @@ export const MIN_TYPICAL_SUPPORT = 3
 /** Share of the pool's posts a tag about the people needs to be the source's theme rather than one donor's identity. */
 export const THEME_SHARE = 0.5
 
-/** Maps the rating vocabularies of the providers to g / s / q / e. */
 export function normalizeRating(rating: string | undefined): SceneRating {
   switch ((rating ?? '').toLowerCase()) {
     case 'g':
@@ -148,12 +121,10 @@ export function emptyUnits(): SceneUnits {
   return { skeleton: [], face: [], camera: [], outfit: [], exposure: [], body: [], place: [], extras: [], loose: [] }
 }
 
-/** Every tag of a set of units, in prompt order. */
 export function unitTags(units: SceneUnits): string[] {
   return UNIT_ORDER.flatMap((unit) => units[unit])
 }
 
-/** Every tag of a scene's units, in prompt order. */
 export function sceneTags(scene: Scene): string[] {
   return unitTags(scene.units)
 }
@@ -174,8 +145,6 @@ export function jaccard(a: readonly string[], b: readonly string[]): number {
   })
   return shared / (setA.size + setB.size - shared)
 }
-
-// ── Donor gender ──────────────────────────────────────────────────────────────
 
 const GIRL_WORD = /\b(female|girl|girls|woman|women)\b/
 const BOY_WORD = /\b(male|boy|boys|man|men)\b/
@@ -199,8 +168,6 @@ export function tagGender(tag: string, rating: SceneRating): 'girl' | 'boy' | nu
   if (woman >= AFFINITY_MIN_SHARE && woman >= AFFINITY_RATIO * man) return 'girl'
   return null
 }
-
-// ── Units by slot ─────────────────────────────────────────────────────────────
 
 const SKELETON_SLOTS = new Set([
   'pose:posture', 'pose:gesture', 'pose:kinetic', 'pose:combat', 'pose:interaction', 'pose:physiological',
@@ -234,14 +201,8 @@ function unitOfCategory(category: TagCategory): UnitName | null {
 
 /** `other:*` slots that are names, meta, style or layout: never part of a scene. */
 const NON_SCENE_OTHER = new Set(['character', 'copyright', 'artist', 'meta', 'style', 'layout'])
-/**
- * A decade on its own ("00s", "90s", "1990s"): the era the picture is drawn in. The taxonomy files
- * it as style under another spelling ("2000s (style)"), and Gelbooru types it as a general tag, so
- * neither the slot nor the booru's type keeps it out.
- */
+/** A bare decade ("90s", "1990s"): era style, which neither the taxonomy slot nor Gelbooru's general type filters out. */
 const DECADE_RE = /^(\d0|\d{3}0)s$/
-
-// ── Anchors ───────────────────────────────────────────────────────────────────
 
 const ANCHOR_RE = /(?:^|\s)(?:on|against|in|under|behind|beside)\s+(?:the |a |an )?(.+)$/
 
@@ -263,12 +224,7 @@ function anchorsOf(units: SceneUnits, ctx: SceneContext): string[] {
   return Array.from(anchors)
 }
 
-// ── Extraction ────────────────────────────────────────────────────────────────
-
-/**
- * The scene of a post for a character of gender `ctx.subject`, or null when the post
- * has no person in it.
- */
+/** The scene of a post for a character of gender `ctx.subject`; null when the post has no person. */
 export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   const classified = classifyPostForPack(post, ctx.overrides)
   const bucket = new Map<string, TagCategory>()
@@ -280,13 +236,10 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   const ordered = Array.from(new Set(splitTags(post.tag_string || '').map(normalizeTagForPack)))
     .filter((tag) => tag && bucket.has(tag) && !characters.has(tag))
 
-  // A site that writes the people its own way (Rule34, e621): its words for who is there are read
-  // below and said by the prompt's header; the kind of being someone is ("human", "anthro") is part
-  // of who they are, like a hair colour.
+  // Sites with their own people vocabulary (Rule34, e621): its words are read below; the kind of being ("human", "anthro") counts as identity.
   const vocabulary = peopleVocabulary(ctx.provider)
   const siteRole = (tag: string) => sitePeopleRole(tag, vocabulary)
 
-  // Pass 1: people and pairing.
   let girls = 0
   let boys = 0
   let openCount = false
@@ -294,7 +247,7 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   const multiple: string[] = []
   const pairing: string[] = []
   const rest: string[] = []
-  // Danbooru spellings already taken: two spellings of one tag in a post make one tag.
+  // Two spellings of one tag in a post make one tag.
   const spelledSeen = new Set<string>()
   for (const tag of ordered) {
     if (tag === 'no humans') return null
@@ -316,8 +269,7 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
     }
     const role = siteRole(tag)
     if (role === 'people') continue
-    // From here on the scene speaks Danbooru's spelling ("cum inside" is "cum in pussy"); the site's
-    // own words for the people are read above in its own.
+    // From here the scene speaks Danbooru's spelling; the site's people words were read above.
     const spelled = role ? tag : canonicalSpelling(tag, ctx.overrides, ctx.permanence)
     if (spelled !== tag) {
       if (spelled === 'no humans') return null
@@ -339,8 +291,7 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   }
   const isTheme = (tag: string) => (ctx.poolShare?.(tag) ?? 0) >= THEME_SHARE
   let people = openCount || girls + boys === 0 ? null : { girls, boys }
-  // A site that writes who is there its own way (Rule34): its vocabulary decides; once the people are
-  // known, the open counts it also carries say nothing more.
+  // Rule34: its vocabulary decides, and once the people are known its open counts say nothing more.
   if (vocabulary === 'rule34') {
     people = postPeople(ordered, ctx.provider).people
     if (people) {
@@ -353,9 +304,8 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   const hasFullOutfit = rest.some(
     (tag) => ctx.permanence(tag) === 'state' && getTagSlotFromOverrides(tag, ctx.overrides)?.slot === 'clothing:outfit'
   )
-  // Another person's traits are their identity, like the subject's. They stay only for someone
-  // nobody in the pack plays (an anonymous partner), when the source is about them, and only when
-  // no named person shares that gender (else nobody can tell whose trait it is).
+  // Other people's traits are identity too. They stay only for an anonymous partner (nobody in the pack plays that gender),
+  // when the source is about them.
   const named = ctx.cast ?? (ctx.subject === 'girl' ? { girls: 1, boys: 0 } : { girls: 0, boys: 1 })
   const anonymousTraitsOf = (gender: 'girl' | 'boy') => {
     if (!people) return false
@@ -385,8 +335,7 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
     // A general tag qualified by a work or a character is a name tied to it ("... (project moon)").
     if (!slot && isQualifiedName(tag, ctx.tagKind)) continue
 
-    // A trait written with a gender ("light-skinned female", "nude male") is that person's trait,
-    // read as the trait on its own: lasting like skin or hair, or of this picture like nudity.
+    // A gendered trait ("light-skinned female", "nude male") is read as the trait alone, lasting or of this picture.
     const trait = genderedTrait(tag, ctx.overrides, ctx.permanence)
     const permanence = siteRole(tag) === 'kind' ? 'identity' : trait ? trait.permanence : ctx.permanence(tag)
     if (permanence === 'identity') {
@@ -417,7 +366,6 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
       put(unit, tag)
       continue
     }
-    // No axis slot: the pool has to vouch for it.
     if (fallback && supported(tag)) put(fallback, tag)
   }
 

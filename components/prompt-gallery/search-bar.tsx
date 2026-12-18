@@ -21,8 +21,7 @@ import { cn } from "@/lib/utils"
 import { track } from '@/lib/analytics'
 import { useReducedMotion } from "framer-motion"
 
-/** Strong ease-out for the ↻ button sliding in/out next to Shuffle and the
- *  NSFW switch thumb. */
+/** For the ↻ button next to Shuffle and the NSFW switch thumb. */
 const SHUFFLE_EASE = `220ms ${EASE_OUT_STRONG_CSS}`
 
 interface SearchBarProps {
@@ -39,17 +38,11 @@ interface SearchBarProps {
   toggleShuffle: () => void
   refresh: () => void
   isValidating: boolean
-  /** Docked to the left edge of the input — the provider picker. */
+  /** Docked to the left edge of the input (the provider picker). */
   leading?: React.ReactNode
 }
 
-/**
- * The search row: provider picker + autocomplete search box, then the NSFW
- * switch and the Shuffle control. There is no "search" button on purpose —
- * results refetch on their own whenever the query or a filter changes; the
- * only manual action left is re-rolling a shuffled batch (↻, shown only while
- * Shuffle is on, since without it a refetch returns the same posts).
- */
+/** Search row. No search button on purpose: results refetch whenever the query or a filter changes. */
 export function SearchBar({
   placeholders,
   searchTags,
@@ -68,8 +61,7 @@ export function SearchBar({
 }: SearchBarProps) {
   const reduceMotion = useReducedMotion()
 
-  // Capa 2: first-time confirmation before enabling NSFW. Once acknowledged
-  // (persisted), the toggle is instant. Turning NSFW back off never prompts.
+  // First-time confirmation before enabling NSFW; turning it back off never prompts.
   const [nsfwDialogOpen, setNsfwDialogOpen] = useState(false)
   // Replays the Shuffle label's "deal" (toggle on / reshuffle clicks only).
   const [shuffleFx, setShuffleFx] = useState(0)
@@ -169,9 +161,7 @@ export function SearchBar({
           </button>
         )}
 
-        {/* Split control: left half toggles Shuffle, right half (↻) re-rolls the
-            shuffled batch and only exists while Shuffle is on (without it a
-            refetch returns the same posts). */}
+        {/* ↻ only shows while Shuffle is on: without it a refetch returns the same posts. */}
         <div
           className={cn(
             "flex h-12 items-stretch overflow-hidden rounded-lg border transition-colors",
@@ -181,7 +171,6 @@ export function SearchBar({
           <button
             type="button"
             onClick={() => {
-              // Deal the word out again only when Shuffle turns on.
               if (!isShuffle) setShuffleFx((n) => n + 1)
               toggleShuffle()
             }}
@@ -194,8 +183,7 @@ export function SearchBar({
           >
             <ShuffleLabel playKey={shuffleFx} />
           </button>
-          {/* Always mounted so it can animate: width 0 → 44px (instant) + fade/scale.
-              `inert` while hidden keeps it out of the tab order and clicks. */}
+          {/* Always mounted so it can animate; `inert` keeps it out of tab order and clicks while hidden. */}
           <button
             type="button"
             onClick={() => {
@@ -215,8 +203,7 @@ export function SearchBar({
             }}
             className="flex shrink-0 items-center justify-center overflow-hidden border-primary/40 text-primary-text transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
           >
-            {/* Outer span animates in (scale + turn); the icon itself keeps
-                animate-spin free to run while a reshuffle is loading. */}
+            {/* Outer span animates in, leaving the icon's animate-spin free while loading. */}
             <span
               className="flex"
               style={{
@@ -230,7 +217,6 @@ export function SearchBar({
         </div>
       </div>
 
-      {/* Capa 2: NSFW enable confirmation (first time only) */}
       <AlertDialog open={nsfwDialogOpen} onOpenChange={setNsfwDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

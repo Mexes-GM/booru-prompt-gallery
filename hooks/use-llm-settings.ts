@@ -24,15 +24,9 @@ const STORAGE_KEY = 'llm-settings'
 type StoredLLMSettings = Omit<LLMSettings, 'apiKey'> & { encryptedApiKey?: string }
 
 /**
- * API keys are stored in sessionStorage by default (cleared when tab closes).
- * If the user opts in via "Remember", keys persist to localStorage.
- *
- * Security model: keys live client-side only. The worker proxies requests
- * to providers — keys are never stored server-side. The apiKey itself is
- * encrypted at rest (see lib/client-secret-storage.ts) so it isn't sitting
- * in storage as plain text; CSP headers should still be configured to
- * prevent XSS, which remains the real threat to client-side secrets (an
- * attacker who can run JS in the page can decrypt this too).
+ * Keys go to sessionStorage by default and to localStorage if the user opts in via "Remember".
+ * They live client-side only (the worker proxies requests) and are encrypted at rest
+ * (lib/client-secret-storage.ts); XSS can still decrypt them.
  */
 export function useLLMSettings() {
   const [settings, setSettings] = useState<LLMSettings>(DEFAULT_SETTINGS)
@@ -43,9 +37,7 @@ export function useLLMSettings() {
 
     const load = async () => {
       try {
-        // 1. Try sessionStorage first (session-scoped keys)
         const sessionStored = sessionStorage.getItem(STORAGE_KEY)
-        // 2. Try localStorage (opt-in "Remember" persistence)
         const localStored = !sessionStored ? localStorage.getItem(STORAGE_KEY) : null
         const raw = sessionStored ?? localStored
         if (raw) {
@@ -66,11 +58,10 @@ export function useLLMSettings() {
   }, [])
 
   const saveSettings = useCallback(async (newSettings: LLMSettings) => {
-    // Update in-memory state immediately so the UI reflects the change without
-    // waiting on the encryption round-trip; only the persisted copy is delayed.
+    // In-memory state updates first so the UI doesn't wait on encryption.
     setSettings(newSettings)
     try {
-      // Clear both storages first to avoid stale data
+      // Clear both storages so a stale copy can't win on load.
       sessionStorage.removeItem(STORAGE_KEY)
       localStorage.removeItem(STORAGE_KEY)
 
@@ -80,13 +71,8 @@ export function useLLMSettings() {
         encryptedApiKey: apiKey ? await encryptForStorage(apiKey) : undefined,
       }
 
-      if (newSettings.remember) {
-        // Persist to localStorage (survives tab close)
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toStore))
-      } else {
-        // Session-only (cleared when tab closes)
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(toStore))
-      }
+      const target = newSettings.remember ? localStorage : sessionStorage
+      target.setItem(STORAGE_KEY, JSON.stringify(toStore))
     } catch (e) {
       console.error('Failed to save LLM settings', e)
     }

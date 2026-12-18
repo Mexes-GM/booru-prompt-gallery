@@ -5,11 +5,8 @@ import { useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { useGalleryPaused } from "@/components/prompt-gallery/gallery-paused"
 
-// 16×22 sprite, one char per pixel ("." = transparent). A full-body chibi
-// girl in the usual pixel-chibi proportions: oversized head, big low-set eyes
-// with a shine pixel, blush beside them, heavy bangs, long hair framing a tiny
-// sailor-uniform body. Rows 8–10 are the eyes — BLINK_ROWS swaps them for a
-// closed-eye frame.
+// 16×22 chibi sprite, one char per pixel ("." = transparent). Rows 8–10 are the eyes, which
+// BLINK_ROWS swaps for a closed-eye frame.
 const SPRITE = [
   ".....oooooo.....",
   "...oohhhhhhoo...",
@@ -35,7 +32,6 @@ const SPRITE = [
   "....ooo..ooo....",
 ]
 
-// Closed-eye frame: the three eye rows collapse into a single lash line.
 const BLINK_ROWS: Record<number, string> = {
   8: "ohhsssssssssshho",
   9: "ohhseesssseeshho",
@@ -80,8 +76,7 @@ const PUFF_PALETTE: Record<string, string> = {
 const WIDTH = SPRITE[0].length
 const HEIGHT = SPRITE.length
 
-// Merge horizontal runs of the same color into one <rect> each, so the sprite
-// is ~80 rects instead of ~250.
+// One <rect> per horizontal run of a color: ~80 rects instead of ~250.
 function toRects(rows: string[], palette: Record<string, string> = PALETTE) {
   const rects: { x: number; y: number; w: number; fill: string }[] = []
   rows.forEach((row, y) => {
@@ -101,6 +96,9 @@ const OPEN_RECTS = toRects(SPRITE)
 const BLINK_RECTS = toRects(SPRITE.map((row, y) => BLINK_ROWS[y] ?? row))
 const PUFF_RECTS = toRects(PUFF, PUFF_PALETTE)
 
+const Rects = ({ rects }: { rects: ReturnType<typeof toRects> }) =>
+  rects.map((r) => <rect key={`${r.x}-${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />)
+
 interface PixelMascotProps {
   /** Rendered pixels per sprite pixel. */
   scale?: number
@@ -109,11 +107,7 @@ interface PixelMascotProps {
   className?: string
 }
 
-/**
- * Tiny pixel-art mascot. Blinks every few seconds; with `alert` she also bobs
- * and shows a "!" so she reads as "something new here". All motion is off
- * under prefers-reduced-motion.
- */
+/** Pixel-art mascot that blinks every few seconds; no motion under prefers-reduced-motion. */
 export const PixelMascot = memo(function PixelMascot({ scale = 2, alert = false, className }: PixelMascotProps) {
   const reduceMotion = useReducedMotion()
   const [blink, setBlink] = useState(false)
@@ -152,9 +146,7 @@ export const PixelMascot = memo(function PixelMascot({ scale = 2, alert = false,
         shapeRendering="crispEdges"
         className={cn("block pixel-sticker", alert && "animate-mascot-bob")}
       >
-        {rects.map((r) => (
-          <rect key={`${r.x}-${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
-        ))}
+        <Rects rects={rects} />
       </svg>
       {alert && (
         <svg
@@ -185,9 +177,7 @@ export function PixelPuff({ scale = 2, className }: { scale?: number; className?
       className={className}
       aria-hidden="true"
     >
-      {PUFF_RECTS.map((r) => (
-        <rect key={`${r.x}-${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
-      ))}
+      <Rects rects={PUFF_RECTS} />
     </svg>
   )
 }

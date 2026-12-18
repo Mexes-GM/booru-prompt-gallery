@@ -30,11 +30,8 @@ const PANEL_ID = "feature-intro-panel"
 const videoById = (id: FeatureVideoId) => FEATURE_VIDEOS.find((v) => v.id === id)!
 
 /**
- * The release's videos, one at a time: a numbered tab per feature above its description
- * and chapters. The tabs are steps: Next leads through them, and only the last one offers
- * the features' buttons, so opening one never skips the rest. Only the video on screen is
- * in the page, so the other one downloads nothing until its tab is chosen; with reduced
- * motion, nothing downloads until Play.
+ * The release's videos as numbered steps: only the last offers the features' buttons, so opening
+ * one never skips the rest. Only the video on screen is mounted, so the others download nothing.
  */
 export function FeatureIntroDialog({
   open,
@@ -115,12 +112,16 @@ export function FeatureIntroDialog({
     setState("idle")
   }
 
+  const selectAndFocus = (index: number) => {
+    select(index)
+    tabRefs.current[index]?.focus()
+  }
+
   const onTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     const next = tabAfterKey(active, e.key, FEATURE_VIDEOS.length)
     if (next === null) return
     e.preventDefault()
-    select(next)
-    tabRefs.current[next]?.focus()
+    selectAndFocus(next)
   }
 
   const close = (method: CloseMethod) => {
@@ -149,13 +150,11 @@ export function FeatureIntroDialog({
     close("try")
   }
 
-  // The next step, with focus on its tab: the button under the pointer becomes another
-  // one, and the tab announces the new step to screen readers.
+  // Focus moves to the new tab: the button under the pointer changes, and the tab announces the step.
   const goNext = (id: FeatureVideoId) => {
     const index = FEATURE_VIDEOS.findIndex((v) => v.id === id)
     safeTrack("feature_intro_next_clicked", { release: FEATURE_INTRO_RELEASE, from: video.id, to: id, step: active + 1 })
-    select(index)
-    tabRefs.current[index]?.focus()
+    selectAndFocus(index)
   }
 
   const playLabel = state === "playing" ? "Pause video" : state === "ended" ? "Replay video" : "Play video"
@@ -166,8 +165,7 @@ export function FeatureIntroDialog({
         ref={contentRef}
         showCloseButton={false}
         aria-describedby="feature-intro-description"
-        // Focus the dialog itself: screen readers start at the title, and no
-        // control shows a focus ring the user didn't ask for.
+        // Focus the dialog itself: screen readers start at the title, and no control shows a stray focus ring.
         onOpenAutoFocus={(e) => {
           e.preventDefault()
           contentRef.current?.focus({ preventScroll: true })
@@ -195,8 +193,7 @@ export function FeatureIntroDialog({
             ref={videoRef}
             className="block aspect-[4/3] w-full"
             poster={video.poster}
-            // Muted autoplay, unless the user asked for reduced motion: then
-            // nothing downloads until they press Play on the poster.
+            // With reduced motion nothing downloads until Play is pressed on the poster.
             autoPlay={!reduceMotion}
             preload="none"
             muted
@@ -247,7 +244,6 @@ export function FeatureIntroDialog({
             New in v{FEATURE_INTRO_RELEASE}
           </DialogTitle>
 
-          {/* One numbered tab per feature, read as steps; the arrow keys move between them. */}
           <div
             role="tablist"
             aria-label="Features"
@@ -341,9 +337,8 @@ export function FeatureIntroDialog({
             </ol>
           </div>
 
-          {/* Pinned to the bottom while the dialog scrolls on short screens,
-              so the actions stay in reach. With three buttons, the main one
-              takes a row of its own where they don't fit side by side. */}
+          {/* Sticky on short screens so the actions stay in reach; with three buttons the main one
+              takes its own row where they don't fit side by side. */}
           <div
             style={delay(3)}
             className={cn(

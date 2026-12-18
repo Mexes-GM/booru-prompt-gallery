@@ -16,11 +16,7 @@ type Mode =
   | { kind: 'verify'; factorId: string }
   | { kind: 'error'; message: string }
 
-/**
- * Admin second-factor screen (reached via the proxy when ADMIN_REQUIRE_MFA=1
- * and the session is still aal1). First visit enrolls an authenticator app;
- * later visits just ask for the current 6-digit code.
- */
+/** Admin second factor (proxy sends aal1 sessions here when ADMIN_REQUIRE_MFA=1): enroll on first visit, then verify. */
 export default function AdminMfaPage() {
   const router = useRouter()
   const [supabase] = useState(() => createClient())

@@ -1,16 +1,12 @@
 "use client"
 
-/**
- * "Removed smile from 8 prompts · Undo": a short notice after a change that touched
- * prompts already generated. The parent decides how long it stays; Escape inside it
- * dismisses it.
- */
+/** "Removed smile from 8 prompts · Undo". The parent decides how long it stays; Escape dismisses it. */
 import { memo } from "react"
 import { X } from "lucide-react"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { cn } from "@/lib/utils"
 
-export interface UndoNoticeProps {
+interface UndoNoticeProps {
   message: string
   onUndo: () => void
   onDismiss?: () => void

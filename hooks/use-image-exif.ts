@@ -74,11 +74,11 @@ function extractPNGMetadata(uint8Array: Uint8Array): Record<string, string> {
         ) {
           try {
             const data = JSON.parse(text)
-            
-            // Try to identify positive/negative nodes from KSampler
+
+            // Find the positive/negative nodes via KSampler
             let posNodeId = null
             let negNodeId = null
-            
+
             for (const key in data) {
               const node = data[key]
               if (node.class_type && node.class_type.startsWith('KSampler')) {
@@ -88,7 +88,7 @@ function extractPNGMetadata(uint8Array: Uint8Array): Record<string, string> {
             }
 
             let comfyPrompt = ''
-            
+
             if (posNodeId && data[posNodeId] && data[posNodeId].class_type.startsWith('CLIPTextEncode')) {
               comfyPrompt = data[posNodeId].inputs?.text || ''
             } else {
@@ -168,10 +168,7 @@ function extractPNGMetadata(uint8Array: Uint8Array): Record<string, string> {
   return metadata
 }
 
-/**
- * Hook for handling image file drops and extracting EXIF metadata
- * Supports PNG, JPEG, and WebP formats
- */
+/** Handles image drops/uploads and extracts the prompt metadata (PNG, JPEG, WebP). */
 export function useImageExif(options: UseImageExifOptions = {}) {
   const [isLoading, setIsLoading] = useState(false)
   const [isDragActive, setIsDragActive] = useState(false)
@@ -179,21 +176,20 @@ export function useImageExif(options: UseImageExifOptions = {}) {
 
   const extractExif = useCallback(
     async (file: File): Promise<ExifExtractionResult | null> => {
-      // Validate file type
+      const fail = (message: string) => {
+        setError(message)
+        options.onError?.(message)
+      }
+
       const allowedMimeTypes = ['image/png', 'image/jpeg', 'image/webp']
       if (!allowedMimeTypes.includes(file.type)) {
-        const err = 'Only PNG, JPEG, and WebP files are supported'
-        setError(err)
-        options.onError?.(err)
+        fail('Only PNG, JPEG, and WebP files are supported')
         return null
       }
 
-      // Validate file size (max 50MB)
       const maxSize = 50 * 1024 * 1024
       if (file.size > maxSize) {
-        const err = 'File size exceeds 50MB limit'
-        setError(err)
-        options.onError?.(err)
+        fail('File size exceeds 50MB limit')
         return null
       }
 
@@ -214,10 +210,9 @@ export function useImageExif(options: UseImageExifOptions = {}) {
 
         if (!isPNG) {
           try {
-            // Only load first 1MB of the image chunk to avoid call stack limits/excessive memory usage
+            // Only the first 1MB, to avoid call stack limits and excessive memory use
             const chunk = uint8Array.slice(0, Math.min(uint8Array.length, 1024 * 1024))
-            
-            // Browser-safe conversion of Uint8Array to binary string
+
             let binaryString = ''
             const len = chunk.byteLength
             for (let i = 0; i < len; i++) {
@@ -243,7 +238,7 @@ export function useImageExif(options: UseImageExifOptions = {}) {
 
               if (value) {
                 let strValue = Array.isArray(value) ? value[0] : value
-                
+
                 if (typeof strValue === 'string') {
                   strValue = strValue.replace(/^(UNICODE|ASCII)\x00+/ig, '')
                   strValue = strValue.replace(/\x00/g, '')
@@ -296,17 +291,13 @@ export function useImageExif(options: UseImageExifOptions = {}) {
         }
 
         if (!result.prompt || result.prompt.trim() === '') {
-          const err = 'No prompt metadata found in this image'
-          setError(err)
-          options.onError?.(err)
+          fail('No prompt metadata found in this image')
         }
 
         options.onSuccess?.(result)
         return result
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error'
-        setError(errorMessage)
-        options.onError?.(errorMessage)
+        fail(err instanceof Error ? err.message : 'Unknown error')
         return null
       } finally {
         setIsLoading(false)

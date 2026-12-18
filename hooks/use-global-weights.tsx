@@ -9,16 +9,12 @@ import type { useToast } from "@/hooks/use-toast"
 type ToastFn = ReturnType<typeof useToast>["toast"]
 
 /**
- * Global tag weights: the weight map itself (synced across tabs/the extension
- * via localStorage), whether they're applied, the modal open state, and the
- * handlers to change/clear/remove individual weights. `toast` is injected by
- * the caller so this hook doesn't depend on where `useToast` is mounted.
+ * Global tag weights (synced via localStorage), their paused state, the modal open state and the
+ * change/clear/remove handlers. `toast` is injected so the hook doesn't depend on where
+ * `useToast` is mounted.
  *
- * Weights apply whenever they exist. "Enabled" only means "not paused": the
- * stored flag defaults to true, and an explicit false (left by the old master
- * switch, or set from the weights modal) keeps saved weights inert until the
- * user resumes them. A pause with no weights left is meaningless, so it's
- * dropped — the next weight the user creates applies right away.
+ * Weights apply whenever they exist; "enabled" only means "not paused". A pause with no weights
+ * left is dropped, so the next weight created applies right away.
  */
 export function useGlobalWeights(toast: ToastFn) {
   const [globalWeights, setGlobalWeights] = usePersistentState<Record<string, number>>(
@@ -47,15 +43,8 @@ export function useGlobalWeights(toast: ToastFn) {
   const [isGlobalWeightsModalOpen, setIsGlobalWeightsModalOpen] = useState(false)
 
   const handleGlobalWeightChange = useCallback((tag: string, weight: number) => {
-    setGlobalWeights(prev => {
-      const next = { ...prev }
-      // We store lowercase keys for consistency
-      const key = tag.toLowerCase()
-      // We no longer auto-delete at 1.0, so the user can manage the tag in the list
-      // Explicit removal is handled by handleRemoveGlobalWeight
-      next[key] = weight
-      return next
-    })
+    // Keys are lowercase; a weight of 1.0 is kept until removed explicitly.
+    setGlobalWeights(prev => ({ ...prev, [tag.toLowerCase()]: weight }))
   }, [setGlobalWeights])
 
   // Undoable from the toast: the list can hold many hand-tuned weights.
@@ -81,7 +70,7 @@ export function useGlobalWeights(toast: ToastFn) {
   const handleRemoveGlobalWeight = useCallback((tag: string) => {
     setGlobalWeights(prev => {
       const next = { ...prev }
-      delete next[tag] // tag from modal is already key
+      delete next[tag]
       return next
     })
   }, [setGlobalWeights])

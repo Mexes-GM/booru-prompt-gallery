@@ -44,7 +44,7 @@ export default function AdminLoginPage() {
 
     try {
       if (password) {
-        const { error: signInError, data } = await supabase.auth.signInWithPassword({
+        const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
           password,
         })
@@ -192,7 +192,6 @@ export default function AdminLoginPage() {
 
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background">
-      {/* Background Effects */}
       <div className="absolute inset-0 z-0">
         <div className="absolute top-0 left-1/4 h-96 w-96 rounded-full bg-primary/10 blur-3xl opacity-50" />
         <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-secondary/10 blur-3xl opacity-50" />

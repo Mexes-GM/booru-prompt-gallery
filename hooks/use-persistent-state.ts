@@ -1,17 +1,12 @@
-import { useState, useEffect, useRef, useCallback, Dispatch, SetStateAction } from 'react'
+import { useState, useEffect, useRef, Dispatch, SetStateAction } from 'react'
 import { STORAGE_EVENT_NAME } from '@/lib/storage'
 import { onSettingsChange } from '@/lib/settings-bridge'
 
 /**
- * Syncs React state with localStorage via typed getter/setter pairs.
- *
- * - Hydrates synchronously on first render (lazy useState initializer).
- * - Writes back to storage when state changes, batched via 300ms debounce
- *   to avoid blocking the main thread during rapid updates (sliders, toggles).
- * - Listens for external storage events (cloud sync, other tabs) and
- *   updates state only when the new value actually differs.
- * - Prevents infinite loops by tracking own writes via `isWritingRef`
- *   and deduplicating via JSON comparison in `lastJsonRef`.
+ * Syncs React state with localStorage via typed getter/setter pairs. Hydrates synchronously on
+ * first render, writes back debounced (300ms, for sliders and rapid toggles), and adopts external
+ * changes (cloud sync, other tabs, extension) only when the value differs. Own writes
+ * (`isWritingRef`) and JSON comparison (`lastJsonRef`) prevent loops.
  */
 export function usePersistentState<T>(
   initialValue: T,
@@ -20,7 +15,7 @@ export function usePersistentState<T>(
   keyName: string,
   storageKey?: string
 ): [T, Dispatch<SetStateAction<T>>] {
-  const [state, setStateRaw] = useState<T>(() => {
+  const [state, setState] = useState<T>(() => {
     if (typeof window === 'undefined') return initialValue
     try {
       const stored = getter()
@@ -36,11 +31,6 @@ export function usePersistentState<T>(
   const pendingWriteRef = useRef<T | null>(null)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const setState: Dispatch<SetStateAction<T>> = useCallback((action) => {
-    setStateRaw(action)
-  }, [])
-
-  // Batched write to localStorage: collects rapid changes and flushes after 300ms idle
   useEffect(() => {
     const stateJson = JSON.stringify(state)
     if (stateJson === lastJsonRef.current) return
@@ -55,7 +45,6 @@ export function usePersistentState<T>(
       // Proceed with write if getter fails
     }
 
-    // Debounce: queue the latest state and flush after 300ms of no changes
     pendingWriteRef.current = state
 
     if (debounceTimerRef.current) {
@@ -81,7 +70,6 @@ export function usePersistentState<T>(
     }, 300)
 
     return () => {
-      // Flush pending write on unmount or before next effect
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current)
       }
@@ -111,57 +99,34 @@ export function usePersistentState<T>(
   useEffect(() => {
     if (!storageKey) return
 
-    const handleStorageChange = (e: Event) => {
+    const syncFromStorage = () => {
       if (isWritingRef.current) return
-
-      const detail = (e as CustomEvent).detail
-      if (detail?.key !== storageKey) return
-
       try {
         const newValue = getter()
         const newJson = JSON.stringify(newValue)
         if (newJson !== lastJsonRef.current) {
           lastJsonRef.current = newJson
-          setStateRaw(newValue)
+          setState(newValue)
         }
       } catch {
         // Ignore malformed storage data
       }
     }
 
-    const handleNativeStorageChange = (e: StorageEvent) => {
-      if (e.key !== storageKey) return
-      if (isWritingRef.current) return
+    const handleStorageChange = (e: Event) => {
+      if ((e as CustomEvent).detail?.key === storageKey) syncFromStorage()
+    }
 
-      try {
-        const newValue = getter()
-        const newJson = JSON.stringify(newValue)
-        if (newJson !== lastJsonRef.current) {
-          lastJsonRef.current = newJson
-          setStateRaw(newValue)
-        }
-      } catch {
-        // Ignore malformed storage data
-      }
+    const handleNativeStorageChange = (e: StorageEvent) => {
+      if (e.key === storageKey) syncFromStorage()
     }
 
     window.addEventListener(STORAGE_EVENT_NAME, handleStorageChange)
     window.addEventListener('storage', handleNativeStorageChange)
 
-    // Also listen via BroadcastChannel for cross-context sync (web app ↔ extension)
+    // BroadcastChannel: web app <-> extension.
     const unsubBC = onSettingsChange((key) => {
-      if (key !== storageKey) return
-      if (isWritingRef.current) return
-      try {
-        const newValue = getter()
-        const newJson = JSON.stringify(newValue)
-        if (newJson !== lastJsonRef.current) {
-          lastJsonRef.current = newJson
-          setStateRaw(newValue)
-        }
-      } catch {
-        // Ignore malformed storage data
-      }
+      if (key === storageKey) syncFromStorage()
     })
 
     return () => {

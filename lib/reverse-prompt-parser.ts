@@ -1,9 +1,6 @@
-/**
- * Reverse Prompt Parser
- * Cleans and categorizes raw prompts from external sources
- */
+/** Cleans and categorizes raw prompts from external sources. */
 
-import { normalize, toSpace, toUnderscore, parseTagList, QUALITY_TAGS_SET } from "./cleanPrompt"
+import { normalize, QUALITY_TAGS_SET } from "./cleanPrompt"
 import { classifyTags, type ClassifiedTags } from "./tag-classifier"
 import { emptyClassifiedTags, TAG_CATEGORY_IDS, type TagCategory } from "./tag-taxonomy"
 
@@ -14,11 +11,10 @@ export interface ParsedRawPrompt {
   quality: string[]
 }
 
-/**
- * Distributes weights and brackets to individual tags inside comma-separated blocks.
- * E.g. "(((elf, ears)))" -> ["(((elf)))", "(((ears)))"]
- */
-export function distributeBracketsAndSplit(prompt: string): string[] {
+const CLOSING_BRACKET: Record<string, string> = { '(': ')', '[': ']', '{': '}', '<': '>' };
+
+/** Distributes weights and brackets over a block's tags: "(((elf, ears)))" -> ["(((elf)))", "(((ears)))"]. */
+function distributeBracketsAndSplit(prompt: string): string[] {
   const result: string[] = [];
   let currentWord = "";
   let inBrackets = 0;
@@ -39,14 +35,8 @@ export function distributeBracketsAndSplit(prompt: string): string[] {
       if (currentWord.trim()) result.push(currentWord.trim());
       currentWord = "";
     } else if (char === ',' && inBrackets > 0) {
-      const closingBrackets = bracketStack.slice().reverse().map(c => {
-        if (c === '(') return ')';
-        if (c === '[') return ']';
-        if (c === '{') return '}';
-        if (c === '<') return '>';
-        return c;
-      }).join('');
-      
+      const closingBrackets = bracketStack.slice().reverse().map(c => CLOSING_BRACKET[c]).join('');
+
       const parts = currentWord.split(':');
       let weight = '';
       if (parts.length > 1 && /^[\d\.]+$/.test(parts[parts.length - 1].trim())) {
@@ -57,7 +47,7 @@ export function distributeBracketsAndSplit(prompt: string): string[] {
       currentWord += weight + closingBrackets;
       if (currentWord.trim()) result.push(currentWord.trim());
 
-      currentWord = bracketStack.join(''); // Restart with opening brackets
+      currentWord = bracketStack.join('');
     } else {
       currentWord += char;
     }
@@ -67,14 +57,7 @@ export function distributeBracketsAndSplit(prompt: string): string[] {
   return result;
 }
 
-/**
- * Parses a raw prompt string (from Civitai, PNG metadata, etc.)
- * Splits by comma or space and normalizes tags
- * @param rawPrompt Raw prompt string with messy formatting
- * @param tagOverrides Dictionary of tag overrides (usually from Lazy Fetch)
- * @param options Options to remove weights and LoRAs
- * @returns Parsed and cleaned tags
- */
+/** Parses a raw prompt (Civitai, PNG metadata...): splits by comma or space and normalizes tags. */
 export function parseRawPrompt(
   rawPrompt: string, 
   tagOverrides?: Record<string, string>,
@@ -91,40 +74,29 @@ export function parseRawPrompt(
 
   let workingPrompt = rawPrompt;
 
-  // Clean raw pasted data from typical A1111/Forge blocks
-  // Strip out Negative prompt blocks if present (case-insensitive)
+  // A1111/Forge blocks: drop the negative prompt and the generation settings.
   const negMatch = workingPrompt.match(/negative prompt:/i);
   if (negMatch && negMatch.index !== undefined) {
     workingPrompt = workingPrompt.substring(0, negMatch.index).trim();
   }
 
-  // Strip out generated Steps/Sampler metadata blocks
   const stepsMatch = workingPrompt.match(/\nsteps:/i);
   if (stepsMatch && stepsMatch.index !== undefined) {
     workingPrompt = workingPrompt.substring(0, stepsMatch.index).trim();
   }
 
-  // Sometimes EXIF data is improperly pasted or extracted with keys at the start
-  // e.g. "ResolutionUnit None\nUserComment masterpiece, best quality..."
-  // or "parameters\nmasterpiece, best quality..."
+  // EXIF keys left at the start: "ResolutionUnit None\nUserComment ...", "parameters\n...".
   const exifGarbageMatch = workingPrompt.match(/^(?:ResolutionUnit\s+None\s*\n*)?(?:UserComment|parameters)\s*/i);
   if (exifGarbageMatch && exifGarbageMatch.index === 0) {
     workingPrompt = workingPrompt.substring(exifGarbageMatch[0].length).trim();
   }
 
-  // Replace newlines with commas so tags separated by newlines are parsed correctly (like BREAK)
   workingPrompt = workingPrompt.replace(/\n/g, ", ");
 
-  // Determine delimiter: prefer comma if present
+  // Comma-separated when there is a comma, else space-separated.
   const hasComma = workingPrompt.includes(",")
-  const delimiter = hasComma ? "," : " "
-
-  let intialFilteredTags: string[] = hasComma 
-    ? distributeBracketsAndSplit(workingPrompt).reduce<string[]>((acc, t) => {
-        const trimmed = t.trim()
-        if (trimmed) acc.push(trimmed)
-        return acc
-      }, [])
+  let intialFilteredTags: string[] = hasComma
+    ? distributeBracketsAndSplit(workingPrompt).map((t) => t.trim()).filter(Boolean)
     : workingPrompt.split(/\s+/).filter(Boolean);
 
   if (options?.removeLoras) {
@@ -134,30 +106,18 @@ export function parseRawPrompt(
     const rawTags: string[] = [...intialFilteredTags];
   if (options?.removeWeights) {
     intialFilteredTags = intialFilteredTags.map((tag) => {
-      // Don't strip brackets from LORAs if we kept them, but actually we mostly care about tags.
       if (tag.toLowerCase().startsWith("<lora:")) return tag;
       return tag.replace(/[<>[\](){}]/g, "").replace(/:\s*\d+(\.\d+)?\s*$/, "").trim();
     });
   }
 
-  // Normalize: lowercase, underscores->spaces, trim
+  // Drops single characters, URLs and email-like text, and symbol-only noise.
   const cleanedTags = intialFilteredTags
     .map((tag) => normalize(tag))
-    .filter((tag) => {
-      // Remove empty strings, single characters, and obvious noise
-      if (!tag || tag.length <= 1) return false
-      // Remove URLs/email-like patterns
-      if (tag.includes("http") || tag.includes("@")) return false
-      // Remove symbols-only
-      if (/^[\W_]+$/.test(tag)) return false
-      return true
-    })
+    .filter((tag) => tag.length > 1 && !tag.includes("http") && !tag.includes("@") && !/^[\W_]+$/.test(tag))
 
-  // Separate quality tags from content tags
   const qualityTags = cleanedTags.filter((tag) => QUALITY_TAGS_SET.has(tag))
   const contentTags = cleanedTags.filter((tag) => !QUALITY_TAGS_SET.has(tag))
-
-  // Classify the content tags using our overrides
   const classified = classifyTags(contentTags, tagOverrides)
 
   return {
@@ -168,10 +128,7 @@ export function parseRawPrompt(
   }
 }
 
-/**
- * Reconstructs a prompt from parsed components
- * Allows selective inclusion of categories
- */
+/** Rebuilds a prompt from parsed parts; a category set to false in `options` is left out. */
 export function reconstructPrompt(
   classified: ClassifiedTags,
   quality: string[],
@@ -183,8 +140,6 @@ export function reconstructPrompt(
 
   const parts: string[] = []
 
-  // Every taxonomy category, in canonical order: a hardcoded list here used to
-  // drop equipment/creature tags from the output silently.
   for (const category of TAG_CATEGORY_IDS) {
     if (options?.[category] !== false) parts.push(...classified[category])
   }
@@ -198,25 +153,19 @@ export function reconstructPrompt(
   return parts.map(escapeTag).join(", ")
 }
 
-/**
- * Get the total count of tags in a classified structure
- */
 export function countClassifiedTags(classified: ClassifiedTags, quality: string[]): number {
   return TAG_CATEGORY_IDS.reduce((sum, category) => sum + classified[category].length, quality.length)
 }
 
-export interface TagComparison {
+interface TagComparison {
   onlyA: string[]
   both: string[]
   onlyB: string[]
 }
 
 /**
- * Splits two tag lists into the tags only in A, the tags in both, and the tags
- * only in B. Tags match after normalize() ("Long_Hair" equals "long hair"), each
- * tag appears once, and every list keeps the order of its source prompt
- * ("both" follows A). Feed it parseRawPrompt(...).cleanedTags so weights and
- * LoRAs are already handled the way the cleaner handles them.
+ * Tags only in A, in both, and only in B, matched after normalize(), each once, in source order
+ * ("both" follows A). Feed it parseRawPrompt(...).cleanedTags.
  */
 export function compareTagLists(a: string[], b: string[]): TagComparison {
   const unique = (tags: string[]) => {

@@ -1,18 +1,7 @@
 /**
- * Error reporting — PostHog Error Tracking is the single sink.
- *
- * Replaces the former Sentry integration. PostHog already autocaptures
- * unhandled exceptions (`capture_exceptions: true` in instrumentation-client.ts)
- * and receives source maps at build time (next.config.mjs), so these helpers
- * only cover errors the app catches and wants to report on purpose.
- *
- * posthog-js loads after the first paint (instrumentation-client.ts). Errors
- * reported before that wait in lib/posthog-queue.ts and are sent once it loads,
- * with the time they happened and the reference id already returned here.
- *
- * Browser-only: posthog-js does not run on the server. Server-side callers
- * (route handlers, server actions) fall back to console.error, which lands in
- * the Vercel/Netlify function logs.
+ * Errors the app catches and reports on purpose, to PostHog Error Tracking (which also
+ * autocaptures unhandled ones). Reports made before posthog-js loads are queued with
+ * their time and the reference id returned here. On the server, console.error.
  */
 
 import {

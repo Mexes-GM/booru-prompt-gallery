@@ -35,14 +35,7 @@ import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import type { ScoreTier } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 
-/** Shared "density" flag threaded through every sub-section below (plan
- *  U5/3.3) — replaces the old pattern of two fully-separate JSX trees (one
- *  per `if (variant === "compact")` branch) with one tree per control whose
- *  classes/copy/tooltip-visual presence are chosen by this single flag. Same
- *  idea SmoothFilterSlider/ScoreTierControl already used internally. */
-type PanelVariant = "full" | "compact"
-
-/** What "Reset" returns the tag-count filter to (lib/storage.ts). */
+/** What "Reset" returns the tag-count filter to. */
 const DEFAULT_TAG_COUNT = Number(DEFAULT_MINIMUM_TAG_COUNT)
 
 /** Character post counts are heavy-tailed, so quick picks beat a linear 0–10k slider. */
@@ -63,11 +56,7 @@ interface PanelSectionProps extends React.HTMLAttributes<HTMLElement> {
   compact: boolean
 }
 
-/**
- * One titled group of the panel. The header carries the only "what does this
- * group affect" hint (instead of repeating it on every field) plus an
- * active-count summary and a Reset that only appears when something is set.
- */
+/** One titled group of the panel; Reset only appears when something is set. */
 function PanelSection({ title, hint, activeCount, onReset, resetLabel, compact, children, className, ...rest }: PanelSectionProps) {
   return (
     <section className={cn(compact ? "py-3 first:pt-0 last:pb-0" : "py-4 first:pt-0 last:pb-0", className)} {...rest}>
@@ -100,96 +89,90 @@ function PanelSection({ title, hint, activeCount, onReset, resetLabel, compact, 
   )
 }
 
-/** InfoTooltip demo visual for "Tags to Add" — full variant only. */
+// InfoTooltip demo visuals (full variant only).
+const DEMO_LABEL_CLASS = "text-muted-foreground font-medium min-w-[70px]"
+const DEMO_TAG_CLASS = "px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono"
+
+function TagDemo({ fields, children }: {
+  fields: [label: string, className: string, text: string][]
+  children: React.ReactNode
+}) {
+  return (
+    <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
+      <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
+        {fields.map(([label, className, text]) => (
+          <div key={label} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+            <span className={DEMO_LABEL_CLASS}>{label}</span>
+            <span className={className}>{text}</span>
+          </div>
+        ))}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function DemoResult({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 mt-1 px-1">
+      <span className={DEMO_LABEL_CLASS}>Result:</span>
+      <div className="flex flex-wrap gap-1">{children}</div>
+    </div>
+  )
+}
+
 const ADD_TAGS_VISUAL = (
-  <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
-    <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Input:</span>
-        <span className="bg-success-soft text-success-text border border-success-border px-1.5 py-0.5 rounded">masterpiece, best quality</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Original:</span>
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, looking at viewer</span>
-      </div>
-    </div>
-
-    <div className="flex items-center gap-2 mt-1 px-1">
-      <span className="text-muted-foreground font-medium min-w-[70px]">Result:</span>
-      <div className="flex flex-wrap gap-1">
-        <span className="bg-success-soft border border-success-border text-success-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Check className="w-3 h-3" /> masterpiece, best quality</span>
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, looking at viewer</span>
-      </div>
-    </div>
-  </div>
+  <TagDemo
+    fields={[
+      ["Input:", "bg-success-soft text-success-text border border-success-border px-1.5 py-0.5 rounded", "masterpiece, best quality"],
+      ["Original:", DEMO_TAG_CLASS, "1girl, solo, looking at viewer"],
+    ]}
+  >
+    <DemoResult>
+      <span className="bg-success-soft border border-success-border text-success-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Check className="w-3 h-3" /> masterpiece, best quality</span>
+      <span className={DEMO_TAG_CLASS}>1girl, solo, looking at viewer</span>
+    </DemoResult>
+  </TagDemo>
 )
 
-/** InfoTooltip demo visual for "Tags to Exclude" — full variant only. */
 const EXCLUDE_TAGS_VISUAL = (
-  <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
-    <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Input:</span>
-        <span className="bg-destructive-soft text-destructive-text border border-destructive-border px-1.5 py-0.5 rounded">realistic, 3d</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Original:</span>
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, realistic, 3d, hat</span>
-      </div>
-    </div>
-
-    <div className="flex items-center gap-2 mt-1 px-1">
-      <span className="text-muted-foreground font-medium min-w-[70px]">Result:</span>
-      <div className="flex flex-wrap gap-1">
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, hat</span>
-        <span className="bg-destructive/10 border border-destructive/20 text-destructive-text line-through px-1.5 py-0.5 rounded"><X className="w-2.5 h-2.5 inline mr-0.5" />realistic, 3d</span>
-      </div>
-    </div>
-  </div>
+  <TagDemo
+    fields={[
+      ["Input:", "bg-destructive-soft text-destructive-text border border-destructive-border px-1.5 py-0.5 rounded", "realistic, 3d"],
+      ["Original:", DEMO_TAG_CLASS, "1girl, solo, realistic, 3d, hat"],
+    ]}
+  >
+    <DemoResult>
+      <span className={DEMO_TAG_CLASS}>1girl, solo, hat</span>
+      <span className="bg-destructive/10 border border-destructive/20 text-destructive-text line-through px-1.5 py-0.5 rounded"><X className="w-2.5 h-2.5 inline mr-0.5" />realistic, 3d</span>
+    </DemoResult>
+  </TagDemo>
 )
 
-/** InfoTooltip demo visual for "Find & Replace" — full variant only. */
+const WARNING_TAG_CLASS = "bg-warning-soft text-warning-text border border-warning-border px-1.5 py-0.5 rounded"
+const REPLACED_TAG_CLASS = "bg-warning-soft border border-warning-border text-warning-text px-1.5 py-0.5 rounded flex items-center gap-0.5"
+
 const FIND_REPLACE_VISUAL = (
-  <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
-    <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Find:</span>
-        <span className="bg-warning-soft text-warning-text border border-warning-border px-1.5 py-0.5 rounded">league, long hair</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Replace:</span>
-        <span className="bg-warning-soft text-warning-text border border-warning-border px-1.5 py-0.5 rounded">league of legends, short hair</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Original:</span>
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">jinx (league), long hair</span>
-      </div>
-    </div>
-
-    <div className="flex items-center gap-2 mt-1 px-1">
-      <span className="text-muted-foreground font-medium min-w-[70px]">Result:</span>
-      <div className="flex flex-wrap gap-1">
-        <span className="bg-warning-soft border border-warning-border text-warning-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Replace className="w-3 h-3" /> jinx (league of legends)</span>
-        <span className="bg-warning-soft border border-warning-border text-warning-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Replace className="w-3 h-3" /> short hair</span>
-      </div>
-    </div>
+  <TagDemo
+    fields={[
+      ["Find:", WARNING_TAG_CLASS, "league, long hair"],
+      ["Replace:", WARNING_TAG_CLASS, "league of legends, short hair"],
+      ["Original:", DEMO_TAG_CLASS, "jinx (league), long hair"],
+    ]}
+  >
+    <DemoResult>
+      <span className={REPLACED_TAG_CLASS}><Replace className="w-3 h-3" /> jinx (league of legends)</span>
+      <span className={REPLACED_TAG_CLASS}><Replace className="w-3 h-3" /> short hair</span>
+    </DemoResult>
     <div className="flex items-center gap-2 px-1">
-      <span className="text-muted-foreground font-medium min-w-[70px]">Untouched:</span>
-      <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">league of champions, very long hair</span>
+      <span className={DEMO_LABEL_CLASS}>Untouched:</span>
+      <span className={DEMO_TAG_CLASS}>league of champions, very long hair</span>
     </div>
-  </div>
+  </TagDemo>
 )
 
-/** InfoTooltip demo visual for "Minimum Tag Count" — full variant only. */
 const TAG_COUNT_VISUAL = (
-  <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
-    <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Config:</span>
-        <span className="bg-info-soft text-info-text border border-info-border px-1.5 py-0.5 rounded font-mono">{">"} 20 Tags</span>
-      </div>
-    </div>
-
+  <TagDemo fields={[["Config:", "bg-info-soft text-info-text border border-info-border px-1.5 py-0.5 rounded font-mono", "> 20 Tags"]]}>
     <div className="flex flex-col gap-2 mt-1 px-1">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2 bg-primary/5 rounded border border-border gap-2">
         <span className="text-foreground line-clamp-1 flex-1">1girl, solo, short hair...</span>
@@ -200,35 +183,24 @@ const TAG_COUNT_VISUAL = (
         <Badge className="bg-info hover:bg-info text-info-foreground shrink-0 whitespace-nowrap">42 Tags (Visible)</Badge>
       </div>
     </div>
-  </div>
+  </TagDemo>
 )
 
-/** InfoTooltip demo visual for Append rules — full variant only. */
-const APPEND_VISUAL = (
-  <div className="w-full flex flex-col gap-2 p-1.5 text-[10px]">
-    <div className="flex flex-col gap-1.5 bg-muted/40 p-2 rounded-lg border border-border/50">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Find:</span>
-        <span className="bg-primary/10 text-primary-text border border-primary/20 px-1.5 py-0.5 rounded">neko</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Append:</span>
-        <span className="bg-primary/10 text-primary-text border border-primary/20 px-1.5 py-0.5 rounded">animal ears, cat ears, cat tail</span>
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-        <span className="text-muted-foreground font-medium min-w-[70px]">Original:</span>
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, neko</span>
-      </div>
-    </div>
+const APPEND_TAG_CLASS = "bg-primary/10 text-primary-text border border-primary/20 px-1.5 py-0.5 rounded"
 
-    <div className="flex items-center gap-2 mt-1 px-1">
-      <span className="text-muted-foreground font-medium min-w-[70px]">Result:</span>
-      <div className="flex flex-wrap gap-1">
-        <span className="px-1.5 py-0.5 rounded text-foreground bg-primary/5 font-mono">1girl, solo, neko</span>
-        <span className="bg-primary/10 border border-primary/20 text-primary-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Plus className="w-3 h-3" /> animal ears, cat ears, cat tail</span>
-      </div>
-    </div>
-  </div>
+const APPEND_VISUAL = (
+  <TagDemo
+    fields={[
+      ["Find:", APPEND_TAG_CLASS, "neko"],
+      ["Append:", APPEND_TAG_CLASS, "animal ears, cat ears, cat tail"],
+      ["Original:", DEMO_TAG_CLASS, "1girl, solo, neko"],
+    ]}
+  >
+    <DemoResult>
+      <span className={DEMO_TAG_CLASS}>1girl, solo, neko</span>
+      <span className="bg-primary/10 border border-primary/20 text-primary-text px-1.5 py-0.5 rounded flex items-center gap-0.5"><Plus className="w-3 h-3" /> animal ears, cat ears, cat tail</span>
+    </DemoResult>
+  </TagDemo>
 )
 
 /** Both rule kinds in one tooltip, in the order the pipeline applies them. */
@@ -241,12 +213,7 @@ const TAG_RULES_VISUAL = (
   </div>
 )
 
-/**
- * A single Find → Replace row as edited in the rules dialog. Only exists while
- * the dialog is open: the persisted/pipeline format is still the pair of
- * comma-separated strings (findInput/replaceInput, paired by index), which
- * derive-post-prompt, use-card-prompt, bulk-send and Pack Mode all read.
- */
+/** Dialog-only row; the persisted format stays the index-paired findInput/replaceInput strings. */
 interface ReplaceRow {
   id: string
   find: string
@@ -293,11 +260,8 @@ interface TagRulesEditorProps {
 }
 
 /**
- * "Tag rules" — Find & Replace and Find & Append edited as rows in one dialog,
- * so the panel only needs a fixed-height summary button no matter how many
- * rules exist. Replace rules are listed first because the prompt pipeline
- * applies them before appends (cleanPrompt: wordReplacements → tagAppendRules).
- * Edits apply live; incomplete rows are dropped when the dialog closes.
+ * Find & Replace and Find & Append rules, edited as rows in one dialog. Replace is listed
+ * first because the pipeline applies it first. Edits apply live; incomplete rows drop on close.
  */
 function TagRulesEditor({
   findInput,
@@ -339,9 +303,7 @@ function TagRulesEditor({
     if (next) {
       setReplaceRows(parseReplaceRows(findInput, replaceInput))
     } else {
-      // Drop rows that can't apply instead of letting them sit there inert
-      // across sessions. Re-serializing also normalizes a legacy mismatched
-      // pair list (e.g. 3 finds / 2 replaces) to only the pairs that applied.
+      // Re-serializing also normalizes a legacy mismatched pair list to the pairs that applied.
       commitReplaceRows(replaceRows.filter((row) => !getReplaceRowIssue(row)))
       const complete = safeAppendRules.filter(isCompleteAppendRule)
       if (withAppend && complete.length !== safeAppendRules.length) setAppendRules(complete)
@@ -349,7 +311,6 @@ function TagRulesEditor({
     setOpen(next)
   }
 
-  const inputClassName = "h-9 text-sm bg-background/50"
   const summary = [
     replaceCount > 0 && `${replaceCount} replace`,
     appendCount > 0 && `${appendCount} append`,
@@ -401,8 +362,6 @@ function TagRulesEditor({
             </DialogDescription>
           </DialogHeader>
 
-          {/* Grows with its rules up to a cap, then scrolls: no empty block
-              under a single rule. */}
           <div className="max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain border-t border-border/50">
             <div className="px-5 py-4 flex flex-col gap-5">
               <TagRulesGroup
@@ -423,31 +382,23 @@ function TagRulesEditor({
                       issue={issue}
                     >
                       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
-                        <div className="space-y-1">
-                          <Label htmlFor={`replace-find-${row.id}`} className="text-[10px] font-medium text-muted-foreground">Find tag</Label>
-                          <DebouncedInput
-                            id={`replace-find-${row.id}`}
-                            value={row.find}
-                            onChange={(find) => updateReplaceRow(row.id, { find })}
-                            debounceTime={400}
-                            placeholder="league"
-                            className={inputClassName}
-                            aria-label={`Tag to find for replace rule ${index + 1}`}
-                          />
-                        </div>
+                        <RuleField
+                          id={`replace-find-${row.id}`}
+                          label="Find tag"
+                          value={row.find}
+                          onChange={(find) => updateReplaceRow(row.id, { find })}
+                          placeholder="league"
+                          ariaLabel={`Tag to find for replace rule ${index + 1}`}
+                        />
                         <span className="pb-2.5 text-muted-foreground" aria-hidden>→</span>
-                        <div className="space-y-1">
-                          <Label htmlFor={`replace-with-${row.id}`} className="text-[10px] font-medium text-muted-foreground">Replace with</Label>
-                          <DebouncedInput
-                            id={`replace-with-${row.id}`}
-                            value={row.replace}
-                            onChange={(replace) => updateReplaceRow(row.id, { replace })}
-                            debounceTime={400}
-                            placeholder="league of legends"
-                            className={inputClassName}
-                            aria-label={`Replacement tag for replace rule ${index + 1}`}
-                          />
-                        </div>
+                        <RuleField
+                          id={`replace-with-${row.id}`}
+                          label="Replace with"
+                          value={row.replace}
+                          onChange={(replace) => updateReplaceRow(row.id, { replace })}
+                          placeholder="league of legends"
+                          ariaLabel={`Replacement tag for replace rule ${index + 1}`}
+                        />
                       </div>
                     </TagRuleRow>
                   )
@@ -470,30 +421,22 @@ function TagRulesEditor({
                     issue={isCompleteAppendRule(rule) ? null : "Complete both fields before this rule can apply."}
                   >
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.5fr)]">
-                      <div className="space-y-1">
-                        <Label htmlFor={`append-find-${rule.id}`} className="text-[10px] font-medium text-muted-foreground">Find tag</Label>
-                        <DebouncedInput
-                          id={`append-find-${rule.id}`}
-                          value={rule.find}
-                          onChange={(find) => updateAppendRule(rule.id, { find })}
-                          debounceTime={400}
-                          placeholder="neko"
-                          className={inputClassName}
-                          aria-label={`Source tag for append rule ${index + 1}`}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor={`append-tags-${rule.id}`} className="text-[10px] font-medium text-muted-foreground">Tags to append</Label>
-                        <DebouncedInput
-                          id={`append-tags-${rule.id}`}
-                          value={rule.append.join(", ")}
-                          onChange={(value) => updateAppendRule(rule.id, { append: splitCommaSeparatedTags(value) })}
-                          debounceTime={400}
-                          placeholder="animal ears, cat ears, cat tail"
-                          className={inputClassName}
-                          aria-label={`Tags to append for rule ${index + 1}`}
-                        />
-                      </div>
+                      <RuleField
+                        id={`append-find-${rule.id}`}
+                        label="Find tag"
+                        value={rule.find}
+                        onChange={(find) => updateAppendRule(rule.id, { find })}
+                        placeholder="neko"
+                        ariaLabel={`Source tag for append rule ${index + 1}`}
+                      />
+                      <RuleField
+                        id={`append-tags-${rule.id}`}
+                        label="Tags to append"
+                        value={rule.append.join(", ")}
+                        onChange={(value) => updateAppendRule(rule.id, { append: splitCommaSeparatedTags(value) })}
+                        placeholder="animal ears, cat ears, cat tail"
+                        ariaLabel={`Tags to append for rule ${index + 1}`}
+                      />
                     </div>
                   </TagRuleRow>
                 ))}
@@ -508,6 +451,30 @@ function TagRulesEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+function RuleField({ id, label, value, onChange, placeholder, ariaLabel }: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  ariaLabel: string
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-[10px] font-medium text-muted-foreground">{label}</Label>
+      <DebouncedInput
+        id={id}
+        value={value}
+        onChange={onChange}
+        debounceTime={400}
+        placeholder={placeholder}
+        className="h-9 text-sm bg-background/50"
+        aria-label={ariaLabel}
+      />
     </div>
   )
 }
@@ -586,11 +553,9 @@ interface TagsManagementPanelProps {
   excludeInput: string
   setExcludeInput: (value: string) => void
 
-  /** "Find" side of the Find & Replace list (comma-separated, paired by index with replaceInput/setReplaceInput).
-   *  Edited as rows in the Tag rules dialog; this string pair stays the persisted/pipeline format. */
+  /** Find & Replace as two comma-separated lists, paired by index. */
   findInput: string
   setFindInput: (value: string) => void
-  /** "Replace" side of the Find & Replace list (comma-separated, paired by index with findInput/setFindInput). */
   replaceInput: string
   setReplaceInput: (value: string) => void
   tagAppendRules: TagAppendRule[]
@@ -602,7 +567,7 @@ interface TagsManagementPanelProps {
   isTagCountSupported: boolean
   isTagCountValid: boolean
 
-  /** Quality floor (Palanca 1, docs/prompt-genericness-mitigation-plan.md §7-§8): score:>=N tier. */
+  /** Quality floor: score:>=N tier. */
   scoreTier: ScoreTier
   setScoreTier: (value: ScoreTier) => void
   setAppliedScoreTier: (value: ScoreTier) => void
@@ -612,37 +577,22 @@ interface TagsManagementPanelProps {
   setAppliedCharacterCountFilter: (value: string) => void
   includeCharacters: boolean
 
-  /**
-   * "full" (default) is the desktop 2-column panel with InfoTooltip visuals.
-   * "compact" renders the same controls with the Pocket's tighter markup
-   * (smaller inputs/icons, no InfoTooltip visual demos) so a narrow sidebar
-   * can host it without the tooltips overflowing. Both variants render from
-   * ONE JSX tree, branching per-control on `isCompact` — no
-   * logic is duplicated, and there is no separate compact/full copy of the
-   * markup to keep in sync.
-   */
+  /** "compact": tighter markup with no InfoTooltip visuals, for a narrow sidebar. */
   variant?: "full" | "compact"
 
   /**
-   * Main-panel layout (full variant only): renders one section's controls
-   * bare — no card, no uppercase section header — so they can sit inside a
-   * ControlSection ("Search filters" / "Customize prompt"), with plain-language
-   * labels + hints instead of ⓘ tooltips and preset-only numeric filters.
+   * Full variant only: bare controls (no card or section header) for a main-panel
+   * section, with plain labels and hints instead of tooltips and preset-only numeric filters.
    */
   embedded?: boolean
-  /** Which section to render. Defaults to both. */
   section?: "all" | "filters" | "edits"
   /** Embedded "filters": the blacklist editor trigger, shown as a row. */
   blacklistSlot?: React.ReactNode
   blacklistCount?: number
-  /** Embedded "edits": the Tag Exclusion switch lives under Tags to Add,
-   *  since it only ever affects that list. */
+  /** Embedded "edits": shown under Tags to Add, the only list it affects. */
   smartTagExclusion?: boolean
   setSmartTagExclusion?: (value: boolean) => void
-  /**
-   * False where Find & Append rules don't apply (the pack builder): they are not shown, counted
-   * or cleared there, and stay as they are for the gallery.
-   */
+  /** False where append rules don't apply (pack builder): not shown, counted or cleared. */
   appendRules?: boolean
   /** Prefix for the ids of the edit fields, where another copy of the panel may be in the page. */
   idPrefix?: string
@@ -657,12 +607,7 @@ const TAG_COUNT_PRESETS = [
   { label: "60+", value: 60 },
 ]
 
-/**
- * Left column of the "Advanced Filters & Options" panel, in two sections:
- * "Search filters" (minimum tag count, score floor, minimum character posts —
- * change what's fetched) and "Prompt edits" (Tags to Add with presets, Tags to
- * Exclude, Tag rules = Find & Replace + Find & Append — only reshape the final prompt).
- */
+/** "Search filters" (change what's fetched) and "Prompt edits" (only reshape the final prompt). */
 export function TagsManagementPanel({
   addInput,
   setAddInput,
@@ -707,9 +652,7 @@ export function TagsManagementPanel({
   const isCompact = variant === "compact"
   const isEmbedded = embedded && !isCompact
 
-  // Section summaries: how many controls deviate from their defaults
-  // (use-booru-search.ts: tag count "25", score "off", character count "0").
-  // Disabled controls don't count — they aren't affecting anything.
+  // Controls that deviate from their defaults; disabled ones don't count.
   const activeFilterCount =
     (isTagCountSupported && (parseInt(tagCountFilter) || DEFAULT_TAG_COUNT) !== DEFAULT_TAG_COUNT ? 1 : 0) +
     (scoreTier !== "off" ? 1 : 0) +
@@ -784,7 +727,7 @@ export function TagsManagementPanel({
           isInputValid={isTagCountValid}
           maxInput={1000}
           ariaLabel={isCompact ? "Minimum tags" : "Minimum tag count"}
-          disabledReason={isEmbedded ? "This source can't filter by tag count" : "This source can't filter by tag count"}
+          disabledReason="This source can't filter by tag count"
         />
         <ScoreTierControl
           variant={isCompact ? "compact" : undefined}
@@ -820,9 +763,113 @@ export function TagsManagementPanel({
       </>
   )
 
+  const presetControls = (
+    <>
+      <Dialog open={isPresetDialogOpen} onOpenChange={setIsPresetDialogOpen}>
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={isCompact
+              ? "h-6 w-6 text-muted-foreground hover:text-foreground"
+              : "relative h-7 w-7 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:-left-1 pointer-coarse:after:right-0 text-muted-foreground hover:text-foreground rounded-r-none"}
+            title={isCompact ? "Save Tag Preset" : "Save as tag preset"}
+            aria-label={isCompact ? undefined : "Save these tags as a tag preset"}
+          >
+            <Save className={isCompact ? "h-3 w-3" : "h-3.5 w-3.5"} />
+          </Button>
+        </DialogTrigger>
+        <DialogContent className={isCompact ? "sm:max-w-[350px]" : undefined}>
+          <DialogHeader>
+            <DialogTitle className={isCompact ? "text-sm font-bold" : undefined}>
+              {isCompact ? "Save Tag Preset" : "Save tag preset"}
+            </DialogTitle>
+            <DialogDescription className={isCompact ? "text-xs" : undefined}>
+              {isCompact
+                ? <>Enter a name to save this list of &quot;Tags to Add&quot; — a tag preset only stores this one field, not the rest of your options.</>
+                : "Saves only the tags added to every prompt, not your other options."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className={isCompact ? "space-y-3 py-2 text-xs" : "space-y-4 py-4"}>
+            <div className={isCompact ? "space-y-1" : "space-y-2"}>
+              <Label className={isCompact ? "text-xs font-medium" : undefined}>{isCompact ? "Preset Name" : "Preset name"}</Label>
+              <DebouncedInput
+                value={presetName}
+                onChange={setPresetName}
+                debounceTime={300}
+                placeholder={isCompact ? "My awesome preset" : "e.g. Watercolor style"}
+                className={isCompact ? "h-8 text-xs" : undefined}
+              />
+            </div>
+            <div className={isCompact ? "space-y-1" : "space-y-2"}>
+              <Label className={isCompact ? "text-xs font-medium" : undefined}>Tags</Label>
+              <div className={isCompact
+                ? "p-2 bg-muted rounded text-[10px] font-mono wrap-anywhere max-h-20 overflow-y-auto"
+                : "p-2 bg-muted rounded-md text-sm font-mono wrap-anywhere max-h-32 overflow-y-auto"}
+              >
+                {addInput || <span className="text-muted-foreground italic">No tags entered</span>}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className={isCompact ? "flex-row gap-1 justify-end" : undefined}>
+            <Button variant="outline" size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={() => setIsPresetDialogOpen(false)}>Cancel</Button>
+            <Button size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={savePreset} disabled={!presetName.trim() || !addInput.trim()}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={isCompact
+              ? "h-6 w-6 text-muted-foreground hover:text-foreground"
+              : "relative h-7 w-6 min-w-[1.5rem] pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:left-0 pointer-coarse:after:-right-1 text-muted-foreground hover:text-foreground rounded-l-none"}
+            title={isCompact ? "Load Tag Preset" : "Load a tag preset"}
+            aria-label={isCompact ? undefined : "Load a tag preset"}
+          >
+            <ChevronDown className={isCompact ? "h-3 w-3" : "h-3.5 w-3.5"} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className={isCompact ? "w-[180px] text-xs" : "w-[240px]"}>
+          <DropdownMenuLabel className={isCompact ? "text-[10px]" : undefined}>
+            {isCompact ? "Saved Tag Presets" : "Saved tag presets"}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {presets.length === 0 ? (
+            <div className={isCompact ? "p-2 text-center text-muted-foreground text-[10px]" : "p-2 text-sm text-center text-muted-foreground"}>
+              No saved tag presets
+            </div>
+          ) : (
+            presets.map(preset => (
+              <DropdownMenuItem
+                key={preset.id}
+                className={isCompact ? "justify-between group cursor-pointer text-xs" : "justify-between group cursor-pointer"}
+                onClick={() => loadPreset(preset)}
+              >
+                <span className={isCompact ? "truncate mr-1" : "truncate mr-2"}>{preset.name}</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={isCompact
+                    ? "h-5 w-5 text-destructive-text hover:text-destructive-text hover:bg-destructive/10 shrink-0"
+                    : "h-8 w-8 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-destructive-text hover:text-destructive-text hover:bg-destructive/10"}
+                  onClick={(e) => deletePreset(preset.id, e)}
+                  aria-label={isCompact ? undefined : `Delete tag preset ${preset.name}`}
+                >
+                  <Trash2 className={isCompact ? "h-3 w-3" : "h-4 w-4"} />
+                </Button>
+              </DropdownMenuItem>
+            ))
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  )
+
   const editsBody = (
       <>
-        {/* Tags to Add */}
         <div className={isCompact ? "flex flex-col gap-1" : "space-y-2"}>
           {isCompact ? (
             <div className="flex items-center justify-between">
@@ -870,144 +917,11 @@ export function TagsManagementPanel({
 
               <div className={isCompact ? "h-3.5 w-px bg-border mx-0.5" : "h-4 w-px bg-border mx-1"} />
 
-              {isCompact ? (
-                <>
-                  <Dialog open={isPresetDialogOpen} onOpenChange={setIsPresetDialogOpen}>
-                    <DialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" title="Save Tag Preset">
-                        <Save className="h-3 w-3" />
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[350px]">
-                      <DialogHeader>
-                        <DialogTitle className="text-sm font-bold">Save Tag Preset</DialogTitle>
-                        <DialogDescription className="text-xs">
-                          Enter a name to save this list of &quot;Tags to Add&quot; — a tag preset only stores this one field, not the rest of your options.
-                        </DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-3 py-2 text-xs">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-medium">Preset Name</Label>
-                          <DebouncedInput value={presetName} onChange={setPresetName} debounceTime={300} placeholder="My awesome preset" className="h-8 text-xs" />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs font-medium">Tags</Label>
-                          <div className="p-2 bg-muted rounded text-[10px] font-mono wrap-anywhere max-h-20 overflow-y-auto">
-                            {addInput || <span className="text-muted-foreground italic">No tags entered</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <DialogFooter className="flex-row gap-1 justify-end">
-                        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setIsPresetDialogOpen(false)}>Cancel</Button>
-                        <Button size="sm" className="h-8 text-xs" onClick={savePreset} disabled={!presetName.trim() || !addInput.trim()}>Save</Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" title="Load Tag Preset">
-                        <ChevronDown className="h-3 w-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-[180px] text-xs">
-                      <DropdownMenuLabel className="text-[10px]">Saved Tag Presets</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      {presets.length === 0 ? (
-                        <div className="p-2 text-center text-muted-foreground text-[10px]">
-                          No saved tag presets
-                        </div>
-                      ) : (
-                        presets.map(preset => (
-                          <DropdownMenuItem key={preset.id} className="justify-between group cursor-pointer text-xs" onClick={() => loadPreset(preset)}>
-                            <span className="truncate mr-1">{preset.name}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-5 w-5 text-destructive-text hover:text-destructive-text hover:bg-destructive/10 shrink-0"
-                              onClick={(e) => deletePreset(preset.id, e)}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </DropdownMenuItem>
-                        ))
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              ) : (
-                <div className="flex items-center">
-                  <Dialog open={isPresetDialogOpen} onOpenChange={setIsPresetDialogOpen}>
-                    <DialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="relative h-7 w-7 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:-left-1 pointer-coarse:after:right-0 text-muted-foreground hover:text-foreground rounded-r-none" title="Save as tag preset" aria-label="Save these tags as a tag preset">
-                        <Save className="h-3.5 w-3.5" />
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle>Save tag preset</DialogTitle>
-                        <DialogDescription>
-                          Saves only the tags added to every prompt, not your other options.
-                        </DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4 py-4">
-                        <div className="space-y-2">
-                          <Label>Preset name</Label>
-                          <DebouncedInput value={presetName} onChange={setPresetName} debounceTime={300} placeholder="e.g. Watercolor style" />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Tags</Label>
-                          <div className="p-2 bg-muted rounded-md text-sm font-mono wrap-anywhere max-h-32 overflow-y-auto">
-                            {addInput || <span className="text-muted-foreground italic">No tags entered</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsPresetDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={savePreset} disabled={!presetName.trim() || !addInput.trim()}>Save</Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="relative h-7 w-6 min-w-[1.5rem] pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:left-0 pointer-coarse:after:-right-1 text-muted-foreground hover:text-foreground rounded-l-none" title="Load a tag preset" aria-label="Load a tag preset">
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-[240px]">
-                      <DropdownMenuLabel>Saved tag presets</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      {presets.length === 0 ? (
-                        <div className="p-2 text-sm text-center text-muted-foreground">
-                          No saved tag presets
-                        </div>
-                      ) : (
-                        presets.map(preset => (
-                          <DropdownMenuItem key={preset.id} className="justify-between group cursor-pointer" onClick={() => loadPreset(preset)}>
-                            <span className="truncate mr-2">{preset.name}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-destructive-text hover:text-destructive-text hover:bg-destructive/10"
-                              onClick={(e) => deletePreset(preset.id, e)}
-                              aria-label={`Delete tag preset ${preset.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuItem>
-                        ))
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              )}
+              {isCompact ? presetControls : <div className="flex items-center">{presetControls}</div>}
             </div>
           </div>
         </div>
 
-        {/* Tag Exclusion — moved here from the generation options on the main
-            panel: it only ever filters the "Tags to Add" list above. */}
         {isEmbedded && setSmartTagExclusion && (
           <div className="-mt-1 flex items-center justify-between gap-3">
             <label htmlFor={`${idPrefix}smart-exclusion-embedded`} className="flex cursor-pointer flex-col gap-0.5">
@@ -1023,7 +937,6 @@ export function TagsManagementPanel({
           </div>
         )}
 
-        {/* Tags to Exclude */}
         <div className={isCompact ? "flex flex-col gap-1" : "space-y-2"}>
           {isCompact ? (
             <div className="flex items-center justify-between">
@@ -1091,25 +1004,21 @@ export function TagsManagementPanel({
         </Button>
       </div>
     )
+    const blacklistHint = `Posts with these tags are never shown${blacklistCount > 0 ? ` · ${blacklistCount} tag${blacklistCount === 1 ? "" : "s"}` : ""}`
     return (
       <div className="flex flex-col gap-5">
         {section !== "edits" && (
           <>
             {filtersBody}
             {blacklistSlot ? (
-              // The reset button lives beside the blacklist card instead of on
-              // its own row, so toggling a filter never changes the panel's
-              // height: the card shrinks leftwards while the button's grid
-              // column grows from 0fr to 1fr.
+              // Reset sits beside the blacklist card, not on its own row, so toggling
+              // a filter never changes the panel's height.
               <div className="flex items-stretch">
                 <div className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/40 px-3 py-2.5">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-sm font-medium text-foreground">Blacklist</span>
-                    <span
-                      className="truncate text-xs text-muted-foreground"
-                      title={`Posts with these tags are never shown${blacklistCount > 0 ? ` · ${blacklistCount} tag${blacklistCount === 1 ? "" : "s"}` : ""}`}
-                    >
-                      Posts with these tags are never shown{blacklistCount > 0 ? ` · ${blacklistCount} tag${blacklistCount === 1 ? "" : "s"}` : ""}
+                    <span className="truncate text-xs text-muted-foreground" title={blacklistHint}>
+                      {blacklistHint}
                     </span>
                   </div>
                   {blacklistSlot}
@@ -1149,9 +1058,6 @@ export function TagsManagementPanel({
 
   return (
     <div className={cn("flex flex-col divide-y divide-border/60", !isCompact && "bg-muted/30 border rounded-xl p-4")}>
-      {/* Query filters (E15/2.6) come FIRST: they decide WHICH posts are
-          fetched from the booru API, which happens before any of the prompt
-          edits below reshape the text of a post already on screen. */}
       <PanelSection
         title="Search filters"
         hint="Changes what's fetched"

@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 interface ErrorBoundaryState {
   hasError: boolean
   error?: Error
-  /** PostHog event id for the captured crash — shown to the user so they can report it. */
+  /** Shown so the user can report the exact crash. */
   eventId?: string
 }
 
@@ -30,7 +30,6 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   componentDidMount() {
-    // Listen for unhandled errors that might not be caught by componentDidCatch
     this.errorHandler = (event: ErrorEvent) => {
       const error = event.error || new Error(event.message)
       if (this.isDOMManipulationError(error)) {
@@ -42,8 +41,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
     this.unhandledRejectionHandler = (event: PromiseRejectionEvent) => {
       const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason))
-      // Stale build after a deploy: a lazy import() outside React (e.g. an
-      // event handler) failed. Reload to pick up the current chunks.
+      // Stale build after a deploy: a lazy import() outside React failed; reload for the current chunks.
       if (isChunkLoadError(error) && reloadForChunkError()) {
         event.preventDefault()
         return
@@ -82,9 +80,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
            error.message.includes('#185')
   }
 
-  // The #185 render loop only reproduced for SIGNED-IN users (auth + favorites
-  // resolving on mount drive the re-renders). Detect a Supabase session from
-  // localStorage so the crash event is tagged signed_in — a key correlation.
+  // The #185 render loop only reproduced for signed-in users, so crash events are tagged with it.
   isSignedIn(): boolean | null {
     try {
       if (typeof localStorage === 'undefined') return null
@@ -94,22 +90,12 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     }
   }
 
-  // Detect whether the page is currently being auto-translated by the browser
-  // (Google Translate / Chrome mobile). Delegates to the shared snapshot so the
-  // boundary and the PostHog before_send hook agree.
-  isLikelyTranslated(): boolean {
-    return getTranslationState().detected
-  }
-
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    // Update state so the next render will show the fallback UI
     return { hasError: true, error }
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Stale build after a deploy (chunk hash no longer exists). "Try Again"
-    // can't fix it; a reload can. Skip reporting: it's expected, not a bug.
-    // If we already reloaded recently, fall through and report it normally.
+    // Stale build after a deploy: only a reload fixes it, and it isn't a bug. Reported if a recent reload didn't help.
     if (isChunkLoadError(error) && reloadForChunkError()) return
 
     const translation = getTranslationState()
@@ -117,9 +103,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     const isDom = this.isDOMManipulationError(error)
 
     const errorType = isRenderLoop ? 'render_loop' : isDom ? 'dom_manipulation' : 'react'
-    // #185 / DOM errors are attributed to the browser translator when we can
-    // detect it live (Google Translate mutating the DOM under React). The old
-    // code tagged #185 as 'cache_loop', which misdirected debugging for months.
+    // A live-detected browser translator (mutating the DOM under React) takes precedence as the cause.
     const likelyCause = translation.detected
       ? 'browser_translator'
       : isRenderLoop
@@ -128,7 +112,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
           ? 'dom_no_translation_detected'
           : 'unknown'
 
-    // Properties are passed with the exception so they land on THIS event.
+    // Passed with the exception so they land on this event.
     const signedIn = this.isSignedIn()
     const eventId = reportError(error, {
       extra: {
@@ -142,8 +126,6 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         signed_in: String(signedIn),
       },
     })
-    // Surface the id so the fallback UI can show it and the user can report the
-    // exact crash back to us (max info if the fix ever regresses).
     this.setState({ eventId })
   }
 

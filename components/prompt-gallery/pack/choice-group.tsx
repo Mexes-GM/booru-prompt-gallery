@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * A real radio group drawn as a segmented track or as a row of pills. Arrow keys
- * move the selection, Home and End jump to the ends, and only the checked option
- * (or the first one, while nothing is checked) sits in the tab order.
- */
+/** A radio group drawn as a segmented track or a row of pills; only the checked option is in the tab order. */
 import { memo, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 

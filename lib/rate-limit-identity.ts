@@ -1,30 +1,10 @@
-// ---------------------------------------------------------------------------
-// Rate-limit identity resolution
-//
-// Resolves the identity used to KEY rate limits: an authenticated Supabase
-// user (higher, adaptive limits) or an anonymous IP (current behavior).
-//
-// DESIGN — three safety properties make this OK to ship behind a flag:
-//  1. Flag-gated: only runs when ADAPTIVE_LIMITS is enabled. Off → callers key
-//     by IP exactly as before.
-//  2. Non-spoofable: the Supabase access token (a JWT) is verified LOCALLY —
-//     HS256 + SUPABASE_JWT_SECRET, or ES256/RS256 against the project's cached
-//     JWKS (see lib/jwt-verify.ts). A forged "authed" cookie
-//     fails verification, so an abuser cannot claim the higher tier.
-//  3. Fail-open to anon: ANY failure (no cookie, chunked-cookie parse error,
-//     wrong signing alg, expired, no secret) returns null → the caller falls
-//     back to the anonymous IP key + anonymous limits. So the authed tier is a
-//     pure bonus when it works and a no-op otherwise — nobody is ever worse off
-//     than today.
-//
-// No per-request network calls (the JWKS is cached), no new dependencies
-// (uses global Web Crypto), no per-request Supabase round-trip.
-// ---------------------------------------------------------------------------
+// Identity that keys rate limits: a verified Supabase user (adaptive limits)
+// or the anonymous IP. Only active with ADAPTIVE_LIMITS; the session JWT is
+// verified locally (lib/jwt-verify.ts), and any failure falls back to anonymous.
 
 import { base64UrlToBytes, verifySupabaseJwt } from "@/lib/jwt-verify"
 
-/** Whether adaptive (anon vs. authed) rate limiting is enabled. Default OFF. */
-export function isAdaptiveLimitsEnabled(): boolean {
+function isAdaptiveLimitsEnabled(): boolean {
   return process.env.ADAPTIVE_LIMITS === "1" || process.env.NEXT_PUBLIC_ADAPTIVE_LIMITS === "1"
 }
 
@@ -68,11 +48,7 @@ function extractAccessToken(req: HasCookies): string | null {
   }
 }
 
-/**
- * Resolve the authenticated user id for rate-limit keying, or null (anonymous).
- * Returns null unless adaptive limits are enabled AND a valid, unexpired,
- * correctly-signed Supabase session cookie is present. Never throws.
- */
+/** Verified Supabase user id for rate-limit keying, or null (anonymous). Never throws. */
 export async function resolveRateLimitUserId(req: HasCookies): Promise<string | null> {
   if (!isAdaptiveLimitsEnabled()) return null
   const hsSecret = process.env.SUPABASE_JWT_SECRET

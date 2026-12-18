@@ -5,6 +5,26 @@ export type NodeRef = [string, number]
 
 export type InputValue = string | number | boolean | null | NodeRef | unknown[] | Record<string, unknown>
 
+export function isLink(value: unknown): value is NodeRef {
+  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "number"
+}
+
+/** Numeric per segment, as ComfyUI sorts ids: "9" < "30:6" < "30:28" < "49". */
+export function compareNodeIds(a: string, b: string): number {
+  const pa = a.split(":")
+  const pb = b.split(":")
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if (pa[i] === undefined) return -1
+    if (pb[i] === undefined) return 1
+    const nx = Number(pa[i])
+    const ny = Number(pb[i])
+    if (Number.isFinite(nx) && Number.isFinite(ny)) {
+      if (nx !== ny) return nx - ny
+    } else if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
+  }
+  return 0
+}
+
 export interface ApiNode {
   class_type: string
   inputs: Record<string, InputValue>

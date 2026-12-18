@@ -41,20 +41,14 @@ export const PROVIDER_LABELS: Record<typeof PROVIDERS[number], string> = {
 interface ProviderSelectProps {
   booruProvider: BooruProvider
   setBooruProvider: (provider: BooruProvider) => void
-  /** Called after the switch so the host can leave Favorites/History views
-   *  and fire its own tracking. */
+  /** Called after the switch (the host leaves Favorites/History and tracks it). */
   onProviderChange: (provider: BooruProvider) => void
   className?: string
 }
 
-/**
- * Booru provider picker, docked as the prefix of the search input: the
- * provider is a set-once choice, so it doesn't need a prominent spot.
- */
+/** Booru provider picker, docked as the search input's prefix. */
 export function ProviderSelect({ booruProvider, setBooruProvider, onProviderChange, className }: ProviderSelectProps) {
-  // Capa 3: first-time confirmation before switching to the adult-only Rule34
-  // provider (which cannot be rating-filtered). Once acknowledged, switching is
-  // instant. Applies the same side effects as a normal provider switch.
+  // First switch to Rule34 (adult-only, can't be rating-filtered) asks for confirmation once.
   const [rule34DialogOpen, setRule34DialogOpen] = useState(false)
 
   const applyProvider = (p: BooruProvider) => {
@@ -108,7 +102,6 @@ export function ProviderSelect({ booruProvider, setBooruProvider, onProviderChan
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Capa 3: Rule34 adult-only confirmation (first time only) */}
       <AlertDialog open={rule34DialogOpen} onOpenChange={setRule34DialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

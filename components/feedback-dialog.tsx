@@ -32,7 +32,6 @@ import { track } from "@/lib/analytics"
 import { Turnstile, isTurnstileEnabled } from "@/components/turnstile"
 import { useFeedbackPrefill, clearPrefilledFeedback } from "@/components/feedback-prefill-context"
 
-// --- Animation Variants ---
 const containerVariants: any = {
     hidden: { opacity: 0 },
     visible: {
@@ -57,7 +56,6 @@ const itemVariants: any = {
     },
 }
 
-// --- Success Animation Component ---
 import { InfoTooltip } from "@/components/ui/info-tooltip"
 
 const SuccessAnimation = memo(function SuccessAnimation() {
@@ -85,7 +83,6 @@ const SuccessAnimation = memo(function SuccessAnimation() {
                     </motion.div>
                 </motion.div>
 
-                {/* Decorative particles */}
                 {[...Array(6)].map((_, i) => (
                     <motion.div
                         key={i}
@@ -123,12 +120,8 @@ const SuccessAnimation = memo(function SuccessAnimation() {
 })
 
 interface FeedbackDialogProps {
-    /** "pill" is the standalone tinted button; "header" is a quiet ghost
-     *  button sized for a toolbar (label hidden on small screens); "none"
-     *  renders no trigger, for when the dialog is opened from a menu via
-     *  `open`/`onOpenChange`. */
+    /** "header": a toolbar ghost button; "none": no trigger, opened via `open`/`onOpenChange`. */
     triggerVariant?: "pill" | "header" | "none"
-    /** Optional controlled open state; uncontrolled when omitted. */
     open?: boolean
     onOpenChange?: (open: boolean) => void
 }
@@ -150,10 +143,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
     const turnstileRequired = isTurnstileEnabled()
 
-    // React to a toastError() "Report" click: open pre-filled with the
-    // error's type/content, and stash the extra metadata so it rides along
-    // on submit (merged with the usual user_agent/pathname/screen_size).
-    // See docs/error-toast-reporting-plan.md (Fase 2/3).
+    // A toastError() "Report" click opens it pre-filled; its metadata rides along on submit.
     /* eslint-disable react-hooks/set-state-in-effect -- this effect
        subscribes to an external module-level store (feedback-prefill-context)
        and mirrors its state into local UI state; it is not deriving state
@@ -173,7 +163,6 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
         e.preventDefault()
         if (!content.trim()) return
 
-        // If Turnstile is configured, require a solved token before submitting.
         if (turnstileRequired && !turnstileToken) {
             toast({
                 title: "Verification needed",
@@ -245,11 +234,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            {/* a11y: the Dialog is controlled (open/setOpen), so the button opens
-                it via onClick instead of DialogTrigger asChild wrapping a <div>.
-                That previous wrapper received aria-haspopup/type=button on a
-                non-interactive div (aria-allowed-attr failure) and the icon-only
-                button had no name on mobile (button-name failure). */}
+            {/* Opened via onClick, not DialogTrigger asChild, which put button ARIA on a wrapper div. */}
             {triggerVariant !== "none" && (
             <InfoTooltip
                 hideIcon
@@ -278,7 +263,6 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                         <SuccessAnimation key="success" />
                     ) : (
                         <div key="form" className="relative flex flex-col bg-background">
-                            {/* Decorative Header Background */}
                             <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-primary/5 to-transparent pointer-events-none" />
 
                             <DialogHeader className="p-6 pb-2 z-10">
@@ -301,7 +285,6 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                 onSubmit={handleSubmit}
                                 className="p-6 pt-2 space-y-6 z-10"
                             >
-                                {/* Type Selection */}
                                 <motion.div variants={itemVariants} className="space-y-3">
                                     <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                         I want to...
@@ -344,7 +327,6 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                     </div>
                                 </motion.div>
 
-                                {/* Content Input */}
                                 <motion.div variants={itemVariants} className="space-y-2">
                                     <Label htmlFor="content" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                         Details
@@ -363,7 +345,6 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                     />
                                 </motion.div>
 
-                                {/* Contact Input */}
                                 <motion.div variants={itemVariants} className="space-y-2">
                                     <div className="flex justify-between items-center">
                                         <Label htmlFor="contact" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -380,14 +361,12 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                     />
                                 </motion.div>
 
-                                {/* Cloudflare Turnstile — only renders when configured */}
                                 {turnstileRequired && (
                                     <motion.div variants={itemVariants} className="flex justify-center">
                                         <Turnstile onVerify={setTurnstileToken} />
                                     </motion.div>
                                 )}
 
-                                {/* Footer */}
                                 <motion.div variants={itemVariants} className="pt-2">
                                     <Button
                                         type="submit"

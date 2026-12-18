@@ -1,10 +1,6 @@
 /**
- * "Min tags per prompt" support for Pack Mode. Pure helpers — no React — so
- * they can be verified like pack-generator.verify.ts.
- *
- * A prompt's size is the constant base (lockedTags) plus what each varying
- * axis contributes: `count` picks per prompt, each pick worth `tagsPerPick`
- * tags (1 for individual tags, the average bundle size for bundle axes).
+ * "Min tags per prompt" helpers (pure). A prompt's size is the locked base plus, per varying axis,
+ * `count` picks of `tagsPerPick` tags each.
  */
 import type { TagCategory } from "../tag-classifier"
 
@@ -13,11 +9,9 @@ export interface AxisBudget {
   count: number
   /** Most picks this axis can take per prompt (pool size / slot constraints). */
   cap: number
-  /** Tags one pick adds on average (1 for individual tags). */
   tagsPerPick: number
 }
 
-/** Expected tag count of one generated prompt (before the cleaner runs). */
 export function estimateTagsPerPrompt(
   lockedCount: number,
   axes: Partial<Record<TagCategory, AxisBudget>>
@@ -30,13 +24,7 @@ export function estimateTagsPerPrompt(
   return Math.round(total)
 }
 
-/**
- * Raises per-axis pick counts, one pick at a time round-robin (cheapest axis
- * first so no single category balloons), until the estimate reaches
- * `minTotal` or every active axis is at its cap. Axes switched off (count 0)
- * are never touched — "Off" is an explicit user choice, not a budget knob.
- * Returns a new counts map; `minTotal <= 0` returns the counts unchanged.
- */
+/** Raises pick counts one at a time, round-robin (fewest picks first), until the estimate reaches `minTotal` or all active axes are capped. Axes at 0 are never touched: "Off" is a user choice. */
 export function raiseCountsForMinTotal(
   minTotal: number,
   lockedCount: number,
@@ -55,7 +43,6 @@ export function raiseCountsForMinTotal(
   const growable = () =>
     entries.filter(([cat, axis]) => axis && axis.count > 0 && (counts[cat] ?? 0) < axis.cap)
 
-  // Bounded: every iteration raises one count by one, and counts are capped.
   while (current() < minTotal) {
     const candidates = growable()
     if (candidates.length === 0) break

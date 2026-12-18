@@ -1,17 +1,6 @@
 /**
- * Pure, framework-free core for Bulk Send's "Synthetic" mode (see
- * docs/superpowers/specs/2026-07-19-extension-bulk-send-design.md).
- *
- * Given a handful of seed posts fetched for the current search query, this
- * builds N pack-style prompts (lib/pack/pack-generator.ts) where the search
- * bar tags are locked (constant in every prompt) and the remaining
- * appearance/clothing/pose/scenery axes vary — then runs each generated
- * prompt through the SAME cleaner pipeline (cleanPrompt + Smart Tag Exclusion
- * + global weights) real cards use, driven by the same prompt-settings bundle
- * (UseCardPromptOptions) as the "Real posts" mode, so both Bulk Send modes are
- * equally affected by includeCharacters/exclude/find&replace/background/etc.
- *
- * No React/DOM here — testable with ts-node like pack-generator.verify.ts.
+ * Pure core for Bulk Send's "Synthetic" mode: builds N pack-style prompts from seed posts, with the search-bar tags
+ * locked and the other axes varying, then runs each through the same cleaner pipeline real cards use.
  */
 import { BooruPost } from "../booru/types"
 import { TagCategory, classifyTags } from "../tag-classifier"
@@ -32,10 +21,7 @@ import {
   type PackPrompt,
 } from './pack-generator'
 
-/** A subset of UseCardPromptOptions (hooks/use-card-prompt.ts) — the prompt
- *  settings bundle shared with the "Real posts" bulk-send mode. Duplicated
- *  as a plain interface here (rather than imported) to keep this pure module
- *  free of any dependency on React-only hook types. */
+/** Subset of UseCardPromptOptions (hooks/use-card-prompt.ts), duplicated to keep this module free of React hook types. */
 export interface BulkSendCleanOptions {
   excludeInput: string
   addInput: string
@@ -49,47 +35,30 @@ export interface BulkSendCleanOptions {
   tagOverrides?: Record<string, string>
   globalWeights?: Record<string, number>
   isGlobalWeightsEnabled?: boolean
-  /** Fallback for cleanSyntheticPrompt's `lockedTags` argument when that is omitted. */
+  /** Fallback for cleanSyntheticPrompt's `lockedTags` argument. */
   lockedTags?: string[]
 }
 
-export interface SyntheticBulkPrompt {
-  /** Final, cleaned prompt string ready to send to the generator. */
+interface SyntheticBulkPrompt {
+  /** Final cleaned prompt. */
   prompt: string
-  /** The sampled axis values (pre-clean) that produced this prompt, for debugging/telemetry. */
+  /** The sampled axis values (pre-clean) behind this prompt. */
   values: string[]
 }
 
-/** Below this many seed posts, axis pools are likely too sparse to be useful. */
-export const MIN_RECOMMENDED_SEED_POSTS = 10
-
-/**
- * Normalize the free-text search bar into the "locked tags" that stay
- * constant across every synthetic prompt (see spec decision #2 — whatever is
- * in the search bar is fixed, the rest varies).
- */
+/** Normalizes the search bar into the "locked tags" kept constant across every synthetic prompt. */
 export function extractLockedTagsFromSearch(searchTags: string): string[] {
   const raw = splitCommaSeparatedTags(searchTags)
   const normalized = raw
     .map(normalizeTagForPack)
-    // Drop booru meta-operators that aren't real descriptive tags (e.g.
-    // "order:random", "score:>=50", "-tag" exclusions) — they don't belong
-    // in a generated prompt and would otherwise get locked in verbatim.
+    // Drop booru meta-operators ("order:random", "score:>=50", "-tag") that don't belong in a prompt.
     .filter((t) => t && !t.includes(":") && !t.startsWith("-"))
   return Array.from(new Set(normalized)).filter(Boolean)
 }
 
 /**
- * Detects a single "character folder name" for the CURRENT search query, used
- * by the extension's Auto-Downloading feature to group downloaded images by
- * character (see Auto-Downloading character subfolders). Reuses the exact
- * same locked-tags + tag_string_character matching detectCharacterTags already
- * does for synthetic Bulk Send, so "what counts as the searched character"
- * stays consistent across features.
- *
- * Returns null when the search isn't locked to exactly one character tag —
- * multiple characters (e.g. a ship/duo search) or none intentionally opt out
- * of subfoldering rather than guessing which one to use.
+ * Single "character folder name" for the current search, used by the extension's Auto-Downloading subfolders.
+ * Returns null unless the search is locked to exactly one character tag.
  */
 export function detectSearchCharacterName(
   searchTags: string,
@@ -105,17 +74,12 @@ export function detectSearchCharacterName(
   return characterTagToFolderName(characterTags[0])
 }
 
-/** "mona_(genshin_impact)" -> "mona (genshin impact)" — underscores back to
- *  spaces (booru convention) so the resulting folder name reads naturally. */
+/** "mona_(genshin_impact)" -> "mona (genshin impact)". */
 export function characterTagToFolderName(characterTag: string): string {
   return characterTag.replace(/_/g, " ").trim()
 }
 
-/**
- * Build the per-axis candidate pools from the seed posts, excluding any value
- * that's already part of lockedTags (so a searched tag like "from_side" never
- * gets re-varied or duplicated alongside itself).
- */
+/** Per-axis candidate pools from the seed posts, excluding values already in lockedTags. */
 export function buildAxesFromSeedPosts(
   seedPosts: BooruPost[],
   lockedTags: string[],
@@ -133,12 +97,8 @@ export function buildAxesFromSeedPosts(
 }
 
 /**
- * Best-effort detection of which locked tags represent the character's
- * identity (as opposed to a pose/setting tag the user also typed, e.g.
- * "from_side"), so the cleaner's `includeCharacters` toggle behaves the same
- * way it would for a real card. A locked tag counts as a character tag when
- * either: (a) it literally appears in a seed post's tag_string_character, or
- * (b) classifyPostForPack's "appearance" bucket contains it for some seed post.
+ * Best-effort detection of which locked tags are the character's identity (so `includeCharacters` behaves as for a real card):
+ * it appears in a seed post's tag_string_character, or in classifyPostForPack's "appearance" bucket.
  */
 export function detectCharacterTags(
   lockedTags: string[],
@@ -149,11 +109,7 @@ export function detectCharacterTags(
   const characterTags = new Set<string>()
 
   for (const post of seedPosts) {
-    // tag_string_character is booru's underscore-joined tag list (e.g.
-    // "mona_(genshin_impact)"), NOT space-joined prose — splitTags treats
-    // whitespace as the tag separator, same as pack-generator.ts's own
-    // normalizedTagList, so a tag's internal spaces (post-normalization)
-    // survive intact instead of being shredded by a raw split(/\s+/).
+    // tag_string_character is space-separated with underscores inside tags; splitTags keeps normalized tags intact.
     const fromCharField = splitTags(post.tag_string_character || "").map(normalizeTagForPack).filter(Boolean)
     for (const t of fromCharField) {
       if (lockedSet.has(t)) characterTags.add(t)
@@ -168,13 +124,7 @@ export function detectCharacterTags(
   return Array.from(characterTags)
 }
 
-/**
- * Run one pack-generated tag combination through the same cleaner pipeline a
- * real card uses (cleanPrompt -> Smart Tag Exclusion for addInput ->
- * cleanPrompt with resolved added tags -> global weights), so
- * includeCharacters/exclude/find&replace/background settings apply exactly
- * like they would for a real post.
- */
+/** Runs one generated tag combination through the cleaner pipeline a real card uses, so cleaner settings apply as for a real post. */
 export function cleanSyntheticPrompt(
   tags: string[],
   characterTags: string[],
@@ -212,11 +162,7 @@ export function cleanSyntheticPrompt(
 
   const characterSet = new Set(characterTags.map(normalizeTagForPack))
 
-  // When locked / always-included tags are provided, they bypass destructive cleaner rules:
-  // - They are NOT stripped or deduplicated by optimizeTags (e.g. "horns", "breasts", "hyper" remain intact).
-  // - They are NOT merged by combineSharedNounTags (e.g. "white hair", "long hair", "gradient hair" are not collapsed).
-  // - They are NOT pushed behind scenery by classifyTags (e.g. "spirit blossom syndra" stays at its position).
-  // - They are NOT removed by the user excludeList.
+  // Locked tags bypass destructive cleaner rules (optimizeTags, combineSharedNounTags, scenery reordering, exclude list).
   if (effectiveLocked.length > 0) {
     const activeLocked = includeCharacters === false
       ? effectiveLocked.filter((t) => !characterSet.has(normalizeTagForPack(t)))
@@ -224,7 +170,6 @@ export function cleanSyntheticPrompt(
 
     const lockedNormSet = new Set(activeLocked.map(normalizeTagForPack))
 
-    // Sampled tags are tags in `tags` that were not part of lockedTags
     const sampledTags = tags.filter((t) => !lockedNormSet.has(normalizeTagForPack(t)))
     const generalSampledTags = sampledTags.filter((t) => !characterSet.has(normalizeTagForPack(t)))
 
@@ -240,8 +185,7 @@ export function cleanSyntheticPrompt(
       wordReplacements,
       dropMultiPanelTags: experimentalPromptRules,
     }
-    // Character tags are joined with commas: they're display-normalized
-    // ("hatsune miku"), and a space-joined list parses back as ONE tag.
+    // Joined with commas: display-normalized names ("hatsune miku") would parse back as ONE tag if space-joined.
     const cleanedSampledContent = generalSampledTags.length > 0
       ? cleanPrompt(generalSampledTags.join(", "), "", characterTags.join(", "), "", sharedOpts)
       : ""
@@ -268,11 +212,7 @@ export function cleanSyntheticPrompt(
     return isGlobalWeightsEnabled && baseContent ? applyWeights(baseContent, globalWeights) : baseContent
   }
 
-  // Character tags are passed via the dedicated characterTags parameter (4th
-  // arg of cleanPrompt), same convention cleanPrompt already uses for real
-  // posts (tag_string_character) — general tags go through tagString, minus
-  // whatever we've identified as the character's own tags to avoid double
-  // counting them in both slots.
+  // Character tags go through the dedicated characterTags arg; general tags exclude them to avoid double counting.
   const generalTags = tags.filter((t) => !characterSet.has(normalizeTagForPack(t)))
 
   const sharedOpts: CleanPromptOptions = {
@@ -303,36 +243,25 @@ export function cleanSyntheticPrompt(
 }
 
 /**
- * Shared "over-generate → clean-per-item → exact-dedup → near-duplicate
- * filter → cut at N" pipeline, shared by Bulk Send's "Synthetic" mode
- * (`buildSyntheticPrompts` below) and `hooks/use-pack-mode.ts`'s
- * `regenerate()`, which passes `axisMinCounts`/`axisWeights`/global weights
- * as optional fields.
- *
- * Order matters: near-duplicate filtering runs AFTER cleaning, because cleaning
- * itself (optimizeTags, exclude, find&replace) can pull two raw combinations
- * closer together — filtering on the pre-clean prompt could miss duplicates
- * the user would actually see. Exact-string dedup via `seen` runs first as a
- * cheap short-circuit before the O(n) Jaccard scan.
+ * Over-generate, clean each prompt, exact-dedup, near-duplicate filter, cut at N. Shared by Synthetic Bulk Send and
+ * `hooks/use-pack-mode.ts`'s `regenerate()`. Near-duplicates are filtered AFTER cleaning because cleaning can pull raw
+ * combinations closer together; the exact-string `seen` check is a cheap short-circuit first.
  */
-export interface GenerateAndFilterPromptsArgs {
+interface GenerateAndFilterPromptsArgs {
   lockedTags: string[]
   axes: Partial<Record<TagCategory, string[]>>
-  /** Character tags for cleanSyntheticPrompt's characterTags param (see its docstring). */
+  /** Passed to cleanSyntheticPrompt as its characterTags. */
   characterTags: string[]
-  /** How many cleaned, deduped prompts to return. */
   count: number
   cleanOptions: BulkSendCleanOptions
-  /** Minimum distinct values sampled per axis category — Pack Mode only. */
+  /** Minimum distinct values sampled per axis category. Pack Mode only. */
   axisMinCounts?: Partial<Record<TagCategory, number>>
-  /** Per-axis sampling weights (learning model) — Pack Mode only. */
+  /** Per-axis sampling weights (learning model). Pack Mode only. */
   axisWeights?: Partial<Record<TagCategory, Record<string, number>>>
-  /** Over-generate ceiling (defaults to MAX_PACK_PROMPTS via generatePackPrompts). */
+  /** Over-generate ceiling. */
   overGenerateCount: number
-  /** Skip near-duplicate filtering entirely when false (Bulk Send's "avoid
-   *  similar prompts" toggle). Defaults to true. */
+  /** Skips near-duplicate filtering when false (Bulk Send's "avoid similar prompts" toggle). Defaults to true. */
   filterNearDuplicates?: boolean
-  /** Jaccard threshold for the near-duplicate filter. */
   similarityThreshold?: number
   rng?: () => number
 }
@@ -382,14 +311,8 @@ export function generateAndFilterPrompts(args: GenerateAndFilterPromptsArgs): Pa
 }
 
 /**
- * Build up to `count` distinct, cleaned synthetic prompts for the given
- * search query, seeded from `seedPosts`. Returns fewer than `count` when the
- * combination space (after Smart Tag Exclusion + cleaning + dedup) can't
- * support it — callers should report the actual number produced.
- *
- * Delegates the generate/clean/dedup loop itself to `generateAndFilterPrompts`
- * above (shared with Pack Mode) — this function's own job is just deriving
- * `lockedTags`/`axes`/`characterTags` from the search bar + seed posts.
+ * Builds up to `count` distinct cleaned synthetic prompts for the search query, seeded from `seedPosts`.
+ * Returns fewer when the combination space can't support it; callers should report the actual number.
  */
 export function buildSyntheticPrompts(
   seedPosts: BooruPost[],

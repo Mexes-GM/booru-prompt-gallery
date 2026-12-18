@@ -1,17 +1,16 @@
-import { normalize } from "./cleanPrompt"
+import { flattenHyphens, normalize } from "./cleanPrompt"
 import { excludes, loadedTagRelations, needsCompany, parseTagRelations, type RelationRating, type TagRelations, type TagRelationsFile } from "./tag-relations"
 // The hand rules the co-occurrence data confirms, bundled so they hold before the full data loads.
 // Generated file; never edited by hand.
 import coreFile from "./tag-relations-core.json"
 
-export interface TagConflictRule {
+interface TagConflictRule {
   blocks: string[];
   exceptions?: Record<string, string[]>;
 }
 
-// Global dictionary of contradictions and edge-cases in tagging
-// Expanded with 100+ real tag conflicts from Danbooru analysis
-export const TAG_CONFLICTS: Record<string, TagConflictRule> = {
+// Hand-written contradictions between tags.
+const TAG_CONFLICTS: Record<string, TagConflictRule> = {
   // === CHARACTER COUNT & GENDER (10 tags) ===
   // Each count is per gender: "1girl" is one girl, whoever else is there ("1girl, 1boy" is a pair).
   "1girl": {
@@ -1328,8 +1327,7 @@ export const TAG_CONFLICTS: Record<string, TagConflictRule> = {
     exceptions: {}
   },
 
-  // === SYMMETRY PASS: BOTTOMS (NEW — reciprocal triggers so a conflict is caught
-  //     regardless of whether the garment is in the base prompt or being added) ===
+  // === SYMMETRY PASS: BOTTOMS (reciprocal triggers, so the base and the added side both catch it) ===
   "pants": {
     blocks: ["skirt", "dress", "shorts", "naked", "bikini_bottom" ],
     exceptions: {}
@@ -1892,11 +1890,7 @@ const RELATED_SUFFIXES = new Map<string, readonly string[]>(Object.entries({
   "penis": ["penis"],
 }));
 
-/**
- * normalize() and flattenHyphens() of the tags the resolver compares, worked out once: a pack
- * checks every tag of every scene against every rule it triggers, so the same few thousand
- * strings come back millions of times. Both are pure; the memo is cleared when it grows large.
- */
+/** Memoized normalize() and flattenHyphens(): Pack Mode compares the same few thousand strings millions of times. */
 const COMPARE_KEYS = new Map<string, { norm: string; flat: string }>();
 const MAX_COMPARE_KEYS = 50000;
 function compareKeys(tag: string): { norm: string; flat: string } {
@@ -1910,28 +1904,18 @@ function compareKeys(tag: string): { norm: string; flat: string } {
   return keys;
 }
 
-// Flexible matching to catch variants (e.g. "red eyes" falls under "eyes")
+// "red eyes" falls under "eyes"; "close_up" in a rule matches Danbooru's "close-up".
 export function isRelatedTag(blockedTag: string, targetTag: string): boolean {
   const blocked = compareKeys(blockedTag);
   const target = compareKeys(targetTag);
-
-  // "close_up" in a rule must match Danbooru's "close-up"
   if (blocked.flat === target.flat) return true;
 
-  const suffixes = RELATED_SUFFIXES.get(blocked.norm);
-  if (suffixes) {
-    const normTarget = target.norm;
-    for (const suffix of suffixes) {
-      if (normTarget === suffix || normTarget.endsWith(" " + suffix) || normTarget.startsWith(suffix + " ")) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  const normTarget = target.norm;
+  return !!RELATED_SUFFIXES.get(blocked.norm)?.some((suffix) =>
+    normTarget === suffix || normTarget.endsWith(" " + suffix) || normTarget.startsWith(suffix + " "));
 }
 
-export interface ConflictResolution {
+interface ConflictResolution {
   validTags: string[];
   conflictingTags: { tag: string; reason: string }[];
 }
@@ -1940,9 +1924,7 @@ export interface ConflictResolution {
   const FACIAL_FEATURES = ["lips", "nose", "eyes", "mouth", "teeth", "tongue", "eyelashes", "makeup"];
   const GLOBAL_ENVIRONMENT_TAGS = ["day", "night", "sunset", "twilight", "indoors", "outdoors", "monochrome", "sketch", "pixel_art", "3d", "realistic", "white_background"];
 
-  // Layering / superposition indicators. When any of these is present in the base prompt,
-  // apparent garment-vs-garment contradictions are intentional (e.g. a skirt worn over pants),
-  // so they are unblocked globally rather than requiring a per-rule exception on every clothing rule.
+  // With one of these in the base, garment-vs-garment contradictions are intentional layering.
   const LAYERING_TRIGGERS = new Set([
     "layered clothing",
     "skirt over pants", "pants under skirt",
@@ -1952,9 +1934,7 @@ export interface ConflictResolution {
     "dress over pants", "shirt under sweater", "shirt under dress"
   ].map(t => normalize(t)));
 
-  // Garments that can legitimately be layered on top of one another (tops, bottoms, legwear).
-  // Deliberately EXCLUDES footwear (you never wear two pairs of shoes) and any nudity/exposure or
-  // anatomy tags, so layering can never unblock e.g. nude+shirt or high_heels+sneakers.
+  // Tops, bottoms and legwear only: layering never unblocks footwear, nudity or anatomy (nude + shirt).
   const LAYERABLE_TAGS = new Set([
     "skirt", "miniskirt", "long skirt", "pants", "shorts", "jeans", "leggings",
     "thighhighs", "kneehighs", "socks", "pantyhose", "tights", "stockings",
@@ -1962,19 +1942,12 @@ export interface ConflictResolution {
     "dress", "jacket", "coat", "vest", "cardigan", "blouse"
   ].map(t => normalize(t)));
 
-  // Precomputed once at module load instead of re-allocating a 180-entry array
-  // on every added-tag iteration inside resolveTagConflicts (hot path per card).
   const TAG_CONFLICT_ENTRIES = Object.entries(TAG_CONFLICTS);
 
-  // Rule keys and booru tags spell hyphens differently ("close_up" vs "close-up"),
-  // so trigger lookups compare with hyphens read as spaces.
-  function flattenHyphens(tag: string): string {
-    return tag.replace(/-/g, " ").replace(/\s{2,}/g, " ").trim();
-  }
+  // Rule keys and booru tags spell hyphens differently ("close_up" vs "close-up").
   const triggerKey = (tag: string) => flattenHyphens(normalize(tag));
 
-  // Shot types. The camera frames the whole scene, so these rules still apply
-  // when several characters are present.
+  // The camera frames the whole scene, so these rules still apply with several characters.
   const FRAMING_TRIGGERS = new Set(
     ["upper_body", "lower_body", "full_body", "close_up", "headshot", "portrait", "cowboy_shot"].map(triggerKey)
   );
@@ -1991,8 +1964,7 @@ export interface ConflictResolution {
     "full body", "cowboy shot", "lower body", "feet out of frame",
   ].map(triggerKey);
 
-  // Post tags that only happen in a close shot of the faces. With no framing tag
-  // and no sign of the legs, these keep added lower-body tags out.
+  // Tags of a close shot of the faces (see the experimental rule in ConflictChecker.check).
   const CLOSE_SHOT_TAGS = new Set([
     "selfie", "eye focus",
     "cheek-to-cheek", "cheek squash", "cheek press", "cheek pinching",
@@ -2005,32 +1977,20 @@ export interface ConflictResolution {
     return tag === word || tag.endsWith(" " + word) || tag.startsWith(word + " ");
   }
 
-  function countCharacters(tags: string[]): number {
-    let count = 0;
-    for (const tag of tags) {
-      const match = /^(\d+)\+?(girl|boy|other)s?$/.exec(tag);
-      if (match) count += Number(match[1]);
-    }
-    return count;
+  function countCharacters(tag: string): number {
+    const match = /^(\d+)\+?(girl|boy|other)s?$/.exec(tag);
+    return match ? Number(match[1]) : 0;
   }
 
   export interface ConflictOptions {
-    /**
-     * Experimental prompt rules: guesses from indirect signals, opt-in. Today
-     * that is the close-shot rule (no framing tag, but the post describes a
-     * close shot of faces and nothing shows the legs).
-     */
+    /** Opt-in rules that guess from indirect signals (the close-shot rule). */
     experimental?: boolean;
     /** The content rating, for the measured exclusions; unknown takes every rating. */
     rating?: RelationRating | null;
   }
 
-  /**
-   * Measured exclusions the resolver removes a tag for: only the rarest pairs (a real
-   * post with both is very unusual). Choosing among candidates can use more (see
-   * lib/tag-relations.ts), since there nothing is removed.
-   */
-  export const RESOLVER_MAX_RATIO = 0.02;
+  /** The resolver removes a tag only for the rarest measured pairs. */
+  const RESOLVER_MAX_RATIO = 0.02;
 
   const CORE: TagRelations = parseTagRelations(coreFile as TagRelationsFile);
 
@@ -2046,11 +2006,7 @@ export interface ConflictResolution {
     });
   }
 
-  /**
-   * Smart Tag Exclusion. Added framing tags ("upper body" in Tags to add) are
-   * resolved first and then act as part of the post, so they block added
-   * lower-body tags just like a framing tag the post already has.
-   */
+  /** Smart Tag Exclusion. Added framing tags are resolved first and then act as part of the post. */
   export function resolveTagConflicts(baseTags: string[], addedTags: string[], options: ConflictOptions = {}): ConflictResolution {
     const isFraming = (tag: string) => FRAMING_TRIGGERS.has(triggerKey(tag));
     const addedFraming = addedTags.filter(isFraming);
@@ -2108,12 +2064,8 @@ export interface ConflictResolution {
     t.includes("face");
 
   /**
-   * Smart Tag Exclusion against a base that grows: what the base says about the
-   * picture (people, framing, legs in view, layering...) and which rules its tags
-   * trigger is kept up to date tag by tag, so checking a candidate costs the rules
-   * the base actually triggers, not a pass over every rule and every base tag.
-   * resolveTagConflicts checks added tags against a fixed base with it; Pack Mode
-   * adds each tag it keeps (`add`) and checks the next one against all of them.
+   * Smart Tag Exclusion against a base that grows: what the base says and which rules it triggers
+   * is kept up to date tag by tag, so a check costs only the rules the base triggers.
    */
   export class ConflictChecker {
     private readonly options: ConflictOptions;
@@ -2148,7 +2100,7 @@ export interface ConflictResolution {
       this.list.push(t);
       const key = flattenHyphens(t);
       this.keys.add(key);
-      this.characters += countCharacters([t]);
+      this.characters += countCharacters(t);
       if (isCrowdTag(t)) this.crowd = true;
       if (t === "solo") this.solo = true;
       if (FRAMING_TRIGGERS.has(key)) this.framing = true;
@@ -2166,17 +2118,16 @@ export interface ConflictResolution {
     /** Why `raw` can't join the base, or null when it can. */
     check(raw: string): string | null {
       const added = normalize(raw);
-      // GOLDEN RULE: a tag the base already has is never a conflict (the base is the source of truth).
+      // A tag the base already has is never a conflict.
       if (this.base.has(added)) return null;
 
       // People are counted over the base and the added tag: adding "1girl" to "1boy" makes a pair.
-      const hasMultipleCharacters = this.crowd || isCrowdTag(added) || this.characters + countCharacters([added]) >= 2;
+      const hasMultipleCharacters = this.crowd || isCrowdTag(added) || this.characters + countCharacters(added) >= 2;
 
       // Measured first: what real posts (almost) never show together, for one person or several.
       const measured = dataConflict(this.list, added, { people: hasMultipleCharacters ? 2 : 1, rating: this.options.rating }, this.layering);
       if (measured) return `Conflicts with '${measured}'`;
-      // A tag that needs company ("looking at another") has no place where the base says the
-      // person is alone ("solo"). "1girl" alone doesn't: it counts girls, not everyone there.
+      // A tag that needs company has no place in a "solo" post ("1girl" counts girls, not everyone).
       const full = loadedTagRelations();
       const onePerson = !hasMultipleCharacters && this.solo;
       if (onePerson && full && needsCompany(full, added)) return "Needs more than one person";
@@ -2184,21 +2135,15 @@ export interface ConflictResolution {
       for (const { trigger, rule } of this.active) {
         if (!rule.blocks.some((blocked) => isRelatedTag(blocked, added))) continue;
 
-        // GLOBAL EXCEPTION 1: Multiple characters invalidate character-specific blocks
-        // e.g. 1girl might wear a dress, while 1boy wears a shirt.
-        // Framing is not character-specific: an upper-body shot crops everyone.
+        // Several characters invalidate character-specific blocks (she wears a dress, he a shirt).
         if (hasMultipleCharacters && !GLOBAL_ENVIRONMENT_TAGS.includes(trigger) && !FRAMING_TRIGGERS.has(triggerKey(trigger)) && !["1girl", "1boy", "solo"].includes(trigger)) continue;
 
-        // GLOBAL EXCEPTION 2: Face indicators unblock facial anatomy against posture blocks
+        // Face indicators unblock facial anatomy against posture blocks.
         if (POSTURE_TRIGGERS.includes(trigger) && this.face && FACIAL_FEATURES.some((f) => isRelatedTag(f, added))) continue;
 
-        // GLOBAL EXCEPTION 3: Intentional layering unblocks garment-vs-garment conflicts only.
-        // Both the trigger and the added tag must be layerable garments (tops/bottoms/legwear).
-        // Footwear, nudity, anatomy and scenery are never in LAYERABLE_TAGS, so those conflicts
-        // stay blocked (e.g. nude+shirt, high_heels+sneakers remain contradictions).
+        // Intentional layering unblocks garment-vs-garment conflicts only.
         if (this.layering && LAYERABLE_TAGS.has(normalize(trigger)) && LAYERABLE_TAGS.has(added)) continue;
 
-        // SPECIFIC EXCEPTIONS
         const excepted = Object.entries(rule.exceptions ?? {}).some(
           ([exceptionTrigger, unblockedList]) =>
             this.keys.has(triggerKey(exceptionTrigger)) && unblockedList.some((unblockedTag) => isRelatedTag(unblockedTag, added))
@@ -2210,8 +2155,7 @@ export interface ConflictResolution {
           : `Conflicts with '${trigger}'`;
       }
 
-      // Experimental, no framing tag: lower-body tags stay out only when the post
-      // points to a close shot of the faces and nothing in it shows the legs.
+      // Experimental: with no framing tag, a close shot of faces and nothing showing the legs, lower-body tags stay out.
       const closeShot = this.options.experimental && !this.framing && !this.legs ? this.closeShot : undefined;
       if (closeShot && LOWER_BODY_PARTS.some((part) => isRelatedTag(part, added))) {
         return `Close shot ('${closeShot}'): legs aren't in frame`;

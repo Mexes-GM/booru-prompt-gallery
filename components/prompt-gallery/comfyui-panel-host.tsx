@@ -25,7 +25,7 @@ function viewForNow(): View {
   return needsSetup(getComfyUISettings()) ? { kind: "setup", fromStart: false } : { kind: "settings" }
 }
 
-export interface ComfyUIDialogProps {
+interface ComfyUIDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   reason?: ComfyPanelReason | null
@@ -33,12 +33,7 @@ export interface ComfyUIDialogProps {
   returnFocusTo?: HTMLElement | null
 }
 
-/**
- * The ComfyUI dialog every entry point opens: the setup guide while setup
- * isn't finished, the settings panel once it is. The choice is made when it
- * opens and kept while it stays open, so passing the test inside the guide
- * doesn't swap it for the panel. The panel's "Run setup again" switches over.
- */
+/** The guide-or-panel choice is made on open and kept, so passing the test inside the guide doesn't swap it for the panel. */
 export function ComfyUIDialog({ open, onOpenChange, reason = null, requestId, returnFocusTo }: ComfyUIDialogProps) {
   const [view, setView] = useState<View>(viewForNow)
   const [openedFor, setOpenedFor] = useState<{ open: boolean; requestId?: number }>({ open, requestId })
@@ -52,7 +47,6 @@ export function ComfyUIDialog({ open, onOpenChange, reason = null, requestId, re
       <ComfyUISetupWizard
         open={open}
         onOpenChange={onOpenChange}
-        reason={reason}
         returnFocusTo={returnFocusTo}
         startAt={view.fromStart ? "start" : undefined}
       />
@@ -72,16 +66,9 @@ export function ComfyUIDialog({ open, onOpenChange, reason = null, requestId, re
 
 const getServerRequest = () => null
 
-/**
- * Renders the ComfyUI dialog when something asks for it (a Send button, the
- * status chip, the release dialog). Mounted once; the dialog's code loads on
- * the first request.
- */
 export function ComfyUIPanelHost() {
   const request = useSyncExternalStore(subscribeComfyPanel, getComfyPanelRequest, getServerRequest)
-  // Each request opens the dialog until the user closes it. A request made
-  // before this host mounted (the mode was off, or an earlier session of it)
-  // counts as closed, so turning the mode on doesn't reopen an old dialog.
+  // A request made before this host mounted counts as closed, so turning the mode on doesn't reopen an old dialog.
   const [closedId, setClosedId] = useState<number | null>(() => getComfyPanelRequest()?.id ?? null)
 
   if (!request) return null
@@ -95,5 +82,3 @@ export function ComfyUIPanelHost() {
     />
   )
 }
-
-export default ComfyUIPanelHost

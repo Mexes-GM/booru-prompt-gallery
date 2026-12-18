@@ -3,18 +3,10 @@ import { userPreferences } from "@/lib/storage"
 import { createPostsKey } from "./posts-key"
 
 /**
- * First-page prefetch for the gallery.
- *
- * The gallery is a `next/dynamic` chunk, so on a cold load its first-page
- * request only starts once that chunk has downloaded, run and mounted. On
- * tall desktop viewports the first row of cards is the LCP element, and that
- * wait was most of it. app/page-client.tsx calls prefetchFirstPostsPage() when
- * the page chunk runs; the fetcher in lib/api-client.ts picks the response up
- * when useBooruSearch asks for the same URL.
- *
- * The URL comes from the same createPostsKey() and the same stored
- * preferences useBooruSearch starts from, so it matches the hook's first key.
- * If it ever doesn't, the fetcher simply never claims it.
+ * First-page prefetch: the gallery is a `next/dynamic` chunk, and waiting for it before
+ * requesting posts was most of the LCP on tall viewports. The URL comes from the same
+ * createPostsKey() and stored preferences as useBooruSearch's first key; if it ever
+ * differs, the fetcher simply never claims it.
  */
 
 export const readTagsFromUrl = (): string => {

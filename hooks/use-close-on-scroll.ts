@@ -2,25 +2,15 @@
 
 import { useEffect, useRef } from "react"
 
-/** Page movement (px) tolerated before closing — ignores tiny scroll nudges
- *  such as layout shifts or momentum settling right after opening. */
+/** Page movement (px) tolerated before closing, so layout shifts or momentum right after opening don't count. */
 const SCROLL_TOLERANCE = 8
 
 /**
- * Closes a floating element (non-modal dropdown / popover) as soon as the page
- * scrolls while it's open.
- *
- * Why: Radix positions every floating layer with `position: fixed` and moves
- * it from JavaScript on each scroll event, which always lands a frame behind
- * the compositor's native scroll — the layer visibly jitters/lags behind its
- * trigger. Closing on scroll (as GitHub or Linear do) avoids that entirely
- * while keeping Radix's keyboard/focus/a11y behavior.
- *
- * Skip it for layers anchored to something that doesn't move with the page
- * (e.g. a trigger inside a fixed/sticky footer): there's no jitter to avoid.
+ * Closes a non-modal floating layer when the page scrolls while it is open. Radix repositions
+ * fixed layers from JS a frame behind the native scroll, so they jitter against their trigger.
+ * Skip it (`enabled = false`) for triggers that don't move with the page, e.g. in a sticky footer.
  */
 export function useCloseOnScroll(open: boolean, close: () => void, enabled = true) {
-  // Keep the latest `close` without re-subscribing on every render.
   const closeRef = useRef(close)
   closeRef.current = close
 
@@ -35,9 +25,7 @@ export function useCloseOnScroll(open: boolean, close: () => void, enabled = tru
       }
     }
 
-    // Only the page scroll: scrolling inside the menu itself (a long folder
-    // list) or inside some other scrollable region (carousels, tab strips)
-    // fires on that element, never on window, so it doesn't close the layer.
+    // Window only: scrolling inside the layer or other scroll regions never fires on window.
     window.addEventListener("scroll", onScroll, { passive: true })
     return () => window.removeEventListener("scroll", onScroll)
   }, [open, enabled])

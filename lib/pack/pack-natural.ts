@@ -1,9 +1,4 @@
-/**
- * What the natural-language converter gets for one Pack Mode prompt: the same
- * NaturalPromptSource a gallery card builds, with the base character's names,
- * a rating that follows the pack's content rating, and the sentences of the
- * library outfit the prompt wears.
- */
+/** The NaturalPromptSource for one Pack Mode prompt: a card's source plus the base character's names, the pack's rating and the library outfit's sentences. */
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 import { packOutfitDescription, type Outfit } from "@/lib/outfit-swap"
@@ -12,18 +7,13 @@ import { normalizeTagForPack, type PackPrompt } from "./pack-generator"
 
 export interface PackNaturalContext {
   provider?: string
-  /** The character the pack keeps (pack-normalized tag), or null. */
   character: string | null
-  /**
-   * Scenes engine: every character the pack names, the base one first. With two or
-   * more, the converter gets all of them and tells them apart by name.
-   */
+  /** Scenes engine: every character the pack names, base first; with two or more the converter tells them apart by name. */
   characters?: readonly string[]
   /** The base card's copyright field (space-separated), when there is a base card. */
   copyrights?: string
   /** The source's content rating; null when it is not known. */
   contentRating: PackRatingMode | null
-  /** The base card's own rating, used when the content rating is not known. */
   baseRating?: string
   /** Library outfits by id, with their descriptions (outfit-descriptions.json). */
   outfits?: ReadonlyMap<number, Outfit>
@@ -33,12 +23,9 @@ export interface PackNaturalContext {
 const SCENE_RATING_WORDS: Record<string, string> = { g: "general", s: "sensitive", q: "questionable", e: "explicit" }
 
 /**
- * A pack prompt's rating. When the prompt knows the rating of the picture it was built on
- * (`sceneRating`, the Scenes engine), that one: a general post of a couple tagged "hetero"
- * is still general. Otherwise it is read from the prompt: explicit when it carries an explicit
- * tag, else the rating its pass was drawn from ("both" packs keep explicit tags out of their
- * questionable half). The rating picks the converter's wording ("woman" or "girl") and the
- * rating tag some formats write.
+ * A pack prompt's rating: the rating of the picture it was built on (`sceneRating`, Scenes engine) wins (a general
+ * post tagged "hetero" is still general); else explicit if it carries an explicit tag, else the rating its pass was
+ * drawn from ("both" packs keep explicit tags out of their questionable half).
  */
 export function packPromptRating(prompt: string, contentRating: PackRatingMode | null, baseRating?: string, sceneRating?: string): string | undefined {
   if (sceneRating && SCENE_RATING_WORDS[sceneRating]) return SCENE_RATING_WORDS[sceneRating]
@@ -61,8 +48,7 @@ function bareTag(tag: string): string {
 
 export function packNaturalSource(prompt: PackPrompt, context: PackNaturalContext): NaturalPromptSource {
   const tags = new Set(prompt.prompt.split(",").map(bareTag).filter(Boolean))
-  // The name goes in only while the prompt still has it: "Include characters"
-  // off, or an appearance left to vary, takes it out.
+  // The name goes in only while the prompt still has it.
   const named = !!context.character && tags.has(bareTag(context.character))
   const cast = (context.characters ?? []).filter((name) => tags.has(bareTag(name)))
   const outfit = prompt.outfitId !== undefined ? context.outfits?.get(prompt.outfitId) : undefined

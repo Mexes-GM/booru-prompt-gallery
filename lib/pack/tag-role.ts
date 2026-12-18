@@ -1,37 +1,19 @@
 /**
- * The role of a tag in a pack: whose it is, whether it lasts, and what it is.
- *
- * The taxonomy files a tag by topic ("navel" is anatomy, "holding sword" a weapon,
- * "shirt lift" a top, "night" atmosphere). A pack needs the tag's role instead: who
- * it describes (the named character, the other people, the scene, the picture, or
- * it is a name), whether it is a trait or the moment, and what kind of thing it is.
- * `tagRole` reads that from the data the app already has, in this order of trust:
- *
- *  1. the taxonomy slot (curated by topic);
- *  2. the permanence data (identity / state / signature / relative / composition);
- *  3. the measured tag relations (what a tag requires, what needs company, what is held);
- *  4. the booru's own type for the tag, when known;
- *  5. the gender affinity measured on solo posts;
- *  6. the shape of the tag, through short closed lists of grammatical words.
- *
- * A later source refines an earlier one ("shirt lift" is filed as a top; its form
- * and the relations say it is something done to a shirt) but never overrides a
- * more trusted one that says the opposite; `why` records what each source said.
- * When nothing decides, the kind is `unknown`: the role is never guessed.
- *
- * Pure: no React, no requests. `briefRouteOf` and `sceneUnitOf` derive where a role
- * goes in the brief and in a scene.
+ * The role of a tag in a pack: whose it is (character, others, scene, picture, name), whether it is a
+ * trait or the moment, and what kind of thing it is. The taxonomy files tags by topic; a pack needs this instead.
+ * Sources, in order of trust: taxonomy slot, permanence data, measured relations, the booru's own type,
+ * gender affinity on solo posts, the shape of the tag. A later source refines an earlier one but never
+ * overrides a more trusted one that says the opposite; `why` records what each said. When nothing decides,
+ * the kind is `unknown`: the role is never guessed. Pure: no React, no requests.
  */
 import { getTagSlotFromOverrides, TAG_SUBCATEGORIES } from '../tag-taxonomy'
 import { needsCompany, relationKey, requiredBy, requiredSlots, type TagRelations } from '../tag-relations'
 import { GENDER_AFFINITY } from '../prompt/natural/gender-affinity'
-import { COUNT_TAG_RE, createPermanence, isCanonRelativeTag, isCompositionPattern, type Permanence } from './scene/permanence'
+import { COUNT_TAG_RE, createPermanence, isCanonRelativeTag, isCompositionPattern, stem, type Permanence } from './scene/permanence'
 import { isQualifiedName } from './scene/franchise'
 import { isPlainBackgroundTag, isSceneTag } from './background-coherence'
 import type { TagKind, UnitName } from './scene/scene'
 import type { CastRole } from './scene/cast'
-
-// ── Types ─────────────────────────────────────────────────────────────────────
 
 /**
  * Whose the tag is:
@@ -58,14 +40,9 @@ export type RoleKind =
 
 export type NameKind = 'character' | 'artist' | 'copyright'
 
-/**
- * How a garment-state tag treats its garment: `worn` in some state ("open jacket",
- * "torn shirt"), `moved` for the moment ("shirt lift", "panties aside"), `off` not
- * worn ("no panties", "bra removed").
- */
+/** How a garment-state tag treats its garment: `worn` in some state ("open jacket"), `moved` ("shirt lift"), `off` ("no panties"). */
 export type GarmentHow = 'worn' | 'moved' | 'off'
 
-/** The source that decided the kind. */
 export type RoleSource = 'taxonomy' | 'permanence' | 'relations' | 'booru' | 'affinity' | 'form' | 'none'
 
 export interface TagRole {
@@ -87,18 +64,13 @@ export interface TagRole {
   needsObject?: true
   /** object: part of the surroundings (furniture, plants) rather than something carried. */
   fixture?: true
-  /** name: what it names, when known. */
   name?: NameKind
-  /**
-   * Compares whoever the picture shows with their canon version ("alternate costume",
-   * "genderswap", "cosplay"): it means something for the pack's own character, never
-   * for a scene moved onto someone else.
-   */
+  /** Compares whoever the picture shows with their canon version ("alternate costume", "genderswap"): meaningful for the
+   * pack's own character, never for a scene moved onto someone else. */
   canon?: true
-  /** Id of the rule that decided the kind (see RULES in the report): for debugging and measuring. */
+  /** Id of the rule that decided the kind: for debugging and measuring. */
   rule: string
   source: RoleSource
-  /** What each source said, in the order they were read. */
   why: string[]
 }
 
@@ -109,75 +81,52 @@ export interface TagRoleContext {
   permanence?: (tag: string) => Permanence
   /** The measured tag relations, once loaded. Without them the relation rules stay silent. */
   relations?: TagRelations | null
-  /** What the booru says a tag is, when known. */
   tagKind?: (tag: string) => TagKind | undefined
   /** Genders of the named characters. Unknown or mixed: no gendered tag is given to the others. */
   cast?: ReadonlyArray<CastRole | null | undefined>
 }
 
-// ── Closed word lists (grammar only) ─────────────────────────────────────────
-
-/**
- * Words a tag names a person's gender with ("dark-skinned male", "old man", "fox girl").
- * The same list as `brief.ts`'s isOthersTag. Whole words only, so "tomboy" or "manly" never match.
- */
+/** Words naming a person's gender ("old man", "fox girl"); whole words only, so "tomboy" never matches. Same list as `brief.ts`'s isOthersTag. */
 const GENDER_WORDS: Readonly<Record<string, CastRole>> = {
   male: 'boy', males: 'boy', man: 'boy', men: 'boy', boy: 'boy', boys: 'boy',
   female: 'girl', females: 'girl', woman: 'girl', women: 'girl', girl: 'girl', girls: 'girl',
 }
 
-/**
- * Possessives that point at a body: someone else's ("grabbing another's breasts") or the
- * subject's own ("presenting own body", "lifting own clothes"). A tag with one is an act
- * done to that body, whatever slot it is filed in.
- */
+/** Possessives that point at a body ("grabbing another's breasts", "lifting own clothes"): an act done to that body, whatever slot. */
 const BODY_POSSESSIVE_RE = /\b(another(?:'s)?|own)\b/
 
-/** "A and B", "A x B": two people named together ("teacher and student", "oc x canon"): who is in the picture. */
+/** Two people named together ("teacher and student", "oc x canon"). */
 const PAIR_RE = /^.+ (and|x) .+$/
 
-/**
- * Prepositions that place one thing against another ("food on face", "flower over eye"):
- * such a tag is a state of the scene, not the thing it starts with.
- */
+/** Prepositions placing one thing against another ("food on face"): a state of the scene, not the thing it starts with. */
 const PLACED_RE = /^.+ (on|over|under|in|into|to|between|around|behind|against|through|from|with) .+$/
 
-/** A decade on its own ("90s", "1990s"): the era the picture is drawn in (the rule of scene.ts). */
+/** A bare decade ("90s"); the same rule as scene.ts. */
 const DECADE_RE = /^(\d0|\d{3}0)s$/
 
-/**
- * Grip verbs: the tag is an act of holding something, and what follows is the thing
- * ("holding sword", "carrying umbrella"). The verbs `scene-compose.ts` treats as needing an object.
- */
+/** Grip verbs: the tag is an act of holding, and what follows is the thing ("holding sword"). */
 const GRIP_VERBS = new Set(['holding', 'carrying', 'wielding', 'riding'])
 
-/** A one-word gerund ("reading", "fishing"): an act. The rule `isVerbTag` applies. */
+/** A one-word gerund ("reading"): an act. */
 const GERUND = /^[a-z]{3,}ing$/
 
 /**
- * Garment-state grammar, the words `scene-compose.ts` reads for dangling references,
- * plus the ones of absence. After the garment, a movement of the moment ("skirt lift",
- * "panties aside", "hood down") or its removal ("bra removed"); before it, the state the
- * garment is worn in ("open jacket", "torn shirt"), or its absence ("no panties", "unworn hat",
- * "missing headwear"). "partially" may come before the verb ("jacket partially removed").
+ * Garment-state grammar: after the garment, a movement ("skirt lift", "hood down") or removal ("bra removed"); before it,
+ * a worn state ("open jacket") or absence ("no panties", "missing headwear"). "partially" may precede the verb.
  */
 const AFTER_GARMENT = /^(.+?) (?:partially )?(lift|lifted|pull|pulled|aside|tug|tugged|removed|down|up)$/
 const BEFORE_GARMENT = /^(open|unbuttoned|unzipped|untied|torn|unworn|missing|no) (.+)$/
-/** A garment moved around a limb ("panties around one leg"), as `scene-compose.ts` reads it. */
+/** A garment moved around a limb ("panties around one leg"). */
 const AROUND_GARMENT = /^(.+?) (around) .+$/
-/** Words for clothes in general: the state applies to whatever is worn. */
 const GENERIC_CLOTHES = new Set(['clothes', 'clothing'])
-/** The taxonomy's own names for kinds of garment ("headwear", "legwear", "top"): a tag ending in one names a garment. */
+/** The taxonomy's names for kinds of garment ("headwear", "top"): a tag ending in one names a garment. */
 const GARMENT_KIND_WORDS: ReadonlySet<string> = new Set(TAG_SUBCATEGORIES.clothing.filter((s) => s !== 'accents'))
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const normalize = (tag: string): string => tag.toLowerCase().replace(/_/g, ' ').replace(/\\([()])/g, '$1').replace(/\s+/g, ' ').trim()
 const words = (tag: string): string[] => tag.split(/[\s()-]+/).filter(Boolean)
 const lastWord = (tag: string): string => tag.slice(tag.lastIndexOf(' ') + 1)
 
-/** The genders a tag names ("clothed male nude female" names both). */
-export function gendersNamed(tag: string): Set<CastRole> {
+function gendersNamed(tag: string): Set<CastRole> {
   return new Set(words(normalize(tag)).flatMap((w) => (GENDER_WORDS[w] ? [GENDER_WORDS[w]] : [])))
 }
 
@@ -186,12 +135,10 @@ const AFFINITY_MIN_SHARE = 0.01
 const AFFINITY_RATIO = 4
 
 /**
- * The gender the affinity table gives a tag: every rating bucket where the tag is
- * present (at least AFFINITY_MIN_SHARE of either gender's solo posts) must give it to
- * the same gender, by AFFINITY_RATIO. "penis" (adult posts only) is a man's; "nipples"
- * is a man's in general posts but nobody's in adult ones, so it is nobody's.
+ * The gender the affinity table gives a tag: every rating bucket where it is present must give it to the same gender.
+ * "penis" is a man's; "nipples" is a man's in general posts but nobody's in adult ones, so nobody's.
  */
-export function affinityGender(tag: string): CastRole | null {
+function affinityGender(tag: string): CastRole | null {
   const affinity = GENDER_AFFINITY[normalize(tag)]
   if (!affinity) return null
   let gender: CastRole | null = null
@@ -209,7 +156,7 @@ export function affinityGender(tag: string): CastRole | null {
 interface SlotRead {
   category: string
   slot: string | null
-  /** The overrides have the tag itself, not only a word-suffix of it ("holding sword" vs "blue skirt" -> "skirt"). */
+  /** The overrides have the tag itself, not only a word suffix of it. */
   exact: boolean
 }
 
@@ -224,9 +171,6 @@ const singleGender = (cast: TagRoleContext['cast']): CastRole | null => {
   const genders = new Set((cast ?? []).filter((g): g is CastRole => !!g))
   return genders.size === 1 ? [...genders][0] : null
 }
-
-
-// ── The role ─────────────────────────────────────────────────────────────────
 
 interface Draft {
   owner: RoleOwner | null
@@ -286,12 +230,10 @@ function decide(tag: string, read: SlotRead | null, ctx: TagRoleContext, depth: 
   const kindOf = ctx.tagKind?.(tag)
   why.push(read ? `taxonomy: ${read.slot ?? read.category}${read.exact ? '' : ' (by word suffix)'}` : 'taxonomy: no slot')
   if (kindOf) why.push(`booru: ${kindOf}`)
-  // A slot read only from the tag's last words ("... (4th costume)" -> "costume") is a guess
-  // by shape; the booru saying the tag is none of its own outweighs it.
+  // A slot read only from the tag's last words ("... (4th costume)" -> "costume") is a shape guess; the booru not knowing the tag outweighs it.
   const slot = read && !read.exact && kindOf === 'unlisted' ? null : read
   if (read && !slot) why.push('the slot by word suffix gives way to the booru not knowing the tag')
 
-  // ── Names and the picture ──
   if (!slot && /^@[a-z0-9]/.test(tag)) {
     why.push('form: "@name", the artist syntax of the generators')
     return { owner: 'name', duration: null, kind: 'name', rule: 'name.at-sign', source: 'form', extra: { name: 'artist' } }
@@ -299,9 +241,8 @@ function decide(tag: string, read: SlotRead | null, ctx: TagRoleContext, depth: 
   const bookName: NameKind | null = kindOf === 'artist' || kindOf === 'copyright' || kindOf === 'character' ? kindOf : null
   const slotName = slot?.slot ? NAME_SLOTS[slot.slot] : undefined
   if (slotName) {
-    // The slot gives the topic; the booru says whether the tag is a name. A general tag
-    // about an artist or a work ("artist name", "copyright logo") is text in the picture.
-    // The relations are measured on general tags only, so a tag they list is one too.
+    // The slot gives the topic; the booru says whether it is a name: a general tag about an artist or work ("artist name") is
+    // text in the picture. Relations are measured on general tags only.
     const inRelations = !kindOf && !!ctx.relations?.index.has(relationKey(tag))
     if (kindOf === 'general' || inRelations) {
       why.push(`${inRelations ? 'relations: measured as a general tag' : 'booru: a general tag'}, so it is about a name, not one`)
@@ -324,7 +265,6 @@ function decide(tag: string, read: SlotRead | null, ctx: TagRoleContext, depth: 
     return { owner: 'name', duration: null, kind: 'name', rule: 'name.qualified', source: 'booru' }
   }
 
-  // ── Composition ──
   const perm = permanence(tag)
   if (COUNT_TAG_RE.test(tag) || isCompositionPattern(tag)) {
     why.push('form: a people count or a pairing')
@@ -335,7 +275,6 @@ function decide(tag: string, read: SlotRead | null, ctx: TagRoleContext, depth: 
     return { owner: 'scene', duration: null, kind: 'composition', rule: 'composition.permanence', source: 'permanence' }
   }
 
-  // ── Something done to or about a garment ──
   const garmentState = garmentStateOf(tag, ctx, depth, why)
   if (garmentState) return garmentState
 
@@ -369,20 +308,12 @@ function garmentStateOf(tag: string, ctx: TagRoleContext, depth: number, why: st
   return { owner: 'character', duration: 'state', kind: 'garment-state', rule: 'garment-state.relations', source: 'relations', extra: { garment: garment ?? genus.garment ?? '*', how: genus.how ?? 'moved' } }
 }
 
-/**
- * True when a phrase names a garment: the taxonomy files it (or its plural: "panty" ->
- * "panties") as clothing, or it ends in one of the taxonomy's names for a kind of garment.
- */
+/** True when a phrase names a garment: the taxonomy files it (or its plural) as clothing, or it ends in a garment-kind word. */
 function isGarmentPhrase(phrase: string, ctx: TagRoleContext): boolean {
   const plurals = [phrase, `${phrase}s`, phrase.replace(/y$/, 'ies')]
   return plurals.some((p) => readSlot(p, ctx.overrides)?.category === 'clothing') || GARMENT_KIND_WORDS.has(lastWord(phrase))
 }
 
-/** Comparable form of a word: "ears" and "ear", "panties" and "panty". */
-function stem(word: string): string {
-  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-}
 
 /** Owner and duration of a tag about a person's body or look. */
 function personOf(tag: string, slot: string | null, perm: Permanence, ctx: TagRoleContext, why: string[]): Pick<Draft, 'owner' | 'duration' | 'rule' | 'source' | 'extra'> {
@@ -414,8 +345,7 @@ function personOf(tag: string, slot: string | null, perm: Permanence, ctx: TagRo
     }
     return { owner: 'character', duration, rule: 'person.gender-word', source: 'form' }
   }
-  // A body part the picture shows belongs to whoever has it, and the affinity table says
-  // who. A trait, a face or makeup the user describes stays the character's.
+  // A body part the picture shows belongs to whoever has it (affinity table); traits, faces and makeup stay the character's.
   if (duration === 'state' && cast && slot === 'appearance:anatomy') {
     const gender = affinityGender(tag)
     if (gender && gender !== cast) {
@@ -450,7 +380,6 @@ const OBJECT_SLOT_PREFIXES = ['equipment:', 'creature:']
 const needsAnObject = (tag: string, ctx: TagRoleContext): boolean =>
   !!ctx.relations && requiredSlots(ctx.relations, tag).some((s) => OBJECT_SLOT_PREFIXES.some((p) => s.startsWith(p)))
 
-/** An action, with the object it names or a flag that it needs one. */
 function action(tag: string, ctx: TagRoleContext, rule: string, source: RoleSource): Draft {
   const object = objectNamed(tag, ctx)
   const extra: Draft['extra'] = object ? { object } : needsAnObject(tag, ctx) ? { needsObject: true } : {}
@@ -458,10 +387,8 @@ function action(tag: string, ctx: TagRoleContext, rule: string, source: RoleSour
 }
 
 /**
- * Equipment and creatures: an act done with a thing ("holding sword", "reading") or the
- * thing ("sword", "book"). In order: a grip verb; the relations (it requires an act it
- * names, like "holding"; it is a kind of a thing it requires, like "pudding" of "food";
- * it needs an object of its own, like "drinking"); a one-word gerund.
+ * Equipment and creatures: an act with a thing ("holding sword", "reading") or the thing ("sword"). In order: grip verb;
+ * relations (requires an act it names, is a kind of a thing it requires, needs an object of its own); one-word gerund.
  */
 function actOrThing(tag: string, ctx: TagRoleContext, depth: number, why: string[]): Draft {
   const first = tag.split(' ')[0]
@@ -540,11 +467,9 @@ function bySlot(tag: string, slot: SlotRead, perm: Permanence, ctx: TagRoleConte
 const KIND_PRIORITY: readonly RoleKind[] = ['action', 'garment-state', 'garment', 'aspect', 'expression', 'framing', 'object', 'place', 'ambience']
 
 /**
- * What the relations say an unslotted tag is a kind of: the role of a tag it requires.
- * A required tag that ends like it is its head ("triangle bikini top" requires "bikini top"),
- * then one that shares a word ("nipple tweak" requires "nipple pull"). One that shares
- * nothing counts only as the category of a thing ("vibrator" requires "sex toy"), and not
- * for a tag that places one thing on another ("food on face" is not food).
+ * What the relations say an unslotted tag is a kind of: the role of a tag it requires. A head match comes first
+ * ("triangle bikini top" requires "bikini top"), then a shared word; no shared word counts only for a category of thing
+ * ("vibrator" -> "sex toy"), and not for tags placing one thing on another ("food on face").
  */
 function genusOf(tag: string, ctx: TagRoleContext, depth: number): { required: string; role: TagRole } | null {
   if (!ctx.relations || depth >= MAX_GENUS_DEPTH) return null
@@ -567,10 +492,8 @@ function genusOf(tag: string, ctx: TagRoleContext, depth: number): { required: s
 }
 
 /**
- * A tag the taxonomy doesn't know. In order: a possessive of a body; a backdrop by its
- * form; what the relations say it is a kind of, needs company for, or needs an object
- * for; a grip verb; a person noun ("wolf boy"); the permanence lists; the booru not
- * knowing it (a name it never typed). Otherwise unknown.
+ * A tag the taxonomy doesn't know. In order: body possessive; backdrop by form; relations (kind of, needs company, needs
+ * an object); grip verb; person noun; permanence lists; the booru not knowing it. Otherwise unknown.
  */
 function withoutSlot(tag: string, perm: Permanence, kindOf: TagKind | undefined, ctx: TagRoleContext, depth: number, why: string[]): Draft {
   if (BODY_POSSESSIVE_RE.test(tag)) {
@@ -626,15 +549,10 @@ function withoutSlot(tag: string, perm: Permanence, kindOf: TagKind | undefined,
   return { owner: null, duration: null, kind: 'unknown', rule: 'unknown', source: 'none' }
 }
 
-// ── Where a role goes ─────────────────────────────────────────────────────────
-
-/**
- * The rows of the brief. `Ambience` is proposed apart from `Where`: a time of day or the
- * weather goes with any place and should not replace the scene's.
- */
+/** Rows of the brief. `Ambience` is apart from `Where`: a time of day or weather goes with any place and shouldn't replace the scene's. */
 export type BriefRow = 'Who' | 'Others' | 'Wearing' | 'Doing' | 'Where' | 'Ambience' | 'Also' | 'Style' | 'People'
 
-/** Where a tag with this role goes in the brief. An `unknown` tag goes to Style, first and as typed (today's rule). */
+/** Where a tag with this role goes in the brief; `unknown` goes to Style as typed. */
 export function briefRouteOf(role: TagRole): BriefRow {
   switch (role.kind) {
     case 'name': return role.name === 'character' ? 'Who' : 'Style'
@@ -651,8 +569,7 @@ export function briefRouteOf(role: TagRole): BriefRow {
     case 'aspect': return role.duration === 'permanent' ? 'Who' : 'Also'
     // Any garment, a signature one ("hat", "glasses") too: written in Wearing, it is worn.
     case 'garment': return 'Wearing'
-    // Not a garment: what is done to one. Moving it is something the body does ("shirt lift"); a garment
-    // worn open, torn or left off is how the picture shows it ("open jacket", "no panties"). Never Wearing.
+    // What is done to a garment: moving it is something the body does ("shirt lift"); worn open or off is how the picture shows it. Never Wearing.
     case 'garment-state': return role.how === 'moved' ? 'Doing' : 'Also'
     case 'action': return 'Doing'
     case 'expression': return 'Also'
@@ -662,7 +579,7 @@ export function briefRouteOf(role: TagRole): BriefRow {
 }
 
 /** A scene unit, the scene's pairing (composition), or null for what never travels with a scene (names, the picture, the donor's identity). */
-export type SceneUnitRoute = UnitName | 'pairing' | null
+type SceneUnitRoute = UnitName | 'pairing' | null
 
 /** The unit a state of the body travels in, by its slot (unitOfSlot's mapping). */
 const ASPECT_UNIT: Readonly<Record<string, UnitName>> = {

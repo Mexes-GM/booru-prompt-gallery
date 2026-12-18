@@ -66,7 +66,7 @@ export function createImageCache(fetcher: ImageFetcher, limit = 6) {
 }
 
 /** ComfyUI's image in CORS mode, reusing the copy the thumbnail already loaded when the browser kept it. */
-export async function fetchComfyImage(url: string): Promise<Blob> {
+async function fetchComfyImage(url: string): Promise<Blob> {
   const res = await fetch(url, { mode: "cors", cache: "force-cache" })
   if (!res.ok) throw new Error(`ComfyUI answered ${res.status}`)
   return res.blob()

@@ -3,76 +3,32 @@
 import { copyText } from "@/lib/clipboard"
 import { toastCopied, toastCopyFailed } from "@/lib/copy-toast"
 import type React from "react"
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, startTransition, useDeferredValue, lazy } from "react"
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useDeferredValue, lazy } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { DebouncedInput, DebouncedHTMLInput } from "@/components/ui/debounced-input"
-import { SearchWithAutocomplete } from "@/components/prompt-gallery/search-with-autocomplete"
 import { UpdateNotesTab } from "@/components/prompt-gallery/update-notes-tab"
 import { PanelLinkTabs } from "@/components/prompt-gallery/panel-link-tabs"
 import { getDanbooruCdnUrl } from "@/lib/proxy-url"
-import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import {
-  Copy,
-  Check,
   Loader2,
   RefreshCw,
   Search,
-  Grid3X3,
-  List,
-  ExternalLink,
-  Heart,
-  Download,
-  ZoomIn,
-  ZoomOut,
-  AlertTriangle,
   AlertCircle,
-  Infinity as InfinityIcon,
   CheckCircle,
-  X,
-  ChevronUp,
-  Shield,
-  History,
   Trash2,
-  Settings,
-  Dices,
-  ChevronDown,
-  Save,
-  Shuffle,
-  Sparkles,
-  BrainCircuit,
-  CornerDownRight,
-  Image as ImageIcon,
-  ScrollText,
-  Globe,
-  ArrowRight,
-  Pin,
-  Ban,
-  Activity,
 } from "lucide-react"
 
 import dynamic from "next/dynamic"
 import { getCachedTagOverrides } from "@/lib/supabase/client-queries"
-import { DeploymentStatusBadges, MirrorLink } from "@/components/prompt-gallery/deployment-status"
-
 
 import pkg from "@/package.json"
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
 import { describeSearchError } from "@/lib/booru/search-error-reason"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { InfoTooltip } from "@/components/ui/info-tooltip"
-import { SmoothFilterSlider } from "@/components/ui/smooth-filter-slider"
-import { UserNav } from "@/components/auth/user-nav"
-import Image from "next/image"
-import { motion, AnimatePresence, LayoutGroup } from "framer-motion"
-import { renderIcon } from "@/components/prompt-gallery/save-favorite-button"
 import {
-  hasMultipleTags, getFinalQueryTagsWithMeta, getProviderTagLimit, isTagCountSupportedProvider, detectMisusedMetatags, BooruPost, BooruProvider, isAibooruPost, apiUrl,
+  isTagCountSupportedProvider, BooruPost, BooruProvider, apiUrl,
 } from "@/lib/api-client"
 import { urlHasHost } from "@/lib/booru/urls"
 import { canonicalProvider } from "@/lib/booru/retired-providers"
@@ -81,69 +37,25 @@ import { favKey } from "@/lib/favorites-logic"
 import { userPreferences, STORAGE_KEYS } from "@/lib/storage"
 import { SAFE_RATING, ALL_RATING } from "@/lib/nsfw-consent"
 import type { TagAppendRule } from "@/lib/cleanPrompt"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Slider } from "@/components/ui/slider"
-import { classifyTags, type ClassifiedTags, type TagCategory } from "@/lib/tag-classifier"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { type TagCategory } from "@/lib/tag-classifier"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
-import { type BackgroundMode } from "@/lib/background-detector"
-import { Switch } from "@/components/ui/switch"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Label } from "@/components/ui/label"
 import {
   safeTrack,
   track,
   initScrollDepthTracking,
   trackTimeOnPage,
-  trackExternalLink,
   trackProviderChange,
 } from '@/lib/analytics'
-import { SOCIAL_URLS } from '@/lib/constants'
 
-import { MasonryGrid } from "@/components/masonry-grid"
 import { useBooruSearch, isProviderDownError } from "@/hooks/use-booru-search"
 import { useBooruFavorites } from "@/hooks/use-booru-favorites"
 import { useSavedArtists } from "@/hooks/use-saved-artists"
-import { useDetailedBackgrounds } from "@/hooks/use-detailed-backgrounds"
-import { cn } from "@/lib/utils"
 import { MasonryItem } from "./masonry-item"
-import { ArtistGrid } from "./artist-card"
 import { useBlacklist } from "@/hooks/use-blacklist"
-// Code-split (perf plan P2b): heavy, conditionally-shown features are loaded
-// as separate chunks so they don't inflate the initial PromptGallery bundle
-// that gates first render / LCP. They render null until their chunk arrives.
+// Heavy, conditionally shown features load as separate chunks so they stay out
+// of the initial bundle. They render null until their chunk arrives.
 const BlacklistManager = dynamic(() => import("@/components/prompt-gallery/blacklist-manager").then(m => m.BlacklistManager), { ssr: false, loading: () => null })
-import { NoResultsState } from "@/components/prompt-gallery/no-results-state"
 
 import { useMergeMode } from "@/hooks/use-merge-mode"
 const loadMergeStickyFooter = () => import("./merge-sticky-footer")
@@ -195,17 +107,15 @@ import {
 import { BUILDER_SWITCH_TEXT, baseOfStart, sameBriefStart } from "./pack/builder-switch"
 import { usableSearchTags } from "@/lib/pack/brief-pack"
 import { StickyMiniControlPanel } from "./sticky-mini-control-panel"
-import { FileCheck2, Package, PenLine, SlidersHorizontal } from "lucide-react"
+import { Package, PenLine, SlidersHorizontal } from "lucide-react"
 import { ControlSection } from "@/components/prompt-gallery/control-section"
 import { ComfyStatusChip } from "@/components/prompt-gallery/comfyui-status"
 import { ProviderSelect } from "@/components/prompt-gallery/provider-select"
-import { InfiniteScrollTrigger } from "@/components/ui/infinite-scroll-trigger"
-import { SaveFavoriteButton } from "./save-favorite-button"
 import { useDebounce } from "@/hooks/use-debounce"
 
 import { usePersistentState } from "@/hooks/use-persistent-state"
 import { usePreferencesSync } from "@/hooks/use-preferences-sync"
-import { GalleryModals } from "@/components/prompt-gallery/gallery-modals"
+import { GalleryModals, useOpenedOnce } from "@/components/prompt-gallery/gallery-modals"
 import { loadGlobalWeightsModal } from "@/components/prompt-gallery/gallery-modals-loader"
 import { SiteCornerMenu } from "@/components/prompt-gallery/site-corner-menu"
 import { MainTour } from "@/components/prompt-gallery/main-tour"
@@ -227,16 +137,6 @@ const preloadMode = (mode: "browse" | "merge" | "pack") => {
   if (mode === "pack") { void loadPackEntryModal(); void loadPackSourceModal(); void loadPackBuilderStickyFooter(); void loadPackBriefBuilder() }
 }
 
-/**
- * False until `active` is first true, then true for good. Code-split
- * dialogs and footers render from their first opening on, so their code
- * loads only when needed and they stay mounted to animate closed.
- */
-function useMountedOnceActive(active: boolean): boolean {
-  const [mounted, setMounted] = useState(active)
-  if (active && !mounted) setMounted(true)
-  return mounted || active
-}
 import { QueryStatusPanel } from "@/components/prompt-gallery/query-status-panel"
 import { FavoritesFolderTabs } from "@/components/prompt-gallery/favorites-folder-tabs"
 import { GalleryFooter } from "@/components/prompt-gallery/gallery-footer"
@@ -265,17 +165,8 @@ import { NaturalPromptStatus } from "@/components/prompt-gallery/prompt-format-s
 
 const NO_PACK_POSTS: BooruPost[] = []
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PackSeedFetcher
-// Thin bridge component whose ONLY job is to own the usePackSeedSearch call
-// so it mounts/unmounts under PromptGallery's control instead of always
-// running. usePackSeedSearch has no internal "enabled" flag — useSWRInfinite
-// always fetches its first page on mount, with no built-in way to suppress
-// that from the outside — so the only way to truly defer its first fetch
-// until the Pack Setup modal is confirmed is to not mount the component that
-// calls it at all until then. Reports its live result up via onReady on every
-// render (cheap: PromptGallery only stores it in a ref, no state churn).
-// ─────────────────────────────────────────────────────────────────────────────
+// Owns the usePackSeedSearch call so it runs only while mounted: useSWRInfinite
+// always fetches its first page on mount and the hook has no "enabled" flag.
 function PackSeedFetcher({
   answers,
   booruProvider,
@@ -290,25 +181,22 @@ function PackSeedFetcher({
     ratingMode: answers.ratingMode,
     booruProvider,
   })
-  // Effect, not a direct render-body call: onReady eventually triggers state
-  // updates in the parent (reseeding axis pools), which must not happen
-  // during this child's render.
+  // In an effect: onReady sets parent state, which can't happen during this render.
   useEffect(() => {
     onReady(result)
   }, [result, onReady])
   return null
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// UnavailablePostsNotice
-// Shows AFTER the folderMismatch detection confirms posts are not in favoritePosts
-// post-fetch. Has a two-step flow to avoid false positives from code bugs:
-//   Step 1 — neutral notice + "Check availability" button (no destructive action yet)
-//   Step 2 — actively re-queries /api/favorites for the missing post IDs. Only posts
-//             that return empty/404 from the booru are marked as confirmed-deleted and
-//             shown with a "Remove" button. Posts that DO load on re-check are silently
-//             dropped from the list (they were a loading bug, not a deletion).
-// ─────────────────────────────────────────────────────────────────────────────
+function parseFavKey(key: string): { provider: string; id: number } | null {
+  const colonIdx = key.indexOf(':')
+  if (colonIdx === -1) return null
+  const id = parseInt(key.slice(colonIdx + 1), 10)
+  return isNaN(id) ? null : { provider: key.slice(0, colonIdx), id }
+}
+
+// Favorites that didn't load. "Check availability" re-queries them; only posts
+// still missing are offered for removal, the rest were a loading failure.
 type VerificationState =
   | { phase: 'idle' }
   | { phase: 'checking'; checked: number; total: number }
@@ -328,37 +216,28 @@ function UnavailablePostsNotice({
   const [state, setState] = useState<VerificationState>({ phase: 'idle' })
   const [removing, setRemoving] = useState(false)
 
-  // Reset ONLY when the user navigates to a different folder.
-  // Do NOT reset based on unavailableKeys, otherwise a successful recovery
-  // shrinking the list will instantly reset the UI back to the 'idle' Check button.
+  // Reset only on folder change: resetting on unavailableKeys would send a
+  // successful recovery straight back to the idle state.
   useEffect(() => {
     setState({ phase: 'idle' })
   }, [activeFolderId])
 
   const handleCheck = async () => {
-    // Group unavailable keys by provider for a batched re-fetch
     const byProvider: Record<string, number[]> = {}
     for (const key of unavailableKeys) {
-      const colonIdx = key.indexOf(':')
-      if (colonIdx === -1) continue
-      const provider = key.slice(0, colonIdx)
-      const id = parseInt(key.slice(colonIdx + 1), 10)
-      if (isNaN(id)) continue
-      ;(byProvider[provider] ??= []).push(id)
+      const parsed = parseFavKey(key)
+      if (parsed) (byProvider[parsed.provider] ??= []).push(parsed.id)
     }
 
     const totalToCheck = Object.values(byProvider).reduce((n, ids) => n + ids.length, 0)
     setState({ phase: 'checking', checked: 0, total: totalToCheck })
 
-    // Re-query /api/favorites for each provider batch
     const foundIds = new Set<string>()
     const recoveredPosts: BooruPost[] = []
     let checkedCount = 0
 
-    // Batch client-side (like the main favorites loader) so we can report live
-    // progress. Batches run sequentially with a delay for every provider: the
-    // Worker meters favorites per upstream call, so firing them in parallel
-    // only turns into 429s.
+    // Sequential batches with a delay, for live progress: the Worker meters
+    // favorites per upstream call, so parallel batches only turn into 429s.
     const BATCH = 20
     const BATCH_DELAY = 1100
 
@@ -374,9 +253,8 @@ function UnavailablePostsNotice({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ favorites: ids.map(id => ({ id, provider })) }),
         })
-        // Any non-OK response (rate limit, server error, provider refusing the
-        // Worker) is inconclusive: count these ids as found so a failed
-        // re-check can never offer to delete favorites that still exist.
+        // A non-OK response is inconclusive: count these ids as found so a
+        // failed re-check never offers to delete favorites that still exist.
         if (!res.ok) {
           for (const id of ids) foundIds.add(`${provider}:${id}`)
           return
@@ -389,7 +267,6 @@ function UnavailablePostsNotice({
           }
         }
       } catch {
-        // Network error on re-check — treat as inconclusive (don't mark deleted)
         for (const id of ids) foundIds.add(`${provider}:${id}`)
       } finally {
         bumpProgress(ids.length)
@@ -409,12 +286,10 @@ function UnavailablePostsNotice({
         }
       }
     } catch {
-      // Complete failure — treat all as inconclusive, show no delete buttons
       setState({ phase: 'done', confirmed: [], recovered: unavailableKeys.length })
       return
     }
 
-    // Posts that are STILL not found after the active re-check → confirmed deleted
     const confirmed = unavailableKeys.filter(k => !foundIds.has(k))
     const recoveredCount = unavailableKeys.length - confirmed.length
 
@@ -428,24 +303,15 @@ function UnavailablePostsNotice({
   const handleRemove = async () => {
     if (state.phase !== 'done') return
     setRemoving(true)
-    
-    // Run removals in parallel so React batches the optimistic updates
-    // into a single render, preventing the Masonry Grid from jumping
-    // upwards multiple times during the process.
+    // In parallel so React batches the optimistic updates into one render
+    // and the masonry grid doesn't jump once per removal.
     await Promise.all(state.confirmed.map(key => {
-      const colonIdx = key.indexOf(':')
-      if (colonIdx === -1) return Promise.resolve()
-      const provider = key.slice(0, colonIdx)
-      const id = parseInt(key.slice(colonIdx + 1), 10)
-      if (isNaN(id)) return Promise.resolve()
-      return toggleFavorite(id, provider)
+      const parsed = parseFavKey(key)
+      return parsed ? toggleFavorite(parsed.id, parsed.provider) : Promise.resolve()
     }))
-    
     setRemoving(false)
   }
 
-  // Define a stable container class with a min-height to prevent layout jumps
-  // when swapping between states (checking, done, removing).
   return (
     <div className="mb-6 flex justify-center w-full px-4 animate-in fade-in slide-in-from-top-4 duration-500">
       <Alert variant="destructive" className="max-w-2xl bg-destructive/5 border-destructive/20 shadow-sm relative overflow-hidden transition-all duration-300">
@@ -559,26 +425,69 @@ function UnavailablePostsNotice({
   )
 }
 
+function LoadingProgress({
+  label,
+  loaded,
+  total,
+  percent,
+  suffix,
+  children,
+}: {
+  label: string
+  loaded: number
+  total: number
+  percent: number
+  suffix?: React.ReactNode
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="w-full max-w-xs mx-auto py-3">
+      <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
+        <div
+          className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground text-center">
+        {label}{" "}
+        <span className="font-medium text-foreground">{loaded}</span>
+        {" / "}{total}
+        {suffix}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+function PackStatusBar({ message, children }: { message: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      className="fixed bottom-6 left-0 right-0 mx-auto z-50 w-[95%] max-w-lg rounded-2xl border shadow-2xl bg-background/95 backdrop-blur-xl p-4 flex items-center gap-3"
+    >
+      <Package className="w-5 h-5 text-mode-pack-text flex-shrink-0" aria-hidden="true" />
+      <p className="text-sm text-muted-foreground min-w-0 flex-1">{message}</p>
+      {children}
+    </div>
+  )
+}
+
 export function PromptGallery() {
-  // 1. Core Logic Hooks
   const search = useBooruSearch()
   const { blacklist, addTag, removeTag, resetBlacklist, clearBlacklist } = useBlacklist()
-  // Folder filter state ('artists' is a reserved virtual folder for saved artists)
+  // 'artists' is a reserved virtual folder for saved artists.
   const [activeFavoriteFolder, setActiveFavoriteFolder] = useState<string | null | 'all' | 'artists'>('all')
   const favs = useBooruFavorites(search.booruProvider)
   const savedArtists = useSavedArtists()
   const { toast } = useToast()
   const isMobile = useIsMobile()
 
-  // History toggle — mirrors Favorites: switches the SAME masonry grid to show
-  // previously copied prompts instead of navigating to a separate page/route.
+  // Like Favorites, History shows copied prompts in the same masonry grid.
   const [showHistory, setShowHistory] = useState(false)
   const toggleShowHistory = useCallback(() => setShowHistory(prev => !prev), [])
 
-  // Pause infinite scroll only on a BURST of image failures (the provider or
-  // our proxy is shedding load), not on the lifetime total: a plain counter
-  // meant a handful of deleted/broken files spread over a long session paused
-  // scrolling even though nothing was being rate-limited.
+  // Pause infinite scroll only on a burst of image failures (provider or proxy
+  // shedding load), not on the lifetime total of broken files.
   const [imageRateLimited, setImageRateLimited] = useState(false)
   const imageErrorTimesRef = useRef<number[]>([])
   const IMAGE_ERROR_THRESHOLD = 8
@@ -594,56 +503,43 @@ export function PromptGallery() {
     }
   }, [imageRateLimited])
 
-  // Reset rate limiting when search query or provider changes
   useEffect(() => {
     setImageRateLimited(false)
     imageErrorTimesRef.current = []
   }, [search.booruProvider, search.debouncedSearchTags])
 
-  // Sync preferences with cloud
   usePreferencesSync()
 
-  // 2. Local UI State & Persistence
   const {
     cardScale,
     scaleValue, setScaleValue,
   } = useGalleryViewState()
 
-
-
-  // Reset folder filter when exiting favorites view so it doesn't linger and hide
-  // the search grid (e.g. 'artists' tab would suppress masonry render on exit).
+  // A lingering folder filter would hide the search grid (the 'artists' tab
+  // suppresses the masonry render).
   useEffect(() => {
     if (!favs.showFavorites && activeFavoriteFolder !== 'all') {
       setActiveFavoriteFolder('all')
     }
   }, [favs.showFavorites, activeFavoriteFolder])
 
-  // History and Favorites are mutually exclusive views over the same masonry
-  // grid — enabling one turns the other off (toolbar already does this on
-  // click, this is a safety net for any other place either toggle changes).
+  // History and Favorites are mutually exclusive (safety net; the toolbar
+  // already does this on click).
   useEffect(() => {
     if (showHistory && favs.showFavorites) {
       favs.toggleShowFavorites()
     }
-    // Deliberately depend on individual `favs` members, not the whole object
-    // (same pattern as the favorites-folder-reset effect above) — `favs` is a
-    // fresh object every render, so depending on it directly would re-run this
-    // effect on every render instead of only when the relevant fields change.
+    // `favs` is a new object every render: depend on its members only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHistory, favs.showFavorites, favs.toggleShowFavorites])
 
-  // User Prefs UI state
   const {
-    promptOptions, setPromptOptions,
     includeCharacters, optimizeTags, smartTagExclusion, prependAnimaArtist,
     autoAppendSearchTags, experimentalPromptRules, fillMissingTags,
     setIncludeCharacters, setOptimizeTags, setSmartTagExclusion, setPrependAnimaArtist,
     setAutoAppendSearchTags, setExperimentalPromptRules, setFillMissingTags,
   } = usePromptOptions()
   const { format: promptFormat, fullDetail: promptFullDetail } = usePromptFormat()
-
-  const [showCategoryTagBadges, setShowCategoryTagBadges] = useState(true)
 
   const {
     backgroundMode, setBackgroundMode,
@@ -703,16 +599,13 @@ export function PromptGallery() {
     STORAGE_KEYS.ADD_TAGS
   )
 
-  // The two option groups of the control panel ("Search filters" /
-  // "Customize prompt"). They open as dropdowns over the page (bottom sheets
-  // on mobile), so they always start closed instead of being remembered.
+  // The control panel's two option groups open as dropdowns over the page, so
+  // they always start closed instead of being remembered.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [promptOptionsOpen, setPromptOptionsOpen] = useState(false)
   const [tourRunSignal, setTourRunSignal] = useState(0)
   const [copiedId, setCopiedId] = useState<number | null>(null)
-  // In-place card expansion: id of the single card currently expanded to reveal
-  // its full prompt inline (no modal). Only one card expands at a time so the
-  // grid stays tidy; clicking another card swaps the expansion.
+  // The one card expanded in place to show its full prompt.
   const [expandedPostId, setExpandedPostId] = useState<number | null>(null)
   const handleToggleExpand = useCallback((postId: number) => {
     setExpandedPostId(prev => (prev === postId ? null : postId))
@@ -721,18 +614,15 @@ export function PromptGallery() {
   const [showStickyPanel, setShowStickyPanel] = useState(false)
   const controlPanelRef = useRef<HTMLDivElement>(null)
 
-  // "Set up ComfyUI" in the release dialog: the ComfyUI dialog, which opens
-  // on the setup guide until setup is done.
+  // The ComfyUI dialog opens on the setup guide until setup is done.
   const openComfySetup = useCallback(() => openComfyPanel(null, null), [])
 
-  // Folder Delete State
   const [folderToDelete, setFolderToDelete] = useState<{ id: string, name: string } | null>(null)
 
-  // Modals
   const [isQuickTeachOpen, setIsQuickTeachOpen] = useState(false)
 
   const {
-    presets, setPresets,
+    presets,
     history,
     previouslyCopiedPostIds,
     isPresetDialogOpen, setIsPresetDialogOpen,
@@ -741,32 +631,26 @@ export function PromptGallery() {
     addToHistory,
   } = usePresetsAndHistory({ isClient: search.isClient, addInput, setAddInput, toast })
 
-  // History shows copies from ALL providers at once (NOT scoped to the current
-  // toolbar provider). Each card renders from its own post data / _provider, so
-  // mixed providers coexist safely in one grid — this avoids the confusion of a
-  // copied prompt "disappearing" just because the user switched provider tabs.
+  // History shows copies from all providers, not just the current one, so a
+  // copied prompt doesn't "disappear" when the user switches provider.
   const { posts: historyPosts, total: historyTotal, isLoading: isHistoryLoading, isValidating: isHistoryValidating, error: historyError, mutate: retryHistoryPosts } = useHistoryPosts(history)
 
   const [tagOverrides, setTagOverrides] = useState<Record<string, string>>({})
 
-  // Debounce expensive inputs
   const debouncedAddInput = useDebounce(addInput, 500)
   const debouncedExcludeInput = useDebounce(excludeInput, 500)
   const debouncedFindInput = useDebounce(findInput, 500)
   const debouncedReplaceInput = useDebounce(replaceInput, 500)
 
-  // Global Weights State — syncs across tabs/extension via localStorage
   const {
-    globalWeights, setGlobalWeights, globalWeightCount,
+    globalWeights, globalWeightCount,
     isGlobalWeightsEnabled, setIsGlobalWeightsEnabled, isGlobalWeightsPaused,
     isGlobalWeightsModalOpen, setIsGlobalWeightsModalOpen,
     handleGlobalWeightChange, handleClearGlobalWeights, handleRemoveGlobalWeight,
-    toggleGlobalWeights,
   } = useGlobalWeights(toast)
 
   const [isReverseParserModalOpen, setIsReverseParserModalOpen] = useState(false)
 
-  // Merge Mode Hook
   // Find & Replace pairs (find[i] -> replace[i]), same pairing rule as useCardPrompt.
   const mergeModeWordReplacements = useMemo(() => {
     const finds = splitCommaSeparatedTags(debouncedFindInput)
@@ -781,20 +665,16 @@ export function PromptGallery() {
 
   const mergeMode = useMergeMode(globalWeights, isGlobalWeightsEnabled, debouncedAddInput, tagOverrides, deferredBackgroundMode, debouncedSimpleBackgroundReplacementTags, mergeModeWordReplacements, detailedBackgroundsList, backgroundMatchStrictness)
 
-  // Extract stable mergeMode pieces to avoid dependency churn
+  // Stable pieces, so hooks don't depend on the whole object.
   const mergeModeIsMergeMode = mergeMode.isMergeMode
   const mergeModeDisableMergeMode = mergeMode.disableMergeMode
-  const mergeFooterMounted = useMountedOnceActive(mergeModeIsMergeMode)
+  const mergeFooterMounted = useOpenedOnce(mergeModeIsMergeMode)
   const mergeModeToggleMergeMode = mergeMode.toggleMergeMode
   const mergeModeSelectedPosts = mergeMode.selectedPosts
   const mergeModeTogglePostPart = mergeMode.togglePostPart
 
-  // Pack Mode Hook — "batch of prompts sharing a base" workflow (see
-  // docs/image-pack-builder-plan.md). Mirrors useMergeMode's shape.
-  // cleanOptions mirrors the exact prompt settings every real card uses, so
-  // generated pack prompts go through the same cleanPrompt pipeline (Exclude,
-  // Find & Replace, Optimize Tags, Include Characters, Smart Tag Exclusion)
-  // instead of a parallel, simpler path.
+  // The same prompt settings every card uses, so pack prompts go through the
+  // same cleanPrompt pipeline.
   const packCleanOptions = useMemo(() => ({
     excludeInput: debouncedExcludeInput,
     addInput: debouncedAddInput,
@@ -809,31 +689,24 @@ export function PromptGallery() {
   const packMode = usePackMode(tagOverrides, globalWeights, isGlobalWeightsEnabled, packCleanOptions, search.booruProvider, packOutfitOptions)
   const packSeed = usePackSeed()
 
-  // Extract stable packMode pieces to avoid dependency churn
   const packModeIsPackMode = packMode.isPackMode
-  // The pack builder (components/prompt-gallery/pack/pack-brief-builder.tsx) and where its
-  // pack started; `key` is new for every start. Every way into Pack Mode starts it. The
-  // pack stays while Pack Mode is off and comes back when it is turned on again; it shows
-  // only in Pack Mode, and steps aside while the user picks a card for a new pack.
+  // Where the pack builder's pack started; `key` is new for every start. The pack
+  // survives Pack Mode being off and steps aside while the user picks a card.
   const [packBrief, setPackBrief] = useState<{ start: PackBriefStart; key: number } | null>(null)
   const [packPickingCard, setPackPickingCard] = useState(false)
   if (packPickingCard && !packModeIsPackMode) setPackPickingCard(false)
-  // The builder in use: the new one (default) or the classic one, kept for whoever finds it
-  // useful. Each keeps its own pack; switching starts the other from the same card or character.
+  // Each builder keeps its own pack; switching starts the other from the same card or character.
   const [packBuilderKind, setPackBuilderKind] = useState<'brief' | 'classic'>('brief')
   // "Open in the classic builder" in the entry dialog, for the next start only.
   const [packEntryClassic, setPackEntryClassic] = useState(false)
   const packBriefOpen = !!packBrief && packModeIsPackMode && !packPickingCard && packBuilderKind === 'brief'
-  // The pack builder is a modal layer over the gallery: while it is open the gallery stays on
-  // screen behind it, dimmed, but paused. It is inert (no pointer, keyboard or screen reader), the
-  // page doesn't scroll and keeps its position, its animations stop (data-gallery-paused,
-  // globals.css) and the parts that run on a timer wait (GalleryPausedContext).
+  // While the builder is open the gallery behind it is paused: inert, not
+  // scrolling, animations stopped (data-gallery-paused) and timers waiting.
   const galleryPaused = packBriefOpen
   usePageScrollLock(galleryPaused)
-  // Pages of posts the pack loads bring tag counts too: the cards take them once the pack closes.
   const tagCounts = useTagCounts(search.allPosts, search.booruProvider, galleryPaused)
-  // The pack saved on the last visit (lib/pack/saved-pack.ts) comes back the first time Pack Mode
-  // opens the new builder with no pack, in place of the entry dialog. Read once per visit.
+  // Last visit's saved pack replaces the entry dialog the first time the builder
+  // opens with no pack. Read once per visit.
   const savedPackReadRef = useRef(false)
   const restoreSavedPackBrief = useCallback((): boolean => {
     if (savedPackReadRef.current) return false
@@ -851,26 +724,17 @@ export function PromptGallery() {
   }, [])
   // The card a pack started from, marked in the gallery.
   const packBriefCardId = packBrief?.start.kind === 'card' ? packBrief.start.post.id : null
-  // Pack Mode picks and cleans tags with the measured tag relations: load them while it's open.
   useTagRelations(packModeIsPackMode)
   const packModeSetBaseCard = packMode.setBaseCard
   const packModeReseedAllAxes = packMode.reseedAllAxes
 
-  // Pack entry modal (design spec §2.1) — replaces the old mandatory Pack
-  // Setup questionnaire. `packEntryOpen` shows the "From a card"/"From my
-  // prompt" choice; `packSourceAnswers` (always populated, unlike the old
-  // nullable packSetupAnswers) is what <PackSeedFetcher> below seeds from.
-  // A new base starts on the default source (see defaultPackSource) right
-  // away; `packSourceOpen` is the "Source of variations" modal, opened only
-  // from the builder header's chip.
+  // `packSourceAnswers` is what <PackSeedFetcher> seeds from; `packSourceOpen`
+  // is the "Source of variations" modal, opened from the builder header.
   const [packEntryOpen, setPackEntryOpen] = useState(false)
-  // True when the entry modal should open straight into the prompt-editing
-  // view (the builder's "Edit" button on an existing prompt base) instead of
-  // the "From a card"/"From my prompt" choice screen.
+  // Open the entry modal straight on prompt editing instead of the choice screen.
   const [packEntryStartInPrompt, setPackEntryStartInPrompt] = useState(false)
   const [packSourceAnswers, setPackSourceAnswers] = useState<PackSourceAnswers>(() => {
-    // Normalized so answers saved before the selector learned to read a
-    // search `rating:` tag stop sending two contradicting ratings.
+    // Normalized so older saved answers don't send two contradicting ratings.
     const stored = userPreferences.getPackSourceAnswers()
     if (stored) return normalizePackSourceRating(stored)
     return normalizePackSourceRating<PackSourceAnswers>({
@@ -882,19 +746,16 @@ export function PromptGallery() {
   })
   const [packSourceOpen, setPackSourceOpen] = useState(false)
   const packSourceShown = packModeIsPackMode && packMode.hasBase && packSourceOpen
-  const packEntryMounted = useMountedOnceActive(packEntryOpen)
-  const packSourceMounted = useMountedOnceActive(packSourceShown)
-  const packBuilderMounted = useMountedOnceActive(packModeIsPackMode)
-  // Curated per-slot vocabulary that tops up sparse pools (rating-aware).
+  const packEntryMounted = useOpenedOnce(packEntryOpen)
+  const packSourceMounted = useOpenedOnce(packSourceShown)
+  const packBuilderMounted = useOpenedOnce(packModeIsPackMode)
   const packAxisFallbacks = usePackAxisFallbacks(packMode.isPackMode, packSourceAnswers.ratingMode)
-  // Generated prompts follow the source's content rating (see contentRating).
   const packModeSetContentRating = packMode.setContentRating
   useEffect(() => {
     packModeSetContentRating(packSourceAnswers.ratingMode)
   }, [packModeSetContentRating, packSourceAnswers.ratingMode])
 
-  // Where Pack Mode's posts come from (provider + rating + tags) — also the
-  // key of the persistent pool cache (lib/pack/pool-cache.ts).
+  // Where Pack Mode's posts come from; also the key of the persistent pool cache.
   const packSourceKey = useMemo(
     () => poolCacheKey(packSourceAnswers.booruProvider, packSourceAnswers.ratingMode, packSourceAnswers.searchTags),
     [packSourceAnswers]
@@ -902,12 +763,9 @@ export function PromptGallery() {
   const packSourceKeyRef = useRef(packSourceKey)
   useEffect(() => { packSourceKeyRef.current = packSourceKey }, [packSourceKey])
 
-
-  // Latest usePackSeedSearch result (freshly fetched posts), reported up by
-  // <PackSeedFetcher>, plus the posts saved for this source in earlier
-  // sessions. Pools are always sampled from both, merged. A small state
-  // snapshot carries what the UI shows (counts, load-more availability) so
-  // PromptGallery doesn't re-render from the full result on every page.
+  // Pools sample the fresh posts <PackSeedFetcher> reports plus those saved for
+  // this source earlier. The small snapshot is what the UI shows, so the gallery
+  // doesn't re-render from the full result on every page.
   const packSeedSearchRef = useRef<UsePackSeedSearchResult | null>(null)
   const packCachedRef = useRef<{ key: string; posts: BooruPost[] } | null>(null)
   const [packSeedSnapshot, setPackSeedSnapshot] = useState<{ posts: BooruPost[]; postCount: number; savedCount: number; canLoadMore: boolean; ratings: RatingBreakdown; failed: boolean } | null>(null)
@@ -955,18 +813,15 @@ export function PromptGallery() {
     enrichTags: packMode.enrichTagSlots,
   })
   const packUsesScenes = packEngine === 'scenes'
-  // Only seeds pools ONCE per base — re-running it on every incidental result
-  // update would fight the user's own edits.
+  // Pools are seeded once per base: re-seeding on every result update would
+  // fight the user's own edits.
   const hasSeededRef = useRef(false)
 
-  // Closing the builder puts the pack aside instead of dropping it: base,
-  // characters, settings and prompts all live up here (usePackMode,
-  // usePackScenes), so they stay as they are while the gallery is in use.
-  // A new base, or Discard, starts over; leaving Pack Mode forgets the flag.
+  // Closing the builder puts the pack aside (its state lives up here); a new
+  // base or Discard starts over.
   const [packBuilderHidden, setPackBuilderHidden] = useState(false)
   if (packBuilderHidden && !packModeIsPackMode) setPackBuilderHidden(false)
-  // The classic builder opened from the pack screen ("Classic builder" in its header): closing
-  // it goes back to that screen, not to a kept classic pack.
+  // The classic builder opened from the new one: closing it goes back there.
   const packClassicFromBriefRef = useRef(false)
   const handleHidePackBuilder = useCallback(() => {
     if (packClassicFromBriefRef.current) {
@@ -977,38 +832,34 @@ export function PromptGallery() {
     setPackBuilderHidden(true)
   }, [])
   const handleShowPackBuilder = useCallback(() => setPackBuilderHidden(false), [])
-  const packModeSetBasePromptForDiscard = packMode.setBasePrompt
-  // "Discard" on the kept-pack bar: drops the base (and with it the pack) and goes
-  // back to the gallery; Pack Mode stays on.
+  const packModeSetBasePrompt = packMode.setBasePrompt
+  // "Discard" on the kept-pack bar drops the base; Pack Mode stays on.
   const handleDiscardKeptPack = useCallback(() => {
     packModeSetBaseCard(null)
-    packModeSetBasePromptForDiscard('')
+    packModeSetBasePrompt('')
     setPackBuilderHidden(false)
     // Keep the fetched posts: the next base on this source reuses them.
     hasSeededRef.current = false
-  }, [packModeSetBaseCard, packModeSetBasePromptForDiscard])
-  // "Change base" inside the builder offers every way to start another, over the
-  // builder. The pack stays as it is until a new base is confirmed: closing the
-  // dialog (Cancel, Escape, a click outside) goes back to it.
+  }, [packModeSetBaseCard, packModeSetBasePrompt])
+  // The pack stays until a new base is confirmed; closing the dialog goes back to it.
   const handleChangePackBase = useCallback(() => {
     setPackEntryStartInPrompt(false)
     setPackEntryOpen(true)
   }, [])
-  const packModeHasBaseForEntry = packMode.hasBase
-  // "From a card": the gallery is where the next card is picked. A pack already
-  // there is kept aside (its bar shows) until a card replaces it, or it is reopened.
+  const packHasBase = packMode.hasBase
+  // "From a card": the next card is picked in the gallery, for the builder the
+  // dialog chose. A pack already there is kept aside meanwhile.
   const handlePackEntryChooseCard = useCallback(() => {
     setPackEntryOpen(false)
-    // The card picked next goes to the builder chosen in the dialog; each shows its own hint meanwhile.
     if (packEntryClassic) {
       setPackBuilderKind('classic')
       setPackEntryClassic(false)
-      if (packModeHasBaseForEntry) setPackBuilderHidden(true)
+      if (packHasBase) setPackBuilderHidden(true)
       return
     }
     setPackBuilderKind('brief')
     setPackPickingCard(true)
-  }, [packModeHasBaseForEntry, packEntryClassic])
+  }, [packHasBase, packEntryClassic])
 
   // Every entry ends here: a new pack in the builder, Pack Mode on, the dialog closed.
   const packModeEnablePackMode = packMode.enablePackMode
@@ -1038,20 +889,17 @@ export function PromptGallery() {
     return true
   }, [packCurrentBaseKey])
 
-  // Sources that already fetched fresh posts this session: picking another
-  // base on the same source reuses what's in memory instead of refetching.
+  // Sources that already fetched fresh posts this session: another base on the
+  // same source reuses them instead of refetching.
   const enrichedSourcesRef = useRef<Set<string>>(new Set())
   const [seedRequest, setSeedRequest] = useState(0)
-  // The fetcher mounts once the first source is confirmed and stays mounted
-  // for the rest of the Pack Mode session (unmounting it drops its posts).
+  // Stays mounted for the rest of the Pack Mode session (unmounting drops its posts).
   const [packFetcherActive, setPackFetcherActive] = useState(false)
 
-  // Fresh + saved posts, deduped by id and with near-identical variations
-  // collapsed to one (lib/pack/near-duplicates.ts). Memoized on the two input
-  // arrays: seeding polls this every 150ms while pages land.
+  // Fresh + saved posts, deduped, near-duplicates collapsed. Memoized on the two
+  // input arrays: seeding polls this every 150ms while pages land.
   const packPoolMemoRef = useRef<{ fresh: BooruPost[]; cached: BooruPost[]; posts: BooruPost[] } | null>(null)
-  // "Fill in missing tags" for the pool's Danbooru posts. Read through a ref:
-  // the pool readers below are stable callbacks.
+  // Read through a ref: the pool readers below are stable callbacks.
   const packDatasetRef = useRef({ enabled: fillMissingTags, provider: packSourceAnswers.booruProvider as string })
   useEffect(() => {
     packDatasetRef.current = { enabled: fillMissingTags, provider: packSourceAnswers.booruProvider }
@@ -1067,8 +915,8 @@ export function PromptGallery() {
       base = collapseNearDuplicates(mergePostLists(fresh, cached))
       packPoolMemoRef.current = { fresh, cached, posts: base }
     }
-    // Dataset tags join each post's own tags when the pool is read (the saved
-    // pool keeps posts as fetched), using only those already loaded.
+    // Dataset tags join on read (the saved pool keeps posts as fetched),
+    // using only those already loaded.
     const { enabled, provider } = packDatasetRef.current
     const version = datasetTagsVersion()
     const enriched = packEnrichedMemoRef.current
@@ -1119,11 +967,10 @@ export function PromptGallery() {
     try {
       userPreferences.setPackSourceAnswers(answers)
     } catch {
-      // Non-fatal: best-effort, same as every other localStorage write here.
+      // Best-effort, like every other storage write here.
     }
     setPackFetcherActive(true)
-    // A different source remounts <PackSeedFetcher> (keyed by the answers);
-    // the same one keeps its posts and only needs the pools re-seeded.
+    // A different source remounts <PackSeedFetcher> (keyed by the answers).
     if (nextKey !== packSourceKeyRef.current) resetPackSeeding()
     else rebasePackSeeding()
   }, [resetPackSeeding, rebasePackSeeding])
@@ -1165,23 +1012,17 @@ export function PromptGallery() {
     applyPackSource({ ...packSourceAnswers, tagsSource: 'custom', searchTags: packCastSearch })
   }, [packCastSearch, packSourceAnswers, applyPackSource])
 
-  // Source for a new base: "Current search" follows the gallery's search and
-  // provider as they are now; a custom or empty source the user chose stays.
-  // The content rating is always the last one picked (safe until changed).
-  // A source that came with a typed character was never the user's choice: it follows the search too.
+  // Source for a new base: "Current search" (or one set up from a typed
+  // character) follows the gallery's search; a source the user chose stays.
   const defaultPackSource = useCallback((): PackSourceAnswers => (
     packSourceAnswers.tagsSource === 'current' || packSourceAnswers.fromCharacter
       ? { ...packSourceAnswers, tagsSource: 'current', fromCharacter: undefined, searchTags: search.searchTags, booruProvider: search.booruProvider }
       : packSourceAnswers
   ), [packSourceAnswers, search.searchTags, search.booruProvider])
 
-  // A new base (card or pasted prompt) opens the builder straight away on the
-  // default source; the header chip changes it. Editing an existing prompt
-  // base keeps the source as it is.
   const packModeSetFocusCharacter = packMode.setFocusCharacter
-  // The classic builder from a start of the new one: the same card, prompt or characters as
-  // its base, on the default source. The base it already has, picked again, brings its pack back.
-  const packModeSetBasePromptForClassic = packMode.setBasePrompt
+  // The classic builder from a start of the new one, on the default source. The
+  // base it already has, picked again, brings its pack back.
   const packModeSetBaseFromCharacter = packMode.setBaseFromCharacter
   const startClassicPack = useCallback((from: PackBriefStart) => {
     const start = baseOfStart(from)
@@ -1203,7 +1044,7 @@ export function PromptGallery() {
       } else {
         const text = start.kind === 'prompt' ? start.text : start.kind === 'search' ? start.search : ''
         if (text && !reopenIfSamePackBase({ kind: 'prompt', text })) {
-          packModeSetBasePromptForClassic(text)
+          packModeSetBasePrompt(text)
           applyPackSource(source)
         }
       }
@@ -1214,18 +1055,15 @@ export function PromptGallery() {
     setPackEntryOpen(false)
     setPackEntryStartInPrompt(false)
     setPackEntryClassic(false)
-  }, [packModeEnablePackMode, reopenIfSamePackBase, packModeSetBaseCard, packModeSetBaseFromCharacter, packModeSetBasePromptForClassic, defaultPackSource, packModeSetFocusCharacter, applyPackSource])
-  // Every entry of the dialog: the builder the dialog chose.
+  }, [packModeEnablePackMode, reopenIfSamePackBase, packModeSetBaseCard, packModeSetBaseFromCharacter, packModeSetBasePrompt, defaultPackSource, packModeSetFocusCharacter, applyPackSource])
   const startPackBrief = useCallback(
     (start: PackBriefStart) => (packEntryClassic ? startClassicPack(start) : startNewPackBrief(start)),
     [packEntryClassic, startClassicPack, startNewPackBrief]
   )
-  // A card starts the pack builder with the card's character, and offers its outfit and pose.
-  // The same card again brings back the pack it started.
   // A card that would replace a pack with prompts, waiting for the user to confirm.
   const [packReplaceCard, setPackReplaceCard] = useState<{ post: BooruPost; prompts: number } | null>(null)
+  // The same card again brings back the pack it started.
   const setAsPackBaseNow = useCallback((post: BooruPost) => {
-    // The classic builder takes the card as its base, as it always did.
     if (packBuilderKind === 'classic') {
       startClassicPack({ kind: 'card', post })
       return
@@ -1236,8 +1074,7 @@ export function PromptGallery() {
       setPackEntryOpen(false)
       return
     }
-    // A card asked for while the user picks one for a new pack starts it. Any other card
-    // would replace a pack with prompts without a word: it asks first.
+    // Outside card picking, a card that would replace a pack with prompts asks first.
     if (!packPickingCard) {
       let prompts = 0
       try {
@@ -1257,8 +1094,8 @@ export function PromptGallery() {
     setPackReplaceCard(null)
   }, [packReplaceCard, startNewPackBrief])
 
-  // Switching builders: the other one starts from the same card, prompt or characters (its own
-  // pack with that base comes back as it was); the rest of the pack stays with the one it was made in.
+  // Switching builders starts the other from the same base (its own pack with
+  // that base comes back as it was).
   const handleOpenClassicBuilder = useCallback(() => {
     if (!packBrief) return
     startClassicPack(packBrief.start)
@@ -1291,7 +1128,6 @@ export function PromptGallery() {
   useLayoutEffect(() => { setAsPackBaseRef.current = setAsPackBaseNow }, [setAsPackBaseNow])
   const handleSetAsPackBase = useCallback((post: BooruPost) => setAsPackBaseRef.current(post), [])
 
-  // "From my prompt": the prompt's tags go to the rows of the pack builder.
   const handleSubmitPackPrompt = useCallback((text: string) => {
     try {
       userPreferences.setLastPackBasePrompt(text)
@@ -1301,20 +1137,16 @@ export function PromptGallery() {
     startPackBrief({ kind: 'prompt', text })
   }, [startPackBrief])
 
-  // "From my search": the one character the gallery's search is about, from
-  // its results. That character becomes the base with no card, and the
-  // search itself is the source their look and pools come from.
+  // "From my search": the search's tags and the one character its results are about.
   const packSearchCharacter = useMemo(
     () => (packEntryOpen ? searchedCharacterIn(search.allPosts ?? [], search.debouncedSearchTags) : null),
     [packEntryOpen, search.allPosts, search.debouncedSearchTags]
   )
   const packSearchTags = useMemo(() => (packEntryOpen ? usableSearchTags(search.searchTags) : []), [packEntryOpen, search.searchTags])
-  // "From my search": the search's tags and the character its results are about.
   const handleStartFromSearch = useCallback(() => {
     startPackBrief({ kind: 'search', search: search.searchTags, character: packSearchCharacter })
   }, [startPackBrief, search.searchTags, packSearchCharacter])
 
-  // "From a character": the characters go to Who; the pack finds their own posts.
   const handleStartFromCharacters = useCallback((characters: readonly string[]) => {
     if (!characters[0]) return
     startPackBrief({ kind: 'characters', names: [...characters] })
@@ -1335,8 +1167,8 @@ export function PromptGallery() {
     setPackEntryStartInPrompt(false)
     setPackEntryOpen(true)
   }, [])
-  // The pack builder keeps its own rating and saves it (the preference the classic builder reads);
-  // the classic builder's source takes it once the pack closes, so nothing here renders meanwhile.
+  // The new builder saves its own rating; the classic source takes it once the
+  // pack closes, so a ref (nothing renders meanwhile).
   const packBriefRatingRef = useRef<PackRatingMode | null>(null)
   const handlePackBriefRating = useCallback((ratingMode: PackRatingMode) => {
     packBriefRatingRef.current = ratingMode
@@ -1366,25 +1198,20 @@ export function PromptGallery() {
 
   const handleApplyPackSourceAnswers = useCallback((answers: PackSourceAnswers) => {
     setPackSourceOpen(false)
-    // Tags left as the app set them for a typed character stay the app's: they follow
-    // the character (and the cast) on the new booru or rating instead of becoming the user's.
+    // Tags left as the app set them for a typed character keep following the character.
     const untouched = !!packSourceAnswers.fromCharacter && answers.tagsSource === packSourceAnswers.tagsSource && answers.searchTags === packSourceAnswers.searchTags
     applyPackSource(untouched ? { ...answers, fromCharacter: true } : answers)
   }, [applyPackSource, packSourceAnswers])
 
-  // Seed-search view whose `allPosts` is the whole pool (fresh + saved,
-  // deduped), so seeding targets count UNIQUE posts. Danbooru pages by
-  // recency, so a session's first page is usually already saved; counting
-  // only fresh posts let that page alone "reach" the target and the pool
-  // never grew past it.
+  // `allPosts` is the whole deduped pool, so seeding targets count unique posts:
+  // a first page that is already saved must not "reach" the target alone.
   const poolSearch = useCallback(
     (fallback: UsePackSeedSearchResult) => () => ({ ...(packSeedSearchRef.current ?? fallback), allPosts: packPoolPosts() }),
     [packPoolPosts]
   )
 
-  // Refills the pools while pages are still landing (not just once at the
-  // end), so chips visibly appear as posts arrive. Throttled by post count:
-  // ensureSeeded reports every poll tick, most of which bring nothing new.
+  // Refills the pools while pages land, throttled by post count: ensureSeeded
+  // reports every poll tick, most of which bring nothing new.
   const makeLiveReseed = useCallback((startCount: number) => {
     let lastCount = startCount
     return (posts: BooruPost[]) => {
@@ -1406,8 +1233,8 @@ export function PromptGallery() {
     updatePackSnapshot()
   }, [updatePackSnapshot])
 
-  // Seeds the pools for the current base: saved posts first (instant), then —
-  // once per source per session — a batch of fresh posts on top, growing the cache.
+  // Saved posts first (instant), then once per source per session a batch of
+  // fresh posts on top, growing the cache.
   const seedPackPools = useCallback(async () => {
     const search = packSeedSearchRef.current
     if (!search || hasSeededRef.current) return
@@ -1419,7 +1246,7 @@ export function PromptGallery() {
       if (packSourceKeyRef.current !== key) return
       packCachedRef.current = { key, posts }
     }
-    // Starts on the saved posts while fresh ones are fetched; awaited before the final reseed.
+    // Awaited before the final reseed.
     const datasetVersion = datasetTagsVersion()
     const savedDatasetTags = loadPackDatasetTags()
     packModeReseedAllAxes(packPoolPosts(), packAxisFallbacks)
@@ -1427,8 +1254,7 @@ export function PromptGallery() {
 
     if (enrichedSourcesRef.current.has(key)) {
       void persistPackPool(key)
-      // No fresh posts follow, so nothing else would reseed: do it once the
-      // saved posts' dataset tags are in, if any were still missing.
+      // No fresh posts follow: reseed once the dataset tags are in, if any were missing.
       await savedDatasetTags
       if (packSourceKeyRef.current !== key || datasetTagsVersion() === datasetVersion) return
       packModeReseedAllAxes(packPoolPosts(), packAxisFallbacks)
@@ -1438,7 +1264,6 @@ export function PromptGallery() {
     enrichedSourcesRef.current.add(key)
     const saved = packCachedRef.current?.posts.length ?? 0
     if (saved >= PACK_SEED_TARGET_POSTS) {
-      // Plenty saved already: just add one batch of new posts.
       const fetchedNow = packSeedSearchRef.current?.allPosts.length ?? 0
       await packSeed.ensureSeeded(
         () => packSeedSearchRef.current ?? search,
@@ -1446,7 +1271,6 @@ export function PromptGallery() {
         makeLiveReseed(fetchedNow)
       )
     } else {
-      // Fill up to the target in UNIQUE posts, saved ones included.
       await packSeed.ensureSeeded(poolSearch(search), PACK_SEED_TARGET_POSTS, makeLiveReseed(packPoolPosts().length))
     }
     if (packSourceKeyRef.current !== key) return
@@ -1457,7 +1281,6 @@ export function PromptGallery() {
   }, [packModeReseedAllAxes, packAxisFallbacks, packSeed, makeLiveReseed, packPoolPosts, poolSearch, updatePackSnapshot, persistPackPool, loadPackDatasetTags])
 
   // Runs a pending seed once a base and fetched results both exist.
-  const packHasBase = packMode.hasBase
   useEffect(() => {
     if (hasSeededRef.current || !packSeedSearchRef.current || !packHasBase) return
     void seedPackPools()
@@ -1469,7 +1292,7 @@ export function PromptGallery() {
     if (!hasSeededRef.current) setSeedRequest((n) => n + 1)
   }, [updatePackSnapshot])
 
-  // Manual "Collect more" — another batch of posts not in the pool yet.
+  // "Collect more": another batch of posts not in the pool yet.
   const handleLoadMorePacks = useCallback(async () => {
     const search = packSeedSearchRef.current
     if (!search) return
@@ -1502,23 +1325,15 @@ export function PromptGallery() {
     updatePackSnapshot()
   }, [packModeReseedAllAxes, packAxisFallbacks, packPoolPosts, updatePackSnapshot])
 
-  // Stable "Re-sample" handler for a single axis category — MUST be memoized:
-  // PackBuilderStickyFooter passes this straight through to each AxisEditor
-  // (a React.memo component), so a fresh inline arrow here on every
-  // PromptGallery render would defeat that memo and re-render/re-animate
-  // every category's chip list whenever any single one was re-sampled.
+  // Must stay stable: it reaches each memoized AxisEditor, and a new function
+  // would re-render every category's chips on any re-sample.
   const packModeReseedAxis = packMode.reseedAxis
   const handleReseedAxis = useCallback((category: TagCategory) => {
     if (!packSeedSearchRef.current) return
     packModeReseedAxis(category, packPoolPosts(), packAxisFallbacks[category])
   }, [packModeReseedAxis, packAxisFallbacks, packPoolPosts])
 
-  // Pack Mode learning instrumentation (docs/pack-mode-learning-plan.md §7.7,
-  // last bullet) — aggregate product events only, so the A/B/T/EPSILON
-  // constants in lib/pack/pack-learning.ts can eventually be calibrated
-  // against real usage instead of guessed. Never carries prompt text or raw
-  // tag values, only category names/counts/provider — same privacy bar as
-  // every other track() call in this file.
+  // Aggregate events only: never prompt text or tag values.
   const packModeRemoveAxisValue = packMode.removeAxisValue
   const handlePackRemoveAxisValue = useCallback((category: TagCategory, value: string) => {
     packModeRemoveAxisValue(category, value)
@@ -1545,17 +1360,15 @@ export function PromptGallery() {
     })
   }, [packUsesScenes, packScenesGenerate, packModeRegenerate, search.booruProvider, packMode.varietyLevel, packMode.promptCount, packMode.lockedCategories, packMode.activeAxisCategories])
 
-  // Natural Language AI Mode State
   const [isAiConvertMode, setIsAiConvertMode] = useState(false)
   const comfyMode = useComfyEnabled()
-  const aiConvertFooterMounted = useMountedOnceActive(isAiConvertMode)
+  const aiConvertFooterMounted = useOpenedOnce(isAiConvertMode)
   const [aiConvertTags, setAiConvertTags] = useState("")
   const [aiConvertImage, setAiConvertImage] = useState<string | undefined>(undefined)
   const [aiConvertMeta, setAiConvertMeta] = useState<ConvertMeta | undefined>(undefined)
 
-  // Handle sending tags to convert and auto-enable mode
+  // Merge, Pack and AI Convert modes are mutually exclusive.
   const handleSendToConvert = useCallback((tagsToSend: string, imageUrl?: string, meta?: ConvertMeta) => {
-    // Disable merge mode if active
     if (mergeModeIsMergeMode) {
       mergeModeDisableMergeMode()
     }
@@ -1568,7 +1381,6 @@ export function PromptGallery() {
     setIsAiConvertMode(true)
   }, [mergeModeIsMergeMode, mergeModeDisableMergeMode, packModeIsPackMode, packMode])
 
-  // Custom wrapper to enable/disable modes mutually exclusively
   const toggleAiConvertMode = useCallback(() => {
     setIsAiConvertMode(prev => {
       const next = !prev
@@ -1582,7 +1394,6 @@ export function PromptGallery() {
     })
   }, [mergeModeIsMergeMode, mergeModeDisableMergeMode, packModeIsPackMode, packMode])
 
-  // Wrapper for toggling merge mode to automatically disable AI mode + Pack mode
   const handleToggleMergeMode = useCallback(() => {
     setIsAiConvertMode(false)
     if (packModeIsPackMode) {
@@ -1591,17 +1402,7 @@ export function PromptGallery() {
     mergeModeToggleMergeMode()
   }, [mergeModeToggleMergeMode, packModeIsPackMode, packMode])
 
-  // Wrapper for toggling pack mode to automatically disable Merge + AI Convert
-  const handleTogglePackMode = useCallback(() => {
-    setIsAiConvertMode(false)
-    if (mergeModeIsMergeMode) {
-      mergeModeDisableMergeMode()
-    }
-    packMode.togglePackMode()
-  }, [mergeModeIsMergeMode, mergeModeDisableMergeMode, packMode])
-
-  // "Make pack" card shortcut (task 8) — activates Pack Mode with this post as
-  // the base directly, skipping the entry modal entirely.
+  // "Make pack" on a card: Pack Mode with this post as the base, no entry modal.
   const handleMakePack = useCallback((post: BooruPost) => {
     setIsAiConvertMode(false)
     if (mergeModeIsMergeMode) mergeModeDisableMergeMode()
@@ -1609,8 +1410,7 @@ export function PromptGallery() {
     handleSetAsPackBase(post)
   }, [mergeModeIsMergeMode, mergeModeDisableMergeMode, packMode, handleSetAsPackBase])
 
-  // The Pack button, and "Open Pack Mode" in the release dialog: always the pack screen (the classic
-  // builder is reached from there). Its pack comes back as it was; with none, the entry dialog.
+  // Always the new builder: its pack comes back as it was; with none, the entry dialog.
   const openPackScreen = useCallback(() => {
     setIsAiConvertMode(false)
     if (mergeModeIsMergeMode) mergeModeDisableMergeMode()
@@ -1623,7 +1423,6 @@ export function PromptGallery() {
       setPackEntryOpen(true)
     }
   }, [mergeModeIsMergeMode, mergeModeDisableMergeMode, packMode, packBrief, restoreSavedPackBrief])
-  // "Open Pack Mode" or "Set up ComfyUI", after the release dialog has closed.
   const handleFeatureIntroTry = useCallback(
     (video: FeatureVideoId) => (video === 'pack' ? openPackScreen() : openComfySetup()),
     [openPackScreen, openComfySetup]
@@ -1638,12 +1437,8 @@ export function PromptGallery() {
   }, [cardScale, isMobile])
 
   const isTagCountValid = !search.tagCountFilter || /^\d+$/.test(search.tagCountFilter)
-  // Disabled for Gelbooru/Rule34: confirmed empirically that they have no tagcount: metatag
-  // (or any equivalent). A client-side post-fetch filter would be possible but was deliberately
-  // not implemented — see the TAGCOUNT_SUPPORTED_PROVIDERS comment in lib/booru/tag-limits.ts.
+  // Gelbooru and Rule34 have no tagcount: metatag.
   const isTagCountSupported = isTagCountSupportedProvider(search.booruProvider)
-
-  // --- Side Effects ---
 
   const refreshOverrides = useCallback(async () => {
     try {
@@ -1654,26 +1449,14 @@ export function PromptGallery() {
     }
   }, [])
 
-  // Load tag overrides on mount - no circular dependency
   useEffect(() => {
     refreshOverrides()
-    // Only run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // NOTE: the slider<->scale sync used to live here as a second effect writing
-  // cardScale from scaleValue. It has been removed: `setScaleValue` now writes
-  // `cardScale` directly (single source of truth in useGalleryViewState), which
-  // eliminates the bidirectional ping-pong that caused the React #185 render
-  // loop. See docs/SENTRY-FULVOUS-ANCHOR-11-render-loop.md.
-
-  // We will render <title> directly in the JSX instead of useEffect
-  
-  // Scroll tracking
   useEffect(() => {
-    // On phones the button sits over the right column's card controls, so it
-    // only shows while scrolling UP (the moment someone wants to go back) and
-    // hides again as soon as they scroll down through the cards.
+    // On phones the back-to-top button covers card controls, so it only shows
+    // while scrolling up.
     let lastY = window.scrollY
     const handleScroll = () => {
       const y = window.scrollY
@@ -1686,8 +1469,7 @@ export function PromptGallery() {
     window.addEventListener('scroll', handleScroll, { passive: true })
 
     const start = Date.now()
-    // visibility / prerendering / was_discarded separate real opens from
-    // background tabs, speculative prerenders and restored (discarded) tabs,
+    // Tells real opens from background tabs, prerenders and restored tabs,
     // which otherwise count as one-event "bounces".
     const doc = document as Document & { prerendering?: boolean; wasDiscarded?: boolean }
     safeTrack('app_open', {
@@ -1711,15 +1493,13 @@ export function PromptGallery() {
     }
   }, [])
 
-  // Intersection Observer for Main Control Panel to show Sticky Mini Panel
+  // The sticky mini panel shows once the control panel has scrolled off the top.
   useEffect(() => {
     const element = controlPanelRef.current
     if (!element) return
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        // Show only if the control panel's top has gone above the viewport top
-        // and it is not intersecting.
         setShowStickyPanel(!entry.isIntersecting && entry.boundingClientRect.top < 0)
       },
       { threshold: 0 }
@@ -1739,7 +1519,6 @@ export function PromptGallery() {
         hasMounted.current = true
         return
       }
-      // Error handling toast
       const is403 = search.error.status === 403 || search.error.statusCode === 403
       const isAibooruError = search.booruProvider === 'aibooru' && is403
 
@@ -1755,25 +1534,20 @@ export function PromptGallery() {
     hasMounted.current = true
   }, [search.error, search.booruProvider, toast])
 
-  // Global weight handlers now live in useGlobalWeights()
-
   const handleImportRawPrompt = useCallback((prompt: string) => {
-    // Set the imported prompt as search tag
     search.setSearchTags(prompt)
     setIsReverseParserModalOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [search])
 
-  // Tag Search Handler (from MasonryItem)
   const handleTagSearch = useCallback((tag: string) => {
-    // Unescape parentheses for search (kashima \(kancolle\) -> kashima (kancolle))
+    // kashima \(kancolle\) -> kashima (kancolle)
     const cleanTag = tag.replace(/\\([()])/g, '$1')
     window.open(`/?tags=${encodeURIComponent(cleanTag)}`, '_blank')
   }, [])
 
-  // --- Helpers ---
-  // Ref-stabilized callbacks: stable references that always call the latest version.
-  // Prevents renderMasonryItem from recreating when toast or other deps change.
+  // Stable callbacks that always call the latest version, so renderMasonryItem
+  // isn't recreated when toast or other deps change.
   const copyToClipboardRef = useRef<(content: string, postId: number, isPrompt?: boolean, thumbnailUrl?: string, format?: PromptFormat) => Promise<boolean>>(async () => false)
   const downloadImageRef = useRef<(post: BooruPost) => Promise<void>>(async () => {})
 
@@ -1788,28 +1562,18 @@ export function PromptGallery() {
     return downloadImageRef.current(post)
   }, [])
 
-  // The bookkeeping of a use (History entry, support-prompt counter), shared by
-  // Copy and Send so both count the same. Does not touch the clipboard.
+  // History entry and support-prompt counter, shared by Copy and Send so both
+  // count the same. Does not touch the clipboard.
   const recordPromptUse = useCallback((postId: number) => {
-    // Merge mode's combined prompt calls copyToClipboard with postId=0 (no
-    // single real post backs it) — skip history in that case since
-    // useHistoryPosts needs a real (provider, postId) pair to hydrate later.
+    // Merge mode's combined prompt has postId 0: no real post to hydrate later.
     if (postId) {
-      // Snapshot the post the user just copied so History can render it later
-      // with ZERO network hydration (immune to transient booru/API failures).
-      // The copied card is always present in one of the currently-visible,
-      // provider-scoped lists — find it there. If somehow absent, we still
-      // store the {postId, provider} pointer and fall back to network fetch.
+      // A snapshot lets History render the post without refetching it.
       const snapshot =
         search.allPosts?.find(p => p.id === postId) ||
         favs.favoritePosts?.find(p => p.id === postId) ||
         historyPosts?.find(p => p.id === postId)
-      // Use the snapshot's OWN provider, not the currently-selected provider
-      // tab. They can differ (favorites/history views, merge mode, etc.), and
-      // getting this wrong permanently mislabels the post — e.g. a Gelbooru
-      // post copied while the AIbooru tab is active would otherwise be stored
-      // as an AIbooru post, so "View original post" later builds an
-      // aibooru.com/<gelbooru-id> link instead of the real gelbooru.com one.
+      // The snapshot's own provider, not the selected one: they can differ, and
+      // a wrong one breaks the post's "View original post" link for good.
       addToHistory({ postId, provider: (snapshot?._provider as BooruProvider) || search.booruProvider, post: snapshot })
     }
     recordPromptCopy()
@@ -1819,7 +1583,6 @@ export function PromptGallery() {
     try {
       await copyText(content)
 
-      // PostHog Tracking
       track('prompt_copied', {
         copy_type: isPrompt ? 'ai_text' : 'tags',
         booru_source: search.booruProvider,
@@ -1868,13 +1631,9 @@ export function PromptGallery() {
       const itemProvider = post._provider || search.booruProvider
       const filename = `${itemProvider}_${post.id}.${extension}`
 
-      // Providers that need a proxy due to CORS/referrer restrictions.
-      // ponytail: Danbooru CDN blocks cross-origin browser requests (Cloudflare WAF
-      // triggers on sec-fetch-site: cross-site without Referer). Gelbooru has explicit
-      // anti-hotlink. Rule34 is auth-walled. E621's static*.e621.net CDN does NOT send
-      // Access-Control-Allow-Origin (verified live: mode:'cors' -> TypeError: Failed to
-      // fetch, mode:'no-cors' -> opaque 200), so it needs the proxy too despite being
-      // viewable directly via <img> (which ignores CORS). Only Aibooru works direct.
+      // Hosts that refuse cross-origin fetches: Danbooru's WAF, Gelbooru's
+      // anti-hotlink, Rule34's auth wall, and e621's CDN sends no CORS header
+      // (fine for <img>, not for fetch). Only Aibooru works direct.
       const needsVercelProxy = urlHasHost(imageUrl, 'donmai.us') ||
         urlHasHost(imageUrl, 'rule34.xxx') ||
         urlHasHost(imageUrl, 'gelbooru.com') ||
@@ -1890,7 +1649,6 @@ export function PromptGallery() {
       } else if (needsVercelProxy) {
         fetchUrl = apiUrl(`/api/download?url=${encodeURIComponent(imageUrl)}`)
       } else {
-        // Direct fetch — Aibooru's CDN is the only one that's actually CORS-permissive.
         fetchUrl = imageUrl
       }
 
@@ -1917,12 +1675,8 @@ export function PromptGallery() {
 
       toast({ title: "Download started", description: `Downloading ${filename}` })
     } catch (error) {
-      // A bare "TypeError: Failed to fetch" means the request never completed
-      // at the network level (CORS rejection, ad blocker, DNS/TLS failure, or
-      // the proxy being unreachable) — the browser gives no status code here.
-      // Distinguish it from HTTP-level failures so users get an actionable
-      // message instead of a generic one, and open the image directly as a
-      // fallback so they can still save it manually (e.g. right-click > Save).
+      // "TypeError: Failed to fetch" never reached the server (CORS, ad blocker,
+      // DNS/TLS): say so, and open the image so it can still be saved by hand.
       const isNetworkFailure = error instanceof TypeError && /failed to fetch/i.test(error.message)
 
       console.error('Download error:', error)
@@ -1942,16 +1696,11 @@ export function PromptGallery() {
     }
   }, [search.booruProvider, toast])
 
-  // Sincronizar refs con los callbacks reales (asignación barata, sin efecto)
   useLayoutEffect(() => {
     copyToClipboardRef.current = copyToClipboard
     recordPromptUseRef.current = recordPromptUse
     downloadImageRef.current = downloadImage
   })
-
-  // --- Preset Handlers now live in usePresetsAndHistory() ---
-
-  // --- Rendering Helpers ---
 
   const placeholders = useMemo(() => search.isShuffle ? ["Search tag (e.g., cat_girl)..."] : [
     "Search tags (e.g., cat girl, blue eyes)...",
@@ -1962,11 +1711,8 @@ export function PromptGallery() {
     "large breasts, swimsuit",
   ], [search.isShuffle])
 
-  // Card-facing copies of the prompt options. Toggling one of these re-derives
-  // the prompt of EVERY mounted card (~12ms each), so the cards read deferred
-  // values: the panel control repaints immediately in the urgent render, and
-  // the card recompute runs afterwards as an interruptible background render
-  // (same approach as deferredBackgroundMode) instead of freezing the toggle.
+  // Toggling an option re-derives every mounted card's prompt, so cards read
+  // deferred values: the control repaints first, the cards in a background render.
   const cardIncludeCharacters = useDeferredValue(includeCharacters)
   const cardOptimizeTags = useDeferredValue(optimizeTags)
   const cardSmartTagExclusion = useDeferredValue(smartTagExclusion)
@@ -1977,7 +1723,6 @@ export function PromptGallery() {
   const cardRemoveLoRaTags = useDeferredValue(search.removeLoRaTags)
   const cardRemoveQualityTags = useDeferredValue(search.removeQualityTags)
   const cardIsGlobalWeightsEnabled = useDeferredValue(isGlobalWeightsEnabled)
-  const cardShowCategoryTagBadges = useDeferredValue(showCategoryTagBadges)
 
   const filteredPosts = useFilteredPosts({
     allPosts: search.allPosts,
@@ -1998,7 +1743,6 @@ export function PromptGallery() {
     },
   })
 
-  // Constant empty array reference for memoization
   const EMPTY_ARRAY = useRef<string[]>([]).current
 
   const initialFetchDoneRef = useRef(false)
@@ -2009,7 +1753,6 @@ export function PromptGallery() {
       return empty
     }
 
-    // ── Step 1: expected keys for this folder ──
     let expectedKeys: string[]
     if (activeFavoriteFolder === 'all') {
       expectedKeys = favs.favoriteItems.map(fi => favKey(fi.provider, fi.id))
@@ -2023,16 +1766,10 @@ export function PromptGallery() {
 
     if (expectedKeys.length === 0) return empty
 
-    // ── Step 2: build loaded key set using favoriteItems as canonical provider source ──
-    // We do NOT use post._provider here because it can be stale (from old SWR cache
-    // or wrongly persisted Supabase cache). favoriteItems is derived directly from
-    // core.favorites (the Set populated from the DB), so provider is always correct.
-    //
-    // Cross-reference: a post is "loaded" if its numeric id appears in favoritePosts
-    // AND favoriteItems contains a matching (provider, id) pair for a key in folderMap.
+    // Providers come from favoriteItems (the DB), not post._provider, which can
+    // be stale from an old cache.
     const loadedPostIdSet = new Set((favs.favoritePosts || []).map(p => p.id))
 
-    // Build a Set of "provider:id" keys we KNOW are loaded, using canonical providers
     const loadedCanonicalKeys = new Set(
       favs.favoriteItems
         .filter(fi => loadedPostIdSet.has(fi.id))
@@ -2043,15 +1780,7 @@ export function PromptGallery() {
 
     if (missingKeys.length === 0) return empty
 
-    // ── Step 3: only flag as "unavailable" when the fetch is genuinely complete ──
-    // Guard against all three false positive scenarios:
-    //   FP-1 (_provider mismatch): eliminated above by using favoriteItems keys
-    //   FP-2 (addProgress counts errors as loaded): isValidating catches in-flight fetchers
-    //   FP-3 (isLoading=false while fallbackData active): isValidating is true during fetch
-    //
-    // A post is only "unavailable" if:
-    //   - The favorites system has finished its initial load
-    //   - The post count reporting says everything was attempted
+    // Only "unavailable" once the initial load finished and every post was attempted.
     const progressComplete =
       favs.favoritesProgress.total > 0 &&
       favs.favoritesProgress.loaded >= favs.favoritesProgress.total
@@ -2130,7 +1859,7 @@ export function PromptGallery() {
       onTogglePart={mergeModeTogglePostPart}
       onMergeSelect={() => { }}
       isPackMode={packModeIsPackMode}
-      // "In pack" for the pack of the builder in use only: the other builder's pack is not this one.
+      // "In pack" only for the pack of the builder in use.
       isPackBase={packBuilderKind === 'classic' ? packMode.baseCard?.id === post.id : packBriefCardId === post.id}
       onSetAsPackBase={handleSetAsPackBase}
       onMakePack={handleMakePack}
@@ -2142,19 +1871,12 @@ export function PromptGallery() {
       onImageError={handleImageError}
       isNaturalLanguageMode={isAiConvertMode}
       onSendToConvert={handleSendToConvert}
-      showCategoryTagBadges={cardShowCategoryTagBadges}
+      showCategoryTagBadges
       comfyMode={comfyMode}
     />
-  }, [comfyMode, effectiveScale, search.booruProvider, search.debouncedSearchTags, cardAutoAppendSearchTags, cardFillMissingTags, favs.favorites, favs.folders, favs.favoriteFolderMap, favs.toggleFavorite, favs.createFolder, stableDownloadImage, stableCopyToClipboard, stableRecordPromptUse, debouncedExcludeInput, debouncedAddInput, debouncedFindInput, debouncedReplaceInput, tagAppendRules, cardIncludeCharacters, cardOptimizeTags, cardSmartTagExclusion, cardPrependAnimaArtist, cardExperimentalPromptRules, cardRemoveLoRaTags, cardRemoveQualityTags, deferredBackgroundMode, debouncedSimpleBackgroundReplacementTags, randomBackgroundPatterns, randomBackgroundIncludeGradients, detailedBackgroundsList, backgroundMatchStrictness, outfitSettings, tagOverrides, copiedId, expandedPostId, handleToggleExpand, mergeModeIsMergeMode, mergeModeSelectedPosts, mergeModeTogglePostPart, globalWeights, cardIsGlobalWeightsEnabled, handleGlobalWeightChange, handleTagSearch, handleImageError, previouslyCopiedPostIds, EMPTY_ARRAY, tagCounts, isAiConvertMode, handleSendToConvert, cardShowCategoryTagBadges, packModeIsPackMode, packMode.baseCard, packBriefCardId, packBuilderKind, handleSetAsPackBase, handleMakePack])
+  }, [comfyMode, effectiveScale, search.booruProvider, search.debouncedSearchTags, cardAutoAppendSearchTags, cardFillMissingTags, favs.favorites, favs.folders, favs.favoriteFolderMap, favs.toggleFavorite, favs.createFolder, stableDownloadImage, stableCopyToClipboard, stableRecordPromptUse, debouncedExcludeInput, debouncedAddInput, debouncedFindInput, debouncedReplaceInput, tagAppendRules, cardIncludeCharacters, cardOptimizeTags, cardSmartTagExclusion, cardPrependAnimaArtist, cardExperimentalPromptRules, cardRemoveLoRaTags, cardRemoveQualityTags, deferredBackgroundMode, debouncedSimpleBackgroundReplacementTags, randomBackgroundPatterns, randomBackgroundIncludeGradients, detailedBackgroundsList, backgroundMatchStrictness, outfitSettings, tagOverrides, copiedId, expandedPostId, handleToggleExpand, mergeModeIsMergeMode, mergeModeSelectedPosts, mergeModeTogglePostPart, globalWeights, cardIsGlobalWeightsEnabled, handleGlobalWeightChange, handleTagSearch, handleImageError, previouslyCopiedPostIds, EMPTY_ARRAY, tagCounts, isAiConvertMode, handleSendToConvert, packModeIsPackMode, packMode.baseCard, packBriefCardId, packBuilderKind, handleSetAsPackBase, handleMakePack])
 
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
-
-  const finalPosts = filteredPosts
-
- // Progressive image loading removed — the CF Worker already has rate limiting
- // and aggressive cache, so throttling on the frontend only caused visible
- // "dripping" (3-6 posts appearing every 2s) and blocked infinite scroll
- // (forceStop={isRevealing} disconnected the IntersectionObserver).
 
   return (
     <TooltipProvider>
@@ -2169,23 +1891,18 @@ export function PromptGallery() {
           onOpenTour={() => setTourRunSignal((n) => n + 1)}
         />
 
-        {/* Tour steps point at the section headers, which are always visible. */}
         <MainTour runSignal={tourRunSignal} />
 
         <FeatureIntro version={pkg.version} onTry={handleFeatureIntroTry} />
 
         <main id="main-content" className={`container mx-auto px-4 py-4 sm:py-8 ${mergeMode.isMergeMode ? 'pb-[340px] sm:pb-[220px]' : isAiConvertMode ? 'pb-[220px] sm:pb-[200px]' : ''}`}>
-          {/* Hero */}
           <div className="w-full max-w-6xl mx-auto mb-4 sm:mb-8 space-y-4 sm:space-y-6">
             <GalleryHero />
 
-            {/* mt-* leaves room above the card for the folder tabs docked on
-                its top edge (and the mascot standing on Update Notes). */}
+            {/* mt-* leaves room for the tabs docked on the card's top edge. */}
             <Card ref={controlPanelRef} className="glass-effect relative z-20 !mt-14">
-              {/* Ends exactly at the card's top edge so the card's border runs
-                  in front of the tabs, making them read as tucked behind it.
-                  bottom-full is measured from inside the card's 1px border,
-                  hence mb-px to clear it. */}
+              {/* Ends at the card's top edge so its border runs in front of the
+                  tabs; mb-px clears the 1px border bottom-full is measured inside. */}
               <div className="absolute bottom-full inset-x-3 sm:inset-x-6 mb-px flex items-end justify-between gap-2">
                 <UpdateNotesTab version={pkg.version} />
                 <PanelLinkTabs />
@@ -2201,7 +1918,6 @@ export function PromptGallery() {
                   }
                 }} className="space-y-5">
 
-                  {/* Search row: provider picker docked to the input, NSFW, Shuffle */}
                   <div className="space-y-2">
                     <SearchBar
                       placeholders={placeholders}
@@ -2231,7 +1947,7 @@ export function PromptGallery() {
                       }
                     />
 
-                    {/* What's actually sent to the booru, right under the input it describes */}
+                    {/* What's actually sent to the booru. */}
                     <QueryStatusPanel
                       variant="inline"
                       blacklistCount={blacklist.length}
@@ -2244,7 +1960,6 @@ export function PromptGallery() {
                     />
                   </div>
 
-                  {/* Mode bar: Browse / Merge / Pack + Favorites, History, Tools */}
                   <GalleryToolbar
                     showFavorites={favs.showFavorites}
                     toggleFavorites={favs.toggleShowFavorites}
@@ -2269,7 +1984,6 @@ export function PromptGallery() {
                     setScaleValue={setScaleValue}
                   />
 
-                  {/* The two option groups: what gets fetched / how the prompt comes out */}
                   {(() => {
                     const tagCount = parseInt(search.tagCountFilter) || 5
                     const scoreLabel = search.scoreTier === "off" ? "Any score" : `${search.scoreTier.charAt(0).toUpperCase()}${search.scoreTier.slice(1)}+ score`
@@ -2280,8 +1994,8 @@ export function PromptGallery() {
                       blacklist.length > 0 ? `${blacklist.length} blacklisted` : null,
                     ].filter(Boolean).join(" · ")
 
-                    // Customize prompt's summary names only what differs from
-                    // the defaults, so a changed prompt never looks untouched.
+                    // Names only what differs from the defaults, so a changed
+                    // prompt never looks untouched.
                     const isAibooruProvider = search.booruProvider === 'aibooru'
                     const addedTagCount = splitCommaSeparatedTags(addInput).length
                     const removedTagCount = splitCommaSeparatedTags(excludeInput).length
@@ -2316,6 +2030,39 @@ export function PromptGallery() {
                       tagRuleCount > 0 ? plural(tagRuleCount, "tag rule") : null,
                     ].filter(Boolean).join(" · ") || "Defaults"
 
+                    const tagsPanelProps = {
+                      addInput,
+                      setAddInput,
+                      isPresetDialogOpen,
+                      setIsPresetDialogOpen,
+                      presetName,
+                      setPresetName,
+                      savePreset,
+                      presets,
+                      loadPreset,
+                      deletePreset,
+                      excludeInput,
+                      setExcludeInput,
+                      findInput,
+                      setFindInput,
+                      replaceInput,
+                      setReplaceInput,
+                      tagAppendRules,
+                      setTagAppendRules,
+                      tagCountFilter: search.tagCountFilter,
+                      setTagCountFilter: search.setTagCountFilter,
+                      setAppliedTagCountFilter: search.setAppliedTagCountFilter,
+                      isTagCountSupported,
+                      isTagCountValid,
+                      scoreTier: search.scoreTier,
+                      setScoreTier: search.setScoreTier,
+                      setAppliedScoreTier: search.setAppliedScoreTier,
+                      characterCountFilter: search.characterCountFilter,
+                      setCharacterCountFilter: search.setCharacterCountFilter,
+                      setAppliedCharacterCountFilter: search.setAppliedCharacterCountFilter,
+                      includeCharacters,
+                    }
+
                     return (
                       <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start" data-tour="controls">
                         <ControlSection
@@ -2340,36 +2087,7 @@ export function PromptGallery() {
                                 onReset={resetBlacklist}
                               />
                             ) : null}
-                            addInput={addInput}
-                            setAddInput={setAddInput}
-                            isPresetDialogOpen={isPresetDialogOpen}
-                            setIsPresetDialogOpen={setIsPresetDialogOpen}
-                            presetName={presetName}
-                            setPresetName={setPresetName}
-                            savePreset={savePreset}
-                            presets={presets}
-                            loadPreset={loadPreset}
-                            deletePreset={deletePreset}
-                            excludeInput={excludeInput}
-                            setExcludeInput={setExcludeInput}
-                            findInput={findInput}
-                            setFindInput={setFindInput}
-                            replaceInput={replaceInput}
-                            setReplaceInput={setReplaceInput}
-                            tagAppendRules={tagAppendRules}
-                            setTagAppendRules={setTagAppendRules}
-                            tagCountFilter={search.tagCountFilter}
-                            setTagCountFilter={search.setTagCountFilter}
-                            setAppliedTagCountFilter={search.setAppliedTagCountFilter}
-                            isTagCountSupported={isTagCountSupported}
-                            isTagCountValid={isTagCountValid}
-                            scoreTier={search.scoreTier}
-                            setScoreTier={search.setScoreTier}
-                            setAppliedScoreTier={search.setAppliedScoreTier}
-                            characterCountFilter={search.characterCountFilter}
-                            setCharacterCountFilter={search.setCharacterCountFilter}
-                            setAppliedCharacterCountFilter={search.setAppliedCharacterCountFilter}
-                            includeCharacters={includeCharacters}
+                            {...tagsPanelProps}
                           />
                         </ControlSection>
 
@@ -2385,8 +2103,7 @@ export function PromptGallery() {
                           accessory={<ComfyStatusChip placement="section" />}
                           data-tour="customize-prompt"
                         >
-                          {/* Two columns on desktop (Tags | Output) so the whole
-                              section fits on screen without an inner scroll. */}
+                          {/* Two columns on desktop so the section fits without an inner scroll. */}
                           <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
                             <div className="flex flex-col gap-3">
                             <span className="text-xs font-semibold text-muted-foreground">Tags</span>
@@ -2396,36 +2113,7 @@ export function PromptGallery() {
                                 section="edits"
                                 smartTagExclusion={smartTagExclusion}
                                 setSmartTagExclusion={setSmartTagExclusion}
-                                addInput={addInput}
-                                setAddInput={setAddInput}
-                                isPresetDialogOpen={isPresetDialogOpen}
-                                setIsPresetDialogOpen={setIsPresetDialogOpen}
-                                presetName={presetName}
-                                setPresetName={setPresetName}
-                                savePreset={savePreset}
-                                presets={presets}
-                                loadPreset={loadPreset}
-                                deletePreset={deletePreset}
-                                excludeInput={excludeInput}
-                                setExcludeInput={setExcludeInput}
-                                findInput={findInput}
-                                setFindInput={setFindInput}
-                                replaceInput={replaceInput}
-                                setReplaceInput={setReplaceInput}
-                                tagAppendRules={tagAppendRules}
-                                setTagAppendRules={setTagAppendRules}
-                                tagCountFilter={search.tagCountFilter}
-                                setTagCountFilter={search.setTagCountFilter}
-                                setAppliedTagCountFilter={search.setAppliedTagCountFilter}
-                                isTagCountSupported={isTagCountSupported}
-                                isTagCountValid={isTagCountValid}
-                                scoreTier={search.scoreTier}
-                                setScoreTier={search.setScoreTier}
-                                setAppliedScoreTier={search.setAppliedScoreTier}
-                                characterCountFilter={search.characterCountFilter}
-                                setCharacterCountFilter={search.setCharacterCountFilter}
-                                setAppliedCharacterCountFilter={search.setAppliedCharacterCountFilter}
-                                includeCharacters={includeCharacters}
+                                {...tagsPanelProps}
                               />
                             </div>
                             </div>
@@ -2487,7 +2175,6 @@ export function PromptGallery() {
             </Card>
           </div>
 
-          {/* Gallery Grid */}
           <FavoritesFolderTabs
             showFavorites={favs.showFavorites}
             favoriteFolderMap={favs.favoriteFolderMap}
@@ -2503,8 +2190,7 @@ export function PromptGallery() {
             show={favs.showFavorites && activeFavoriteFolder === 'artists'}
             artists={savedArtists.savedArtists}
             onSearch={(tag, provider) => {
-              // Switch to the provider the artist was originally saved from
-              // so results come from the correct source.
+              // Search on the provider the artist was saved from.
               if (provider) {
                 const normalized = canonicalProvider(provider) as BooruProvider
                 if (normalized !== search.booruProvider) {
@@ -2513,7 +2199,6 @@ export function PromptGallery() {
                 }
               }
               search.setSearchTags(tag)
-              // Exit favorites view so the user sees the fresh search results
               if (favs.showFavorites) favs.toggleShowFavorites()
               setActiveFavoriteFolder('all')
             }}
@@ -2527,27 +2212,18 @@ export function PromptGallery() {
           )}
 
           {showHistory && historyTotal > 0 && (isHistoryLoading || isHistoryValidating) && (historyPosts?.length ?? 0) < historyTotal && (
-            <div className="w-full max-w-xs mx-auto py-3">
-              <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
-                <div
-                  className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
-                  style={{ width: `${historyTotal > 0 ? Math.round(((historyPosts?.length ?? 0) / historyTotal) * 100) : 0}%` }}
-                />
-              </div>
-              <p className="mt-2 text-sm text-muted-foreground text-center">
-                Loading history…{" "}
-                <span className="font-medium text-foreground">{historyPosts?.length ?? 0}</span>
-                {" / "}{historyTotal}
-              </p>
-            </div>
+            <LoadingProgress
+              label="Loading history…"
+              loaded={historyPosts?.length ?? 0}
+              total={historyTotal}
+              percent={Math.round(((historyPosts?.length ?? 0) / historyTotal) * 100)}
+            />
           )}
 
           {showHistory && historyTotal > 0 && !isHistoryLoading && !isHistoryValidating && (historyPosts?.length ?? 0) < historyTotal && (() => {
             const missing = historyTotal - (historyPosts?.length ?? 0)
-            // If the fetch errored, or NOTHING hydrated at all, the cause is almost
-            // always transient (rate limit / 5xx / network) rather than the posts
-            // being genuinely gone — so lead with a retry-first message. A partial
-            // load (some succeeded) is more consistent with deleted/removed posts.
+            // An error or nothing hydrated is almost always transient; a partial
+            // load points to deleted posts.
             const likelyTransient = !!historyError || (historyPosts?.length ?? 0) === 0
             return (
               <div className="text-center text-muted-foreground py-8 px-4 space-y-3">
@@ -2580,32 +2256,24 @@ export function PromptGallery() {
           })()}
 
           {folderMismatch.loading > 0 && filteredPosts.length > 0 && (() => {
-            // Loading feedback while remaining favorites stream in (batched,
-            // rate-limited Danbooru fetches can take 10-20s). Without a live
-            // progress bar this looked frozen. Prefer the fetcher's real
-            // loaded/total counter; fall back to the folder-mismatch count.
+            // Rate-limited favorites can take 10-20s to stream in. Prefer the
+            // fetcher's own counter; fall back to the folder-mismatch count.
             const prog = favs.favoritesProgress
             const total = prog.total > 0 ? prog.total : folderMismatch.loading
             const loaded = prog.total > 0 ? Math.min(prog.loaded, total) : 0
             const pct = total > 0 ? Math.round((loaded / total) * 100) : 0
             return (
-              <div className="w-full max-w-xs mx-auto py-3">
-                <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <p className="mt-2 text-sm text-muted-foreground text-center">
-                  Loading favorites…{" "}
-                  <span className="font-medium text-foreground">{loaded}</span>
-                  {" / "}{total}
-                  <span className="text-xs ml-1">({pct}%)</span>
-                </p>
+              <LoadingProgress
+                label="Loading favorites…"
+                loaded={loaded}
+                total={total}
+                percent={pct}
+                suffix={<span className="text-xs ml-1">({pct}%)</span>}
+              >
                 <p className="mt-0.5 text-[11px] text-faint-foreground text-center">
                   Fetching from the booru — this can take a moment due to rate limits.
                 </p>
-              </div>
+              </LoadingProgress>
             )
           })()}
 
@@ -2627,8 +2295,6 @@ export function PromptGallery() {
             />
           )}
 
-          {/* Load More / States */}
-          {/* Load More / States */}
           <ResultsStates
             filteredPostsLength={filteredPosts.length}
             showFavorites={favs.showFavorites}
@@ -2652,10 +2318,8 @@ export function PromptGallery() {
               setImageRateLimited(false)
               imageErrorTimesRef.current = []
             }}
-            // One-click "Show all content" is only offered once the user has
-            // already confirmed NSFW via the SearchBar age dialog — otherwise
-            // the card falls back to "try changing the rating filter", so the
-            // consent gate is never bypassed.
+            // "Show all content" only after the age dialog was confirmed, so
+            // the consent gate is never bypassed.
             isSafeFilterActive={search.ratingFilter === SAFE_RATING && userPreferences.getNsfwAcknowledged()}
             onToggleRatingFilter={() => {
               track('nsfw_preference_changed', { rating_filter: ALL_RATING, source: 'no_results' })
@@ -2666,7 +2330,6 @@ export function PromptGallery() {
             onRetrySearch={search.refresh}
           />
 
-          {/* Footer Links for E-E-A-T and Legal */}
           <GalleryFooter />
         </main>
 
@@ -2711,8 +2374,7 @@ export function PromptGallery() {
       />
       <div className="contents" inert={galleryPaused} data-gallery-paused={galleryPaused ? "" : undefined}>
       <StickyMiniControlPanel
-        // Hidden while a control section is open, so it never sits on top of
-        // the dropdown the user is working in.
+        // Hidden while a control section's dropdown is open.
         isVisible={showStickyPanel && !promptOptionsOpen && !filtersOpen}
         addInput={addInput}
         setAddInput={setAddInput}
@@ -2743,7 +2405,7 @@ export function PromptGallery() {
         onRemoveTag={mergeMode.excludeTag}
         mergeModeType={mergeMode.mergeModeType}
         onToggleMergeModeType={mergeMode.toggleVariationsMode}
-        onRandomize={() => mergeMode.setRandomSelection(finalPosts)}
+        onRandomize={() => mergeMode.setRandomSelection(filteredPosts)}
         randomSettings={mergeMode.randomSettings}
         setRandomSettings={mergeMode.setRandomSettings}
         minSharedPosts={mergeMode.minSharedPosts}
@@ -2793,21 +2455,14 @@ export function PromptGallery() {
         ratingBreakdown={packSeedSnapshot?.ratings}
       />}
       {packModeIsPackMode && packBuilderKind === 'classic' && packBuilderHidden && packMode.hasBase && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-0 right-0 mx-auto z-50 w-[95%] max-w-lg rounded-2xl border shadow-2xl bg-background/95 backdrop-blur-xl p-4 flex items-center gap-3"
-        >
-          <Package className="w-5 h-5 text-mode-pack-text flex-shrink-0" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground min-w-0 flex-1">
-            {keptPackMessage(packUsesScenes ? packScenes.prompts.length : packMode.generatedPrompts.length)}
-          </p>
+        <PackStatusBar message={keptPackMessage(packUsesScenes ? packScenes.prompts.length : packMode.generatedPrompts.length)}>
           <Button variant="ghost" size="sm" onClick={handleDiscardKeptPack} className="h-9 pointer-coarse:h-11 flex-shrink-0 text-muted-foreground hover:text-foreground">
             Discard
           </Button>
           <Button size="sm" onClick={handleShowPackBuilder} className="h-9 pointer-coarse:h-11 flex-shrink-0 bg-mode-pack hover:bg-mode-pack/90 text-mode-pack-foreground">
             Open pack
           </Button>
-        </div>
+        </PackStatusBar>
       )}
       {packBrief && (
         <PackBriefBuilder
@@ -2838,16 +2493,11 @@ export function PromptGallery() {
       </PackReplaceDialog>
       {/* The new builder's own hint while a card is picked for it. */}
       {packModeIsPackMode && packBuilderKind === 'brief' && packPickingCard && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-0 right-0 mx-auto z-50 w-[95%] max-w-lg rounded-2xl border shadow-2xl bg-background/95 backdrop-blur-xl p-4 flex items-center gap-3"
-        >
-          <Package className="w-5 h-5 text-mode-pack-text flex-shrink-0" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground min-w-0 flex-1">{BUILDER_SWITCH_TEXT.pickCard}</p>
+        <PackStatusBar message={BUILDER_SWITCH_TEXT.pickCard}>
           <Button variant="ghost" size="sm" onClick={handleCancelPickCard} className="h-9 pointer-coarse:h-11 flex-shrink-0 text-muted-foreground hover:text-foreground">
             {packBrief ? BUILDER_SWITCH_TEXT.backToPack : 'Cancel'}
           </Button>
-        </div>
+        </PackStatusBar>
       )}
       {packBuilderMounted && packBuilderKind === 'classic' && <PackBuilderStickyFooter
         onOpenNewBuilder={handleOpenNewBuilder}
@@ -2961,15 +2611,3 @@ export function PromptGallery() {
     </TooltipProvider>
   )
 }
-
-
-
-
-
-
-
-
-
-
-
-

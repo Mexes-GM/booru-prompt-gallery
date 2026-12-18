@@ -1,25 +1,9 @@
 // sidepanel/07-targeting.js — Target system: pick the prompt/generate/queue/size fields on the page.
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TARGET SYSTEM (refactored) — select the prompt input on the generation page
-// ─────────────────────────────────────────────────────────────────────────────
-// Flow:
-//   1. User clicks Target → startTargeting()
-//   2. We locate the generation tab and inject an instrumented "arming" script
-//      into all frames. The script discovers candidate inputs, attaches hover +
-//      click listeners, and reports diagnostics back via chrome.runtime.sendMessage.
-//   3. When the user clicks an input, the injected script marks it with
-//      `.booru-target-textarea` (kept for backwards-compatible live highlighting)
-//      AND builds a persistent locator via buildElementLocator(), reporting both
-//      back via phase:"selected".
-//   4. We relay every phase to the iframe via TARGET_STATUS so the React UI can
-//      show real feedback (arming / waiting / selected / none / error). The
-//      resolved locator is persisted into the active SiteProfile (see the
-//      SiteProfiles store) so it survives reloads/navigation.
-// ─────────────────────────────────────────────────────────────────────────────
+//
+// startTargeting() injects armTargetingInPage into every frame of the
+// generation tab. The user's click there builds a locator and reports it as
+// TARGET_RESULT phase:"selected"; every phase is relayed to the app as
+// TARGET_STATUS, and the locator is saved into the origin's SiteProfile.
 
 const TARGET_TIMEOUT_MS = 30000; // Auto-cancel selection mode after 30s of no click
 let targetingActive = false;
@@ -29,8 +13,6 @@ let targetingTimeoutId = null;
 /** Relay targeting status to the React iframe + log it. */
 function sendTargetStatus(state, detail) {
   try {
-    // "*" — React verifies event.source === window.parent (origins differ:
-    // iframe is localhost/vercel, this sidepanel is chrome-extension://).
     appFrame.contentWindow.postMessage({ type: "TARGET_STATUS", state, detail: detail || null }, "*");
   } catch (_) { /* iframe not ready */ }
   dlog(`[Target] ▶ state="${state}"`, detail || "");
@@ -38,34 +20,21 @@ function sendTargetStatus(state, detail) {
 
 /** Resolve the generation tab + platform name from the current window's tabs. */
 function resolveTargetTab(allTabs) {
-  const PLATFORM_DOMAINS = ["seaart.ai", "tensor.art", "tensorhub.net", "yodayo.com"];
-  const isLocalUi = (u) => u && (u.includes("127.0.0.1") || u.includes("localhost") || u.includes("gradio.live"));
-
-  // The user's active tab (where the Target click just happened) is always
-  // tried first, regardless of the allowlist; otherwise a SeaArt/TensorArt
-  // tab left open in the background would win and Target would arm on the
-  // wrong page.
-  // The allowlist fallbacks below only matter when the active tab itself
-  // isn't a valid target (chrome://, devtools://, extension pages, etc).
+  // The active tab (where the user just clicked Target) wins over any platform
+  // tab left open in the background; the fallbacks only apply when it isn't
+  // injectable.
   const activeTab = allTabs.find(t => t.active);
-  // Permission catch-22: chrome.tabs.query reports url:"" for
-  // ANY tab the extension doesn't yet have host permission for — it does NOT
-  // distinguish "no tab" from "a real tab we just can't see the URL of yet".
-  // Without this, an active tab on an unconfigured site (no host_permission
-  // and activeTab doesn't apply — it only auto-grants via chrome.action
-  // clicks, not side-panel button clicks) would look identical to "no active
-  // tab at all" and fall through to the background-tab allowlist fallback
-  // below. "Active tab exists but its url is hidden" is its own case: startTargeting
-  // detects this and requests <all_urls> BEFORE calling resolveTargetTab
-  // again, breaking the catch-22 (can't request a specific origin without
-  // knowing the URL; can't see the URL without a permission covering it).
+  // chrome.tabs.query reports url:"" for tabs we have no host permission for
+  // (activeTab doesn't help: side panel clicks don't grant it). Report that as
+  // urlHidden so startTargeting can request <all_urls> and retry, instead of
+  // falling back to some background tab.
   const activeTabUrlHidden = !!(activeTab && !activeTab.url && typeof activeTab.id === "number");
   const isValidActiveTab = isInjectableTabUrl(activeTab && activeTab.url);
   dlog(`[Target][resolveTargetTab] all tabs in currentWindow:`, allTabs.map(t => ({ id: t.id, active: t.active, url: (t.url || "").slice(0, 80) })));
 
   let tab =
     (isValidActiveTab ? activeTab : null) ||
-    (activeTabUrlHidden ? null : allTabs.find(t => t.active && t.url && (urlHasAnyHost(t.url, PLATFORM_DOMAINS) || isLocalUi(t.url)))) ||
+    (activeTabUrlHidden ? null : allTabs.find(t => t.active && t.url && (urlHasAnyHost(t.url, PLATFORM_DOMAINS) || isLocalUiUrl(t.url)))) ||
     (activeTabUrlHidden ? null : allTabs.find(t => t.url && urlHasAnyHost(t.url, PLATFORM_DOMAINS))) ||
     (activeTabUrlHidden ? null : allTabs.find(t => t.active && isInjectableTabUrl(t.url)));
 
@@ -83,16 +52,7 @@ function resolveTargetTab(allTabs) {
 
   if (!tab) return { tab: null, platform: "Unknown" };
 
-  const url = tab.url || "";
-  let platform = "Unknown";
-  if (urlHasHost(url, "seaart.ai")) platform = "SeaArt";
-  else if (urlHasHost(url, "tensor.art")) platform = "TensorArt";
-  else if (urlHasHost(url, "tensorhub.net")) platform = "TensorHub";
-  else if (urlHasHost(url, "yodayo.com")) platform = "Yodayo";
-  else if (isLocalUi(url)) platform = "Local";
-  else { try { platform = new URL(url).hostname.replace("www.", ""); } catch (e) {} }
-
-  return { tab, platform };
+  return { tab, platform: platformFromUrl(tab.url) };
 }
 
 /** Stop selection mode: clear timeout + tell the page to remove listeners. */
@@ -110,19 +70,11 @@ function stopTargeting(reason) {
 }
 
 /**
- * The function injected into every frame to arm selection mode.
- *
- * @param {"prompt"|"generate"|"queue"|"width"|"height"} targetKind Which kind of element the user is
- *   selecting. Changes what's selectable/highlighted:
- *     - "prompt"        → textarea / input / contenteditable (unchanged legacy behavior)
- *     - "generate"      → clickables: button, [role=button], a, input[type=submit|button]
- *     - "queue"         → any element (the user is pointing at a queue/status container)
- *     - "width"/"height" → numeric inputs (the generation site's resolution fields)
- *
- * While armed, ArrowUp/ArrowDown adjust the highlighted candidate to
- * its parent/first-matching-child — useful when the ideal click target is a
- * wrapper div (queue container) or when the nearest match is a leaf span
- * inside the real button.
+ * Injected into every frame to arm selection mode. `targetKind` decides what
+ * is selectable: "prompt" (text fields), "generate" (clickables), "queue"
+ * (any element) or "width"/"height" (numeric inputs). While armed,
+ * ArrowUp/ArrowDown move the candidate to its parent and back, for when the
+ * right target is a wrapper or the hit is a span inside the real button.
  */
 function armTargetingInPage(targetKind, devMode) {
   const LOG = (...a) => { if (devMode) console.log("%c[BooruTarget]", "color:#3b82f6;font-weight:bold", ...a); };
@@ -131,19 +83,9 @@ function armTargetingInPage(targetKind, devMode) {
   // Tear down any prior session in this frame
   if (window.__booruTargetCleanup) { try { window.__booruTargetCleanup(); } catch (e) {} }
 
-  // ── BUG FIX: clear any STALE legacy marker from a PREVIOUS targeting session
-  // (e.g. the prompt field marked in wizard step 1) before arming a new one.
-  // Without this, the polling fallback in startTargeting() (which watches for
-  // `.booru-target-textarea` as a redundant detection path) can find the OLD
-  // element within milliseconds of arming step 2/3, report it as "selected"
-  // with no user interaction at all, and — because that path's payload lacks
-  // a `frameUrl`/locator match for the new step — get misattributed to the
-  // step currently active in the wizard. This is what looked like "the
-  // generate button selects itself with no feedback" when moving from the
-  // prompt step to the generate step.
+  // Clear the marker left by a previous targeting session (an earlier wizard step).
   document.querySelectorAll(".booru-target-textarea").forEach(el => el.classList.remove("booru-target-textarea"));
 
-  // Inject highlight styles once
   const styleId = "booru-target-style";
   if (!document.getElementById(styleId)) {
     const style = document.createElement("style");
@@ -177,24 +119,18 @@ function armTargetingInPage(targetKind, devMode) {
     prompt: "textarea, [contenteditable='true'], [contenteditable='']",
     generate: "button, [role='button'], a, input[type='submit'], input[type='button'], .work-flow-bottom-btn, .work-flow-bottom-btn-main-text, div[class*='btn'], div[class*='button']",
     queue: "*",
-    // width/height: the "Match image resolution" feature targets a numeric
-    // input (most sites use <input type="number"> or a plain <input> next to
-    // a "Width"/"Height" label; some use a slider+input pair, in which case
-    // the parent/child adjust keys — ArrowUp/ArrowDown — let the user pick the
-    // actual input instead of the slider thumb).
+    // For slider+input pairs, ArrowUp/ArrowDown let the user reach the input.
     width: "input, [contenteditable='true'], [contenteditable=''], [role='spinbutton']",
     height: "input, [contenteditable='true'], [contenteditable=''], [role='spinbutton']",
   };
   const SELECTOR = SELECTOR_BY_KIND[kind] || SELECTOR_BY_KIND.prompt;
 
-  // Resolve the targetable input from a click/hover event using the full
-  // composed path (pierces shadow DOM) with an elementFromPoint fallback.
+  // composedPath() pierces shadow DOM; then hit-test at the pointer.
   const resolveFromEvent = (e) => {
     const path = (e.composedPath && e.composedPath()) || [];
     for (const node of path) {
       if (node && node.nodeType === 1 && node.matches && node.matches(SELECTOR)) return node;
     }
-    // Fallback: hit-test at the pointer coordinates
     let el = document.elementFromPoint(e.clientX, e.clientY);
     if (el) {
       if (kind === "queue") return el; // any element qualifies — the raw hit is fine
@@ -209,16 +145,9 @@ function armTargetingInPage(targetKind, devMode) {
         if (widget) { const ta = widget.querySelector("textarea, [contenteditable]"); if (ta) return ta; }
       }
     }
-    // Deeper fallback: elementFromPoint only returns the TOPMOST element in
-    // the stacking order. Some UIs (e.g. ComfyUI-based editors on Civitai/
-    // SeaArt) render floating overlays — selection toolbars, node-action
-    // panels — with pointer-events:auto and a higher z-index than the actual
-    // prompt textarea underneath (a `.dom-widget` positioned inside the zoom/
-    // pan canvas). If the click's own composedPath() and the single topmost
-    // hit both come back empty-handed, walk the FULL element stack at these
-    // coordinates (elementsFromPoint, plural) and pick the first one that's
-    // either the target kind directly or a `.dom-widget` textarea/
-    // contenteditable — i.e. "look through" the overlay to what's behind it.
+    // ComfyUI editors float overlays (toolbars, node panels) above the
+    // `.dom-widget` textarea, so walk the whole element stack at the pointer
+    // to look through them.
     if (kind === "prompt" && document.elementsFromPoint) {
       const stack = document.elementsFromPoint(e.clientX, e.clientY);
       for (const cand of stack) {
@@ -235,11 +164,7 @@ function armTargetingInPage(targetKind, devMode) {
   };
 
   let lastHighlighted = null;
-  // the currently "armed" candidate before the user commits with a
-  // click. ArrowUp/ArrowDown walk this up to its parent / back down to the
-  // last-visited child, letting the user correct an imprecise auto-detection
-  // (e.g. selected a <span> inside the real <button>, or need the wrapper
-  // <div> instead of a leaf for a queue container).
+  // The candidate a click will commit; ArrowUp/ArrowDown move it.
   let adjustable = null;
   const childHistory = []; // stack of previously-visited descendants, for ArrowDown to retrace
 
@@ -263,7 +188,6 @@ function armTargetingInPage(targetKind, devMode) {
     }
   };
 
-  /** Move the adjustable candidate to its parent element. */
   const adjustToParent = () => {
     if (!adjustable || !adjustable.parentElement) return;
     childHistory.push(adjustable);
@@ -275,7 +199,6 @@ function armTargetingInPage(targetKind, devMode) {
     LOG("adjust ↑ parent:", adjustable.tagName, adjustable.className);
   };
 
-  /** Move the adjustable candidate back down to the last child visited. */
   const adjustToChild = () => {
     if (childHistory.length === 0) return;
     clearAdjustHint();
@@ -291,15 +214,12 @@ function armTargetingInPage(targetKind, devMode) {
   };
 
   const onClickCapture = (e) => {
-    // If the user has adjusted the candidate via keyboard, commit that
-    // element regardless of whether it matches SELECTOR (parent divs for
-    // queue containers legitimately won't).
+    // A keyboard-adjusted candidate is committed even if it doesn't match SELECTOR.
     const input = adjustable || resolveFromEvent(e);
     if (!input) { LOG("click ignored — no resolvable target at", e.clientX, e.clientY); return; } // clicked elsewhere — stay armed, let the page handle it
 
     LOG("click captured — committing target:", input.tagName, input.className, "(via", adjustable ? "keyboard-adjusted candidate" : "resolveFromEvent", ")");
 
-    // Intercept this click so the page doesn't act on it
     e.preventDefault();
     e.stopPropagation();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -310,10 +230,9 @@ function armTargetingInPage(targetKind, devMode) {
     clearAdjustHint();
     cleanup();
 
-    // ── Build a persistent locator ─────────────────────────────────
-    // Self-contained copy of the locator-builder logic: chrome.scripting's
-    // func-injection only serializes THIS function's source, so it cannot
-    // close over buildElementLocator() defined in sidepanel/06-locator.js.
+    // Persistent locator: candidate selectors, most robust first, plus
+    // metadata for fuzzy re-resolution. Inline because chrome.scripting only
+    // serializes this function's own source.
     const locator = (() => {
       const escSel = (s) => { try { return CSS.escape(String(s)); } catch (_) { return String(s).replace(/[^a-zA-Z0-9_-]/g, "\\$&"); } };
       const candidates = [];
@@ -324,10 +243,8 @@ function armTargetingInPage(targetKind, devMode) {
         if (v) candidates.push({ type: "stable-attribute", selector: `${el.tagName.toLowerCase()}[${attr}="${escSel(v)}"]` });
       }
       const ariaLabelAttr = el.getAttribute && el.getAttribute("aria-label");
-      // Only use aria-label/placeholder as stable candidates when they are
-      // unique in the document — a shared value like placeholder="text"
-      // (ComfyUI's default for all text nodes) would make querySelector pick
-      // the first match rather than the element the user actually selected.
+      // aria-label/placeholder only count when unique: ComfyUI gives every
+      // text node placeholder="text".
       if (ariaLabelAttr) {
         const ariaMatches = document.querySelectorAll(`${el.tagName.toLowerCase()}[aria-label="${CSS.escape(ariaLabelAttr)}"]`);
         if (ariaMatches.length === 1) candidates.push({ type: "stable-attribute", selector: `${el.tagName.toLowerCase()}[aria-label="${escSel(ariaLabelAttr)}"]` });
@@ -375,21 +292,15 @@ function armTargetingInPage(targetKind, devMode) {
       const structural = buildStructuralSelector(el, document.body);
       if (structural) candidates.push({ type: "structural-path", selector: structural });
 
-      // ── Coordinates candidate (SeaArt) ───────────────────────────
-      // SeaArt ComfyUI textareas have no id/name/aria-label/placeholder, so the
-      // only locator generated above is structural-path (DOM position), which
-      // breaks when the user loads a different workflow or moves nodes (the
-      // nth-of-type index shifts). Store the element's viewport rect + className
-      // as a last-resort tiebreaker: at injection time we find the textarea
-      // closest to these coordinates (within `tolerance` px). Placed AFTER
-      // structural-path so a still-valid structural locator wins first.
+      // Coordinates (last resort): SeaArt's ComfyUI textareas have no stable
+      // attributes, and the structural path shifts when the workflow or node
+      // order changes. At injection time the closest element within
+      // `tolerance` px wins.
       const hasStableCandidate = candidates.some(c => c.type === "stable-attribute");
       try {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
-          // Also capture the parent .dom-widget's rect when present (ComfyUI
-          // nodes). The widget rect is more stable than the textarea rect itself
-          // because it's the node container that gets repositioned as a unit.
+          // The ComfyUI node's .dom-widget moves as a unit, so its rect is steadier.
           const widget = el.closest && el.closest(".dom-widget");
           const wr = widget ? widget.getBoundingClientRect() : null;
           candidates.push({
@@ -397,8 +308,7 @@ function armTargetingInPage(targetKind, devMode) {
             rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
             widgetRect: wr ? { x: Math.round(wr.x), y: Math.round(wr.y), width: Math.round(wr.width), height: Math.round(wr.height) } : null,
             className: typeof el.className === "string" ? el.className.slice(0, 200) : "",
-            // Wider tolerance when no stable attr exists — the canvas may have
-            // scrolled slightly between sessions.
+            // Wider when nothing else is stable: the canvas may have scrolled.
             tolerance: hasStableCandidate ? 60 : 120,
           });
         }
@@ -451,15 +361,14 @@ function armTargetingInPage(targetKind, devMode) {
     window.__booruTargetCleanup = null;
   }
 
-  // Capture-phase listeners on the document — robust against overlays,
-  // shadow DOM, scaled wrappers, and framework event handling.
+  // Capture phase: robust against overlays, shadow DOM and framework handlers.
   document.addEventListener("click", onClickCapture, true);
   document.addEventListener("mousemove", onMove, true);
   document.addEventListener("keydown", onKeyDown, true);
   document.documentElement.classList.add("booru-targeting-cursor");
   window.__booruTargetCleanup = cleanup;
 
-  // Helper to find elements recursively, including traversing open shadow roots
+  // querySelectorAll that also descends into open shadow roots.
   const querySelectorAllDeep = (selector, root = document) => {
     const list = [];
     const seen = new Set();
@@ -483,9 +392,7 @@ function armTargetingInPage(targetKind, devMode) {
     return list;
   };
 
-  // Diagnostics: how many inputs exist in this frame (visible-ish). For
-  // targetKind:"queue" the selector is "*" (any element is selectable), so we
-  // report container-ish candidates instead of literally every DOM node.
+  // Diagnostics. For "queue" the selector is "*", so count container-ish elements.
   const diagSelector = kind === "queue" ? "div, section, ul, ol, aside, [class*='list'], [class*='queue'], [class*='history']" : SELECTOR;
   const allInputs = querySelectorAllDeep(diagSelector).filter(el => {
     const cs = window.getComputedStyle(el);
@@ -508,27 +415,12 @@ function armTargetingInPage(targetKind, devMode) {
 }
 
 /**
- * Ensure we hold host permission for `url`'s origin, requesting it
- * on-demand via chrome.permissions.request if we don't. This is what lets the
- * extension work on sites outside the manifest's fixed host_permissions
- * allowlist: manifest.json declares `optional_host_permissions: ["<all_urls>"]`,
- * and we only ever request the ONE origin actually needed, when the user
- * explicitly starts targeting on it.
+ * Ensures host permission for `url`'s origin, requesting just that origin
+ * (from optional_host_permissions) when missing. Resolves false when denied.
  *
- * KNOWN LIMITATION: chrome.permissions.request() must run during a user
- * gesture. We call it from inside the QUEUE_ACTION "target" message handler,
- * which itself fires from a postMessage sent by the React iframe's button
- * click — Chrome has historically propagated user activation through a single
- * postMessage hop, but this is not guaranteed on every version. If the
- * permission prompt is silently refused for this reason, `chrome.runtime.
- * lastError` surfaces it and we resolve false with a clear error the user can
- * retry (the retry re-establishes gesture context via the fresh click).
- *
- * Resolves true if permission is/becomes available, false if the user denies
- * it, the origin can't be parsed, or the request was rejected for lacking a
- * user gesture. Origins already covered by the manifest's fixed
- * host_permissions resolve true instantly (chrome.permissions.contains
- * already accounts for those).
+ * permissions.request() needs a user gesture; it relies on the Target click's
+ * activation surviving the iframe's postMessage hop, which isn't guaranteed on
+ * every Chrome version. A refusal shows an error and the user clicks again.
  */
 function ensureHostPermission(url) {
   return new Promise((resolve) => {
@@ -554,17 +446,9 @@ function ensureHostPermission(url) {
 }
 
 /**
- * Breaks the permission catch-22 for sites Chrome hides the
- * URL of: chrome.tabs.query reports url:"" for any tab we lack a host
- * permission for, and there is no way to request a permission for an origin
- * we can't read — activeTab doesn't help either, since it only auto-grants
- * on chrome.action (toolbar icon) invocations, never on side-panel button
- * clicks. The only way out is to request the broad `<all_urls>` optional
- * permission (already declared in manifest.json) BEFORE we know the origin.
- * Once granted, every future chrome.tabs.query call reveals real URLs for
- * every site, permanently — this is a one-time prompt per install, not
- * per-site, unlike ensureHostPermission's origin-scoped requests.
- * Resolves true if permission is/becomes available, false if denied/failed.
+ * Requests `<all_urls>` for a tab whose URL is hidden: a permission can't be
+ * requested for an origin we can't read. One prompt per install; afterwards
+ * chrome.tabs.query reveals every URL. Resolves false when denied.
  */
 function ensureAllUrlsPermission() {
   return new Promise((resolve) => {
@@ -586,10 +470,7 @@ function ensureAllUrlsPermission() {
   });
 }
 
-/** Entry point: begin selection mode.
- *  @param {"prompt"|"generate"|"queue"} targetKind defaults to "prompt"
- *   for backwards compatibility with existing callers (e.g. the legacy
- *   QUEUE_ACTION "target" from the React iframe, which only ever targets prompts). */
+/** Entry point: begin selection mode. `targetKind` defaults to "prompt". */
 function startTargeting(targetKind) {
   const kind = targetKind || "prompt";
   dlog(`[Target][startTargeting] ▶ targetKind="${kind}"`);
@@ -597,14 +478,7 @@ function startTargeting(targetKind) {
     let { tab, platform, urlHidden, hiddenTabId } = resolveTargetTab(allTabs);
     dlog(`[Target][startTargeting]   resolveTargetTab → tabId=${tab?.id ?? "none"} platform="${platform}" url="${tab?.url || "n/a"}" urlHidden=${!!urlHidden}`);
 
-    // ── Permission catch-22 ──────────────────────────────────
-    // The active tab exists but chrome.tabs.query hid its url (no host
-    // permission covers it yet). We can't request a permission scoped to an
-    // origin we can't read, so ask for the broad <all_urls> optional
-    // permission instead — a one-time prompt that, once granted, makes every
-    // future query reveal real URLs everywhere. Then re-query and re-resolve
-    // so the rest of this function proceeds exactly as if the URL had been
-    // visible from the start.
+    // Hidden URL: get <all_urls>, then re-query so the tab resolves normally.
     if (urlHidden && hiddenTabId != null) {
       sendTargetStatus("arming", { platform: "Unknown", targetKind: kind, requestingPermission: true, reason: "url_hidden" });
       dlog(`[Target][startTargeting]   tab id=${hiddenTabId} url is hidden — requesting <all_urls> before we can even see it...`);
@@ -618,8 +492,6 @@ function startTargeting(targetKind) {
         });
         return;
       }
-      // Re-query: with <all_urls> granted, the previously-hidden tab's real
-      // url is now visible, so resolveTargetTab will resolve it normally.
       const refreshedTabs = await new Promise((resolve) => chrome.tabs.query({ currentWindow: true }, resolve));
       const reResolved = resolveTargetTab(refreshedTabs);
       tab = reResolved.tab;
@@ -633,10 +505,7 @@ function startTargeting(targetKind) {
       return;
     }
 
-    // ── On-demand host permission ────────────────────────────────────
-    // Sites outside the manifest's fixed host_permissions need an explicit,
-    // user-consented grant before chrome.scripting can touch them. Ask now,
-    // while we still have the user gesture from the Target button click.
+    // Ask now, while the Target click's user gesture is still available.
     sendTargetStatus("arming", { platform, targetKind: kind, requestingPermission: true });
     dlog(`[Target][startTargeting]   requesting host permission for ${tab.url}...`);
     const hasPermission = await ensureHostPermission(tab.url);
@@ -653,11 +522,6 @@ function startTargeting(targetKind) {
     currentPlatform = platform;
     targetingTabId = tab.id;
     targetingActive = true;
-
-    const platformEl = document.getElementById("target-info-platform");
-    if (platformEl) platformEl.textContent = platform;
-    const pillEl = document.getElementById("target-info-pill");
-    if (pillEl) pillEl.style.display = "block";
     updateQueueUI();
 
     dlog(`[Target] ◆ arming on tab ${tab.id} (${platform}, kind="${kind}") — ${tab.url}`);
@@ -673,7 +537,6 @@ function startTargeting(targetKind) {
           return;
         }
 
-        // Aggregate diagnostics across all frames
         let totalCandidates = 0;
         const frames = [];
         for (const r of (results || [])) {
@@ -689,19 +552,10 @@ function startTargeting(targetKind) {
           dlog(`[Target] ⚠ No candidate inputs pre-detected. Keeping selection mode armed as fallback.`);
         }
 
-        // Selection is now armed — wait for the user to click an input.
         sendTargetStatus("waiting", { candidates: totalCandidates, platform, targetKind: kind });
 
-        // ── Selection detection: SOLELY via chrome.runtime.sendMessage from
-        // the injected page script (see onClickCapture -> safeSend). A prior
-        // version also polled the page every 700ms for a `.booru-target-textarea`
-        // marker as a "redundant detection" fallback. That polling path is what
-        // caused selections to resolve with no visible user interaction: it
-        // could observe a marker left over from a different wizard step (or a
-        // timing artifact) and report "selected" before the user ever clicked
-        // on the actual target page. Removed entirely — a single, direct path
-        // means every "selected" state genuinely corresponds to a real click
-        // captured by onClickCapture in the target page.
+        // Selection arrives only as TARGET_RESULT from onClickCapture: polling
+        // for the page marker could report a stale one without any click.
         if (targetingTimeoutId) clearTimeout(targetingTimeoutId);
         targetingTimeoutId = setTimeout(() => {
           if (targetingActive) {
@@ -715,7 +569,6 @@ function startTargeting(targetKind) {
   });
 }
 
-// Listen for results sent back from the injected page script
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || msg.type !== "TARGET_RESULT") return;
   if (msg.phase === "selected") {
@@ -723,13 +576,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
     stopTargeting("selected");
     sendTargetStatus("selected", msg.info || null);
 
-    // ── Persist the locator ──────────────────────────────
-    // Save the resolved locator into this origin's SiteProfile so it survives
-    // reloads/navigation, instead of relying solely on the in-page
-    // `.booru-target-textarea` class (which is lost on reload). Which field of
-    // the profile it lands in depends on targetKind: "prompt" (default, back-
-    // compat) → promptField, "generate" → generateButton, "queue" → queue.container,
-    // "width"/"height" (Match image resolution) → widthField/heightField.
+    // Persist into the origin's SiteProfile; the field depends on targetKind.
     const locator = msg.info && msg.info.locator;
     const targetKind = (msg.info && msg.info.targetKind) || "prompt";
     if (locator) {
@@ -742,22 +589,15 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
           frameUrl: msg.info.frameUrl || "",
           kind: (locator.meta && locator.meta.kind) || "textarea",
         };
-        if (targetKind === "generate") {
-          updateSiteProfile(origin, { generateButton: fieldDescriptor });
-          dlog(`[SiteProfiles] ◀ Persisted generateButton locator for origin "${origin}".`);
-        } else if (targetKind === "queue") {
+        if (targetKind === "queue") {
           const profile = getSiteProfile(origin);
           updateSiteProfile(origin, { queue: { ...(profile.queue || {}), mode: "container", container: fieldDescriptor } });
           dlog(`[SiteProfiles] ◀ Persisted queue container locator for origin "${origin}" (queue.mode → "container").`);
-        } else if (targetKind === "width") {
-          updateSiteProfile(origin, { widthField: fieldDescriptor });
-          dlog(`[SiteProfiles] ◀ Persisted widthField locator for origin "${origin}".`);
-        } else if (targetKind === "height") {
-          updateSiteProfile(origin, { heightField: fieldDescriptor });
-          dlog(`[SiteProfiles] ◀ Persisted heightField locator for origin "${origin}".`);
         } else {
-          updateSiteProfile(origin, { promptField: fieldDescriptor });
-          dlog(`[SiteProfiles] ◀ Persisted promptField locator for origin "${origin}".`);
+          const fieldByKind = { generate: "generateButton", width: "widthField", height: "heightField" };
+          const field = Object.hasOwn(fieldByKind, targetKind) ? fieldByKind[targetKind] : "promptField";
+          updateSiteProfile(origin, { [field]: fieldDescriptor });
+          dlog(`[SiteProfiles] ◀ Persisted ${field} locator for origin "${origin}".`);
         }
         sendSiteProfileStatus(); // keep the React status panel/wizard live
       } else {
@@ -767,8 +607,6 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       dlog(`[Target][TARGET_RESULT]   ⚠ no locator in msg.info — nothing will be persisted for this selection.`);
     }
   }
-  // phase:"armed" is per-frame diagnostics; aggregation happens in the
-  // executeScript callback, so we just log here for debugging.
   else if (msg.phase === "armed") {
     dlog("[Target][TARGET_RESULT]   ↳ frame armed:", msg.diag);
   } else if (msg.phase === "cancelled") {

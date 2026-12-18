@@ -3,9 +3,9 @@ import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isAdminMfaRequired } from '@/lib/auth/mfa'
 
-export type UserRole = 'user' | 'admin'
+type UserRole = 'user' | 'admin'
 
-export interface ProfileRecord {
+interface ProfileRecord {
   id: string
   email: string | null
   username: string | null
@@ -23,7 +23,7 @@ export class UnauthorizedError extends Error {
   }
 }
 
-export class ForbiddenError extends Error {
+class ForbiddenError extends Error {
   constructor(message = 'Forbidden') {
     super(message)
     this.name = 'ForbiddenError'
@@ -44,13 +44,12 @@ export async function requireAuth(): Promise<User> {
   return user
 }
 
-export async function getUserProfile(userId: string): Promise<ProfileRecord | null> {
+async function getUserProfile(userId: string): Promise<ProfileRecord | null> {
   const { data: profile } = await supabaseAdmin
     .from('profiles')
     .select('*')
     .eq('id', userId)
     .single()
-  
   return profile as ProfileRecord | null
 }
 
@@ -63,23 +62,15 @@ export async function hasAal2(): Promise<boolean> {
 
 export async function requireAdmin(): Promise<User> {
   const user = await requireAuth()
-  
   const profile = await getUserProfile(user.id)
-  
   if (!profile || profile.role !== 'admin') {
     throw new ForbiddenError('Admin access required')
   }
 
-  // Server actions are callable directly, so the proxy's /admin/mfa redirect
-  // isn't enough on its own — re-check the session's assurance level here.
+  // Server actions are callable directly, so the proxy's /admin/mfa redirect isn't enough.
   if (isAdminMfaRequired() && !(await hasAal2())) {
     throw new ForbiddenError('Two-factor verification required')
   }
 
   return user
-}
-
-export async function isAdmin(userId: string): Promise<boolean> {
-  const profile = await getUserProfile(userId)
-  return profile?.role === 'admin'
 }

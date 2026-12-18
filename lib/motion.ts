@@ -11,7 +11,5 @@ export const EASE_OUT_STRONG_CSS = "cubic-bezier(0.23, 1, 0.32, 1)"
 /** Sliding "active pill" in segmented controls (layoutId). */
 export const SEGMENT_PILL_SPRING = { type: "spring", stiffness: 450, damping: 32 } as const
 
-/** How long a search-filter control waits before committing (gallery
- *  re-render + refetch): roughly SEGMENT_PILL_SPRING's settle time, so the
- *  selection animation finishes on a free main thread. */
+/** Search filters commit after SEGMENT_PILL_SPRING settles, so the pill animates on a free thread. */
 export const FILTER_COMMIT_DELAY_MS = 300

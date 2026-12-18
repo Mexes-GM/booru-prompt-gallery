@@ -1,16 +1,7 @@
 "use client"
 
-/**
- * A generated image at full size, over everything (the gallery and Pack): the
- * image fit to the window, with Download, Open in new tab and Close. Escape or
- * a click outside the image closes it, and focus goes back to the control that
- * opened it.
- *
- * Never a link to ComfyUI's own address, which refuses to open from another
- * site. The picture on screen is the same cross-origin <img> the thumbnail
- * already loaded; Download and Open in new tab use the file fetched in CORS
- * mode, as a same-origin blob that is released when the viewer closes.
- */
+// Never links to ComfyUI's own address, which refuses to open from another site: Download and Open in
+// new tab use the file fetched in CORS mode as a same-origin blob, released when the viewer closes.
 import { useEffect, useRef, useState, type RefObject } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { AlertCircle, Download, ExternalLink, Loader2, RotateCw, X } from "lucide-react"
@@ -20,7 +11,6 @@ import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
 
 type FileState = { key: string; status: "ready"; objectUrl: string } | { key: string; status: "error" }
 
-/** The image file as a same-origin blob URL while mounted; released on unmount. */
 function useImageFile(url: string, attempt: number) {
   const key = `${url}#${attempt}`
   const [state, setState] = useState<FileState | null>(null)
@@ -50,12 +40,11 @@ const BAR_BUTTON =
   "ring-1 ring-overlay-foreground/15 backdrop-blur-sm transition-[background-color,transform] duration-150 ease-out-strong " +
   "hover:bg-overlay/90 active:scale-[0.97] motion-reduce:active:scale-100 focus-ring pointer-coarse:h-11"
 
-export interface ComfyImageViewerProps {
-  /** ComfyUI's `/view` URL of the image. */
+interface ComfyImageViewerProps {
+  /** ComfyUI's `/view` URL. */
   url: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The control that opened it; focus goes back there on close. */
   returnFocusRef?: RefObject<HTMLElement | null>
 }
 
@@ -78,7 +67,6 @@ export function ComfyImageViewer({ url, open, onOpenChange, returnFocusRef }: Co
           <DialogPrimitive.Title className="sr-only">{VIEWER_TEXT.title}</DialogPrimitive.Title>
           {/* Content mounts only while open (and while it fades out), so the file is fetched then. */}
           <ViewerBody url={url} onClose={() => onOpenChange(false)} />
-
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -165,7 +153,7 @@ function ViewerBody({ url, onClose }: { url: string; onClose: () => void }) {
   )
 }
 
-/** Download or Open in new tab: a link to the blob once it is in, a disabled button before. */
+/** A link to the blob once it is in, a disabled button before. */
 function FileAction({
   href,
   download,

@@ -13,21 +13,11 @@ interface FavoritesProgress {
 interface ResultsStatesProps {
   filteredPostsLength: number
   showFavorites: boolean
-  /**
-   * True while the History view is active. History's own posts (`historyPosts`)
-   * never paginate — the InfiniteScrollTrigger below is wired to the REGULAR
-   * search's `loadMore`, which fetches more gallery results into
-   * `search.allPosts`. Without this gate, scrolling while History is open kept
-   * firing normal-search pagination in the background: every load pulled fresh
-   * posts into `search.allPosts`, and if one of those ids happened to already
-   * be in History (e.g. the user was mid-copying from the gallery), the two
-   * post objects for the same id collided downstream in MasonryGrid, producing
-   * the duplicated/looping card.
-   */
+  /** Gates the infinite scroll: it loads the regular search, and those posts could
+   *  collide with History's by id in MasonryGrid (duplicated card). */
   showHistory: boolean
   activeFavoriteFolder: string | null | 'all' | 'artists'
 
-  // search
   isLoading: boolean
   isLoadingMore: boolean
   noMoreResults: boolean
@@ -35,10 +25,9 @@ interface ResultsStatesProps {
   loadMore: () => void
   /** Client-side burst throttle tripped (too many page loads in a short window). */
   scrollLimited: boolean
-  /** Per-session page cap reached (bounds scroll-scraping). */
+  /** Per-session page cap reached. */
   sessionCapReached: boolean
 
-  // favorites
   favsIsLoading: boolean
   favsIsRefreshing: boolean
   favoritesError: string | null
@@ -46,11 +35,9 @@ interface ResultsStatesProps {
   favoritesProgress: FavoritesProgress
   retryLoadFavorites: () => void
 
-  // image rate limiting (owned by the parent — imageErrorCountRef lives there)
   imageRateLimited: boolean
   onResumeScroll: () => void
 
-  // no-results reasons (E11): let each actionable reason fix itself in one click
   isSafeFilterActive: boolean
   onToggleRatingFilter: () => void
   blacklistCount: number
@@ -58,13 +45,23 @@ interface ResultsStatesProps {
   onRetrySearch: () => void
 }
 
-/**
- * Everything below the results grid that isn't a post card: the infinite
- * scroll trigger (with its rate-limited / errored fallbacks), the initial
- * loading state (with a favorites progress bar when applicable), the
- * favorites-specific error states, and the final "no results" / "no
- * favorites" empty state.
- */
+function RetryNotice({ message, className, label, onClick }: { message: string; className: string; label: string; onClick: () => void }) {
+  return (
+    <div className="space-y-2">
+      <p className={`text-sm ${className}`}>{message}</p>
+      <Button
+        onClick={onClick}
+        variant="outline"
+        className="gap-2"
+      >
+        <RefreshCw className="w-4 h-4" />
+        {label}
+      </Button>
+    </div>
+  )
+}
+
+/** Everything below the results grid that isn't a post card. */
 export function ResultsStates({
   filteredPostsLength,
   showFavorites,
@@ -91,13 +88,14 @@ export function ResultsStates({
   onClearBlacklist,
   onRetrySearch,
 }: ResultsStatesProps) {
+  const isArtists = activeFavoriteFolder === 'artists'
+  const favsBusy = favsIsLoading || favsIsRefreshing
+  const favoritesPercent = Math.round((favoritesProgress.loaded / favoritesProgress.total) * 100)
+
   return (
     <>
-      {/* Load More / States */}
-      {filteredPostsLength > 0 && !showFavorites && !showHistory && activeFavoriteFolder !== 'artists' && (
-        // min-h covers the tallest footer state (Load More button on touch
-        // screens), so swapping between the trigger, the "scrolling too fast"
-        // notice and "End of results" doesn't push the page footer around.
+      {filteredPostsLength > 0 && !showFavorites && !showHistory && !isArtists && (
+        // min-h fits the tallest footer state, so switching states doesn't move the page footer.
         <div className="text-center pb-8 min-h-[10.5rem] flex flex-col justify-center">
           {sessionCapReached ? (
             <div className="space-y-1 max-w-xs mx-auto">
@@ -128,29 +126,19 @@ export function ResultsStates({
               />
             )
           ) : imageRateLimited ? (
-            <div className="space-y-2">
-              <p className="text-sm text-warning-text">Many images failed to load, so loading more is paused.</p>
-              <Button
-                onClick={onResumeScroll}
-                variant="outline"
-                className="gap-2"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Resume loading
-              </Button>
-            </div>
+            <RetryNotice
+              message="Many images failed to load, so loading more is paused."
+              className="text-warning-text"
+              label="Resume loading"
+              onClick={onResumeScroll}
+            />
           ) : (
-            <div className="space-y-2">
-              <p className="text-sm text-destructive-text">Couldn&apos;t load more posts.</p>
-              <Button
-                onClick={loadMore}
-                variant="outline"
-                className="gap-2"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Retry
-              </Button>
-            </div>
+            <RetryNotice
+              message="Couldn't load more posts."
+              className="text-destructive-text"
+              label="Retry"
+              onClick={loadMore}
+            />
           )}
 
           {noMoreResults && !loadMoreError && !imageRateLimited && !sessionCapReached && (
@@ -161,22 +149,17 @@ export function ResultsStates({
         </div>
       )}
 
-      {/* Loading / Empty States */}
-      {/* Show progress bar only on initial load (no posts visible yet).
-          During Load More, the button handles its own loading state.
-          min-h-screen holds the space the results grid is about to take, so
-          the footer stays below the fold instead of showing under the spinner
-          and jumping down when the first page renders (layout shift). */}
-      {((isLoading && filteredPostsLength === 0 && !showFavorites && !showHistory) || (showFavorites && (favsIsLoading || favsIsRefreshing) && filteredPostsLength === 0 && activeFavoriteFolder !== 'artists')) && (
+      {/* Initial load only. min-h-screen holds the grid's space so the footer
+          doesn't flash under the spinner and jump when the first page renders. */}
+      {((isLoading && filteredPostsLength === 0 && !showFavorites && !showHistory) || (showFavorites && favsBusy && filteredPostsLength === 0 && !isArtists)) && (
         <div className="text-center py-12 min-h-screen">
           {showFavorites && favoritesProgress.total > 0 ? (
             <>
-              {/* Progress bar */}
               <div className="w-full max-w-xs mx-auto mb-3">
                 <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
                   <div
                     className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
-                    style={{ width: `${Math.round((favoritesProgress.loaded / favoritesProgress.total) * 100)}%` }}
+                    style={{ width: `${favoritesPercent}%` }}
                   />
                 </div>
               </div>
@@ -189,7 +172,7 @@ export function ResultsStates({
                 {favoritesProgress.total}
                 {favoritesProgress.loaded > 0 && (
                   <span className="text-xs ml-1">
-                    ({Math.round((favoritesProgress.loaded / favoritesProgress.total) * 100)}%)
+                    ({favoritesPercent}%)
                   </span>
                 )}
               </p>
@@ -203,8 +186,7 @@ export function ResultsStates({
         </div>
       )}
 
-      {/* Favorites error states */}
-      {showFavorites && filteredPostsLength === 0 && activeFavoriteFolder !== 'artists' && !favsIsLoading && !favsIsRefreshing && (favoritesError || postsError) && (
+      {showFavorites && filteredPostsLength === 0 && !isArtists && !favsBusy && (favoritesError || postsError) && (
         <div className="text-center py-12 px-4">
           <AlertTriangle className="w-10 h-10 mx-auto text-warning-text mb-3" />
           {favoritesError ? (
@@ -225,7 +207,7 @@ export function ResultsStates({
         </div>
       )}
 
-      {!isLoading && (!favsIsLoading && !favsIsRefreshing) && filteredPostsLength === 0 && !showHistory && activeFavoriteFolder !== 'artists' && !favoritesError && !postsError && (
+      {!isLoading && !favsBusy && filteredPostsLength === 0 && !showHistory && !isArtists && !favoritesError && !postsError && (
         <>
           {showFavorites ? (
             <div className="text-center py-12 px-4">

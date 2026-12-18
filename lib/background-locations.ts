@@ -1,32 +1,19 @@
 /**
- * Location metadata for the "Detailed Random" scenery dataset
- * (public/detailed-backgrounds.json).
+ * Location metadata for the "Detailed Random" dataset (public/detailed-backgrounds.json).
+ * Every preset names its location in its first two scenery tags ("indoors, bedroom, ..."),
+ * so seclusion is a property of those few locations, kept here instead of in the JSON.
  *
- * The dataset's 237 presets are variants of 30 canonical locations, and every
- * preset encodes its location in its first two scenery tags
- * ("indoors, bedroom, night, ..."). Everything a context-aware pick needs to
- * know about a location — how secluded it is — is therefore a property of those
- * 30 anchors, not of the 237 variants. Hence a 30-row table here instead of
- * metadata duplicated across every preset, and the dataset JSON stays untouched.
- *
- * Deliberately dependency-free: this module sits underneath
- * background-context.ts -> background-detector.ts -> cleanPrompt.ts, so
- * importing `normalize` from cleanPrompt would close an import cycle. The local
- * normalizer below matches cleanPrompt's for the shapes that reach here
- * (lowercase, underscores as spaces, collapsed whitespace).
+ * Dependency-free on purpose: importing cleanPrompt's `normalize` would close an import
+ * cycle (background-context -> background-detector -> cleanPrompt).
  */
 
 /** `"indoors, bedroom, ..."` -> `"indoors/bedroom"`. */
 export type LocationId = string
 
 /**
- * How secluded a location is — the axis that decides whether a background is
- * plausible for an explicit scene.
- *
- *  - `private`: enclosed, intimate, nobody else present by default.
- *  - `semi`: plausibly secluded — an empty classroom, a back alley, deep woods.
- *  - `public`: populated or fully exposed. A sex scene here reads as absurd,
- *    which is exactly the mismatch this table exists to prevent.
+ * Whether a background is plausible for an explicit scene: `private` (nobody else by
+ * default), `semi` (plausibly secluded: an empty classroom, a back alley, deep woods),
+ * `public` (populated or fully exposed).
  */
 export type Exposure = "private" | "semi" | "public"
 
@@ -72,18 +59,11 @@ export const LOCATION_EXPOSURE: Record<LocationId, Exposure> = {
 }
 
 /**
- * Booru scenery tag -> the dataset location(s) it points at.
- *
- * A tag may map to SEVERAL locations because booru vocabulary is genuinely
- * ambiguous ("sand" is a beach or a desert, "fountain" a park or a garden,
- * "palace" a throne room or a castle). Callers score locations by how many
- * hint tags support them, so an ambiguous tag contributes to every plausible
- * candidate instead of forcing one arbitrarily.
- *
- * Only tags that genuinely identify a PLACE belong here. Weather, time of day
- * and lighting are variant-level axes inside the dataset, not locations.
+ * Scenery tag -> the location(s) it points at. Ambiguous tags ("sand": beach or desert)
+ * list every plausible one. Only tags that identify a PLACE: weather, time of day and
+ * lighting vary inside a location.
  */
-export const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
+const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
   // ── indoors/bedroom ──
   bedroom: ["indoors/bedroom"],
   "bedroom background": ["indoors/bedroom"],
@@ -344,9 +324,7 @@ export const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
   "ancient ruins": ["outdoors/ancient ruins"],
   monolith: ["outdoors/ancient ruins"],
   obelisk: ["outdoors/ancient ruins"],
-  // The dataset has no dedicated Japanese shrine/temple location; ancient ruins
-  // is the closest stone-architecture match. Worth revisiting if shrine
-  // presets are ever authored.
+  // No shrine/temple location in the dataset; ruins are the closest stone architecture.
   shrine: ["outdoors/ancient ruins"],
   temple: ["outdoors/ancient ruins"],
 
@@ -366,19 +344,14 @@ export const LOCATION_HINT_TAGS: Record<string, LocationId[]> = {
   "science fiction": ["outdoors/futuristic city"],
 }
 
-/** Matches cleanPrompt's `normalize` for the tag shapes that reach this module. */
-function normalizeTagLocal(tag: string): string {
+/** Matches cleanPrompt's `normalize` for the tag shapes that reach these modules. */
+export function normalizeTagLocal(tag: string): string {
   return tag.replace(/_/g, " ").toLowerCase().trim().replace(/\s{2,}/g, " ")
 }
 
 /**
- * Derives a preset's location id from its scenery tags.
- *
- * Every authored preset starts with `indoors`/`outdoors` followed by the
- * location, so that prefix is the anchor. Returns null for a preset that
- * doesn't follow the convention — callers must treat an unknown location as
- * ineligible for gating purposes but still reachable through their fallback,
- * so a future dataset edit can never empty the candidate pool.
+ * Null for a preset not starting with `indoors`/`outdoors` + location: callers treat it
+ * as ineligible for gating but still reachable through their fallback.
  */
 export function locationIdOf(scenery: readonly string[]): LocationId | null {
   if (scenery.length < 2) return null
@@ -394,12 +367,8 @@ export function exposureOf(id: LocationId | null): Exposure {
 }
 
 /**
- * Scores dataset locations by how many of the given tags point at them, and
- * returns the best-supported ones (all locations tied at the top score).
- *
- * Ties are returned rather than broken here so the caller still gets to pick
- * pseudo-randomly among equally plausible locations — that's what keeps
- * variety alive once the pool is narrowed.
+ * The locations best supported by the tags. Ties are all returned, so the caller's
+ * pseudo-random pick keeps variety among equally plausible ones.
  */
 export function locationHintsFrom(tags: readonly string[]): LocationId[] {
   const scores = new Map<LocationId, number>()
@@ -407,8 +376,7 @@ export function locationHintsFrom(tags: readonly string[]): LocationId[] {
   for (const tag of tags) {
     const ids = LOCATION_HINT_TAGS[normalizeTagLocal(tag)]
     if (!ids) continue
-    // An ambiguous tag splits its weight so two half-votes never outrank one
-    // unambiguous tag: "sand" alone shouldn't beat an explicit "beach".
+    // Ambiguous tags split their vote: "sand" alone shouldn't beat an explicit "beach".
     const weight = 1 / ids.length
     for (const id of ids) scores.set(id, (scores.get(id) ?? 0) + weight)
   }

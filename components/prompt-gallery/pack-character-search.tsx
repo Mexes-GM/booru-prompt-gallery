@@ -1,10 +1,8 @@
 "use client"
 
 /**
- * Character-tag search with autocomplete: how a pack starts from a character's
- * name in the entry dialog. Only character tags are offered, and Enter takes
- * the highlighted result, or else the first one; pressed before the results
- * arrive, it takes the exact match once they do.
+ * Character-tag search with autocomplete, for the entry dialog. Enter pressed before the results
+ * arrive takes the exact match once they do.
  */
 import { useEffect, useId, useRef, useState } from "react"
 import { Loader2 } from "lucide-react"

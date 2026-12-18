@@ -1,16 +1,14 @@
 /**
- * Small English helpers for turning booru tags into phrases: articles, lists,
- * pronouns, and the phrase rules for pose, expression and gaze tags.
- *
- * A rule that cannot place a tag returns null; the renderer then keeps the tag
- * verbatim and reports it, so the eval can see which tags still need a phrase.
+ * English helpers for turning booru tags into phrases: articles, lists, pronouns,
+ * and the phrase rules for pose, expression and gaze tags. A rule that cannot
+ * place a tag returns null, and the renderer keeps the tag verbatim.
  */
 import { canonicalWord, impliedAmong, impliedBy, isKindOf, nounParents } from "./relations"
 
 export interface Pronouns {
   subject: string
   possessive: string
-  /** Third-person singular verb agreement ("is" vs "are", "has" vs "have"). */
+  /** Verb agreement ("are", "have"). */
   plural: boolean
 }
 
@@ -71,17 +69,12 @@ export function properNouns(text: string): string {
   return text.replace(PROPER_RE, (word) => PROPER_WORDS[word])
 }
 
-/**
- * "kissing another person's hair", "kissing another person's head" ->
- * "kissing another person's hair and head": phrases that differ only in their
- * last word are said once. Order follows the first phrase of each group.
- */
+/** "kissing another person's hair", "... head" -> "kissing another person's hair and head". */
 export function mergeSharedPrefix(phrases: string[]): string[] {
   const groups = new Map<string, string[]>()
   for (const phrase of new Set(phrases)) {
     const cut = phrase.lastIndexOf(" ")
-    // Phrases of one or two words ("smiling", "looking up") never merge, nor phrases
-    // that share only up to an article: "resting on a knee" + "resting on a surface".
+    // Phrases of one or two words never merge, nor ones sharing only up to an article ("resting on a knee").
     const key = phrase.split(" ").length >= 3 && !/ (a|an|the)$/.test(phrase.slice(0, cut)) ? phrase.slice(0, cut) : `\0${phrase}`
     groups.set(key, [...(groups.get(key) ?? []), phrase.slice(cut + 1)])
   }
@@ -94,7 +87,7 @@ export function withArticle(phrase: string): string {
   return `${/^[aeiou]/.test(phrase) && !/^(uni|one|eu)/.test(phrase) ? "an" : "a"} ${phrase}`
 }
 
-// Clothing tags that name a style rather than a garment: "a gothic lolita" reads as a person.
+// Styles rather than garments: "a gothic lolita" reads as a person.
 const GARMENT_WORDING: Record<string, string> = {
   "gothic lolita": "a gothic lolita outfit",
   "classic lolita": "a classic lolita outfit",
@@ -120,7 +113,7 @@ export function garmentPhrase(tag: string, possessive: string): string {
   return `${withArticle(worn[1])} ${preposition} ${possessive} ${part}`
 }
 
-/** "coat on shoulders" -> "coat": the garment a worn-somewhere tag names. */
+/** "coat on shoulders" -> "coat". */
 function wornItem(tag: string): string | null {
   return tag.match(WORN_ON_RE)?.[1] ?? null
 }
@@ -140,7 +133,7 @@ export function isClothingState(tag: string): boolean {
 
 const BARE_RE = /^(single )?bare (shoulders?|arms?|legs?|back)$/
 
-/** "bare shoulders" -> "her shoulders bare", "single bare shoulder" -> "one shoulder bare": the body, not a garment. */
+/** "bare shoulders" -> "her shoulders bare", "single bare shoulder" -> "one shoulder bare". */
 export function bareState(tag: string, possessive: string): string | null {
   const m = tag.match(BARE_RE)
   if (!m) return null
@@ -149,41 +142,36 @@ export function bareState(tag: string, possessive: string): string | null {
 
 const BODY_PART_START = /^(hand|hands|arm|arms|finger|fingers|leg|legs|knee|knees|foot|feet|head|hip|hips|elbow|elbows|thigh|thighs|own hands|both hands)\b/
 
-/** The hand-written lexicon entry for a pose or expression tag, if any. */
-export function lexiconPhrase(tag: string, p: Pronouns): { kind: "state" | "with"; text: string } | null {
-  const entry = POSE_LEXICON[tag] ?? EXPRESSION_LEXICON[tag]
+function fromLexicon(entry: LexiconEntry | undefined, p: Pronouns): LexiconEntry | null {
   return entry ? { kind: entry.kind, text: entry.text.replace(/\{pos\}/g, p.possessive) } : null
 }
 
-/**
- * A pose tag as a phrase that follows "She is ..." ("sitting on a chair") or
- * "with ..." ("with her arms up"). Returns null when no rule applies.
- */
+/** The hand-written lexicon entry for a pose or expression tag, if any. */
+export function lexiconPhrase(tag: string, p: Pronouns): { kind: "state" | "with"; text: string } | null {
+  return fromLexicon(POSE_LEXICON[tag] ?? EXPRESSION_LEXICON[tag], p)
+}
+
+/** A pose tag as a phrase after "She is ..." ("sitting on a chair") or "with ..." ("with her arms up"). */
 export function posePhrase(tag: string, p: Pronouns): { kind: "state" | "with"; text: string } | null {
   const own = (s: string) => s.replace(/\bown\b/g, p.possessive)
-  if (POSE_LEXICON[tag]) {
-    const entry = POSE_LEXICON[tag]
-    return { kind: entry.kind, text: entry.text.replace(/\{pos\}/g, p.possessive) }
-  }
+  const lexicon = fromLexicon(POSE_LEXICON[tag], p)
+  if (lexicon) return lexicon
   if (BODY_PART_START.test(tag)) return { kind: "with", text: `${p.possessive} ${own(tag)}` }
   const [first, ...rest] = tag.split(" ")
   if (!first.endsWith("ing") || first.length <= 4) return null
-  // "holding thermos" -> "holding a thermos": a bare object noun takes its article.
+  // "holding thermos" -> "holding a thermos".
   const object = rest.join(" ")
   if (rest.length === 1 && !NOT_AN_OBJECT_RE.test(object)) return { kind: "state", text: `${first} ${withArticle(object)}` }
   return { kind: "state", text: own(tag) }
 }
 
-// After a verb, words that are not a thing it acts on: adverbs, particles,
-// participles, people and body parts ("smiling faintly", "lying down", "biting lip").
+// After a verb, words that are not an object taking an article ("smiling faintly", "lying down", "biting lip").
 const NOT_AN_OBJECT_RE = /(ly|ed|ing)$|^(forward|backward|backwards|back|down|up|away|over|out|in|off|on|around|together|apart|aside|alone|still|sideways|hard|another|someone|each|both|all|viewer|sex|ass|butt|breast|breasts|chest|penis|pussy|nipple|nipples|thigh|thighs|head|face|hair|tail|ears|neck|belly|stomach|foot|feet|hand|hands|arm|arms|leg|legs|lip|lips|mouth|tongue|teeth|finger|fingers)$/
 
 /** "closed eyes" -> "her eyes closed"; smile/blush style words come from the lexicon. */
 export function expressionPhrase(tag: string, p: Pronouns): { kind: "state" | "with"; text: string } | null {
-  if (EXPRESSION_LEXICON[tag]) {
-    const entry = EXPRESSION_LEXICON[tag]
-    return { kind: entry.kind, text: entry.text.replace(/\{pos\}/g, p.possessive) }
-  }
+  const lexicon = fromLexicon(EXPRESSION_LEXICON[tag], p)
+  if (lexicon) return lexicon
   const m = tag.match(/^(open|closed|half-closed|wide|narrowed|squinting|crossed|parted|clenched) (eyes|mouth|lips|teeth)$/)
   if (m) return { kind: "with", text: `${p.possessive} ${m[2]} ${m[1]}` }
   return null
@@ -195,13 +183,9 @@ export function gazePhrase(tag: string, p: Pronouns): string {
 }
 
 /**
- * Drops tags another tag already implies, as booru posts carry both: "animal
- * ears" next to "cat ears", "lying" next to "on back", "swimsuit" next to
- * "black bikini" (Danbooru's implications, see relations.ts), "shirt" next to
- * "grey shirt", "reaching" next to "reaching towards viewer". `context` holds
- * the tags the prose says (by default the list itself): a shared "animal ears"
- * goes when one person has "cat ears", but a tag only listed raw implies
- * nothing. Prose only; tag output keeps the redundancy on purpose.
+ * Drops tags another tag already implies ("animal ears" next to "cat ears", "shirt" next to
+ * "grey shirt"). `context` holds the tags the prose says; a tag only listed raw implies
+ * nothing. Prose only: tag output keeps the redundancy on purpose.
  */
 export function dropImplied(tags: string[], context: Iterable<string> = tags): string[] {
   const all = [...new Set(context)]
@@ -209,8 +193,7 @@ export function dropImplied(tags: string[], context: Iterable<string> = tags): s
   for (const tag of all) for (const other of IMPLIES[tag] ?? []) implied.add(other)
   // "colored skin" only says the skin is an unnatural colour; "grey skin" says which.
   if (all.some((tag) => SKIN_COLOR_RE.test(tag))) implied.add("colored skin")
-  // A kind of thing implies the generic word, where it was placed too:
-  // "parasol" -> "umbrella", "handgun" -> "gun" and "weapon", "sword on back" -> "weapon on back".
+  // "handgun" -> "gun" and "weapon", "sword on back" -> "weapon on back".
   for (const tag of all) {
     const { item, place } = splitPlacement(tag)
     for (const generic of genericsOf(item)) implied.add(place ? `${generic} ${place}` : generic)
@@ -236,7 +219,6 @@ export function impliedTags(tags: string[]): Set<string> {
   }))
 }
 
-// Words that add no detail of their own to a phrase.
 const FILLER_WORDS = new Set(["a", "an", "the", "and", "with", "of", "is", "are", "being", "seen", "shown", "making", "having"])
 
 /** "rolling", "rolled" -> "roll"; "eyes", "eye" -> "ey": close enough to compare two phrases' words. */
@@ -246,8 +228,7 @@ function stem(word: string): string {
   return bare.replace(/([^aeiou])\1$/, "$1")
 }
 
-// The phrase dictionary's own words for a Danbooru tag's ("buttocks" for "ass"); Danbooru's
-// aliases cover the rest ("butt" -> "ass", "naked" -> "nude").
+// The phrase dictionary's own words for a Danbooru tag's; Danbooru's aliases cover the rest.
 const DICTIONARY_WORDS: Record<string, string> = { buttocks: "ass" }
 
 /** "butt", "buttocks" -> "ass": one word for one thing, whoever wrote it. */
@@ -255,12 +236,7 @@ function sameWord(word: string): string {
   return DICTIONARY_WORDS[word] ?? canonicalWord(word)
 }
 
-/**
- * The words of a phrase that say something, stemmed. A possessive names its
- * owner too ("another person's face" mentions another person). The dictionary
- * says one thing two ways: "a partner" and "another person", "sexual
- * intercourse" and "sex".
- */
+/** The stemmed words of a phrase that say something; a possessive also names its owner. */
 function contentWords(phrase: string): Set<string> {
   const words = phrase.toLowerCase()
     .replace(/\ba partner\b/g, "another person").replace(/\bpartner's\b/g, "another person's").replace(/\bsexual intercourse\b/g, "sex")
@@ -273,11 +249,8 @@ const PRONOUNS_RE = /^(her|his|their|its|own)$/
 const OTHER_OWNER_RE = /'s$|^(another|someone|partner|each|other)$/
 
 /**
- * True when phrase `b` says everything `a` says: "rolling her eyes" next to
- * "making an ahegao face with eyes rolled up", "a first-person view" next to
- * "seen from a first-person point of view", "smiling" next to "smiling faintly",
- * "sitting on another person" next to "sitting on another person's face".
- * Whose it is counts only when `b` names someone else.
+ * True when `b` says everything `a` says ("smiling faintly" says "smiling"). Whose it is
+ * counts only when `b` names someone else.
  */
 export function saysAll(b: string, a: string): boolean {
   const [inA, inB] = [contentWords(a), contentWords(b)]
@@ -286,19 +259,13 @@ export function saysAll(b: string, a: string): boolean {
   return said.length > 0 && said.every((w) => inB.has(w))
 }
 
-/**
- * Drops phrases another phrase in the list already says, after the dictionary
- * has turned tags into words: "performing oral sex" next to "performing oral
- * sex on a penis", "rolling her eyes" next to "making an ahegao face with eyes
- * rolled up", or two tags that come out as the same words (the first stays).
- */
+/** Drops phrases another phrase in the list already says (of two that say the same, the first stays). */
 export function dropContainedPhrases(phrases: string[]): string[] {
   const unique = [...new Set(phrases)]
   return unique.filter((phrase, i) => !unique.some((other, j) => j !== i && saysAll(other, phrase) && (j < i || !saysAll(phrase, other))))
 }
 
-// Modifiers by kind, in the order they come before the noun: "multiple", "large", "short",
-// "open", colours, patterns, materials ("leather", "fur-trimmed"), kinds ("turtleneck"), then where it is worn.
+// Modifier families, ranked in the order they come before the noun (modifierRank).
 const QUANTITY_MODIFIERS = new Set(["multiple", "single", "many", "extra"])
 const STATE_MODIFIERS = new Set(["open", "torn", "wet", "unworn", "unbuttoned", "unzipped", "untied", "loose", "lifted", "partially unbuttoned", "partially unzipped"])
 const SIZE_MODIFIERS = new Set(["tiny", "small", "big", "large", "huge", "oversized", "giant", "gigantic", "massive", "enormous", "very large", "medium-sized"])
@@ -308,13 +275,10 @@ const PATTERN_MODIFIERS = new Set([
   "multicolored", "two-tone", "two-sided", "gradient", "rainbow", "striped", "vertical-striped", "horizontal-striped",
   "diagonal-striped", "plaid", "checkered", "polka dot", "argyle", "camouflage", "houndstooth", "leopard print", "floral print",
 ])
-// What it is made of or how it is finished: one garment can be all of these ("black leather fur-trimmed").
 const MATERIAL_MODIFIER_RE = /^(denim|leather|latex|lace|silk|satin|velvet|wool|woolen|knit|knitted|ribbed|cotton|metal|metallic|wooden|plastic|rubber|vinyl|fur|frilled|ruffled|pleated|studded|sequined|feathered|see-through|sheer|shiny|glossy|transparent|\S+-trimmed)$/
-// Where a thing is worn or grows: "hair ribbon" and "neck ribbon" are two ribbons, never one "hair neck ribbon".
+// "hair ribbon" and "neck ribbon" are two ribbons, never one "hair neck ribbon".
 const PLACE_MODIFIERS = new Set(["hair", "neck", "wrist", "ankle", "arm", "leg", "thigh", "knee", "elbow", "waist", "back", "chest", "head", "ear", "shoulder", "hip", "finger", "toe", "foot", "footwear", "tail"])
-// Two-word modifiers read as one ("light blue", "polka dot", "very large").
 const PAIRED_MODIFIER_RE = /^((light|dark|pale|deep|bright|hot|navy) \S+|polka dot|leopard print|floral print|(very|partially) \S+)$/
-// A phrase that is not a modifier list in front of a noun: prepositions, possessives, lists.
 const NOT_A_NOUN_PHRASE_RE = /\b(on|in|into|over|under|behind|between|around|from|with|without|at|to|of|for|through|than|as|like|by|near|towards?|inside|outside|and|or|her|his|their|its|own)\b|[,()]/
 const COLOR_RANK = 4
 const KIND_RANK = 7
@@ -324,7 +288,6 @@ function modifierRank(word: string, head: string): number {
   if (SIZE_MODIFIERS.has(word)) return 1
   // "black short shorts": the word the noun is made of stays next to it.
   if (LENGTH_MODIFIERS.has(word)) return head.startsWith(word) ? 9 : 2
-  // "a large wet", "a short open": the state after size and length, before colour.
   if (STATE_MODIFIERS.has(word)) return 3
   if (COLOR_MODIFIER_RE.test(word)) return COLOR_RANK
   if (PATTERN_MODIFIERS.has(word)) return 5
@@ -352,27 +315,19 @@ function clash(modifiers: string[]): boolean {
 /** "cherry hair ornament" -> "cherry": the modifiers that say which kind of thing it is. */
 const kindKey = (modifiers: string[], head: string) => modifiers.filter((m) => modifierRank(m, head) === KIND_RANK).sort().join(" ")
 
-export interface ThingPhrase {
+interface ThingPhrase {
   tag: string
-  /** The phrase the tag would get on its own ("a black jacket", "elbow-length gloves"). */
+  /** The phrase the tag would get on its own ("a black jacket"). */
   text: string
-  /**
-   * Things a person often has several of (accessories): two kinds of one are two
-   * things ("a cherry hair ornament" and "a pearl hair ornament"), while a
-   * garment's kinds describe the one garment ("a white collared dress shirt").
-   */
+  /** Accessories: two kinds of one are two things, while a garment's kinds describe the one garment. */
   several?: boolean
 }
 
 /**
- * One person's tags that name one thing several ways, said as one phrase:
- * "black jacket", "red jacket", "open jacket", "two-tone jacket" -> "an open red
- * and black two-tone jacket"; "black bodysuit", "turtleneck bodysuit" -> "a black
- * turtleneck bodysuit"; "white hat" next to "mob cap" (a kind of hat) -> "a white
- * mob cap"; "coat on shoulders" next to "fur-trimmed coat" -> "a fur-trimmed coat
- * on her shoulders". Phrases that are not plain modifiers before a noun stay as
- * they are, and so do things that are two (`clash`, `several`). Each result
- * lists the tags it says, in the order of each thing's first phrase.
+ * One person's tags naming one thing several ways, said as one phrase: "black jacket",
+ * "open jacket", "two-tone jacket" -> "an open black two-tone jacket"; "white hat" + "mob cap"
+ * -> "a white mob cap"; "coat on shoulders" + "fur-trimmed coat" -> "a fur-trimmed coat on her
+ * shoulders". Things that are two (`clash`, `several`) stay apart.
  */
 export function mergeThings(items: ThingPhrase[]): { tags: string[]; text: string }[] {
   const words = items.map(({ text }) => {
@@ -381,14 +336,12 @@ export function mergeThings(items: ThingPhrase[]): { tags: string[]; text: strin
   })
   const owner = items.map((_, i) => i)
   const find = (i: number): number => (owner[i] === i ? i : (owner[i] = find(owner[i])))
-  // What an item adds to the thing it joins, and the items whose whole phrase is the noun ("mob cap").
   const added = new Map<number, string[]>()
   const bases = new Set<number>()
   const modifiersOf = (i: number) => modifierWords(added.get(i) ?? words[i]!.slice(0, -1))
 
-  // A generic noun with modifiers joins the one kind of it the list names: "white hat" + "mob cap".
-  // "hat ribbon" implies a hat without being one, so a kind never starts with the generic word;
-  // "perfect boobs" is the same noun as "large breasts", not a kind of it (see below).
+  // A generic noun joins the one kind of it the list names. A kind never starts with the generic
+  // word ("hat ribbon"), nor shares its noun ("perfect boobs" is not a kind of "large breasts").
   const nounOf = (phrase: string) => sameWord(phrase.split(" ").pop()!)
   items.forEach(({ tag }, i) => {
     const own = words[i]
@@ -403,8 +356,7 @@ export function mergeThings(items: ThingPhrase[]): { tags: string[]; text: strin
     added.set(i, own.slice(0, -generic.split(" ").length))
     bases.add(kinds[0])
   })
-  // Phrases with the same noun are one thing. Of something people have several of,
-  // each kind is one; the plain ones ("red ribbon") join the only kind there is.
+  // Same noun, one thing; for accessories each kind is one, and plain ones join the only kind there is.
   const byNoun = new Map<string, number[]>()
   words.forEach((own, i) => {
     if (!own || own.length < 2 || added.has(i)) return
@@ -434,7 +386,7 @@ export function mergeThings(items: ThingPhrase[]): { tags: string[]; text: strin
   for (const group of members.values()) {
     const base = group.find((j) => bases.has(j))
     const first = words[group[0]]
-    // The noun as the dictionary or Danbooru writes it when one of the phrases has it ("buttocks" over "butt").
+    // Prefer the noun as the dictionary or Danbooru writes it ("buttocks" over "butt").
     const nouns = group.map((j) => words[j]?.[words[j]!.length - 1]).filter((w): w is string => !!w)
     const spelled = nouns.find((w) => DICTIONARY_WORDS[w]) ?? nouns.find((w) => canonicalWord(w) === w)
     const nounWords = base !== undefined ? words[base]! : first ? [spelled ?? first[first.length - 1]] : undefined
@@ -473,7 +425,6 @@ export function mergeThings(items: ThingPhrase[]): { tags: string[]; text: strin
   return things
 }
 
-/** mergeThings, as phrases. */
 export function mergeSameThing(items: ThingPhrase[]): string[] {
   return mergeThings(items).map((thing) => thing.text)
 }
@@ -497,14 +448,13 @@ const IMPLIES: Record<string, string[]> = {
   ":d": ["open mouth"],
   ";d": ["open mouth"],
   "husband and wife": ["couple"],
-  // Who is clothed during sex is said by the pair: "The woman is clothed. The man is nude."
   "clothed female nude male": ["clothed sex"],
   "clothed male nude female": ["clothed sex"],
 }
 
 const SKIN_COLOR_RE = /^(grey|gray|blue|green|red|purple|pink|orange|yellow|black|white|aqua|multicolored|two-tone) skin$/
 
-// Kinds of a thing Danbooru implies nothing for (its implications cover "parasol" -> "umbrella" and the like).
+// Kinds Danbooru's implications miss.
 const HYPONYMS: Record<string, string> = { pistol: "gun", saber: "sword", sabre: "sword", claymore: "sword" }
 // Weapons by their last word; "bow" alone is a ribbon, so only "bow (weapon)" counts.
 const WEAPON_RE = /(^|\s)(sword|katana|knife|dagger|gun|handgun|pistol|revolver|rifle|shotgun|spear|polearm|lance|axe|scythe|staff|mace|whip|trident|halberd|naginata|kunai|shuriken|blade|rapier|saber|sabre|scimitar|claymore|crossbow|bow \(weapon\))$/
@@ -531,10 +481,8 @@ const HAIR_WORD_RE = /^((light|dark) )?(black|white|blonde|blond|brown|red|orang
 const isHairWord = (words: string) => HAIR_LENGTH_WORDS.has(words) || HAIR_WORD_RE.test(words)
 
 /**
- * "blue long hair" -> ["blue hair", "long hair"]. The site's prompt cleanup
- * merges the adjectives of one noun into a single tag, in post order; the hair
- * description (and per-character attribution) needs the plain tags back. Null
- * when the tag is not made only of length, colour and texture words.
+ * "blue long hair" -> ["blue hair", "long hair"]: undoes the prompt cleanup's merge. Null unless
+ * the tag is only length, colour and texture words.
  */
 export function splitHairCompound(tag: string): string[] | null {
   if (!tag.endsWith(" hair")) return null
@@ -580,8 +528,7 @@ export function framingPhrase(tag: string, dictionaryText?: string): string {
 
 type LexiconEntry = { kind: "state" | "with"; text: string }
 
-// Seed phrases for frequent pose tags whose wording the rules above get wrong.
-// The full dictionary (generated once and reviewed) replaces this list later.
+// Frequent pose tags whose wording the rules above get wrong.
 const POSE_LEXICON: Record<string, LexiconEntry> = {
   sitting: { kind: "state", text: "sitting" },
   standing: { kind: "state", text: "standing" },

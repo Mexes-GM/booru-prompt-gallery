@@ -8,8 +8,6 @@ import { z } from 'zod'
 import { filterWritableTagNames, toStorageTagName } from '@/lib/tag-write-guard'
 import { TAG_CATEGORY_IDS } from '@/lib/tag-taxonomy'
 
-// --- Schema Validation ---
-
 const CategoryEnum = z.enum(TAG_CATEGORY_IDS)
 
 const TagReclassificationSchema = z.object({
@@ -32,24 +30,16 @@ export type SubmitSuggestionResult = {
   message: string
   errors?: any[]
   /**
-   * The `tag_suggestions.id` of the inserted row, when the caller submitted
-   * exactly one suggestion (Quick Teach's immediate-write mode — see plan
-   * 3.8). `null` when nothing was actually inserted for that single
-   * suggestion (deduplicated against an existing pending suggestion, or the
-   * tag was rejected by the write guard) — in that case there's nothing of
-   * the caller's own to revert later. Always `null` for multi-item batches,
-   * since there's no single id to report.
+   * `tag_suggestions.id` of the inserted row for single-suggestion calls.
+   * `null` when nothing was inserted (deduplicated or rejected by the write
+   * guard) and always for multi-item batches.
    */
   insertedId?: string | null
 }
 
 export type TagReclassification = z.infer<typeof TagReclassificationSchema>
 
-// --- Rate Limiting ---
-// ... (rest of file)
-
 async function checkRateLimit(ip: string): Promise<{ allowed: boolean }> {
-  // Run reputation lookup and count check in parallel — they're independent
   const [reputationResult, countResult] = await Promise.allSettled([
     supabaseAdmin.rpc('get_ip_reputation', { check_ip: ip }),
     supabaseAdmin
@@ -60,7 +50,6 @@ async function checkRateLimit(ip: string): Promise<{ allowed: boolean }> {
       .gte('created_at', new Date(Date.now() - 30 * 60 * 1000).toISOString())
   ])
 
-  // Determine rate limit window from reputation
   let maxRequests = 50
 
   if (reputationResult.status === 'fulfilled') {
@@ -75,7 +64,6 @@ async function checkRateLimit(ip: string): Promise<{ allowed: boolean }> {
     }
   }
 
-  // Check count result
   if (countResult.status === 'rejected' || countResult.value.error) {
     const err = countResult.status === 'rejected' ? countResult.reason : countResult.value.error
     console.error('[RateLimit] rate_limits table query failed (allowing request):', err?.message || err)
@@ -87,7 +75,7 @@ async function checkRateLimit(ip: string): Promise<{ allowed: boolean }> {
     return { allowed: false }
   }
 
-  // Log request fire-and-forget (don't await — doesn't block the response)
+  // Fire-and-forget: doesn't block the response.
   supabaseAdmin
     .from('rate_limits')
     .insert({ ip, action: 'submit_suggestion' })
@@ -98,10 +86,7 @@ async function checkRateLimit(ip: string): Promise<{ allowed: boolean }> {
   return { allowed: true }
 }
 
-// --- Server Action ---
-
 export async function submitTagSuggestions(suggestions: TagReclassification[]): Promise<SubmitSuggestionResult> {
-  // 1. Validate input
   const validation = SuggestionsPayloadSchema.safeParse(suggestions)
   if (!validation.success) {
     return { success: false, message: "Invalid data format", errors: validation.error.issues }
@@ -109,12 +94,8 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
 
   const validatedSuggestions = validation.data
 
-  // 2. Write guard: drop anything that is not descriptive vocabulary (artist,
-  // copyright, character, meta per Danbooru's own taxonomy) before it can create
-  // a row in `tags`, and collapse every name to the space-form storage
-  // convention so this path stops minting underscore duplicates of rows the
-  // mining flow already stores with spaces. On a lookup failure the guard lets
-  // everything through rather than silently discarding a user's contribution.
+  // Write guard: drops artist/copyright/character/meta tags. On a lookup failure
+  // it lets everything through rather than discarding a user's contribution.
   const submittedNames = validatedSuggestions.map(s => s.tagName)
   const guard = await filterWritableTagNames(supabaseAdmin, submittedNames)
   const rejectedNames = new Set(guard.rejected.map(r => r.name))
@@ -126,8 +107,7 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
     )
   }
 
-  // Work from here on in storage form, so tag creation, suggestion rows and the
-  // dedup check below all agree on the same name.
+  // Storage form (space-separated) from here on, so creation, rows and dedup agree.
   const acceptedSuggestions = validatedSuggestions
     .filter(s => !rejectedNames.has(s.tagName))
     .map(s => ({ ...s, tagName: toStorageTagName(s.tagName) }))
@@ -143,7 +123,6 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
 
   const tagNames = Array.from(new Set(acceptedSuggestions.map(s => s.tagName)))
 
-  // 3. Run rate limit check and tag ID resolution in parallel
   const headersList = await headers()
   const ip = getClientIp(headersList, 'unknown')
 
@@ -164,7 +143,6 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
 
   const tagMap = new Map(tags?.map(t => [t.name, t.id]))
 
-  // 4. Auto-create any tags that don't exist yet (sequential — depends on tagMap)
   const missingTagNames = tagNames.filter(name => !tagMap.has(name))
 
   if (missingTagNames.length > 0) {
@@ -185,7 +163,6 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
     }
   }
 
-  // 5. Build suggestions payload
   const suggestionsToInsert = acceptedSuggestions
     .filter(s => tagMap.has(s.tagName))
     .map(s => ({
@@ -200,7 +177,7 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
     return { success: false, message: "No valid tags found to suggest" }
   }
 
-  // 6. Deduplicate against existing pending suggestions
+  // Deduplicate against existing pending suggestions
   const tagIds = suggestionsToInsert.map(s => s.tag_id)
   const { data: existingSuggestions } = await supabaseAdmin
     .from('tag_suggestions')
@@ -219,7 +196,6 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
     return { success: true, message: "Successfully submitted suggestions.", insertedId: null }
   }
 
-  // 7. Insert suggestions
   const authorId = await getSuggestionAuthorId()
   const insertRows = (rows: Record<string, unknown>[]) =>
     supabaseAdmin.from('tag_suggestions').insert(rows).select('id, suggested_category, tags (name)')
@@ -239,37 +215,21 @@ export async function submitTagSuggestions(suggestions: TagReclassification[]): 
     return { success: false, message: "Failed to submit suggestions" }
   }
 
-  // Only meaningful for single-suggestion calls (Quick Teach's immediate-write
-  // mode) — a multi-item batch inserts several rows and there's no single id
-  // to report, so this is intentionally the first (only, in that case) row.
+  // A batch has no single id to report.
   const insertedId = suggestions.length === 1 ? insertedSuggestions?.[0]?.id ?? null : null
 
   return { success: true, message: "Successfully submitted suggestions.", insertedId }
 }
 
 /**
- * Deletes a suggestion the caller just created, but ONLY while it's still
- * `pending` — this is Quick Teach's "Undo" for its immediate-write mode (plan
- * 3.8: each classification is submitted right away instead of batched until
- * the end, mirroring Quick Review's admin-only immediate-write behavior).
- *
- * Deliberately unauthenticated (unlike `revertSuggestionDecision` in
- * `app/actions/admin.ts`, which requires admin and RESTORES a moderated
- * decision): any visitor can submit a suggestion, so any visitor must be
- * able to undo their own within the same session. The pending-only guard is
- * the actual safety boundary — once an admin has approved/rejected a row (or
- * another submission got deduplicated onto it), it can no longer be deleted
- * this way, so this can never be used to erase moderation history or someone
- * else's already-decided contribution. There's no ownership column to check
- * (suggestions aren't tied to an account), so "pending" is the only signal
- * available that nothing has acted on this row yet.
+ * Quick Teach "Undo": deletes a suggestion the caller just created, only while
+ * it is still `pending`. Unauthenticated on purpose (any visitor can submit);
+ * the pending-only guard keeps it from erasing moderated decisions.
  */
 export async function revertOwnPendingSuggestion(id: string): Promise<{ success: boolean; message?: string }> {
-  // Server actions are publicly callable endpoints: scope the delete to the IP
-  // that created the row (the same header submitTagSuggestions stores), so a
-  // leaked id can't be used to delete someone else's suggestion.
-  // A signed-in submitter owns the row by user id too, so undo keeps working
-  // after their IP changes mid-session.
+  // Publicly callable: scope the delete to the creator's IP (as stored by
+  // submitTagSuggestions) or, when signed in, their user id, so a leaked id
+  // can't delete someone else's row and undo survives an IP change.
   const ip = getClientIp(await headers(), 'unknown')
   const authorId = await getSuggestionAuthorId()
   if (ip === 'unknown' && !authorId) return { success: false, message: "Failed to undo that suggestion" }
@@ -325,7 +285,7 @@ export async function getExistingSuggestions(tagNames: string[]): Promise<Record
     return {}
   }
 
-  // Return most-recent suggestion per tag
+  // Most recent suggestion per tag
   const result: Record<string, string> = {}
   for (const s of suggestions) {
     const tagName = tagIdToName.get(s.tag_id)
@@ -337,17 +297,9 @@ export async function getExistingSuggestions(tagNames: string[]): Promise<Record
   return result
 }
 
-// --- Query: Suggestion Vote Counts (per-category tally) ---
-
 export type SuggestionVoteCounts = Record<string, number>
 
-/**
- * For each tag name, returns how many pending suggestions exist per
- * suggested category — e.g. { appearance: 3, clothing: 1 } — so the UI can
- * show "Other users suggested: Appearance (3), Clothing (1)" instead of only
- * the single most-recent suggestion `getExistingSuggestions` returns.
- * Tags with no pending suggestions are omitted from the result entirely.
- */
+/** Pending suggestions per suggested category, per tag name (tags with none are omitted). */
 export async function getSuggestionVoteCounts(tagNames: string[]): Promise<Record<string, SuggestionVoteCounts>> {
   if (!tagNames.length) return {}
 

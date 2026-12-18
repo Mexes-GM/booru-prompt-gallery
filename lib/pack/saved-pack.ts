@@ -1,11 +1,8 @@
 /**
- * The pack of the new builder, kept in the browser so a reload brings it back: the brief, the rows
- * of results (text, locks, size) and how the pack was made (seed, slots, re-rolls, source). Never
- * the posts or the pool: those are fetched again. One pack: the current one.
- *
- * Pure: the caller reads and writes storage (userPreferences.getSavedPack / setSavedPack). A
- * stored value of another version, or one that doesn't read as a pack, is dropped; one too large
- * keeps the brief without the results.
+ * The pack of the new builder, kept in the browser so a reload brings it back: the brief, the result rows (text, locks,
+ * size) and how the pack was made. Never the posts or the pool (fetched again). One pack: the current one.
+ * Pure: the caller reads and writes storage. A stored value of another version or that doesn't read as a pack is
+ * dropped; one too large keeps the brief without the results.
  */
 import type { BooruProvider } from '../booru/types'
 import { canonicalProvider } from '../booru/retired-providers'
@@ -15,10 +12,7 @@ import { liftBriefWeights, type ChangesAxis, type PackBrief, type RequestRole } 
 import type { ScenePackIssue } from './scene-pack'
 
 export const SAVED_PACK_VERSION = 1
-/**
- * Characters of the stored JSON. A pack of 50 prompts takes a fraction of it (see
- * __tests__/pack-saved.verify.ts); the browser holds about 5 MB for the whole site.
- */
+/** Characters of the stored JSON; the browser holds about 5 MB for the whole site. */
 export const SAVED_PACK_MAX_CHARS = 400_000
 
 /** How the pack was made, without the pool (PackMade in hooks/use-pack-brief-scenes.ts). */
@@ -115,18 +109,13 @@ export function savedResultOf(result: LiveResult, brief: PackBrief, outfit: Brie
   }
 }
 
-/**
- * The value to store, within `max` characters of JSON: without the results when the whole pack
- * doesn't fit (`resultsDropped`); null when even the brief doesn't.
- */
+/** The value to store, within `max` characters of JSON: without the results when the whole doesn't fit (`resultsDropped`); null when even the brief doesn't. */
 export function savedPackToStore(pack: SavedPackInput, now: number, max: number = SAVED_PACK_MAX_CHARS): SavedPack | null {
   const whole: SavedPack = { version: SAVED_PACK_VERSION, savedAt: now, ...pack }
   if (JSON.stringify(whole).length <= max) return whole
   const lean: SavedPack = { ...whole, result: null, resultsDropped: true }
   return JSON.stringify(lean).length <= max ? lean : null
 }
-
-// ── Reading ──────────────────────────────────────────────────────────────────
 
 const PROVIDERS: readonly string[] = ['danbooru', 'aibooru', 'rule34', 'e621', 'floofgens', 'gelbooru']
 const ROLES: readonly string[] = ['wearing', 'doing', 'where', 'also']
@@ -211,7 +200,6 @@ export function readSavedPack(v: unknown): SavedPack | null {
   return { ...pack, brief, result: pack.result && resultBrief ? { ...pack.result, brief: resultBrief } : pack.result }
 }
 
-/** Prompts the saved pack holds: what a new pack would replace (0 for none). */
 export function savedPackPromptCount(saved: SavedPack | null): number {
   return saved?.result?.prompts.length ?? 0
 }

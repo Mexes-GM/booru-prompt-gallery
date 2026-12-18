@@ -1,26 +1,7 @@
 /**
- * Structured JSON logger with correlation ID support.
- *
- * Every log line is a JSON object with:
- *   - timestamp: ISO 8601
- *   - level: debug | info | warn | error
- *   - event: stable event name (kebab-case)
- *   - requestId: correlation ID propagated via x-request-id
- *   - layer: "client" | "api" | "worker" | "middleware" | "rate-limit" | "circuit-breaker"
- *   - ...additional context fields from child()
- *
- * Use child() to create scoped loggers with extra context fields.
- * Debug logs are suppressed when NODE_ENV=production.
- *
- * On-call questions this logger helps answer:
- *   Q1: "What happened during this specific failing request?"
- *       → Filter by requestId, follow all events in chronological order.
- *   Q2: "Is the Danbooru circuit breaker cycling?"
- *       → Filter event=opened|half-open|closed|reopened, layer=circuit-breaker.
- *   Q3: "Which API endpoints are slow/erroring?"
- *       → Filter event=request, group by endpoint, inspect durationMs.
- *   Q4: "Is Upstash Redis down?"
- *       → Filter event=upstash_fallback, layer=rate-limit.
+ * Structured JSON logger: one JSON object per line with timestamp, level,
+ * event, requestId (from x-request-id), layer and any child() context fields.
+ * Debug lines are dropped when NODE_ENV=production.
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error"
@@ -56,14 +37,8 @@ export class Logger {
     this.minLevel = minLevel
   }
 
-  /** Create a child logger inheriting parent context + extra fields. */
   child(extra: Record<string, unknown>): Logger {
     return new Logger({ ...this.context, ...extra }, this.minLevel)
-  }
-
-  /** Clone with a different minimum level (e.g. force debug for one route). */
-  withLevel(level: LogLevel): Logger {
-    return new Logger({ ...this.context }, level)
   }
 
   debug(event: string, fields: Record<string, unknown> = {}): void {
@@ -111,24 +86,9 @@ export class Logger {
 /** Root logger — create child loggers per-request or per-module. */
 export const rootLogger = new Logger()
 
-// ---------------------------------------------------------------------------
-// Request ID helpers
-// ---------------------------------------------------------------------------
-
-let _generateRequestId: () => string = () => {
-  // crypto.randomUUID is available in Node 19+, Edge, and Workers
+export function generateRequestId(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID()
   }
-  // Fallback for older environments
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-/** Override the ID generator (e.g., for testing). */
-export function setRequestIdGenerator(fn: () => string): void {
-  _generateRequestId = fn
-}
-
-export function generateRequestId(): string {
-  return _generateRequestId()
 }

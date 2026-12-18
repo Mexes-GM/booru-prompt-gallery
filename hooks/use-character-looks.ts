@@ -1,14 +1,10 @@
 "use client"
 
 /**
- * A named character's usual look (hair, eyes, signature accessories) read from
- * posts that show them alone, apart from the pack's pool: once a pack asks for a
- * pose, its scenes come from other people's posts, and the pool no longer says what
- * the character looks like.
- *
- * Same read as the cast's looks in usePackMode: the same request (fetchSoloPosts,
- * one retry after a pause) and the same reading of the posts (typicalLook,
- * typicalSubject, with the tag slots enriched first).
+ * A named character's usual look (hair, eyes, signature accessories) read from posts that show
+ * them alone: once a pack asks for a pose its scenes come from other people's posts, so the pool
+ * no longer says what the character looks like. Same read as the cast's looks in usePackMode
+ * (fetchSoloPosts, then typicalLook/typicalSubject with tag slots enriched first).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { fetchPostsPage } from "@/lib/api-client"
@@ -37,11 +33,7 @@ export function collectPostTags(posts: BooruPost[]): string[] {
   return Array.from(out)
 }
 
-/**
- * One page of a character's most-liked posts for `tags` (their solo search). A failed
- * request is tried once more after SOLO_RETRY_MS: several characters' requests at once
- * can meet the booru's rate limit.
- */
+/** One page of a character's most-liked posts for `tags`. A failed request is retried once after SOLO_RETRY_MS (parallel requests can hit the rate limit). */
 export function fetchSoloPosts({ tags, ratingFilter, provider }: { tags: string; ratingFilter: string; provider: BooruProvider }): Promise<BooruPost[]> {
   const fetchOnce = () => fetchPostsPage({
     tags,
@@ -78,11 +70,7 @@ export interface UseCharacterLooksArgs {
 
 interface Entry { posts: BooruPost[] | null; enriched: boolean; failed: boolean }
 
-/**
- * Each search's character's look, keyed by character (as the plan spells them).
- * Every search is fetched once per hook life: a search that leaves the plan and
- * comes back is not fetched again. The look is recomputed when the overrides change.
- */
+/** Each search's character look, keyed by character as the plan spells it. Each search is fetched once per hook life; looks are recomputed when the overrides change. */
 export function useCharacterLooks({ searches, provider, overrides, enrichTagSlots }: UseCharacterLooksArgs): Record<string, CharacterLook> {
   const [entries, setEntries] = useState<Record<string, Entry>>({})
   const [baseline, setBaseline] = useState<{ ready: boolean; value: TagBaseline | null }>({ ready: false, value: null })

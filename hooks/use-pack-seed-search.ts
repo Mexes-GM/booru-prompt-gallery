@@ -1,27 +1,15 @@
 "use client"
 
 /**
- * Pack Mode's OWN post-fetching source for seeding axis pools — deliberately
- * independent from useBooruSearch's global search state (searchTags/rating
- * shown in the main search bar). The source popover (see
- * components/prompt-gallery/pack-source-modal.tsx) asks the user for a
- * rating preference and a "solo character" preference specific to this pack, plus
- * which tags to sample from (the current search, a custom query, or none) —
- * none of that should silently change what the user sees in the main gallery,
- * and vice versa: changing the main search bar mid-Pack-Mode-session must not
- * retroactively alter what's already been sampled.
+ * Pack Mode's own post-fetching source for seeding axis pools, independent from useBooruSearch's
+ * global search state: the pack's rating, solo-character and tag choices (pack-source-modal.tsx)
+ * must not change what the main gallery shows, and the main search bar mid-session must not alter
+ * what was already sampled.
  *
- * Same anti-abuse posture as normal browsing: fetches go through
- * useInfinitePosts (the exact same fetcher/provider-routing/caching used
- * everywhere else) and are paced by the shared useScrollRateLimiter guard
- * (hooks/use-scroll-rate-limiter.ts) — same sliding-window burst cap and
- * per-session page cap as useBooruSearch's own loadMore(). Posts-only
- * metadata (post.json), never image bytes.
- *
- * "Both" (questionable + explicit) rating mode runs TWO independent
- * useInfinitePosts instances in parallel (one per rating) and interleaves
- * their pages, rather than relying on unverified multi-value `rating:a,b`
- * query syntax across every provider.
+ * Fetches go through useInfinitePosts and are paced by the shared useScrollRateLimiter, like normal
+ * browsing; posts metadata only, never image bytes. "Both" (questionable + explicit) runs two
+ * useInfinitePosts instances and interleaves their pages, since multi-value `rating:a,b` isn't
+ * verified on every provider.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useInfinitePosts, isRandomOrderSafeProvider, type BooruPost } from "@/lib/api-client"
@@ -34,9 +22,7 @@ import { useToast } from "./use-toast"
 
 export type PackRatingMode = "sfw" | "questionable" | "explicit" | "both"
 
-/** Maps a Pack Setup rating choice to the same rating: vocabulary
- *  useInfinitePosts/mapRatingForProvider already understand. "both" has no
- *  single value — callers fan out to two fetches (see usePackSeedSearch). */
+/** Maps a Pack Setup rating choice to the rating: vocabulary useInfinitePosts understands. "both" fans out to two fetches. */
 export function packRatingToFilters(mode: PackRatingMode): string[] {
   switch (mode) {
     case "sfw": return ["rating:general"]
@@ -71,9 +57,8 @@ function buildTags(searchTags: string): string {
 }
 
 /**
- * A feed's first page waits for the site's Pack pace (lib/booru/request-pacer.ts). Feeds
- * with the same query at the same moment (an unused slot copies a running one) share
- * one wait and one request: SWR dedupes them for this long (useInfinitePosts).
+ * A feed's first page waits for the site's Pack pace. Feeds with the same query at the same moment
+ * (an unused slot copies a running one) share one wait and one request: SWR dedupes them this long.
  */
 const FIRST_PAGE_SHARE_MS = 15_000
 const firstPageGrants = new Map<string, Promise<void>>()
@@ -96,25 +81,21 @@ export interface SingleRatingFeedOptions {
 }
 
 /**
- * One rating's worth of paging state — mirrors the SWR-backed shape
- * useBooruSearch keeps for the main search, scoped down to just what seeding
- * needs (automatically defaults to "random" order on providers where it poses
- * no tag-count or pagination limitations like Gelbooru/Rule34, and "recent" on
- * providers with strict limits like Danbooru/Aibooru/e621 for stable pagination).
- * On Danbooru/Aibooru those "recent" pages are visited in a random order
- * (useRandomPageOrder), so the pool isn't just the newest uploads. The range is
- * asked for with the second page: a search that never pages costs no count.
+ * One rating's worth of paging state, scoped down from useBooruSearch's SWR shape. Order is
+ * "random" on providers without tag-count or pagination limits (Gelbooru/Rule34) and "recent" on
+ * strict ones (Danbooru/Aibooru/e621); on Danbooru/Aibooru the "recent" pages are visited in random
+ * order (useRandomPageOrder) so the pool isn't just the newest uploads. The range is asked for with
+ * the second page, so a search that never pages costs no count.
  *
- * `addPages(n)` asks for n more pages; on Danbooru/Aibooru they wait for the range.
- * The caller counts those pages in its budget; the feed counts its first page and
- * the range requests.
+ * `addPages(n)` asks for n more pages (they wait for the range on Danbooru/Aibooru). The caller
+ * counts those pages in its budget; the feed counts its first page and the range requests.
  */
 export function useSingleRatingFeed(tags: string, ratingFilter: string, provider: BooruProvider, seed: number, { budget = null }: SingleRatingFeedOptions = {}) {
   const isRandomSafe = isRandomOrderSafeProvider(provider)
   const order = isRandomSafe ? "random" : "recent"
   const resetKey = `${tags}-${ratingFilter}-${provider}-${isRandomSafe ? seed : ""}`
 
-  // More pages asked for before the range is known: they wait for it (per query).
+  // Pages asked for before the range is known wait for it (per query).
   const [pending, setPending] = useState<{ key: string; pages: number } | null>(null)
   const pendingNow = pending && pending.key === resetKey ? pending.pages : 0
   const [rangeWantedFor, setRangeWantedFor] = useState<string | null>(null)
@@ -140,8 +121,7 @@ export function useSingleRatingFeed(tags: string, ratingFilter: string, provider
   }, [resetKey, provider, grantedKey])
   const paused = grantedKey !== resetKey
 
-  // size/setSize must be SWR's own: a separate useState counter never told
-  // SWR to fetch past page 1, so every source stopped at its first page.
+  // size/setSize must be SWR's own: a separate counter never made SWR fetch past page 1.
   const { data: pages, isValidating, size, setSize, error, mutate } = useInfinitePosts(
     tags,
     ratingFilter,
@@ -155,8 +135,7 @@ export function useSingleRatingFeed(tags: string, ratingFilter: string, provider
     paused,
   )
 
-  // Reset pagination whenever the query itself changes (new tags/rating/
-  // provider/seed) — mirrors useBooruSearch's own reset effect.
+  // Reset pagination when the query changes (tags/rating/provider/seed).
   const resetKeyRef = useRef("")
   useEffect(() => {
     if (resetKeyRef.current !== resetKey) {
@@ -165,9 +144,8 @@ export function useSingleRatingFeed(tags: string, ratingFilter: string, provider
     }
   }, [resetKey, setSize])
 
-  // Pages that waited for the range go once it is known (or known not to come).
-  // They count as loading until they arrive, so no other page is asked for in between. (Pages
-  // left from an earlier query are ignored: pendingNow, and the next addPages replaces them.)
+  // Pages that waited for the range go once it is known (or known not to come). They count as
+  // loading until they arrive. Pages left from an earlier query are ignored (pendingNow).
   const appliedRef = useRef<typeof pending>(null)
   useEffect(() => {
     if (!pending || pending.key !== resetKey || !rangeSettled || appliedRef.current === pending) return
@@ -192,7 +170,7 @@ export function useSingleRatingFeed(tags: string, ratingFilter: string, provider
     })
   }, [pages])
 
-  // Waiting for the pace (first page) or the range (later pages) counts as loading.
+  // Waiting for the pace or the range counts as loading.
   const isLoadingMore = paused || pendingNow > 0 || (isValidating && size > 0)
   const lastPage = pages && pages.length > 0 ? pages[pages.length - 1] : null
   // A random page order ends when every page in range has been fetched.
@@ -203,27 +181,19 @@ export function useSingleRatingFeed(tags: string, ratingFilter: string, provider
   const failed = !!error && !isValidating
   const retry = useCallback(() => { void mutate() }, [mutate])
 
-  // Pages that have arrived (size counts the ones asked for, before they come).
+  // size counts pages asked for; this counts the ones that arrived.
   const loadedPages = pages?.length ?? 0
 
   return { allPosts, isLoadingMore, noMoreResults, size, loadedPages, addPages, failed, retry }
 }
 
 /**
- * Pack Mode's seeding source. Returns a SeedPagesSearchSlice-compatible
- * object (lib/booru/seed-pages.ts) so the existing seedPages()/usePackSeed()
- * pipeline works unchanged — this hook only swaps out WHERE the posts come
- * from, not how paging/rate-limiting is orchestrated on top of them.
+ * Pack Mode's seeding source. Returns a SeedPagesSearchSlice-compatible object
+ * (lib/booru/seed-pages.ts) so seedPages()/usePackSeed() work unchanged.
  *
- * IMPORTANT — mount timing: this hook itself has NO "enabled" flag, and
- * calling it immediately fetches page 1 (useSWRInfinite always fetches its
- * initial page on mount; there's no built-in "disabled" state to piggyback
- * on without touching the shared lib/api-client.ts). Callers MUST NOT call
- * this hook until the Pack Setup modal has been confirmed — mount the
- * component that calls it conditionally (see PackSeedFetcher in
- * prompt-gallery.tsx) rather than calling it unconditionally and trying to
- * suppress its effects with a flag. This is the standard React pattern for
- * "conditional hooks": conditionally mount the component, never the hook.
+ * Mount timing: there is no "enabled" flag and page 1 is fetched on mount (useSWRInfinite always
+ * does). Don't call this until the Pack Setup modal is confirmed: mount the component that calls
+ * it conditionally (PackSeedFetcher in prompt-gallery.tsx).
  */
 export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearchResult {
   const { searchTags, ratingMode, booruProvider } = args
@@ -235,18 +205,13 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
   const [randomSeed, setRandomSeed] = useState(() => Date.now())
 
   const feedA = useSingleRatingFeed(tags, ratingFilters[0], booruProvider, randomSeed)
-  // Second feed only matters in "both" mode. When not "both" it's given the
-  // EXACT same (tags, rating, provider, seed) key as feedA, so SWR dedupes it
-  // against feedA's own in-flight/cached request instead of firing a second
-  // real network call — see useInfinitePosts's dedupingInterval.
+  // Only matters in "both" mode; otherwise it gets feedA's exact key so SWR dedupes it
+  // (useInfinitePosts's dedupingInterval) instead of firing a second request.
   const feedB = useSingleRatingFeed(tags, ratingFilters[1] ?? ratingFilters[0], booruProvider, randomSeed)
 
-  // Stable callbacks — useScrollRateLimiter memoizes canLoadMore off these
-  // (see its own [onSessionCapReached, onScrollLimited] deps), so passing
-  // fresh inline arrows here would make canLoadMore (and everything
-  // downstream: loadMore, this hook's own returned object) a new reference
-  // on every render, which is exactly what caused the "Maximum update depth
-  // exceeded" loop via PackSeedFetcher's useEffect in prompt-gallery.tsx.
+  // Must be stable: useScrollRateLimiter memoizes canLoadMore off them, and fresh arrows made
+  // loadMore and the returned object change every render ("Maximum update depth exceeded" via
+  // PackSeedFetcher's effect).
   const onSessionCapReached = useCallback(() => {
     toast({
       title: "Page limit reached",
@@ -263,8 +228,7 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
   }, [toast])
   const rateLimiter = useScrollRateLimiter({ onSessionCapReached, onScrollLimited })
 
-  // Reset the rate limiter's own guards whenever the underlying query changes,
-  // same as useBooruSearch's "Reset pagination" effect.
+  // Reset the rate limiter's guards when the underlying query changes.
   const rateLimiterResetKeyRef = useRef("")
   const rateLimiterResetKey = `${tags}-${ratingMode}-${booruProvider}`
   useEffect(() => {
@@ -286,8 +250,7 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
 
   const loadMore = useCallback(() => {
     if (loadMoreGuardRef.current || isLoadingMoreRef.current) return
-    // Both feeds share one session-cap/burst budget — checked once against
-    // feedA's page count (both advance together in "both" mode).
+    // Both feeds share one cap/burst budget, checked against feedA's page count (they advance together).
     if (!rateLimiter.canLoadMore(feedA.size)) return
 
     loadMoreGuardRef.current = true
@@ -295,10 +258,8 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
     if (isBoth) feedB.addPages(1)
   }, [rateLimiter.canLoadMore, feedA.size, feedA.addPages, feedB.addPages, isBoth])
 
-  // Interleave so a "both" pack doesn't skew toward whichever rating's page
-  // happens to load first — sampling downstream (extractAxisValues) ranks by
-  // frequency, so an unbalanced input pool would quietly bias variety.
-  // Also deduplicate posts across feeds to prevent duplicate entries from inflating frequency.
+  // Interleaved so "both" doesn't skew toward whichever rating loads first, and deduplicated so
+  // repeats don't inflate frequencies: extractAxisValues ranks by frequency.
   const allPosts = useMemo(() => {
     const raw: BooruPost[] = []
     if (!isBoth) {
@@ -327,15 +288,8 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
     if (isBoth) retryB()
   }, [retryA, retryB, isBoth])
 
-  // Memoized so the returned object's IDENTITY only changes when one of its
-  // actual fields does. Without this, callers that plug the result straight
-  // into a useEffect dependency (see PackSeedFetcher in prompt-gallery.tsx)
-  // would re-run that effect on every render — including renders caused BY
-  // that effect's own setState — producing an infinite "Maximum update depth
-  // exceeded" loop. loadMore is already a stable useCallback; every other
-  // field here is a primitive/array that's itself already memoized upstream
-  // (allPosts) or a fresh primitive each render (fine as a dep, just not as
-  // a fresh wrapper object).
+  // Memoized: callers put the result in an effect dep (PackSeedFetcher), and a fresh object each
+  // render would loop ("Maximum update depth exceeded").
   return useMemo(() => ({
     allPosts,
     isLoadingMore,

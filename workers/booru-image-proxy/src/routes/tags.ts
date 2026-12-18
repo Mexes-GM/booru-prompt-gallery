@@ -9,18 +9,31 @@ interface TagData {
   category: number
 }
 
+const FALLBACK_TAGS: TagData[] = [
+  { name: 'signature', category: 5 },
+  { name: 'twitter username', category: 5 },
+  { name: 'artist name', category: 1 },
+  { name: 'watermark', category: 5 },
+  { name: 'copyright', category: 5 },
+  { name: 'artist', category: 1 },
+  { name: 'unknown artist', category: 1 },
+  { name: 'official art', category: 5 },
+  { name: 'fan art', category: 5 },
+  { name: 'commission', category: 5 },
+]
+
 let tagsCache: TagData[] | null = null
 let cacheTimestamp = 0
 const CACHE_DURATION = 24 * 60 * 60 * 1000
 
-// Row ceiling for a category-filtered request — same as the unfiltered cache
-// limit below, so the response size never regresses.
+// Same as the unfiltered cache limit below.
 const FILTERED_LIMIT = 3000
 
-function checkRateLimit(clientIp: string): boolean {
-  // This route serves a 24h-cached static list — it never touches donmai,
-  // so a pure in-memory limiter is enough (Fase 5, redis-optimization-plan.md).
-  return memoryRateLimit(`tags:${clientIp}`, WORKER_LIMITS.tagsList.perIp.max, WORKER_LIMITS.tagsList.perIp.windowS * 1000)
+function toTagData(rows: any[]): TagData[] {
+  return rows.map((t: any) => ({
+    name: t.name,
+    category: parseInt(t.category) || 0,
+  }))
 }
 
 export async function tagsHandler(
@@ -30,9 +43,9 @@ export async function tagsHandler(
   const url = new URL(request.url)
   const category = url.searchParams.get('category')
 
-  // Rate limit — pure in-memory, no Redis (Fase 5).
+  // A cached static list that never touches an origin: in-memory limit is enough.
   const clientIp = getClientIp(request)
-  const allowed = checkRateLimit(clientIp)
+  const allowed = memoryRateLimit(`tags:${clientIp}`, WORKER_LIMITS.tagsList.perIp.max, WORKER_LIMITS.tagsList.perIp.windowS * 1000)
   if (!allowed) {
     return jsonResponse(
       { error: 'Too many requests. Please wait a moment.' },
@@ -44,14 +57,8 @@ export async function tagsHandler(
   try {
     const now = Date.now()
 
-    // A category filter has to be pushed down into the query, not applied to
-    // the cache. The cache holds an arbitrary, unordered 3000-row slice of
-    // ~145k rows, so filtering it in memory returned a near-random handful of
-    // the matching tags instead of all of them (category=5 has 460 rows
-    // upstream). Filtered requests bypass the shared cache and query directly,
-    // keeping the same 3000-row ceiling and ordering by post_count so the
-    // truncation drops the long tail instead of an arbitrary slice.
-    // Mirrors app/api/tags/route.ts — keep both in sync.
+    // A category filter goes into the query: the cache is an arbitrary slice of
+    // the table, so filtering it in memory returns a near-random subset.
     const categoryNum = category !== null ? parseInt(category) : NaN
     if (!isNaN(categoryNum)) {
       const supabase = getSupabase(env)
@@ -65,10 +72,7 @@ export async function tagsHandler(
 
         if (error) throw error
 
-        const filtered: TagData[] = (data ?? []).map((t: any) => ({
-          name: t.name,
-          category: parseInt(t.category) || 0,
-        }))
+        const filtered = toTagData(data ?? [])
 
         return jsonResponse(filtered, 200, {
           'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=86400',
@@ -76,26 +80,14 @@ export async function tagsHandler(
           'X-Total-Count': String(filtered.length),
         })
       }
-      // No Supabase binding: fall through to the hardcoded fallback list below,
-      // which the in-memory filter at the end still narrows by category.
+      // No Supabase: the fallback list below is still filtered by category.
     }
 
     if (!tagsCache || now - cacheTimestamp > CACHE_DURATION) {
       const supabase = getSupabase(env)
 
       if (!supabase) {
-        tagsCache = [
-          { name: 'signature', category: 5 },
-          { name: 'twitter username', category: 5 },
-          { name: 'artist name', category: 1 },
-          { name: 'watermark', category: 5 },
-          { name: 'copyright', category: 5 },
-          { name: 'artist', category: 1 },
-          { name: 'unknown artist', category: 1 },
-          { name: 'official art', category: 5 },
-          { name: 'fan art', category: 5 },
-          { name: 'commission', category: 5 },
-        ]
+        tagsCache = FALLBACK_TAGS
         cacheTimestamp = now
       } else {
         try {
@@ -107,28 +99,14 @@ export async function tagsHandler(
           if (error) throw error
 
           if (data && data.length > 0) {
-            tagsCache = data.map((t: any) => ({
-              name: t.name,
-              category: parseInt(t.category) || 0,
-            }))
+            tagsCache = toTagData(data)
           } else {
             throw new Error('No tags in database')
           }
           cacheTimestamp = now
         } catch (error) {
           console.error('[tags] Supabase fetch failed, using fallback:', error)
-          tagsCache = [
-            { name: 'signature', category: 5 },
-            { name: 'twitter username', category: 5 },
-            { name: 'artist name', category: 1 },
-            { name: 'watermark', category: 5 },
-            { name: 'copyright', category: 5 },
-            { name: 'artist', category: 1 },
-            { name: 'unknown artist', category: 1 },
-            { name: 'official art', category: 5 },
-            { name: 'fan art', category: 5 },
-            { name: 'commission', category: 5 },
-          ]
+          tagsCache = FALLBACK_TAGS
           cacheTimestamp = now
         }
       }

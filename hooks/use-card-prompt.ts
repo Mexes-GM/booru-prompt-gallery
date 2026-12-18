@@ -16,12 +16,9 @@ import { derivePostPrompt, type DerivePostPromptResult } from "@/lib/prompt/deri
 import { useTagRelations } from "@/hooks/use-tag-relations"
 import { useDatasetTags } from "@/hooks/use-dataset-tags"
 
-// Cards in the virtualized grid unmount when scrolled away and mount again on
-// the way back, which used to rerun the whole derivation for posts that were
-// already processed. The last result per post object is kept (post objects are
-// stable across pages, see allPosts in use-booru-search) and reused while every
-// input is unchanged. Random background modes are not cached: their output is
-// meant to differ between derivations.
+// Cards in the virtualized grid remount when scrolled back into view. The last result per post
+// object (stable across pages) is reused while every input is unchanged. Random background modes
+// are not cached: their output is meant to differ between derivations.
 const derivedByPost = new WeakMap<BooruPost, { deps: readonly unknown[]; value: DerivePostPromptResult }>()
 
 function sameDeps(a: readonly unknown[], b: readonly unknown[]) {
@@ -35,13 +32,13 @@ export interface UseCardPromptArgs {
   tagCounts?: Record<string, number>
   excludeInput: string
   addInput: string
-  /** Search query entered in the search bar. Missing searched tags are appended after addInput. */
+  /** Search-bar query. Missing searched tags are appended after addInput. */
   searchTags?: string
-  /** Whether missing search-bar tags get auto-appended (see `searchTags`). Defaults to true. */
+  /** Whether missing search-bar tags get auto-appended. Defaults to true. */
   autoAppendSearchTags?: boolean
-  /** "Find" side of the Find & Replace list (comma-separated, paired by index with replaceInput). */
+  /** Find & Replace "find" list (comma-separated, paired by index with replaceInput). */
   findInput?: string
-  /** "Replace" side of the Find & Replace list (comma-separated, paired by index with findInput). */
+  /** Find & Replace "replace" list (comma-separated, paired by index with findInput). */
   replaceInput?: string
   /** Grouped exact-match rules that append tags without replacing the source tag. */
   tagAppendRules?: TagAppendRule[]
@@ -50,11 +47,7 @@ export interface UseCardPromptArgs {
   smartTagExclusion?: boolean
   /** Opt-in prompt rules that guess from indirect signals (see derivePostPrompt). */
   experimentalPromptRules?: boolean
-  /**
-   * Prepends the post's first artist tag as "@artist," at the start of the
-   * prompt. Only meaningful for the Anima Pencil-XL checkpoint family.
-   * No-op when the post has no artist tag (e.g. Aibooru AI-generated posts).
-   */
+  /** Prepends the post's first artist tag as "@artist," (Anima Pencil-XL family). No-op without an artist tag. */
   prependAnimaArtist?: boolean
   removeLoRaTags?: boolean
   removeQualityTags?: boolean
@@ -74,32 +67,17 @@ export interface UseCardPromptArgs {
   provider?: string
   /** "Fill in missing tags": add the dataset's tags to Danbooru posts. Off unless passed. */
   datasetTagsEnabled?: boolean
-  /** Called whenever baseContent changes substantially (new post/filters) so the
-   *  caller can reset any local edit state (e.g. InteractivePrompt's modifiedContent). */
+  /** Called when the displayed prompt changes substantially (new post/filters) so the caller can reset local edits. */
   onBaseContentChange?: () => void
 }
 
-/**
- * The "prompt settings" subset of UseCardPromptArgs — everything except the
- * per-card/per-render pieces (post, tagCounts, globalWeights,
- * isGlobalWeightsEnabled, onBaseContentChange) that callers typically pass
- * separately. Lets shells (web app, Pocket) build one settings bundle from
- * their own state hooks and spread it into useCardPrompt per card, instead of
- * re-declaring the field list.
- */
+/** The "prompt settings" subset of UseCardPromptArgs: everything except the per-card pieces, so shells can spread one settings bundle into each card. */
 export type UseCardPromptOptions = Omit<
   UseCardPromptArgs,
   "post" | "tagCounts" | "globalWeights" | "isGlobalWeightsEnabled" | "onBaseContentChange" | "provider"
 >
 
-/**
- * Derives the full prompt pipeline for a single masonry card: cleanPrompt →
- * background processing → conflict resolution against added tags → global
- * weights → tag classification. Extracted from `masonry-item.tsx` (Fase 6 del
- * refactor de sostenibilidad) to separate prompt derivation from the
- * image/badges/actions view. Pure derivation — no DOM/image state here (that
- * stays in the component, since it's about rendering, not the prompt).
- */
+/** Derives the full prompt pipeline for a single masonry card (cleanPrompt, background, conflict resolution, global weights, tag classification). */
 export function useCardPrompt({
   post,
   tagCounts,
@@ -133,17 +111,11 @@ export function useCardPrompt({
 }: UseCardPromptArgs) {
   const excludeList = useMemo(() => splitCommaSeparatedTags(excludeInput), [excludeInput])
 
-  // Prompt derivation itself (cleanPrompt -> Smart Tag Exclusion -> cleanPrompt
-  // with resolved added tags -> global weights) is delegated to the pure,
-  // hook-free derivePostPrompt (lib/prompt/derive-post-prompt.ts) so the exact
-  // same pipeline can be called imperatively in a batch loop (Bulk Send's
-  // "Real posts" mode) without risking the two paths drifting apart.
-  // Smart Tag Exclusion checks "Tags to add" against measured relations once they load (in an
-  // idle moment, and only when there are tags to add: searched tags appended on their own use the
-  // built-in rules until something else loads them). The result recomputes when they arrive.
+  // The derivation lives in the hook-free derivePostPrompt so Bulk Send's "Real posts" mode runs
+  // the exact same pipeline. Smart Tag Exclusion needs measured relations only when there are
+  // tags to add (searched tags appended alone use the built-in rules); it recomputes when they load.
   const relations = useTagRelations(smartTagExclusion && addInput.trim() !== "", "idle")
-  // Requested when the card mounts (the grid only mounts cards near the viewport);
-  // the prompt re-derives once they arrive.
+  // Requested on mount (the grid only mounts cards near the viewport); re-derives on arrival.
   const datasetTags = useDatasetTags(post, provider, datasetTagsEnabled)
   const derivationDeps = [
     relations, datasetTags,
@@ -173,7 +145,7 @@ export function useCardPrompt({
     })
     if (cacheable) derivedByPost.set(post, { deps: derivationDeps, value })
     return value
-    // derivationDeps is the dependency list (also the cache key above), spread here.
+    // derivationDeps is both the dependency list and the cache key.
     // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo
   }, [post, ...derivationDeps])
 
@@ -192,13 +164,10 @@ export function useCardPrompt({
     datasetAddedTags,
   } = derived
 
-  // Check if this is an Aibooru post with prompt (still needed below for the
-  // lazy Teach-modal pipeline, which uses a different optimizeTags:false pass).
   const isAiPost = isAibooruPost(post)
   const aiPromptForTeach = isAiPost ? getPromptFromPost(post) : null
 
-  // Find & Replace rules, recomputed here only for the Teach-modal pipeline
-  // below (derivePostPrompt computes its own copy internally).
+  // Find & Replace rules, for the Teach-modal pipeline only (derivePostPrompt builds its own).
   const wordReplacements = useMemo(() => {
     const finds = splitCommaSeparatedTags(findInput)
     const replaces = splitCommaSeparatedTags(replaceInput)
@@ -210,23 +179,18 @@ export function useCardPrompt({
     return rules
   }, [findInput, replaceInput])
 
-  // Reset caller's local edit state when BASE content changes substantially
-  // (e.g. new post or new filters) — NOT when global weights change/toggle.
+  // Fires on displayContent, not on global-weight changes.
   useEffect(() => {
     onBaseContentChange?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayContent])
 
-  // Prepare character tags. Danbooru's own escaping convention: a literal backslash
-  // must be escaped first (so it isn't later misread as part of an escaped paren),
-  // then literal parens are escaped as \( \) — mirrors how Danbooru itself renders
-  // tags like "hakurei_reimu_(cosplay)" as "hakurei reimu \(cosplay\)".
+  // Danbooru's escaping: backslashes first (so they aren't misread as part of an escaped paren),
+  // then parens, e.g. "hakurei_reimu_(cosplay)" -> "hakurei reimu \(cosplay\)".
   const characterTagsArray = useMemo(() => (post.tag_string_character ? post.tag_string_character.split(' ') : [])
     .map(t => t.replace(/_/g, ' ').toLowerCase().replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)")), [post.tag_string_character])
 
-  // Lazy: only computed when the Teach modal opens (rare).
-  // Combines teachContent → teachTagsForClassification → classifiedTeachTags
-  // into a single on-demand pipeline instead of 3 eager useMemos.
+  // Lazy: only computed when the Teach modal opens.
   const getClassifiedTeachTags = useCallback(() => {
     const raw = aiPromptForTeach
       ? cleanPrompt(aiPromptForTeach, "", "", "", {
@@ -252,8 +216,7 @@ export function useCardPrompt({
     return classifyTags(filteredTags, tagOverrides, [])
   }, [aiPromptForTeach, post.tag_string, post.tag_string_artist, post.tag_string_character, post.tag_string_copyright, post.tag_string_meta, includeCharacters, excludeList, tagOverrides, simpleBackgroundReplacementTags, characterTagsArray, wordReplacements, tagAppendRules])
 
-  // Pre-classify tags for the dropdown counts (USING PURE DISPLAY CONTENT)
-  // This ensures that "added tags" don't inflate the category counts
+  // Uses pureDisplayContent so added tags don't inflate the category counts.
   const tagsForClassification = useMemo(() => pureDisplayContent ? pureDisplayContent.split(',').map(t => t.trim()) : [], [pureDisplayContent])
 
   const totalTagsCount = useMemo(() => tagsForClassification.filter(t => t.length > 0).length, [tagsForClassification])
@@ -262,19 +225,14 @@ export function useCardPrompt({
     if (!tagCounts || characterTagsArray.length === 0) return null
 
     let maxCount = 0
-    let sumCounts = 0
 
-    // Find the top character's count
+    // The top character's count; characterTagsArray has spaces, the dictionary may use underscores
     for (const rawTag of characterTagsArray) {
-      // Re-normalize tag to match how it might be stored in the dictionary if needed,
-      // but Danbooru tags typically keep underscores.
-      // In characterTagsArray spaces were replaced, we should check both.
       const withSpaces = rawTag.replace(/\\/g, '') // remove escapes
       const withUnderscores = withSpaces.replace(/\s+/g, '_')
 
       const count = tagCounts[withUnderscores] ?? tagCounts[withSpaces] ?? 0
       if (count > maxCount) maxCount = count
-      sumCounts += count
     }
 
     if (maxCount === 0) return null
@@ -283,21 +241,15 @@ export function useCardPrompt({
   }, [tagCounts, characterTagsArray])
 
   const classifiedTags: ClassifiedTags = useMemo(() => {
-    // Ensure character tags are included in the classification source
     const allTagsForClassification = Array.from(new Set([...characterTagsArray, ...tagsForClassification]))
     return classifyTags(allTagsForClassification, tagOverrides, characterTagsArray)
   }, [characterTagsArray, tagsForClassification, tagOverrides])
 
-  // Richness score: category coverage (clothing/pose/scenery/appearance) derived
-  // from the same classifiedTags already computed above — no extra classification
-  // pass. See lib/tag-classifier.ts computeRichnessScore for rationale.
+  // Reuses classifiedTags: no extra classification pass.
   const richnessScore: RichnessScore = useMemo(() => computeRichnessScore(classifiedTags), [classifiedTags])
 
-  // Determine if options are active that affect the prompt
-  const hasActiveOptions = useMemo(() => {
-    // Only show indicator if Smart Tag Exclusion actively blocked tags from being added
-    return conflictResolutionConflictingTags.length > 0
-  }, [conflictResolutionConflictingTags])
+  // Smart Tag Exclusion actively blocked tags from being added
+  const hasActiveOptions = conflictResolutionConflictingTags.length > 0
 
   return {
     isAiPost,

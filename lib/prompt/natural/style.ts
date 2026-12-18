@@ -1,10 +1,7 @@
 /**
- * How the picture is made. The medium opens a prose prompt ("A 3D render of
- * ...", "A greyscale anime-style illustration of ..."); art-style details close
- * it ("The artwork has anime coloring and a white outline."). The taxonomy's
- * style slot also holds tags that say nothing about rendering ("meme", "gyaru",
- * "polaroid photo"): those go where they belong or are left out, and an unknown
- * one stays a raw detail rather than "The artwork uses a meme style."
+ * How the picture is made: the medium opens a prose prompt ("A 3D render of ..."), art-style
+ * details close it. Style-slot tags that are not about rendering ("gyaru") go elsewhere or are
+ * dropped; unknown ones stay raw.
  */
 import { capitalize, joinList, withArticle } from "./english"
 
@@ -50,7 +47,7 @@ const FEATURES: Record<string, string> = {
 }
 
 /** Style-slot tags that are not about rendering, and what they are instead. */
-export type Misfiled = { kind: "drop" } | { kind: "being" | "prop" | "mood"; text: string }
+type Misfiled = { kind: "drop" } | { kind: "being" | "prop" | "mood"; text: string }
 const MISFILED: Record<string, Misfiled> = {
   // About the post, not the picture.
   meme: { kind: "drop" },
@@ -74,14 +71,12 @@ const MISFILED: Record<string, Misfiled> = {
 /** "1990s (style)", "retro artstyle": an era or school to draw in. */
 const ERA_RE = /^(.+?) ?(\(style\)| artstyle)$/
 
-export interface StyleParts {
+interface StyleParts {
   /** "A greyscale anime-style illustration", without the subject. */
   medium: string
   /** "The artwork has anime coloring." and "It is drawn in a 1990s style.", or "". */
   sentence: string
-  /** Misfiled tags placed elsewhere ("dressed in gyaru fashion"). */
   elsewhere: Exclude<Misfiled, { kind: "drop" }>[]
-  /** Style tags no rule knows, kept verbatim. */
   raw: string[]
 }
 
@@ -126,10 +121,7 @@ const LAYOUT_WORDING: Record<string, string> = {
 }
 const LAYOUT_STATES = new Set(["letterboxed", "pillarboxed"])
 
-/**
- * "The image is letterboxed, with a speech bubble and a yellow border."
- * `wording` gives a tag's dictionary phrase ("a star symbol"), if it has one.
- */
+/** "The image is letterboxed, with a speech bubble and a yellow border." */
 export function describeLayout(layout: string[], wording: (tag: string) => string | undefined = () => undefined): string {
   const items = layout.filter((t) => !COMICS[t] && !LAYOUT_STATES.has(t))
     .map((t) => LAYOUT_WORDING[t] ?? wording(t) ?? (/ text$|lines$|^text$/.test(t) ? t : withArticle(t)))
@@ -137,5 +129,3 @@ export function describeLayout(layout: string[], wording: (tag: string) => strin
   if (states.length) return `The image is ${joinList(states)}${items.length ? `, with ${joinList(items)}` : ""}.`
   return items.length ? `The image includes ${joinList(items)}.` : ""
 }
-
-export const isComicLayout = (tag: string) => !!COMICS[tag]

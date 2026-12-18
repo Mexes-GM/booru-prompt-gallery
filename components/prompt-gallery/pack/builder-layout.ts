@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from "react"
 
-export type BuilderLayout = "columns" | "stacked" | "line"
+type BuilderLayout = "columns" | "stacked" | "line"
 
 /** Tailwind's `lg`: where the two columns start. */
 export const COLUMNS_MIN_WIDTH = 1024

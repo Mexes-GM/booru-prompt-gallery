@@ -1,6 +1,6 @@
 /**
- * Verification script for the e621-engine post parser (lib/booru/e621-format.ts
- * and its Worker twin). The fixtures are real e621.net /posts.json responses for
+ * Verification script for the e621-engine post parser (lib/booru/e621-format.ts,
+ * which the Worker re-exports). The fixtures are real e621.net /posts.json responses for
  * the same three posts, captured 2026-11-26 in each format the API serves:
  *   - posts-extended.json  current format, `mode=extended` (tags grouped by category)
  *   - posts-basic.json     current format, default mode (flat tag list)

@@ -1,77 +1,60 @@
-
 import useSWRInfinite from 'swr/infinite'
 import { BooruPost, isAibooruPost as checkIsAibooruPost } from './booru/types'
 import { prefetchTagCounts } from '@/hooks/use-tag-counts'
 import { splitCommaSeparatedTags } from './utils/tag-utils'
 import { PROVIDER_URLS } from '@/lib/constants'
-// URL helpers extracted to lib/booru/urls.ts (pure, no React). Re-exported below
-// so existing `@/lib/api-client` consumers keep working.
 import { apiUrl, urlHasHost } from './booru/urls'
 import { buildBooruQuery, createPostsKey } from './booru/posts-key'
 import { takePrefetchedPosts } from './booru/posts-prefetch'
 import { getAuthHeader } from './booru/auth-header'
-import { transformAibooruPost, transformDanbooruPost, transformE621Post, transformE621Posts } from './booru/post-transformers'
+import { transformAibooruPost, transformDanbooruPost, transformE621Posts } from './booru/post-transformers'
 import { relaxScoreFloorInUrl, SCORE_FLOOR_BY_PROVIDER, type BooruProvider as TagLimitsBooruProvider, type ScoreTier } from './booru/tag-limits'
 import { sitePacer } from './booru/request-pacer'
-
-export { transformAibooruPost, transformE621Post }
-
-// Re-export types
-
 
 export { apiUrl }
 export type { BooruPost }
 
-// Export function
 export const isAibooruPost = checkIsAibooruPost
 
 export type BooruProvider = 'danbooru' | 'aibooru' | 'rule34' | 'e621' | 'floofgens' | 'gelbooru'
 
-// Helper function to get prompt from a post
-// Function to clean and extract prompt from malformed JSON data
-export const cleanPromptData = (promptData: string): string => {
+// Aibooru prompts sometimes arrive as JSON (plain or NovelAI v4 shape) instead of text.
+const cleanPromptData = (promptData: string): string => {
   try {
-    // Try to parse as JSON first
     const parsed = JSON.parse(promptData)
-
-    // If it's an object with prompt field, extract it
     if (typeof parsed === 'object' && parsed.prompt) {
       return parsed.prompt
     }
-
-    // If it has v4_prompt structure, extract from there
     if (parsed.v4_prompt?.caption?.base_caption) {
       return parsed.v4_prompt.caption.base_caption
     }
-
-    // If it's already a string, return as is
     if (typeof parsed === 'string') {
       return parsed
     }
-
     return promptData
   } catch {
-    // If not JSON, return as is
     return promptData
   }
 }
 
-// Function to remove duplicate tags from prompt
-export const removeDuplicateTags = (prompt: string): string => {
+const removeDuplicateTags = (prompt: string): string => {
   const tags = prompt.split(',').map(tag => tag.trim())
   const uniqueTags = [...new Set(tags)]
   return uniqueTags.join(', ')
 }
 
-// Function to remove LoRa tags from prompt
 export const removeLoRaTags = (prompt: string): string => {
   return prompt
-    .replace(/<lora:[^>]+>/g, '') // Remove LoRa tags like <lora:name:weight>
-    .replace(/<segment:[^>]+>/g, '') // Remove segment tags like <segment:yolo-face.pt, 0.6, 0.6//cid=11>
+    .replace(/<lora:[^>]+>/g, '') // <lora:name:weight>
+    .replace(/<segment:[^>]+>/g, '') // <segment:yolo-face.pt, 0.6, 0.6//cid=11>
     .replace(/,\s*,/g, ',').trim()
 }
 
-// Function to remove quality tags from prompt
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const QUALITY_WORDS = new Set(['detailed', 'ultra', 'extremely', 'highly', 'very', 'best', 'high', 'highest', 'amazing', 'quality', 'masterpiece'])
+const DETAIL_BODY_PARTS = ['eyes', 'face', 'hair', 'hands', 'body', 'skin', 'lips', 'nose']
+
 export const removeQualityTags = (prompt: string): string => {
   const qualityTags = [
     'masterpiece',
@@ -111,24 +94,16 @@ export const removeQualityTags = (prompt: string): string => {
     'score_7'
   ]
 
-  // First, remove quality tags with parentheses and weights like (masterpiece:1) or (highest quality:1.)
+  // (tag:1.2), (tag:1.) and (tag) go first, so the split below sees no weight wrappers.
   let result = prompt
-
-  // Remove quality tags with parentheses and numeric weights
   qualityTags.forEach(tag => {
-    // Pattern for (tag:number) or (tag:number.)
-    const weightedRegex = new RegExp(`\\(\\s*${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*[0-9]*\\.?[0-9]*\\s*\\)`, 'gi')
+    const weightedRegex = new RegExp(`\\(\\s*${escapeRegex(tag)}\\s*:\\s*[0-9]*\\.?[0-9]*\\s*\\)`, 'gi')
     result = result.replace(weightedRegex, '')
-
-    // Pattern for just (tag)
-    const simpleParenRegex = new RegExp(`\\(\\s*${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\)`, 'gi')
+    const simpleParenRegex = new RegExp(`\\(\\s*${escapeRegex(tag)}\\s*\\)`, 'gi')
     result = result.replace(simpleParenRegex, '')
   })
 
-  // Split prompt into individual tags
   let tags = splitCommaSeparatedTags(result)
-
-  // Remove quality tags from each individual tag
   tags = tags.filter(tag => {
     const lowerTag = tag.toLowerCase()
 
@@ -136,26 +111,17 @@ export const removeQualityTags = (prompt: string): string => {
       return false
     }
 
-    // Check for compound tags that contain quality words
-    // Remove tags that are primarily quality-focused
-    const qualityWords = ['detailed', 'ultra', 'extremely', 'highly', 'very', 'best', 'high', 'highest', 'amazing', 'quality', 'masterpiece']
-    const qualityWordSet = new Set(qualityWords)
+    // "detailed" plus another quality word is pure quality; "detailed eyes" is kept unless
+    // an "ultra/extremely/highly detailed" tag already covers it.
     const tagWords = lowerTag.split(' ')
-
-    // If tag contains "detailed" and other quality words, remove it entirely
     if (tagWords.includes('detailed')) {
       const hasOtherQualityWords = tagWords.some(word =>
-        qualityWordSet.has(word) && word !== 'detailed'
+        QUALITY_WORDS.has(word) && word !== 'detailed'
       )
       if (hasOtherQualityWords) {
         return false
       }
-
-      // Special case: if it's just "detailed [body_part]" or similar descriptive tags, keep it
-      // But remove pure quality combinations like "detailed eyes" when it appears with "ultra detailed"
-      const bodyParts = ['eyes', 'face', 'hair', 'hands', 'body', 'skin', 'lips', 'nose']
-      if (tagWords.length === 2 && tagWords[0] === 'detailed' && bodyParts.includes(tagWords[1])) {
-        // Check if there are other detailed tags in the prompt that would make this redundant
+      if (tagWords.length === 2 && tagWords[0] === 'detailed' && DETAIL_BODY_PARTS.includes(tagWords[1])) {
         const hasUltraDetailed = tags.some(otherTag =>
           otherTag.toLowerCase().includes('ultra detailed') ||
           otherTag.toLowerCase().includes('extremely detailed') ||
@@ -170,16 +136,12 @@ export const removeQualityTags = (prompt: string): string => {
     return true
   })
 
-  // Join the filtered tags
   result = tags.join(', ')
-
-  // Additional cleanup for any remaining quality fragments
   qualityTags.forEach(tag => {
-    const regex = new RegExp(`\\b${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi')
+    const regex = new RegExp(`\\b${escapeRegex(tag)}\\b`, 'gi')
     result = result.replace(regex, '')
   })
 
-  // Comprehensive cleanup of commas and spaces
   result = result
     .replace(/,\s*,+/g, ',')           // Multiple consecutive commas
     .replace(/,\s*,/g, ',')            // Double commas with spaces
@@ -188,7 +150,7 @@ export const removeQualityTags = (prompt: string): string => {
     .replace(/\s+/g, ' ')              // Multiple spaces
     .replace(/,\s*$/g, '')             // Trailing comma
     .replace(/^\s*,\s*/g, '')          // Leading comma with any spaces
-    .replace(/>\s*,\s*/g, '> ')        // Fix case where LoRa tags are followed by comma and space
+    .replace(/>\s*,\s*/g, '> ')        // LoRa tag followed by a comma
     .trim()
 
   return result
@@ -196,50 +158,26 @@ export const removeQualityTags = (prompt: string): string => {
 
 export const getPromptFromPost = (post: BooruPost): string | null => {
   if (isAibooruPost(post) && post.ai_metadata?.prompt) {
-    let prompt = post.ai_metadata.prompt
-
-    // Clean malformed prompt data
-    prompt = cleanPromptData(prompt)
-
-    prompt = removeDuplicateTags(prompt)
-
-    return prompt
+    return removeDuplicateTags(cleanPromptData(post.ai_metadata.prompt))
   }
   return null
 }
 
-// transformAibooruPost / transformE621Post moved to lib/booru/post-transformers.ts
-// so hooks/use-favorite-posts.ts can import
-// them without creating an api-client.ts <-> hooks/use-favorite-posts.ts cycle.
-// Re-exported below so existing consumers of `@/lib/api-client` keep working.
-
-// Client-side request deduplication: prevents SWR from firing multiple
-// identical requests in rapid succession (React Strict Mode double-render,
-// filter changes, etc.). Holds results for 5s after resolution so rapid
-// re-renders reuse the settled promise instead of creating new ones.
+// Dedupes identical requests (Strict Mode double render, filter churn); a settled
+// promise is kept 5s so rapid re-renders reuse it.
 const inflightRequests = new Map<string, Promise<BooruPost[]>>()
 
-// Page-1 Danbooru request sequencer. During SWR initialization React can
-// trigger 3+ different page-1 URLs in <100ms as state settles (default
-// filter → saved preference → random seed). With 10 concurrent users
-// that's 30+ requests hitting Danbooru in the first second.
-// This chain serializes unique page-1 requests at 1s intervals so they
-// never burst through Danbooru's 10 req/s limit.
+// While state settles (default filter, saved preference, random seed) SWR can fire
+// several page-1 URLs within 100ms; they are serialized 1s apart so they never burst
+// through Danbooru's 10 req/s limit.
 let page1Chain: Promise<unknown> = Promise.resolve()
 let isFirstPage1 = true
 const PAGE1_SPACING_MS = 1000
 
-// Production fetcher with error handling, retry logic, and page-1 sequencing.
-
-// Fase 3 (§8 of docs/prompt-genericness-mitigation-plan.md): niche-tag fallback. A page is
-// considered "starved" by the quality floor when it comes back with fewer than a quarter of
-// the provider's per-page size (60) — clearly cut short by score:>=N rather than just being
-// the last, naturally-shorter page of results.
+// A page under a quarter of the per-page size (60) was cut short by the score:>=N floor
+// rather than being the naturally shorter last page.
 const RELAX_MIN_RESULTS = 15
 
-// Detects which provider a fetcher URL belongs to (mirrors the identification logic already
-// used later in doFetch for response parsing) purely from the URL shape, so the niche-tag
-// fallback doesn't need scoreTier/provider threaded through the SWR key function.
 const detectProviderFromUrl = (url: string): TagLimitsBooruProvider | null => {
   if (url.startsWith(PROVIDER_URLS.AIBOORU)) return 'aibooru'
   if (urlHasHost(url, 'danbooru.donmai.us')) return 'danbooru'
@@ -256,9 +194,7 @@ const detectProviderFromUrl = (url: string): TagLimitsBooruProvider | null => {
   return null
 }
 
-// Finds which tier's score:>=N (if any) is present in the URL for this provider, trying the
-// strongest floors first (a 'best' URL also numerically matches a weaker tier's number only
-// when they coincide, which SCORE_FLOOR_BY_PROVIDER's calibration avoids in practice).
+// Strongest floor first; tiers never share a number in SCORE_FLOOR_BY_PROVIDER.
 const detectActiveScoreTier = (url: string, provider: TagLimitsBooruProvider): ScoreTier | null => {
   const floors = SCORE_FLOOR_BY_PROVIDER[provider]
   if (!floors) return null
@@ -271,9 +207,7 @@ const detectActiveScoreTier = (url: string, provider: TagLimitsBooruProvider): S
   return null
 }
 
-// Seconds to wait before retrying a 429: the standard Retry-After header first
-// (the Worker exposes it via Access-Control-Expose-Headers), then a JSON
-// `retryAfter` body field, else 5s. Capped so a UI never stalls for minutes.
+// Retry-After header (exposed by the Worker), then a JSON `retryAfter`, else 5s; capped at 30s.
 const getRetryAfterSeconds = async (res: Response): Promise<number> => {
   const header = Number(res.headers.get('Retry-After'))
   if (Number.isFinite(header) && header > 0) return Math.min(header, 30)
@@ -286,8 +220,15 @@ const getRetryAfterSeconds = async (res: Response): Promise<number> => {
 
 const TRANSIENT_STATUSES = new Set([502, 503, 504])
 
+// Raw Danbooru/Aibooru rows: drop deleted, file-less, tag-less and video posts.
+const isUsablePost = (post: { id?: unknown; file_url?: string; large_file_url?: string; tag_string?: string; tags?: unknown }) =>
+  post && post.id &&
+  (post.file_url || post.large_file_url) &&
+  !post.file_url?.includes("deleted") &&
+  (post.tag_string || post.tags) &&
+  !post.file_url?.match(/\.(mp4|webm|avi|mov|mkv)$/i)
+
 const fetcher = async (url: string, skipPage1Queue = false) => {
-  // Deduplicate identical concurrent requests
   const inflight = inflightRequests.get(url)
   if (inflight) {
     return inflight
@@ -297,35 +238,21 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
   const isDanbooruPage1 = isDanbooruApi && url.includes('page=1')
 
   const doFetch = async (): Promise<BooruPost[]> => {
-    // This fetcher is the ONLY client-side retry layer (SWR's own error retry
-    // is disabled below): one retry for a network error, a 429 (after its
-    // Retry-After) or — for direct provider calls only — a transient 5xx.
-    // Worker (/api/*) 5xx are not retried here: the Worker already retried
-    // the provider, and stacking layers multiplied upstream calls.
+    // The only client-side retry layer (SWR's is off): one retry for a network error, a 429,
+    // or a transient 5xx from a direct provider call. Worker 5xx are not retried: the Worker
+    // already retried the provider, and stacked layers multiply upstream calls.
     const MAX_RETRIES = 1
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
         const isDirectAibooru = url.startsWith(PROVIDER_URLS.AIBOORU)
-        // only attach the Supabase access
-        // token to requests that actually reach OUR infrastructure
-        // (/api/posts — same-origin Next.js or our Cloudflare Worker).
-        // Direct cross-origin fetches to third-party boorus (Danbooru,
-        // e621, Aibooru...) must NOT get a custom Authorization header —
-        // it turns a simple CORS request into one requiring a preflight,
-        // which those APIs don't handle and rejects the whole request.
+        // The auth token (adaptive limits per user) goes only to our own /api/posts: on a
+        // direct booru call an Authorization header forces a CORS preflight those APIs reject.
         const isOwnInfra = url.includes('/api/posts')
-
-        // attach the Supabase access token
-        // (if any) so the Worker can key adaptive limits by authed user
-        // instead of IP. No-op when there's no session or the flag is off.
         const authHeader = isOwnInfra ? await getAuthHeader() : {}
 
-        // NOTE: Do NOT include 'User-Agent' here — it is a forbidden request
-        // header per the Fetch spec; browsers control it, not JS.
-        // Chrome silently drops it but Firefox includes it in the CORS
-        // preflight, which causes the request to fail if the server's
-        // Access-Control-Allow-Headers doesn't match exactly.
+        // No 'User-Agent': it is a forbidden header, and Firefox puts it in the CORS
+        // preflight, which fails unless Access-Control-Allow-Headers matches exactly.
         const headers: HeadersInit = isDirectAibooru
           ? {}
           : {
@@ -333,15 +260,13 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
             ...authHeader,
           }
 
-        // A first page prefetched before the gallery chunk loaded
-        // (lib/booru/posts-prefetch.ts) stands in for the first attempt.
+        // A first page prefetched before the gallery chunk loaded stands in for attempt 0.
         // Anonymous only: the prefetch was sent without an Authorization header.
         const prefetched = attempt === 0 && Object.keys(authHeader).length === 0
           ? takePrefetchedPosts(url)
           : undefined
         const res = await (prefetched ?? fetch(url, { headers }))
 
-        // Retry 429 responses after the server-suggested delay
         if (res.status === 429 && attempt < MAX_RETRIES) {
           const retryAfter = await getRetryAfterSeconds(res)
           await new Promise(r => setTimeout(r, retryAfter * 1000))
@@ -368,39 +293,11 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
 
         if (isDirectAibooru) {
           identifiedProvider = 'aibooru'
-          if (Array.isArray(data)) {
-            resultPosts = data
-              .filter(post =>
-                post && post.id &&
-                (post.file_url || post.large_file_url) &&
-                !post.file_url?.includes("deleted") &&
-                (post.tag_string || post.tags) &&
-                !post.file_url?.match(/\.(mp4|webm|avi|mov|mkv)$/i)
-              )
-              .map(transformAibooruPost)
-          } else {
-            resultPosts = []
-          }
+          resultPosts = Array.isArray(data) ? data.filter(isUsablePost).map(transformAibooruPost) : []
         } else if (urlHasHost(url, 'danbooru.donmai.us') && !url.includes('/api/')) {
-          // Direct Danbooru API response — raw format, needs transformation
           identifiedProvider = 'danbooru'
-          if (Array.isArray(data)) {
-            resultPosts = data
-              .filter(post =>
-                post && post.id &&
-                (post.file_url || post.large_file_url) &&
-                !post.file_url?.includes("deleted") &&
-                (post.tag_string || post.tags) &&
-                !post.file_url?.match(/\.(mp4|webm|avi|mov|mkv)$/i)
-              )
-              .map(transformDanbooruPost)
-          } else {
-            resultPosts = []
-          }
+          resultPosts = Array.isArray(data) ? data.filter(isUsablePost).map(transformDanbooruPost) : []
         } else if (urlHasHost(url, 'e621.net') || urlHasHost(url, 'floofgens.net')) {
-          // Direct E621/Floofgens API response, legacy `{ posts }` or current bare-array
-          // format (see lib/booru/e621-format.ts). ponytail: direct client fetch, no
-          // server enrichment; the URL asks for tags grouped by category.
           const e621Family = urlHasHost(url, 'floofgens.net') ? 'floofgens' : 'e621'
           identifiedProvider = e621Family
           resultPosts = transformE621Posts(data, e621Family)
@@ -419,12 +316,8 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
           })
         }
 
-        // Fase 3 (§8 of docs/prompt-genericness-mitigation-plan.md): niche-tag fallback.
-        // If a quality-floor tier is active and this page came back starved (a niche search
-        // tag simply doesn't have enough posts clearing the score threshold), relax one tier
-        // and retry the SAME page once. Never applies to page 1 of a page-1-empty=stop
-        // pagination scheme differently — this only concerns count, not the stop condition
-        // (an empty array still means "no more results" regardless of the floor).
+        // A page starved by the score floor (niche tag) is retried once a tier lower. An empty
+        // page still means "no more results" regardless of the floor.
         if (
           attempt === 0 &&
           Array.isArray(resultPosts) &&
@@ -437,16 +330,13 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
             const relaxedUrl = relaxScoreFloorInUrl(url, provider, activeTier)
             if (relaxedUrl && relaxedUrl !== url) {
               try {
-                // This fallback runs while the parent page-1 request is still pending.
-                // It must bypass the page-1 queue or it would wait on its own parent.
+                // Bypasses the page-1 queue: it would otherwise wait on its own parent request.
                 const relaxedPosts = await fetcher(relaxedUrl, true)
-                // Only use the relaxed result if it actually did better — never regress.
                 if (Array.isArray(relaxedPosts) && relaxedPosts.length > resultPosts.length) {
                   return relaxedPosts
                 }
               } catch {
-                // Relaxed retry failed — fall through and return the original (starved) result
-                // rather than losing the page entirely.
+                // Keep the starved page rather than losing it.
               }
             }
           }
@@ -454,15 +344,13 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
 
         return resultPosts
       } catch (fetchError: unknown) {
-        // Retry network errors (TypeError) — e.g. connection refused, DNS failure
+        // TypeError = network failure (connection refused, DNS).
         if (fetchError instanceof TypeError && attempt < MAX_RETRIES) {
           await new Promise(r => setTimeout(r, 2000))
           continue
         }
 
-        if (fetchError instanceof Response && fetchError.status !== 404) {
-          console.error('[ApiClient] Fetch Error:', fetchError)
-        } else if (!(fetchError instanceof Response)) {
+        if (!(fetchError instanceof Response && fetchError.status === 404)) {
           console.error('[ApiClient] Fetch Error:', fetchError)
         }
         throw fetchError
@@ -472,9 +360,7 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
     throw new Error('Failed to fetch data')
   }
 
-  // Serialize unique page-1 Danbooru requests. The first fires immediately;
-  // each subsequent one waits 1s after the previous one settles. This
-  // prevents SWR initialization bursts without delaying the first paint.
+  // The first page-1 request fires at once; each later one waits 1s after the previous settles.
   let promise: Promise<BooruPost[]>
   if (isDanbooruPage1 && !skipPage1Queue) {
     if (isFirstPage1) {
@@ -493,8 +379,7 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
   }
 
   inflightRequests.set(url, promise)
-  // The cleanup chain must not rethrow: callers handle the rejection of `promise`
-  // itself, and an unhandled copy surfaced as "Uncaught (in promise)" on every failed page.
+  // The cleanup chain must not rethrow, or every failed page logs "Uncaught (in promise)".
   const forget = () => {
     setTimeout(() => inflightRequests.delete(url), 5000)
   }
@@ -503,30 +388,9 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
   return promise
 }
 
-
-
-// Per-provider fixed tag search limits, exclusion/order/rating counting rules, and the
-// hasMultipleTags/processTagsForAPI/getProviderTagLimit helpers now live in a dependency-free
-// module (lib/booru/tag-limits.ts) so they can be unit-tested without pulling in React/Next.
-// See that file for the full empirical/documentation rationale behind each provider's limit.
-export { hasMultipleTags, getProviderTagLimit, isTagCountSupportedProvider, isRandomOrderSafeProvider, getScoreFloor } from './booru/tag-limits'
-
-// Function to check if user entered more than 2 search terms total
-export const hasMoreThanTwoTerms = (tags: string): boolean => {
-  if (!tags.trim()) return false
-
-  const tagCount = tags
-    .split(',')
-    .map(tag => tag.trim())
-    .filter(tag => tag.length > 0).length
-
-  return tagCount > 2
-}
-
-// getFinalQueryTags also lives in lib/booru/tag-limits.ts (pure, unit-tested) and is
-// re-exported here for backwards compatibility with existing imports.
-export { getFinalQueryTags, getFinalQueryTagsWithMeta, detectMisusedMetatags } from './booru/tag-limits'
-export type { QueryTagMeta, FinalQueryTagsResult, MisusedMetatagWarning, ScoreTier } from './booru/tag-limits'
+export { hasMultipleTags, getProviderTagLimit, isTagCountSupportedProvider, isRandomOrderSafeProvider } from './booru/tag-limits'
+export { getFinalQueryTagsWithMeta, detectMisusedMetatags } from './booru/tag-limits'
+export type { ScoreTier } from './booru/tag-limits'
 
 export { buildBooruQuery }
 
@@ -537,10 +401,8 @@ export { buildBooruQuery }
 export async function fetchPostsPage(query: Parameters<typeof createPostsKey>[0]): Promise<BooruPost[]> {
   const url = createPostsKey(query)(0, null)
   if (!url) return []
-  // A request already in flight (or settled in the last seconds) is shared by the fetcher: it
-  // sends nothing, so it must not spend a pacer token or wait for one.
+  // A shared in-flight request sends nothing, so it must not spend or wait for a pacer token.
   if (inflightRequests.has(url)) return fetcher(url)
-  // Pack Mode's own request: it goes at the site's Pack pace (lib/booru/request-pacer.ts).
   await sitePacer(query.provider).acquire()
   return fetcher(url)
 }
@@ -556,54 +418,36 @@ export const useInfinitePosts = (tags: string, ratingFilter: string = 'rating:ge
     paused ? PAUSED_KEY : createPostsKey({ tags, ratingFilter, order, randomSeed, provider, hasPrompt, tagCountFilter, scoreTier, pageOrder }),
     fetcher,
     {
-      revalidateFirstPage: false, // Don't revalidate first page when loading more
+      revalidateFirstPage: false,
       revalidateAll: false,
       persistSize: false,
       revalidateOnFocus: false,
-      revalidateOnReconnect: false, // Prevent reconnect from triggering revalidation
-      dedupingInterval: 15000, // 15s dedup window; random uses unique seed keys so it's unaffected
-      // Retries live in the fetcher (one layer only). SWR's error retry used to
-      // stack 3 more attempts on top of the fetcher's and the Worker's, turning
-      // one failing page into up to ~36 upstream calls.
+      revalidateOnReconnect: false,
+      dedupingInterval: 15000, // random order uses unique seed keys, so it is unaffected
+      // Retries live in the fetcher only; stacking SWR's on top multiplied upstream calls.
       shouldRetryOnError: false,
-      parallel: false, // Pages are fetched sequentially
+      parallel: false,
     }
   )
 }
 
-// The favorites cache helpers and useBooruPostsByIds live in
-// lib/favorites/cache.ts and hooks/use-booru-posts-by-ids.ts; re-exported here
-// so existing `@/lib/api-client` consumers keep working.
-export {
-  getFavoritesCacheKey,
-  getCachedFavorites,
-  setCachedFavorites,
-  getMergedCachedFavorites,
-  cachedRowToBooruPost,
-  persistToCache,
-} from './favorites/cache'
-export { booruPostToCacheRow } from './cache-utils'
-export type { FavoriteItem, CachedPostRow } from './favorites/cache'
-export { useBooruPostsByIds, useBooruPostsByIds as useFavoritePosts } from '@/hooks/use-booru-posts-by-ids'
+export { getFavoritesCacheKey, persistToCache } from './favorites/cache'
+export type { FavoriteItem } from './favorites/cache'
+export { useBooruPostsByIds } from '@/hooks/use-booru-posts-by-ids'
 
-/**
- * Fetch post counts for a batch of character tags.
- * Falls back to an empty record for unsupported providers.
- */
+/** Post counts for a batch of character tags; `{}` for providers without a tags endpoint. */
 export async function fetchBatchTagCounts(
   tags: string[],
   provider: BooruProvider
 ): Promise<Record<string, number> | null> {
   if (!tags.length) return {}
-  
-  // Gelbooru/Rule34 lack a native tag count API, but character tags share the
-  // same names across boorus and models are largely trained on Danbooru data.
-  // Redirect to Danbooru as a proxy source of truth for character popularity.
+
+  // Gelbooru/Rule34 have no tag count API; character names match Danbooru's, so it stands in.
   const effectiveProvider: BooruProvider =
     (provider === 'gelbooru' || provider === 'rule34') ? 'danbooru' : provider
 
   if (effectiveProvider !== 'danbooru' && effectiveProvider !== 'aibooru') {
-    return {} // Only Danbooru-like APIs have a tags endpoint
+    return {}
   }
 
   try {
@@ -611,17 +455,12 @@ export async function fetchBatchTagCounts(
       tags: tags.join(','),
       provider: effectiveProvider
     })
-    
-    // Uses relative path; apiUrl() prepends CF Worker URL when configured.
-    // Attach the Supabase access token (if any) for adaptive limits.
     const authHeader = await getAuthHeader()
     const response = await fetch(apiUrl(`/api/booru/tags?${params.toString()}`), { headers: authHeader })
-    
     if (!response.ok) {
       console.error(`Failed to fetch tag counts: ${response.status}`)
       return null
     }
-    
     return await response.json()
   } catch (error) {
     console.error('Error fetching batch tag counts:', error)

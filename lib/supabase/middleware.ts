@@ -14,19 +14,12 @@ export interface SessionUser {
 export async function updateSession(
   request: NextRequest
 ): Promise<{ response: NextResponse; user: SessionUser | null }> {
-  // If Supabase is not configured, skip auth entirely
+  const next = () => NextResponse.next({ request: { headers: request.headers } })
   if (!SUPABASE_CONFIGURED) {
-    return {
-      response: NextResponse.next({ request: { headers: request.headers } }),
-      user: null,
-    }
+    return { response: next(), user: null }
   }
 
-  let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
-  })
+  let response = next()
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
@@ -35,11 +28,7 @@ export async function updateSession(
       },
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
-        response = NextResponse.next({
-          request: {
-            headers: request.headers,
-          },
-        })
+        response = next()
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         )
@@ -51,10 +40,8 @@ export async function updateSession(
   // supabase.auth.getClaims(). A simple mistake could make it very hard to debug
   // issues with users being randomly logged out.
 
-  // getClaims() verifies the access token locally against the project's JWKS
-  // when it uses asymmetric signing keys (no Auth round-trip on every page
-  // navigation), and falls back to a getUser()-equivalent server check for
-  // legacy HS256 projects. Either way it refreshes an expired session first.
+  // getClaims() verifies the token locally against the JWKS with asymmetric keys (no Auth
+  // round-trip per navigation), else checks with the server; it refreshes an expired session.
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims
   const user: SessionUser | null = claims?.sub

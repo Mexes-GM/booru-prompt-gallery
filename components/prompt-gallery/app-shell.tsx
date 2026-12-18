@@ -3,25 +3,10 @@ import { HeroText } from "@/components/prompt-gallery/hero-text"
 import { HERO_GRID_CLASS } from "@/components/prompt-gallery/hero-layout"
 
 /**
- * Static loading shell shown while the client-only PromptGallery bundle loads
- * (the home page loads it with next/dynamic and `ssr: false`).
- *
- * It follows the live page's structure so the swap moves little:
- *   - the real hero text, rendered by the same HeroText component GalleryHero
- *     uses (the pitch paragraph is the LCP element, so it paints at TTFB);
- *   - a frame where the specimen goes: a bordered panel on the right from `sm`,
- *     a 44px "See what it does" bar on phones;
- *   - a skeleton of the search panel: folder tabs, search row, mode bar, options;
- *   - card-shaped grid cells (image, prompt well, Copy stub) using the medium
- *     column width from SCALE_CONFIG, two columns on phones.
- *
- * The blocks are decorative (aria-hidden) and do not animate. Loading is
- * announced through a status line; after a few seconds a "still loading" note
- * appears, and after a while a failure message with a reload link. Both are
- * driven by CSS, so they work before React has hydrated, and they disappear
- * with the shell once the gallery mounts.
- *
- * Pure presentational (no hooks / browser APIs) so it renders on the server.
+ * Server-rendered loading shell shown while the client-only PromptGallery loads.
+ * It follows the live page's layout so the swap moves little, and uses the real
+ * HeroText (its pitch paragraph is the LCP element, so it paints at TTFB).
+ * The slow/failed notes are CSS-driven, so they work before hydration.
  */
 
 const GRID_CELLS = 12
@@ -42,7 +27,7 @@ export function AppShell() {
     <div className="relative min-h-screen bg-background">
       <style>{SHELL_TIMERS_CSS}</style>
 
-      {/* Corner controls — mirrors SiteCornerMenu: "Sign in" pill + icon button */}
+      {/* Mirrors SiteCornerMenu. */}
       <div aria-hidden="true" className="absolute right-4 top-3 z-30 flex items-center gap-1 sm:right-6 sm:top-4">
         <div className={`h-10 w-[93px] rounded-full ${block}`} />
         <div className="h-10 w-10 rounded-md" />
@@ -67,7 +52,7 @@ export function AppShell() {
             </div>
           </div>
 
-          {/* Search panel: mt-14 leaves room for the folder tabs, as on the live page */}
+          {/* mt-14 leaves room for the folder tabs, as on the live page. */}
           <div aria-hidden="true" className="relative !mt-14 rounded-xl border border-border bg-card/60">
             <div className="absolute bottom-full inset-x-3 sm:inset-x-6 mb-px flex items-end justify-between gap-2">
               <div className={`h-9 w-28 rounded-b-none ${block}`} />
@@ -96,7 +81,6 @@ export function AppShell() {
           </div>
         </div>
 
-        {/* Card-shaped cells: two columns on phones, medium column width from `sm` */}
         <div
           aria-hidden="true"
           className="grid grid-cols-2 gap-4 sm:[grid-template-columns:repeat(auto-fill,minmax(var(--shell-col),1fr))]"
@@ -117,7 +101,6 @@ export function AppShell() {
         </div>
       </main>
 
-      {/* Slow / failed load feedback. Shown by CSS timers, so no JS is needed. */}
       <div className="pointer-events-none fixed inset-x-4 bottom-4 flex justify-center">
         <p
           className="shell-slow rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm"

@@ -36,9 +36,8 @@ export async function postsHandler(
   const tags = (url.searchParams.get('tags') || '').trim()
   const seed = url.searchParams.get('seed') || ''
 
-  // Validate before anything else: unvalidated values used to reach the
-  // provider (`pid=NaN`), throw inside the factory (500) and mint unbounded
-  // distinct cache keys.
+  // Validate first: bad values reach the provider (`pid=NaN`), throw in the
+  // factory (500) and mint unbounded distinct cache keys.
   if (!isBooruProvider(rawProvider)) {
     return errorResponse('Unknown provider', 400, NO_STORE)
   }
@@ -63,17 +62,16 @@ export async function postsHandler(
   const cacheKey = `${providerType}-${tags}-${page}-${order}${seed ? `-${seed}` : ''}`
   const cacheDuration = 600
 
-  // Layer 0: this colo's Cache API — free, and answers repeat requests without
-  // spending a single Upstash command. Keyed on the validated params only, so
-  // junk query params cannot bust it.
+  // This colo's Cache API answers repeats with no Upstash command. Keyed on the
+  // validated params only, so junk query params cannot bust it.
   const edgeCacheKey = new Request(
     new URL(`/__cache/posts?${new URLSearchParams({ provider: providerType, tags, page, order, seed })}`, request.url).toString()
   )
   const edgeCached = await caches.default.match(edgeCacheKey)
   if (edgeCached) return edgeCached
 
-  // No ETag: it used to embed the raw tags, and a non-Latin-1 tag (e.g. a
-  // Japanese character name) made the Headers constructor throw → 500.
+  // No ETag: one embedding the raw tags makes the Headers constructor throw on
+  // non-Latin-1 tags (e.g. a Japanese character name).
   const respondAndCache = (posts: BooruPost[]): Response => {
     const response = jsonResponse(posts, 200, {
       'Cache-Control': `public, s-maxage=${cacheDuration}, stale-while-revalidate=${cacheDuration * 2}`,
@@ -84,97 +82,57 @@ export async function postsHandler(
     return response
   }
 
-  // Fase 3 (redis-optimization-plan.md): a cache HIT never reaches the
-  // origin, so it doesn't need to spend rate-limit/circuit-breaker commands.
-  // Peek the cache before any Redis protection check.
+  // A cache hit never reaches the origin, so it skips the Redis protections.
   const cachedPosts = await peekCache<BooruPost[]>(redis, `posts:${cacheKey}`)
   if (cachedPosts) {
     return respondAndCache(cachedPosts)
   }
 
-  // Rate limiting — applies to ALL providers that hit external APIs.
-  // Danbooru has extra global limits; other providers get per-IP only.
+  // Every provider gets a per-IP limit; Danbooru also a global one.
   if (redis) {
     const clientIp = getClientIp(request)
     const isDanbooru = providerType === 'danbooru'
-    // Flag-gated: resolves authed:<userId> when ADAPTIVE_LIMITS is on and
-    // the request carries a valid Supabase access token (Authorization: Bearer
-    // <jwt>); otherwise null and the key/limit are identical to before this
-    // existed. The `global` cap is NEVER scaled — it's the shared-origin budget.
+    const limits = isDanbooru ? WORKER_LIMITS.postsDanbooru : WORKER_LIMITS.postsOther
     const userId = await resolveRateLimitUserId(request, env)
     const authed = Boolean(userId)
     const keyType: 'authed' | 'anon' = authed ? 'authed' : 'anon'
+    const perIpMax = authed ? limits.perIp.max * (limits.authedMultiplier ?? 1) : limits.perIp.max
+    const userKey = authed ? `ratelimit:booru:authed:${userId}` : `ratelimit:booru:${clientIp}`
+    const tooMany = () => errorResponse(
+      'Too many requests. Please wait before loading more posts.',
+      429,
+      { 'Retry-After': '10', ...NO_STORE }
+    )
 
+    if (isBlocked(userKey)) return tooMany()
+
+    let userCount: number
+    let globalCount = 0
     if (isDanbooru) {
-      const perIpMax = authed
-        ? WORKER_LIMITS.postsDanbooru.perIp.max * (WORKER_LIMITS.postsDanbooru.authedMultiplier ?? 1)
-        : WORKER_LIMITS.postsDanbooru.perIp.max
-      const userKey = authed ? `ratelimit:booru:authed:${userId}` : `ratelimit:booru:${clientIp}`
-      const globalKey = 'ratelimit:danbooru:global:posts'
-
-      // Fase 1: already-known-blocked IP — reject without touching Redis.
-      if (isBlocked(userKey)) {
-        return errorResponse(
-          'Too many requests. Please wait before loading more posts.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-
-      // Single EVAL: atomically INCR+EXPIRE both per-IP and global keys
-      const result = await redis.eval(MERGED_RATELIMIT_SCRIPT, [userKey, globalKey], [String(WORKER_LIMITS.postsDanbooru.perIp.windowS)]) as number[]
-      const userCount = result?.[0] ?? 0
-      const globalCount = result?.[1] ?? 0
-
-      if (userCount > perIpMax) {
-        markBlocked(userKey, WORKER_LIMITS.postsDanbooru.perIp.windowS)
-        logRateLimitBlock(request, { surface: 'posts', keyType, scope: 'per-ip', origin: 'danbooru' })
-        return errorResponse(
-          'Too many requests. Please wait before loading more posts.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-      clearBlocked(userKey)
-
-      if (globalCount > WORKER_LIMITS.postsDanbooru.global.max) {
-        logRateLimitBlock(request, { surface: 'posts', keyType, scope: 'global', origin: 'danbooru' })
-        return errorResponse(
-          'Danbooru requests are temporarily throttled. Please wait a moment.',
-          429,
-          { 'Retry-After': '2', ...NO_STORE }
-        )
-      }
+      const result = await redis.eval(MERGED_RATELIMIT_SCRIPT, [userKey, 'ratelimit:danbooru:global:posts'], [String(limits.perIp.windowS)]) as number[]
+      userCount = result?.[0] ?? 0
+      globalCount = result?.[1] ?? 0
     } else {
-      const perIpMax = authed
-        ? WORKER_LIMITS.postsOther.perIp.max * (WORKER_LIMITS.postsOther.authedMultiplier ?? 1)
-        : WORKER_LIMITS.postsOther.perIp.max
-      const userKey = authed ? `ratelimit:booru:authed:${userId}` : `ratelimit:booru:${clientIp}`
+      userCount = await redis.incrWithExpire(userKey, limits.perIp.windowS)
+    }
 
-      // Fase 1: already-known-blocked IP — reject without touching Redis.
-      if (isBlocked(userKey)) {
-        return errorResponse(
-          'Too many requests. Please wait before loading more posts.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
+    if (userCount > perIpMax) {
+      markBlocked(userKey, limits.perIp.windowS)
+      logRateLimitBlock(request, { surface: 'posts', keyType, scope: 'per-ip', origin: providerType })
+      return tooMany()
+    }
+    clearBlocked(userKey)
 
-      const userCount = await redis.incrWithExpire(userKey, WORKER_LIMITS.postsOther.perIp.windowS)
-      if (userCount > perIpMax) {
-        markBlocked(userKey, WORKER_LIMITS.postsOther.perIp.windowS)
-        logRateLimitBlock(request, { surface: 'posts', keyType, scope: 'per-ip', origin: providerType })
-        return errorResponse(
-          'Too many requests. Please wait before loading more posts.',
-          429,
-          { 'Retry-After': '10', ...NO_STORE }
-        )
-      }
-      clearBlocked(userKey)
+    if (isDanbooru && globalCount > WORKER_LIMITS.postsDanbooru.global.max) {
+      logRateLimitBlock(request, { surface: 'posts', keyType, scope: 'global', origin: 'danbooru' })
+      return errorResponse(
+        'Danbooru requests are temporarily throttled. Please wait a moment.',
+        429,
+        { 'Retry-After': '2', ...NO_STORE }
+      )
     }
   }
 
-  // Circuit breaker — Danbooru only (most sensitive to overload)
   let observedCircuitState: 'closed' | 'open' | 'half-open' = 'closed'
   if (providerType === 'danbooru' && redis) {
     const circuit = await checkCircuitOpen(redis, 'danbooru-api')
@@ -184,11 +142,7 @@ export async function postsHandler(
       return errorResponse(
         'Danbooru is saturated. Please wait before retrying.',
         429,
-        {
-          'Retry-After': String(circuit.retryAfter),
-          'Cache-Control': 'no-store',
-          'CDN-Cache-Control': 'no-store',
-        }
+        { 'Retry-After': String(circuit.retryAfter), ...NO_STORE }
       )
     }
   }

@@ -1,9 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 
-// Node runtime on purpose: the point of this route is to reach Gelbooru from
-// a different network than the Cloudflare Worker, which Gelbooru answers with
-// 429 on every request. The worker keeps caching, tag enrichment and rate
-// limits; this route only forwards the API call.
+// Node runtime on purpose: reaches Gelbooru from a different network than the
+// Cloudflare Worker (which Gelbooru answers with 429). Only forwards the API call.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 

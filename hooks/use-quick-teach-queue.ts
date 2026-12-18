@@ -60,7 +60,7 @@ export function useQuickTeachQueue(_tagOverrides?: Record<string, string>) {
         collected = [...collected, ...batch]
         attempts += 1
 
-        // If the server returned fewer than requested, we've exhausted current needs_review
+        // Fewer than requested: the needs_review backlog is exhausted.
         if ((res.items || []).length < targetSize - collected.length) {
           break
         }

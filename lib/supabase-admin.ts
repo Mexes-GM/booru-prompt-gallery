@@ -1,16 +1,9 @@
-
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-// Lazy singleton: avoid throwing at module-load time during build/page-data
-// collection when env vars may not yet be available.
+// Lazy singleton: env vars may be missing at build / page-data collection time,
+// so nothing may throw at module load.
 let _client: SupabaseClient | null = null
 let _initAttempted = false
-
-function isConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  return Boolean(url && key)
-}
 
 function getClient(): SupabaseClient | null {
   if (_client) return _client
@@ -33,9 +26,8 @@ function getClient(): SupabaseClient | null {
 }
 
 /**
- * Creates a chainable no-op mock that mimics Supabase's PostgREST query builder.
- * Every method in the chain returns another chainable mock, and awaiting resolves
- * to { data: null, error: new Error('Supabase not configured') }.
+ * A chainable no-op standing in for the PostgREST query builder: every access or
+ * call returns another one, and awaiting it gives { data: null, error }.
  */
 function createNoopChain(): any {
   const noopResult = { data: null, error: new Error('Supabase not configured') }
@@ -43,17 +35,14 @@ function createNoopChain(): any {
   const handler: ProxyHandler<() => any> = {
     get(_target, prop) {
       if (prop === 'then') {
-        // Make it thenable so `await` works → returns the noop result
         return (resolve: (v: any) => void) => resolve(noopResult)
       }
       if (prop === 'catch') {
         return (reject: (e: any) => void) => reject(noopResult.error)
       }
-      // All other property accesses return a new chainable mock
       return createNoopChain()
     },
     apply(_target, _thisArg, _args) {
-      // When called as a function, return chainable mock
       return createNoopChain()
     }
   }
@@ -61,9 +50,7 @@ function createNoopChain(): any {
   return new Proxy(() => {}, handler)
 }
 
-// Graceful proxy: returns real Supabase client when configured,
-// or a chainable no-op mock that all code can interact with safely.
-// WARNING: access to this client should be restricted to server-side contexts only
+// The real client when configured, else the no-op chain. Server-side only.
 export const supabaseAdmin = new Proxy({} as SupabaseClient, {
   get(_target, prop) {
     const client = getClient()
@@ -78,5 +65,3 @@ export const supabaseAdmin = new Proxy({} as SupabaseClient, {
     return prop in (client as object)
   }
 })
-
-export { isConfigured as isSupabaseAdminConfigured }

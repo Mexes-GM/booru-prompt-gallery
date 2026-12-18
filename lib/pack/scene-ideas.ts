@@ -1,10 +1,7 @@
 /**
- * Scene ideas: named scenes ("Beach day", "Christmas tree") a Pack Mode user can
- * add in one go. Each has the tags that make the scene (pinned in every prompt)
- * and tags that often come with it (dashed: the scene or the sampling decides).
- *
- * The list is public/scene-ideas.json, loaded once per page when the picker
- * first opens:
+ * Scene ideas: named scenes ("Beach day") a Pack Mode user adds in one go. Each has the tags that make the scene
+ * (pinned in every prompt) and tags that often come with it (dashed: the scene or the sampling decides).
+ * Loaded once per page from public/scene-ideas.json when the picker first opens:
  *   { v: 1, scenes: [{ id, t: title, c: category, r: lowest rating, m?: month, k: tags, o?: optional tags }] }
  * Tags use spaces, as normalizeTagForPack writes them.
  */
@@ -13,7 +10,7 @@ import { normalizeTagForPack } from './pack-generator'
 import { isBlockedTheme } from './scene/blocked'
 import { isCompositionPattern } from './scene/permanence'
 
-export const SCENE_IDEAS_URL = '/scene-ideas.json'
+const SCENE_IDEAS_URL = '/scene-ideas.json'
 
 /** general < sensitive < questionable < explicit: the lowest content rating a scene can be offered at. */
 export type SceneIdeaRating = 'g' | 's' | 'q' | 'e'
@@ -26,15 +23,13 @@ export interface SceneIdea {
   rating: SceneIdeaRating
   /** Month of the year it belongs to (1–12), for seasonal scenes. */
   month?: number
-  /** Tags that make the scene. */
   tags: string[]
   /** Tags that often come with it. */
   optional: string[]
 }
 
 const RATING_LEVEL: Record<SceneIdeaRating, number> = { g: 0, s: 1, q: 2, e: 3 }
-/** Display order of the categories. */
-export const SCENE_IDEA_CATEGORIES: readonly SceneIdeaCategory[] = ['place', 'activity', 'occasion', 'food', 'situation', 'fantasy', 'adult']
+const SCENE_IDEA_CATEGORIES: readonly SceneIdeaCategory[] = ['place', 'activity', 'occasion', 'food', 'situation', 'fantasy', 'adult']
 export const SCENE_IDEA_CATEGORY_LABELS: Record<SceneIdeaCategory, string> = {
   place: 'Places',
   activity: 'Activities',
@@ -53,10 +48,7 @@ const tagList = (value: unknown): string[] =>
     ? Array.from(new Set(value.filter((tag): tag is string => typeof tag === 'string').map(normalizeTagForPack).filter(Boolean)))
     : []
 
-/**
- * The scenes of a scene-ideas.json, without malformed entries and without any scene
- * a title or tag of which the block list catches (the export already leaves them out).
- */
+/** The scenes of a scene-ideas.json minus malformed entries and any the block list catches. */
 export function parseSceneIdeas(raw: unknown): SceneIdea[] {
   const scenes = raw && typeof raw === 'object' && Array.isArray((raw as { scenes?: unknown }).scenes) ? (raw as { scenes: unknown[] }).scenes : []
   const out: SceneIdea[] = []
@@ -92,11 +84,7 @@ export function loadSceneIdeas(fetcher: typeof fetch = fetch): Promise<SceneIdea
   return task
 }
 
-/**
- * The highest scene rating a pack allows: an SFW pack (rating:general) only general
- * scenes; a questionable one up to questionable; explicit or both, every scene. With
- * no rating known, only general.
- */
+/** The highest scene rating a pack allows (SFW: general only; questionable: up to q; explicit or both: all). General when unknown. */
 export function maxSceneIdeaRating(rating: PackRatingMode | null): SceneIdeaRating {
   switch (rating) {
     case 'questionable': return 'q'
@@ -106,25 +94,20 @@ export function maxSceneIdeaRating(rating: PackRatingMode | null): SceneIdeaRati
   }
 }
 
-/** Scenes the pack's rating allows. */
 export function sceneIdeasForRating(ideas: readonly SceneIdea[], rating: PackRatingMode | null): SceneIdea[] {
   const max = RATING_LEVEL[maxSceneIdeaRating(rating)]
   return ideas.filter((idea) => RATING_LEVEL[idea.rating] <= max)
 }
 
-/** True for a scene of the given month (1–12). */
-export const isInSeason = (idea: SceneIdea, month: number): boolean => idea.month === month
+const isInSeason = (idea: SceneIdea, month: number): boolean => idea.month === month
 
-export interface SceneIdeaGroup {
+interface SceneIdeaGroup {
   /** 'season' for this month's scenes, else the category. */
   key: 'season' | SceneIdeaCategory
   ideas: SceneIdea[]
 }
 
-/**
- * Scenes in display order, grouped: this month's scenes first (whatever their
- * category), then each category in SCENE_IDEA_CATEGORIES order; by title inside a group.
- */
+/** Scenes in display order: this month's first (any category), then each category in SCENE_IDEA_CATEGORIES order; by title within a group. */
 export function groupSceneIdeas(ideas: readonly SceneIdea[], month: number): SceneIdeaGroup[] {
   const byTitle = (a: SceneIdea, b: SceneIdea) => a.title.localeCompare(b.title, 'en')
   const season = ideas.filter((idea) => isInSeason(idea, month)).sort(byTitle)
@@ -136,17 +119,12 @@ export function groupSceneIdeas(ideas: readonly SceneIdea[], month: number): Sce
   return groups
 }
 
-/** The scenes in the order groupSceneIdeas shows them. */
 export const sortSceneIdeas = (ideas: readonly SceneIdea[], month: number): SceneIdea[] =>
   groupSceneIdeas(ideas, month).flatMap((group) => group.ideas)
 
 const words = (text: string): string[] => text.toLowerCase().replace(/[_-]+/g, ' ').split(/\s+/).filter(Boolean)
 
-/**
- * Scenes matching a search: every word of the query starts a word of the title, a
- * tag or the category name ("xmas" finds nothing, "christ" finds "Christmas tree").
- * An empty query matches everything.
- */
+/** Scenes matching a search: every query word starts a word of the title, a tag or the category ("christ" finds "Christmas tree"; "xmas" finds nothing). Empty matches all. */
 export function searchSceneIdeas(ideas: readonly SceneIdea[], query: string): SceneIdea[] {
   const wanted = words(query)
   if (wanted.length === 0) return ideas.slice()
@@ -161,10 +139,7 @@ export function searchSceneIdeas(ideas: readonly SceneIdea[], query: string): Sc
   })
 }
 
-/**
- * Optional tags a search matched through, for the words the title, the scene's own
- * tags and the category don't explain ("tray" finds "Pouring tea" by its "tray").
- */
+/** Optional tags a search matched through, for words the title, own tags and category don't explain ("tray" finds "Pouring tea"). */
 export function matchedOptionalTags(idea: SceneIdea, query: string): string[] {
   const wanted = words(query)
   if (wanted.length === 0) return []
@@ -174,10 +149,8 @@ export function matchedOptionalTags(idea: SceneIdea, query: string): string[] {
 }
 
 /**
- * The scenes the picker offers: those the pack's rating allows, each title once. A
- * title with entries at several ratings ("Library shelves" is general, questionable
- * and explicit) shows the highest one the rating allows: the general one in an SFW
- * pack, the explicit one in an explicit pack.
+ * The scenes the picker offers: those the pack's rating allows, each title once. A title with entries at several
+ * ratings shows the highest one the rating allows.
  */
 export function offeredSceneIdeas(ideas: readonly SceneIdea[], rating: PackRatingMode | null): SceneIdea[] {
   const best = new Map<string, SceneIdea>()
@@ -217,13 +190,10 @@ export function sceneIdeaChips(idea: SceneIdea, stateOf: (tag: string) => SceneI
   return out
 }
 
-/** What the added scenes mean for the prompts. */
 export interface ActiveSceneIdeas {
-  /** Tags in every prompt. */
   pinned: string[]
   /** Tags the scene or the sampling decides (Classic: its category's pool). */
   dashed: string[]
-  /** Tags the user removed: in no prompt. */
   never: string[]
   /** The scenes' own tags still in use: Scenes prefers donor posts that have one. */
   core: string[]
@@ -231,11 +201,7 @@ export interface ActiveSceneIdeas {
 
 export const NO_ACTIVE_SCENE_IDEAS: ActiveSceneIdeas = { pinned: [], dashed: [], never: [], core: [] }
 
-/**
- * The added scenes' tags by state. A scene above the pack's rating (added before the
- * rating changed) has no effect; a tag that is one scene's own and another's optional
- * is pinned by default.
- */
+/** The added scenes' tags by state. A scene above the pack's rating has no effect; a tag one scene owns and another lists as optional is pinned. */
 export function activeSceneIdeas(
   applied: readonly SceneIdea[],
   stateOf: (tag: string) => SceneIdeaChipState | undefined,
@@ -261,11 +227,9 @@ export function activeSceneIdeas(
 }
 
 /**
- * The added scenes a method uses. `scenery` is the Scenery setting of that method:
- * Scenes' option ('picked' is "Pick a scene"), Classic's category state ('keep',
- * 'vary', 'off'). Scenes uses them only on Pick a scene; Classic unless its Scenery
- * category is Off. Otherwise they stay added but put nothing in the prompts (no
- * pinned, dashed or removed tag), and apply again when the setting comes back.
+ * The added scenes a method uses. `scenery` is that method's Scenery setting: Scenes' option ('picked' is "Pick a
+ * scene") or Classic's category state. Scenes uses them only on Pick a scene, Classic unless Scenery is Off; otherwise
+ * they stay added but put nothing in the prompts, and apply again when the setting returns.
  */
 export function sceneIdeasInUse(engine: 'scenes' | 'classic', scenery: string | undefined, active: ActiveSceneIdeas): ActiveSceneIdeas {
   const on = engine === 'classic' ? scenery !== 'off' : scenery === 'picked'

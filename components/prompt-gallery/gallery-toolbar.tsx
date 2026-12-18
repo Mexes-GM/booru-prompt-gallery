@@ -46,14 +46,7 @@ interface GalleryToolbarProps {
   setScaleValue: (value: number[]) => void
 }
 
-/**
- * Mode bar under the search row. Merge and Pack are mutually exclusive ways
- * of working with the results, so they're one segmented "Mode" choice (with a
- * one-line explanation of the active one) instead of loose colored buttons.
- * Favorites/History are views of the results; Import and Quick Teach are
- * occasional tools, tucked into a menu. (Variations lives inside the Merge
- * sticky footer.)
- */
+/** Mode bar under the search row: Browse/Merge/Pack are mutually exclusive, so one segmented choice. */
 export function GalleryToolbar({
   showFavorites,
   toggleFavorites,
@@ -77,9 +70,8 @@ export function GalleryToolbar({
   const reduceMotion = useReducedMotion()
 
   const committedMode: Mode = isMergeMode ? "merge" : isPackMode ? "pack" : "browse"
-  // Entering Merge/Pack re-renders most of the page (sticky footers, cards);
-  // the optimistic value moves the pill right away and the real switch runs
-  // as a transition, so React yields frames and the pill's spring isn't frozen.
+  // Entering Merge/Pack re-renders most of the page; the optimistic value moves the pill
+  // right away and the switch runs as a transition, so the pill's spring isn't frozen.
   const [mode, setOptimisticMode] = useOptimistic(committedMode)
   const activeMode = MODES.find((m) => m.id === mode)!
   const comfyMode = useComfyEnabled()

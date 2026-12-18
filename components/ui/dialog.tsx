@@ -21,7 +21,6 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-  // Usar colores dependientes del tema en vez de un negro fijo para que el overlay se vea correcto en modo claro
   "fixed inset-0 z-50 bg-overlay/40 dark:bg-overlay/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
@@ -43,10 +42,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        // Nota: en Tailwind v4 las utilidades slide-in/out con fracciones (left-1/2, top-[48%])
-        // no generan correctamente --tw-enter-translate, lo que rompe el translate estático de
-        // centrado y hace que el modal aparezca desde la esquina superior izquierda. Se usa solo
-        // fade + zoom, que sigue dando una aparición gradual centrada.
+        // Tailwind v4 slide-in/out breaks the static centering translate here, so only fade + zoom.
         "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg",
         className
       )}
@@ -121,8 +117,6 @@ DialogDescription.displayName = DialogPrimitive.Description.displayName
 
 export {
   Dialog,
-  DialogPortal,
-  DialogOverlay,
   DialogClose,
   DialogTrigger,
   DialogContent,

@@ -40,6 +40,71 @@ export interface UseFavoritesCoreReturn {
   notifyLocalMutation: () => void
 }
 
+const LS_V3 = "booruFavoritesV3"
+const LS_V2 = "booruFavoritesV2"
+const LS_LEGACY = "globalBooruFavorites"
+
+const reportWarning = (e: unknown, action: string) =>
+  reportError(e, { level: "warning", tags: { context: "use-favorites-core", action } })
+
+const reportWarningMessage = (message: string, action: string) =>
+  reportMessage(message, { level: "warning", tags: { context: "use-favorites-core", action } })
+
+/**
+ * Reads the stored anonymous favorites (V3, else V2 upgraded to V3 shape).
+ * `keys` keeps insertion order separately from `map`, whose numeric-looking
+ * legacy keys would otherwise be reordered. `legacy` is the pre-folders key
+ * list (undefined when absent, [] when not an array); callers merge it.
+ */
+function readStoredFavorites() {
+  const savedV3 = localStorage.getItem(LS_V3)
+  const savedV2 = localStorage.getItem(LS_V2)
+  const savedLegacy = localStorage.getItem(LS_LEGACY)
+
+  let folders: FavoriteFolder[] = []
+  const keys = new Set<string>()
+  const map: Record<string, string[]> = {}
+
+  if (savedV3) {
+    const parsed: LocalStorageV3 = JSON.parse(savedV3)
+    if (parsed.folders) folders = parsed.folders
+    if (parsed.favorites) {
+      for (const [key, folderIds] of Object.entries(parsed.favorites)) {
+        keys.add(key)
+        map[key] = folderIds
+      }
+    }
+  } else if (savedV2) {
+    const parsed: LocalStorageV2 = JSON.parse(savedV2)
+    if (parsed.folders) folders = parsed.folders
+    if (parsed.favorites) {
+      for (const [key, folderId] of Object.entries(parsed.favorites)) {
+        keys.add(key)
+        map[key] = folderId ? [folderId] : []
+      }
+    }
+  }
+
+  let legacy: string[] | undefined
+  if (savedLegacy) {
+    const arr = JSON.parse(savedLegacy)
+    legacy = Array.isArray(arr) ? arr : []
+  }
+
+  return { folders, keys, map, fromV2: !savedV3 && !!savedV2, legacy }
+}
+
+function rowsToState(rows: DbFavoriteRow[] | null) {
+  const favorites = new Set<string>()
+  const folderMap: Record<string, string[]> = {}
+  rows?.forEach((item) => {
+    const key = favKey(item.provider, item.post_id)
+    favorites.add(key)
+    folderMap[key] = item.folder_ids || []
+  })
+  return { favorites, folderMap }
+}
+
 export function useFavoritesCore(): UseFavoritesCoreReturn {
   const [favorites, setFavorites] = useState<Set<string>>(new Set())
   const [folderMap, setFolderMap] = useState<Record<string, string[]>>({})
@@ -56,9 +121,6 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
   const { user, loading: userLoading } = useUser()
   const supabase = createClient()
 
-  // Called by the parent hook whenever it performs an optimistic local mutation.
-  // If the initial load is still running, we flag it so the load reconciles
-  // (re-syncs) instead of clobbering the user's in-flight change.
   const notifyLocalMutation = useCallback(() => {
     if (loadingRef.current) mutationDuringLoadRef.current = true
   }, [])
@@ -69,61 +131,40 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
 
     let cancelled = false
 
+    const applyLoaded = (
+      newFolders: FavoriteFolder[],
+      newSet: Set<string>,
+      newMap: Record<string, string[]>,
+    ) => {
+      setFolders(newFolders)
+      setFavorites(newSet)
+      setFolderMap(newMap)
+      setLoaded(true)
+    }
+
     async function loadFavorites() {
       setError(null)
       loadingRef.current = true
       mutationDuringLoadRef.current = false
 
       if (user && supabase) {
-        // ── One-shot migration: localStorage → Supabase ──
+        // One-shot migration: localStorage → Supabase
         const isMigrated = user.user_metadata?.favorites_migrated === 'v2'
 
-        // Helper: read + normalize all localStorage formats (same logic as anonymous path)
         const migrateFromLocalStorage = async () => {
           if (typeof window === "undefined") return
 
           try {
-            const savedV3 = localStorage.getItem("booruFavoritesV3")
-            const savedV2 = localStorage.getItem("booruFavoritesV2")
-            const savedLegacy = localStorage.getItem("globalBooruFavorites")
+            const { folders: localFolders, map: favMap, legacy } = readStoredFavorites()
+            legacy?.forEach((k) => {
+              if (!favMap[k]) favMap[k] = []
+            })
 
-            let localFolders: FavoriteFolder[] = []
-            const favMap: Record<string, string[]> = {}
-
-            if (savedV3) {
-              const parsed: LocalStorageV3 = JSON.parse(savedV3)
-              if (parsed.folders) localFolders = parsed.folders
-              if (parsed.favorites) {
-                for (const [key, folderIds] of Object.entries(parsed.favorites)) {
-                  favMap[key] = folderIds
-                }
-              }
-            } else if (savedV2) {
-              const parsed: LocalStorageV2 = JSON.parse(savedV2)
-              if (parsed.folders) localFolders = parsed.folders
-              if (parsed.favorites) {
-                for (const [key, folderId] of Object.entries(parsed.favorites)) {
-                  favMap[key] = folderId ? [folderId] : []
-                }
-              }
-            }
-
-            if (savedLegacy) {
-              const arr = JSON.parse(savedLegacy)
-              if (Array.isArray(arr)) {
-                arr.forEach((k: string) => {
-                  if (!favMap[k]) favMap[k] = []
-                })
-              }
-            }
-
-            if (Object.keys(favMap).length === 0 && localFolders.length === 0) {
-              return // Nothing to migrate
-            }
+            if (Object.keys(favMap).length === 0 && localFolders.length === 0) return
 
             if (!user) return // narrow user for the upserts below
 
-            // Step 1 — Migrate folders, building localId → SupabaseUUID map
+            // Migrate folders first, mapping local ids → Supabase UUIDs
             const folderIdMap: Record<string, string> = {}
             for (const folder of localFolders) {
               if (cancelled) return
@@ -141,14 +182,10 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
                   folderIdMap[folder.id] = data.id
                 }
               } catch (e) {
-                reportError(e, {
-                  level: "warning",
-                  tags: { context: "use-favorites-core", action: "migrate_folder" }
-                })
+                reportWarning(e, "migrate_folder")
               }
             }
 
-            // Step 2 — Build favorites rows with transformed folder IDs
             const rows: { user_id: string; provider: string; post_id: number; folder_ids: string[] }[] = []
 
             for (const [key, localFolderIds] of Object.entries(favMap)) {
@@ -156,49 +193,48 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
               const postId = parseInt(postIdStr, 10)
               if (!provider || isNaN(postId)) continue
 
-              const migratedFolderIds = localFolderIds
-                .map(localId => folderIdMap[localId])
-                .filter((id): id is string => !!id)
-
               rows.push({
                 user_id: user.id,
                 provider,
                 post_id: postId,
-                folder_ids: migratedFolderIds,
+                folder_ids: localFolderIds
+                  .map(localId => folderIdMap[localId])
+                  .filter((id): id is string => !!id),
               })
             }
 
             if (rows.length === 0) return
 
-            // Step 3 — Batch upsert with ON CONFLICT safety net
             const { error: insertErr } = await supabase
               .from("favorites")
               .upsert(rows, { onConflict: "user_id,provider,post_id" })
 
             if (insertErr) {
-              reportMessage(
-                `Migration insert failed: ${insertErr.message}`,
-                { level: "warning", tags: { context: "use-favorites-core", action: "migrate_insert" } }
-              )
+              reportWarningMessage(`Migration insert failed: ${insertErr.message}`, "migrate_insert")
             } else {
-              // Migration to Supabase succeeded — remove the local copies so a
-              // future logout can't resurrect stale anonymous favorites.
+              // Remove the local copies so a later logout can't resurrect
+              // stale anonymous favorites.
               try {
-                localStorage.removeItem("booruFavoritesV3")
-                localStorage.removeItem("booruFavoritesV2")
-                localStorage.removeItem("globalBooruFavorites")
+                localStorage.removeItem(LS_V3)
+                localStorage.removeItem(LS_V2)
+                localStorage.removeItem(LS_LEGACY)
               } catch (e) {
-                reportError(e, {
-                  level: "warning",
-                  tags: { context: "use-favorites-core", action: "migrate_cleanup_localstorage" },
-                })
+                reportWarning(e, "migrate_cleanup_localstorage")
               }
             }
           } catch (e) {
-            reportError(e, {
-              level: "warning",
-              tags: { context: "use-favorites-core", action: "migrate_localstorage" }
+            reportWarning(e, "migrate_localstorage")
+          }
+        }
+
+        const setMigratedFlag = async (failMessage: string, action: string) => {
+          try {
+            const { error: updateErr } = await supabase.auth.updateUser({
+              data: { favorites_migrated: 'v2' }
             })
+            if (updateErr) reportWarningMessage(`${failMessage}: ${updateErr.message}`, action)
+          } catch (updateEx) {
+            reportWarning(updateEx, action)
           }
         }
 
@@ -213,54 +249,21 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
 
             if (!countErr) {
               if ((count ?? 0) > 0) {
-                // Already has data in DB — just mark migrated
-                try {
-                  const { error: updateErr } = await supabase.auth.updateUser({
-                    data: { favorites_migrated: 'v2' }
-                  })
-                  if (updateErr) {
-                    reportMessage(
-                      `Failed to set favorites_migrated flag: ${updateErr.message}`,
-                      { level: "warning", tags: { context: "use-favorites-core", action: "set_migration_flag" } }
-                    )
-                  }
-                } catch (updateEx) {
-                  reportError(updateEx, {
-                    level: "warning",
-                    tags: { context: "use-favorites-core", action: "set_migration_flag" }
-                  })
-                }
+                await setMigratedFlag("Failed to set favorites_migrated flag", "set_migration_flag")
               } else {
-                // No data in DB — migrate from localStorage
                 await migrateFromLocalStorage()
-                // Mark as migrated (best-effort — guard count>0 prevents re-migration on next login)
-                try {
-                  const { error: updateErr } = await supabase.auth.updateUser({
-                    data: { favorites_migrated: 'v2' }
-                  })
-                  if (updateErr) {
-                    reportMessage(
-                      `Failed to set favorites_migrated flag after migration: ${updateErr.message}`,
-                      { level: "warning", tags: { context: "use-favorites-core", action: "set_migration_flag_post_migrate" } }
-                    )
-                  }
-                } catch (updateEx) {
-                  reportError(updateEx, {
-                    level: "warning",
-                    tags: { context: "use-favorites-core", action: "set_migration_flag_post_migrate" }
-                  })
-                }
+                // Best-effort: the count>0 check prevents re-migrating next login
+                await setMigratedFlag(
+                  "Failed to set favorites_migrated flag after migration",
+                  "set_migration_flag_post_migrate",
+                )
               }
             }
           } catch (countEx) {
-            reportError(countEx, {
-              level: "warning",
-              tags: { context: "use-favorites-core", action: "check_migration_count" }
-            })
+            reportWarning(countEx, "check_migration_count")
           }
         }
 
-        // Authenticated: load from Supabase
         try {
           const [
             { data: dbFolders, error: foldersErr },
@@ -293,26 +296,11 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
             setError(foldersErr?.message || favsErr?.message || "Failed to load favorites")
           }
 
-          const loadedFolders: FavoriteFolder[] = dbFolders || []
-          const newSet = new Set<string>()
-          const newMap: Record<string, string[]> = {}
+          const state = rowsToState(dbFavorites)
+          applyLoaded(dbFolders || [], state.favorites, state.folderMap)
 
-          if (dbFavorites) {
-            dbFavorites.forEach((item: DbFavoriteRow) => {
-              const key = favKey(item.provider, item.post_id)
-              newSet.add(key)
-              newMap[key] = item.folder_ids || []
-            })
-          }
-
-          setFolders(loadedFolders)
-          setFavorites(newSet)
-          setFolderMap(newMap)
-          setLoaded(true)
-
-          // If a local toggle happened while this load was running, the DB
-          // snapshot we just applied may have reverted it. Reconcile from the DB
-          // (the toggle also persisted there) so the final state is correct.
+          // A local toggle during the load may have been reverted by this
+          // snapshot; it also persisted to the DB, so re-sync from there.
           loadingRef.current = false
           if (mutationDuringLoadRef.current) {
             mutationDuringLoadRef.current = false
@@ -326,65 +314,31 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
           loadingRef.current = false
         }
       } else {
-        // Anonymous: load from localStorage
         if (typeof window === "undefined") return
 
         try {
-          const newSet = new Set<string>()
-          let newFolders: FavoriteFolder[] = []
-          const newMap: Record<string, string[]> = {}
-          let shouldSave = false
+          const { folders: newFolders, keys: newSet, map: newMap, fromV2, legacy } = readStoredFavorites()
+          let shouldSave = fromV2
 
-          const savedV3 = localStorage.getItem("booruFavoritesV3")
-          const savedV2 = localStorage.getItem("booruFavoritesV2")
-          const savedLegacy = localStorage.getItem("globalBooruFavorites")
-
-          if (savedV3) {
-            const parsed: LocalStorageV3 = JSON.parse(savedV3)
-            if (parsed.folders) newFolders = parsed.folders
-            if (parsed.favorites) {
-              for (const [key, folderIds] of Object.entries(parsed.favorites)) {
-                newSet.add(key)
-                newMap[key] = folderIds
+          if (legacy) {
+            legacy.forEach((k) => {
+              if (!newSet.has(k)) {
+                newSet.add(k)
+                newMap[k] = []
+                shouldSave = true
               }
-            }
-          } else if (savedV2) {
-            const parsed: LocalStorageV2 = JSON.parse(savedV2)
-            if (parsed.folders) newFolders = parsed.folders
-            if (parsed.favorites) {
-              for (const [key, folderId] of Object.entries(parsed.favorites)) {
-                newSet.add(key)
-                newMap[key] = folderId ? [folderId] : []
-              }
-            }
-            shouldSave = true
-          }
-
-          if (savedLegacy) {
-            const arr = JSON.parse(savedLegacy)
-            if (Array.isArray(arr)) {
-              arr.forEach((k: string) => {
-                if (!newSet.has(k)) {
-                  newSet.add(k)
-                  newMap[k] = []
-                  shouldSave = true
-                }
-              })
-            }
-            if (shouldSave) localStorage.removeItem("globalBooruFavorites")
+            })
+            if (shouldSave) localStorage.removeItem(LS_LEGACY)
           }
 
           if (cancelled) return
 
-          setFolders(newFolders)
-          setFavorites(newSet)
-          setFolderMap(newMap)
-          setLoaded(true)
+          applyLoaded(newFolders, newSet, newMap)
           loadingRef.current = false
 
           if (shouldSave) {
-            localStorage.setItem("booruFavoritesV3", JSON.stringify({ folders: newFolders, favorites: newMap }))
-            localStorage.removeItem("booruFavoritesV2")
+            localStorage.setItem(LS_V3, JSON.stringify({ folders: newFolders, favorites: newMap }))
+            localStorage.removeItem(LS_V2)
           }
         } catch (e) {
           if (!cancelled) {
@@ -407,8 +361,7 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
   const syncFavorites = useCallback(async () => {
     if (!user || !supabase || userLoading) return
 
-    syncVersionRef.current++
-    const version = syncVersionRef.current
+    const version = ++syncVersionRef.current
 
     setError(null)
 
@@ -432,23 +385,10 @@ export function useFavoritesCore(): UseFavoritesCoreReturn {
         setError(foldersErr?.message || favsErr?.message || "Sync failed")
       }
 
-      const loadedFolders: FavoriteFolder[] = dbFolders || []
-      const newSet = new Set<string>()
-      const newMap: Record<string, string[]> = {}
-
-      if (dbFavorites) {
-        dbFavorites.forEach((item: DbFavoriteRow) => {
-          const key = favKey(item.provider, item.post_id)
-          newSet.add(key)
-          newMap[key] = item.folder_ids || []
-        })
-      }
-
-      if (syncVersionRef.current !== version) return
-
-      setFolders(loadedFolders)
-      setFavorites(newSet)
-      setFolderMap(newMap)
+      const state = rowsToState(dbFavorites)
+      setFolders(dbFolders || [])
+      setFavorites(state.favorites)
+      setFolderMap(state.folderMap)
       setLoaded(true)
     } catch (e) {
       if (syncVersionRef.current !== version) return
