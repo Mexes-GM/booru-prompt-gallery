@@ -17,6 +17,8 @@ interface PackEmptyStateProps {
   onPick: (id: string) => void
   /** The character search, placed under the heading. */
   children?: ReactNode
+  /** A quiet line under the examples ("More ideas"). */
+  footer?: ReactNode
   className?: string
 }
 
@@ -25,6 +27,7 @@ export const PackEmptyState = memo(function PackEmptyState({
   heading = "Pick a character to start, or try one of these",
   onPick,
   children,
+  footer,
   className,
 }: PackEmptyStateProps) {
   return (
@@ -54,6 +57,7 @@ export const PackEmptyState = memo(function PackEmptyState({
           })}
         </ul>
       )}
+      {footer}
     </div>
   )
 })

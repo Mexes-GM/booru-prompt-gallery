@@ -76,7 +76,9 @@ import { useInventedScenes, type InventedScenesStatus } from "./use-invented-sce
 import { SCENE_MODEL_BASE_URL } from "@/lib/scene-model/client"
 import { inventedScenesOn } from "@/lib/scene-model/protocol"
 import type { Scene } from "@/lib/pack/scene/scene"
-import { inventedOnlyPeople, inventedSceneTags, scenesMissing } from "@/lib/pack/scene/invented"
+import { inventedOnlyPeople, inventedSceneSpec, inventedSceneTags, ratingPlan, scenesMissing, seriesOf } from "@/lib/pack/scene/invented"
+import { sceneRatingsFor } from "@/lib/pack/scene-pack"
+import type { SceneConditions } from "@/lib/scene-model/sampler"
 import { useDebounce } from "./use-debounce"
 import { useOutfitLibrary } from "./use-outfit-settings"
 import type { PackRatingMode } from "./use-pack-seed-search"
@@ -251,6 +253,8 @@ export interface UsePackBriefScenesResult {
     /** No real post: the pool is made of invented scenes alone. */
     only: boolean
   }
+  /** The scene model's conditions for this pack's hints; null without a model, a named character or the people. */
+  hintConditions: SceneConditions | null
   /** Remakes the pack for the brief as it is now (a correction from the results). */
   recompose: () => Promise<RecomposeOutcome>
   /** Puts a pack back as it was (Undo of a correction). */
@@ -562,6 +566,13 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     enrichTags: enrichTagSlots,
   })
   const inventedPosts = invented.posts
+  // The scene model's hints (use-scene-model-hints) read the pack as invented scenes do, at its most common rating.
+  const hintConditions = useMemo<SceneConditions | null>(() => {
+    if (SCENE_MODEL_BASE_URL === null || !people || named.length === 0) return null
+    const [main] = ratingPlan(rated.map((post) => post.rating), sceneRatingsFor(rating), 1)
+    if (!main) return null
+    return inventedSceneSpec({ rating: main, people, identity: identity.identity, characters: named, series: seriesOf(undefined, rated, named) }).conditions
+  }, [people, named, rated, rating, identity.identity])
   const refreshInvented = invented.refresh
   // The source's own posts go first in a pack: invented scenes count as own, or a character with
   // many posts would never get one.
@@ -1144,8 +1155,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     naturalSourceOf,
     looksReady,
     invented: inventedState,
+    hintConditions,
   }), [
     plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
     candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, inventedState,
+    hintConditions,
   ])
 }

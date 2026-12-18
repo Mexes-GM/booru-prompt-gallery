@@ -7,7 +7,7 @@
  * `data-chip-action`, so the row can move focus to a neighbour when a chip goes away.
  */
 import { memo } from "react"
-import { AlertTriangle, Ban, Plus, Repeat2, RotateCcw, X } from "lucide-react"
+import { AlertTriangle, Ban, CircleAlert, Plus, Repeat2, RotateCcw, X } from "lucide-react"
 import { DEFAULTS_TEXT } from "./pack-text"
 import { CATEGORY_CHIP_CLASS } from "../category-chip-styles"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -39,6 +39,8 @@ interface RequestChipProps {
   /** For `offered`: the tags it would add, shown after the label. */
   detail?: string
   conflict?: string
+  /** A quieter mark than `conflict`: the tag is rarely seen with the rest of the card (said as its tooltip). Never blocks anything. */
+  unusual?: string
   /** Picked by a first Backspace in the field; a second one removes it. */
   selected?: boolean
   /** Bolder, in the pack's colour, for a character's name. */
@@ -75,7 +77,7 @@ const ICON_BUTTON =
   "transition-[color,background-color] duration-150 ease-out-strong " +
   "hover:bg-current/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
-function ConflictMark({ note }: { note: string }) {
+function ConflictMark({ note, quiet = false }: { note: string; quiet?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -83,9 +85,12 @@ function ConflictMark({ note }: { note: string }) {
           tabIndex={0}
           role="img"
           aria-label={note}
-          className="grid size-5 shrink-0 place-items-center rounded-[6px] text-warning-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "grid size-5 shrink-0 place-items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            quiet ? "opacity-70 hover:opacity-100" : "text-warning-text",
+          )}
         >
-          <AlertTriangle className="size-3.5" aria-hidden />
+          {quiet ? <CircleAlert className="size-3.5" aria-hidden /> : <AlertTriangle className="size-3.5" aria-hidden />}
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-64 text-xs">{note}</TooltipContent>
@@ -141,6 +146,7 @@ function RequestChipInner({
   onAccept,
   detail,
   conflict,
+  unusual,
   selected = false,
   strong = false,
   tone = "plain",
@@ -189,7 +195,7 @@ function RequestChipInner({
         {label}
         {struck && <span className="sr-only">{inactive ? ` (${inactive})` : removed ? " (removed)" : " (replaced by Wearing)"}</span>}
       </span>
-      {conflict && <ConflictMark note={conflict} />}
+      {conflict ? <ConflictMark note={conflict} /> : unusual && <ConflictMark note={unusual} quiet />}
       {inDefaults && (
         <button
           type="button"
