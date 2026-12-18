@@ -39,6 +39,7 @@ import {
   packLibraryOutfits,
   packOutfitDetail,
   packOutfitStyles,
+  pickedLibrary,
   type BriefOutfit,
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
@@ -190,6 +191,8 @@ export interface UsePackBriefScenesResult {
   conditionSupply: readonly ConditionSupply[]
   /** Outfits of the library per style allowed at the pack's rating; empty until the library loads. */
   styleCounts: Readonly<Partial<Record<OutfitStyle, number>>>
+  /** Each allowed style's outfits as the pack writes them (main pieces), for picking some by hand. */
+  styleOutfits: Readonly<Partial<Record<OutfitStyle, readonly LibraryOutfit[]>>>
   allowedStyles: readonly OutfitStyle[]
   /** The first character's official outfits, by name. */
   officialOutfits: string[]
@@ -633,7 +636,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     () => ({ simple: packLibraryOutfits(outfitLibrary, allowedStyles, "simple"), full: packLibraryOutfits(outfitLibrary, allowedStyles, "full") }),
     [outfitLibrary, allowedStyles]
   )
-  const conditionLibrary = libraries[packOutfitDetail(coreBrief)]
+  const styleOutfits = useMemo(() => {
+    const out: Partial<Record<OutfitStyle, LibraryOutfit[]>> = {}
+    for (const o of libraries.simple) (out[o.style as OutfitStyle] ??= []).push(o)
+    return out
+  }, [libraries])
+  const conditionLibrary = useMemo(() => pickedLibrary(libraries[packOutfitDetail(coreBrief)], coreBrief.outfitPicks), [libraries, coreBrief])
   const conditions = useMemo(() => briefConditions(coreBrief, overrides), [coreBrief, overrides])
   // Other names of the conditions: asked once, never waited for.
   const conditionsKey = conditions.map(normalizeTagForPack).sort().join("|")
@@ -656,13 +664,15 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     const wearing = requests.wearing.filter((t) => conditions.includes(t))
     const where = requests.where.filter((t) => conditions.includes(t))
     const styles = (coreBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style as OutfitStyle))
+    // Outfits picked by hand in every style: few of them is the choice, not a shortage to warn about.
+    const handPicked = styles.length > 0 && styles.every((style) => (coreBrief.outfitPicks?.[style]?.length ?? 0) > 0)
     // With the permanence lookup: conditions spelled as the scenes are, by the engine's rule.
     const base = { scenes, library: conditionLibrary, overrides, aliases: conditionAliases, permanence: permanence ?? undefined }
     return [
-      ...(wearing.length > 0 || styles.length > 0 ? [conditionSupply({ ...base, role: "wearing", tags: wearing, styles })] : []),
+      ...(wearing.length > 0 || (styles.length > 0 && !handPicked) ? [conditionSupply({ ...base, role: "wearing", tags: wearing, styles })] : []),
       ...(where.length > 0 ? [conditionSupply({ ...base, role: "where", tags: where })] : []),
     ]
-  }, [basePool, requests, conditions, coreBrief.outfitStyles, allowedStyles, conditionLibrary, overrides, conditionAliases, permanence])
+  }, [basePool, requests, conditions, coreBrief.outfitStyles, coreBrief.outfitPicks, allowedStyles, conditionLibrary, overrides, conditionAliases, permanence])
 
   const characterTags = useMemo(() => named.map(normalizeTagForPack), [named])
   // The characters a prompt names ("Include characters" puts their names in).
@@ -689,7 +699,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         conditions: briefConditions(forBrief, overrides),
         outfitStyles: (forBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style as OutfitStyle)),
         donorPosts,
-        outfitLibrary: libraries[packOutfitDetail(forBrief)],
+        outfitLibrary: [...pickedLibrary(libraries[packOutfitDetail(forBrief)], forBrief.outfitPicks)],
         conditionAliases,
         compositions: oneAxis(forBrief) ? [] : briefCompositions(forBrief).filter((p) => holdsCast(p, cast)),
       }
@@ -1017,6 +1027,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     othersTag,
     conditionSupply: supply,
     styleCounts,
+    styleOutfits,
     allowedStyles,
     officialOutfits,
     usualOutfitKnown,
@@ -1051,7 +1062,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     naturalSourceOf,
     looksReady,
   }), [
-    plan, looks, identity, replacedLook, othersTag, supply, styleCounts, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
+    plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
     candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady,
   ])
 }

@@ -137,11 +137,13 @@ const isBikiniForm = (t: string) => /\S bikini$/.test(t)
   assert(fromLibrary.length >= 1 && fromLibrary.every((p) => p.outfitId === 10 || p.outfitId === 11), `L1: once the posts run out, a library outfit that meets it (${onlyLibrary.prompts.map((p) => p.outfitId).join(",")})`)
   const styles = generateScenePack(condPool, condArgs({ outfitLibrary: library, requests: requests({ outfitStyles: ["summer"] }) }))
   const ids = styles.prompts.map((p) => p.outfitId)
-  assert(ids.filter((id) => id === 12).length === 1 && ids.filter((id) => id === 13).length === 1, `L2: a different summer outfit per prompt while there are (${ids.join(",")})`)
+  // Every prompt wears one; both are worn before either comes round again.
+  assert(ids.length === 4 && ids.every((id) => id === 12 || id === 13), `L2: every prompt wears a summer outfit (${ids.join(",")})`)
+  assert(new Set(ids.slice(0, 2)).size === 2 && new Set(ids.slice(2)).size === 2, `L2: a different one per prompt while there are, then another round (${ids.join(",")})`)
   styles.prompts.filter((p) => p.outfitId === 12).forEach((p) =>
     assert(["sundress", "sun hat", "sandals"].every((t) => tagsOf(p.prompt).includes(t)) && !tagsOf(p.prompt).includes("crop top"), "L2: the whole library outfit replaces the scene's"))
   const st = issueOf(styles, "wearing")
-  assert(!!st && st.fromLibrary === 2 && st.styles.join() === "summer" && st.variants === 2, `L2: the issue counts the library (${JSON.stringify(st)})`)
+  assert(!!st && st.fromLibrary === 4 && st.styles.join() === "summer" && st.variants === 2, `L2: the issue counts the library (${JSON.stringify(st)})`)
 }
 {
   // W: a place condition.

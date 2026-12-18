@@ -1,6 +1,6 @@
 {
   "name": "booru-prompt-gallery",
-  "version": "10.9.2",
+  "version": "10.10.0",
   "private": true,
   "scripts": {
     "build": "next build",

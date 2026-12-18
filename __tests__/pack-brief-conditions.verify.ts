@@ -144,11 +144,12 @@ check("condition, a library style (swimwear): every prompt wears a swimwear outf
   const { args, result } = pack(brief)
   assert.deepEqual(args.requests?.outfitStyles, ["swimwear"])
   assert.equal(result.prompts.length, 4)
-  // Three swimwear outfits for four prompts: each one once, never the winter one; the fourth says so.
-  const ids = result.prompts.map((p) => p.outfitId).filter((id) => id !== undefined)
-  assert.deepEqual([...ids].sort(), [1, 2, 3], JSON.stringify(ids))
+  // Three swimwear outfits for four prompts: each one before any comes round again, never the winter one; the fit line says there are three.
+  const ids = result.prompts.map((p) => p.outfitId)
+  assert.ok(ids.every((id) => id === 1 || id === 2 || id === 3), JSON.stringify(ids))
+  assert.deepEqual([...new Set(ids.slice(0, 3))].sort(), [1, 2, 3], JSON.stringify(ids))
   const issue = variety(result.issues, "wearing")
-  assert.ok(issue && issue.fromLibrary === 3 && issue.variants === 3, JSON.stringify(issue))
+  assert.ok(issue && issue.fromLibrary === 4 && issue.variants === 3, JSON.stringify(issue))
   const notes = issuesFit({ issues: result.issues, count: 4, made: 4, cast: { girls: 1, boys: 0 }, scenes: 4, canOfferSensitive: false })
   assert.ok(notes.some((n) => n.kind === "variety" && n.styles && n.what === "swimwear" && n.variants === 3 && n.prompts === 4), JSON.stringify(notes))
 })

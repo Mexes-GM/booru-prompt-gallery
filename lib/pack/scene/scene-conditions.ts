@@ -191,7 +191,11 @@ export class ConditionQueue {
   private readonly used = new Set<string>()
   private readonly entries: Array<{ scene: Scene; value: string[]; key: string; group: number; tie: number }>
 
-  constructor(candidates: ReadonlyArray<{ scene: Scene; value: string[]; group: number }>, rng: () => number) {
+  /**
+   * `recycle`: once every value is in the pack, they are all free again for another round, so a short
+   * list (a few library outfits picked by hand) still dresses every prompt.
+   */
+  constructor(candidates: ReadonlyArray<{ scene: Scene; value: string[]; group: number }>, rng: () => number, private readonly recycle = false) {
     this.entries = candidates.map((c) => ({ ...c, key: valueKey(c.value), tie: rng() }))
     this.entries.forEach((e) => this.nearest.set(e.scene.postId, 1))
   }
@@ -214,6 +218,11 @@ export class ConditionQueue {
   /** A value now in the pack: it isn't lent again, and the others measure their distance to it. */
   accept(value: readonly string[]): void {
     this.used.add(valueKey(value))
+    if (this.recycle && this.entries.length > 0 && this.entries.every((e) => this.used.has(e.key))) {
+      this.used.clear()
+      this.entries.forEach((e) => this.nearest.set(e.scene.postId, 1))
+      return
+    }
     for (const e of this.entries) {
       const distance = 1 - jaccard(e.value, value)
       if (distance < (this.nearest.get(e.scene.postId) ?? 1)) this.nearest.set(e.scene.postId, distance)

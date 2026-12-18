@@ -45,6 +45,8 @@ export interface PackBrief {
   leftOutVariants?: string[]
   /** Wearing: outfit-library styles ("swimwear"); every prompt wears a whole outfit of one. */
   outfitStyles?: string[]
+  /** Wearing: the library outfits picked by hand, by style (outfit ids). A style with none picked uses all of its outfits. */
+  outfitPicks?: Record<string, number[]>
   /** How much of a library outfit goes in a prompt: main pieces ('simple', default) or all ('full'). */
   outfitDetail?: 'simple' | 'full'
   peopleMix?: PackPeople[]
@@ -317,6 +319,7 @@ function cloneBrief(brief: PackBrief): PackBrief {
     leftOut: [...brief.leftOut],
     ...(brief.leftOutVariants ? { leftOutVariants: [...brief.leftOutVariants] } : {}),
     ...(brief.outfitStyles ? { outfitStyles: [...brief.outfitStyles] } : {}),
+    ...(brief.outfitPicks ? { outfitPicks: Object.fromEntries(Object.entries(brief.outfitPicks).map(([style, ids]) => [style, [...ids]])) } : {}),
     ...(brief.peopleMix ? { peopleMix: brief.peopleMix.map((p) => ({ ...p })) } : {}),
     ...(brief.randomCast ? { randomCast: { ...brief.randomCast, drawn: brief.randomCast.drawn.map((m) => ({ ...m })) } } : {}),
     ...(brief.weights ? { weights: { ...brief.weights } } : {}),
@@ -727,6 +730,23 @@ export function removeOutfitStyle(brief: PackBrief, style: string): PackBrief {
   const rest = (brief.outfitStyles ?? []).filter((s) => s !== style)
   if (rest.length > 0) next.outfitStyles = rest
   else delete next.outfitStyles
+  return withPicks(next, style, [])
+}
+
+/** The outfits of `style` picked by hand (`ids`); none picked: every outfit of the style. */
+export function setOutfitPicks(brief: PackBrief, style: string, ids: readonly number[]): PackBrief {
+  const now = brief.outfitPicks?.[style] ?? []
+  const unique = Array.from(new Set(ids))
+  if (unique.length === now.length && unique.every((id) => now.includes(id))) return brief
+  return withPicks(cloneBrief(brief), style, unique)
+}
+
+function withPicks(next: PackBrief, style: string, ids: readonly number[]): PackBrief {
+  const picks = { ...next.outfitPicks }
+  if (ids.length > 0) picks[style] = [...ids]
+  else delete picks[style]
+  if (Object.keys(picks).length > 0) next.outfitPicks = picks
+  else delete next.outfitPicks
   return next
 }
 

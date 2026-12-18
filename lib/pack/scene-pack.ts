@@ -1425,7 +1425,8 @@ function conditionRun(pool: ScenePool, args: ScenePackArgs): ConditionRun | null
       const kind = isLibraryDonor(scene) ? 2 : group(scene)
       return [{ scene, value, group: (wearing.length - met) * 10 + kind }]
     })
-    outfits = new ConditionQueue(candidates, rng)
+    // A style dresses every prompt: its outfits come round again once all are worn.
+    outfits = new ConditionQueue(candidates, rng, styles.length > 0)
   }
   let places: ConditionQueue | null = null
   if (where.length > 0) {

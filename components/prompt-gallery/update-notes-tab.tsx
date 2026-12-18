@@ -27,8 +27,9 @@ const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: strin
 
 // This release's notes, in any order (KIND_META sorts them).
 const NOTES: UpdateNote[] = [
+  { kind: 'new', title: 'Choose outfits in Wearing', body: 'After you add an outfit style such as Summer outfits, Choose outfits lets you search its outfits by garment and pick the ones the pack uses. Each prompt then wears one of them.' },
   { kind: 'fixed', title: 'Outfits fit the shot', body: 'In Pack Mode, outfits no longer add shoes to cowboy shots, or shoes and stockings to close shots. Close shots also keep their framing when the outfit changes.' },
-  { kind: 'fixed', title: 'Framing in Also', body: 'A framing you add in Also, such as cowboy shot, now replaces the scene\'s own, and every prompt still wears an outfit from the style you picked in Wearing.' },
+  { kind: 'fixed', title: 'Framing in Also', body: 'A framing you add in Also, such as cowboy shot, now replaces the scene\'s own, and every prompt still wears an outfit from the style you picked in Wearing, even when the style has fewer outfits than the pack has prompts.' },
 ]
 
 const SORTED_NOTES = [...NOTES].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)

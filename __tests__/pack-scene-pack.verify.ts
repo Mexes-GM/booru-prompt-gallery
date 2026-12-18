@@ -46,6 +46,7 @@ import {
   tagKindsFromPosts,
   type ScenePackArgs,
 } from "../lib/pack/scene-pack"
+import { pickedLibrary } from "../lib/pack/brief-pack"
 import type { PackPrompt } from "../lib/pack/pack-generator"
 import { makeAssert, makePost } from "./fixtures/pack-scene-data"
 
@@ -253,6 +254,10 @@ const args = (over: Partial<ScenePackArgs> = {}): ScenePackArgs => ({
     "library styles"
   )
   assert(!!styled && tagsOf(styled).some((t) => shoes.test(t)), `with a style too, a full-body shot keeps the shoes (${styled?.prompt})`)
+
+  // Outfits picked by hand: every prompt wears one of them, and only them.
+  const only = generateScenePack(small, args({ count: 3, outfitLibrary: [...pickedLibrary(library, { sexy: [52, 53] })], requests: { select: [], wearing: [], where: [], also: [], literal: [], outfitStyles: ["sexy"] } })).prompts
+  assert(only.length === 3 && only.every((p) => p.outfitId === 52 || p.outfitId === 53), `only the picked outfits (${only.map((p) => p.outfitId)})`)
 
   // A framing asked for in Also: every library outfit has shoes, and none may be left out for them.
   const cowboy = generateScenePack(small, args({ count: 3, outfitLibrary: library, requests: { select: [], wearing: [], where: [], also: ["cowboy shot"], literal: [], outfitStyles: ["sexy"] } })).prompts

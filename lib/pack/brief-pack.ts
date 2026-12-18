@@ -231,6 +231,14 @@ export function packLibraryOutfits(library: readonly Outfit[], styles: readonly 
     .map((o) => ({ outfitId: o.id, tags: outfitTags(o, detail).map(normalizeTagForPack), style: o.style }))
 }
 
+/** `library` with each style's outfits narrowed to the ones picked by hand; a style with none picked keeps all. */
+export function pickedLibrary(library: readonly LibraryOutfit[], picks: Readonly<Record<string, readonly number[]>> | undefined): readonly LibraryOutfit[] {
+  if (!picks) return library
+  const sets = new Map(Object.entries(picks).filter(([, ids]) => ids.length > 0).map(([style, ids]) => [style, new Set(ids)]))
+  if (sets.size === 0) return library
+  return library.filter((o) => !o.style || !sets.has(o.style) || sets.get(o.style)!.has(o.outfitId))
+}
+
 export function outfitSetting(
   outfit: BriefOutfit,
   wearingAsked: boolean,
