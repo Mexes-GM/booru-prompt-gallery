@@ -260,9 +260,9 @@ export const isAmbienceTag = (tag: string, overrides: Record<string, string>, pe
 
 export type TypedRow = 'who' | RequestRole | 'style'
 
-export type SuggestedKind = 'general' | 'artist' | 'copyright' | 'meta'
+export type SuggestedKind = 'general' | 'character' | 'artist' | 'copyright' | 'meta'
 
-/** The request role for `addTag` when a tag is typed in a row; undefined puts it in `literal` (Style). Known roles win; for unknown tags, "@name" goes to Style, a picked suggestion follows its kind, otherwise Wearing/Doing/Where stay and other rows go to Style. */
+/** The request role for `addTag` when a tag is typed in a row; undefined puts it in `literal` (Style). Known roles win; for unknown tags, "@name" goes to Style, a picked suggestion follows its kind (general to Also; artist, work or meta to Style; a character goes through addCharacter instead), otherwise Wearing/Doing/Where stay and other rows go to Style. */
 export function typedRole(tag: string, typedIn: TypedRow, overrides: Record<string, string>, suggested?: SuggestedKind): RequestRole | undefined {
   const route = routeTag(tag, overrides)
   if (route.kind === 'request') return route.role
