@@ -7,11 +7,11 @@ import { hintsByRow, ideaCandidates, pairIdeas, unusualTags, type HintClassifier
 /** Waits this long after the brief's last change before asking the model. */
 const SETTLE_MS = 300
 /** Suggestions asked for in one run, split by row afterwards. */
-const SUGGEST_COUNT = 150
+const SUGGEST_COUNT = 600
 /** Activities that get a place of their own (one model run each). */
 const IDEA_ACTIVITIES = 12
 /** Places asked for each activity. */
-const PLACES_PER_ACTIVITY = 60
+const PLACES_PER_ACTIVITY = 150
 const IDLE: SceneModelState = { status: 'idle' }
 const NO_SET: ReadonlySet<string> = new Set()
 const NO_PAGES: SceneIdea[][] = []

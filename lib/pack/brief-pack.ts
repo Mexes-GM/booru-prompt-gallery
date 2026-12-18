@@ -754,6 +754,8 @@ export function pickedPeopleNote({ picked, available, using, cast }: {
   cast: PackPeople
 }): FitNote | null {
   if (!picked || !available || available.some((c) => samePeople(c.people, picked))) return null
+  // Using what was asked for (a pool of invented scenes alone, written for it): nothing to say.
+  if (using && samePeople(using, picked)) return null
   return { kind: 'people-missing', asked: { ...picked }, using, cast }
 }
 

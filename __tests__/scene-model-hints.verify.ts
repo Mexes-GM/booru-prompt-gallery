@@ -43,7 +43,7 @@ const classify = briefHintClassifier(overrides)
 // ── 1. The brief's classifier ──
 assert(classify("reading").row === "doing", "reading goes to Doing")
 assert(classify("sitting").row === "doing", "sitting goes to Doing")
-assert(classify("library").row === "where" && !classify("library").ambience, "library is a place in Where")
+assert(classify("library").row === "where" && !classify("library").ambience && classify("library").place === true, "library is a place in Where")
 assert(classify("night").row === "where" && classify("night").ambience === true, "night is an ambience in Where")
 assert(classify("smile").row === "also", "an expression goes to Also")
 assert(classify("school uniform").row === "wearing", "a garment goes to Wearing")
@@ -75,9 +75,17 @@ const fixed: HintClassifier = (tag) => ROWS[tag] ?? { row: null }
 // ── 3. Idea candidates ──
 {
   const { doing, places } = ideaCandidates(["night", "sitting", "beach", "smile", "reading", "library", "rain", "sitting"], fixed)
-  assert(eq(doing, ["sitting", "reading"]), "activities in order, once each")
+  assert(eq(doing, ["reading", "sitting"]), "activities before postures, once each")
   assert(eq(places, ["beach", "library"]), "places in order, ambience left out")
   assert(eq(ideaCandidates(["sitting", "beach"], fixed, ["beach"]).places, []), "skipped tags stay out")
+  const byRow: HintClassifier = (tag) =>
+    /background|doors|beach|kitchen/.test(tag) ? { row: "where" } : tag === "flower" ? { row: "where", place: false } : { row: "doing" }
+  const picked = ideaCandidates(
+    ["clenched hand", "looking back", "holding", "white background", "hand on own hip", "standing", "fighting stance", "outdoors", "kitchen", "cooking", "v", "simple background", "flower", "beach"],
+    byRow
+  )
+  assert(eq(picked.doing, ["fighting stance", "cooking", "v", "standing"]), "gestures of a hand or hip never; -ing activities first, postures last")
+  assert(eq(picked.places, ["kitchen", "beach"]), "plain backgrounds, indoors/outdoors and props are not places")
 }
 
 // ── 4. Scene ideas ──

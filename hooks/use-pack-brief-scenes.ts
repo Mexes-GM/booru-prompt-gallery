@@ -562,7 +562,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     fixed: identity.identity,
     never: identity.never,
     required: inventedRequired,
-    missing: inventedMissing,
+    // No real post: the invented scenes are the whole pool, so ask for twice the prompts (variety, and room for the pool's own filters).
+    missing: inventedOnly ? Math.max(inventedMissing, promptCount * 2) : inventedMissing,
     enrichTags: enrichTagSlots,
   })
   const inventedPosts = invented.posts

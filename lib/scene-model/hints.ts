@@ -3,7 +3,7 @@
  * tags to add per row, scene ideas for an empty brief, and request tags that don't fit the rest.
  * Pure: the model's answers come in, the brief's spelling (spaces) goes out.
  */
-import { isAmbienceTag, routeTag, type RequestRole } from '../pack/brief'
+import { briefRole, briefTagName, isAmbienceTag, routeTag, type RequestRole } from '../pack/brief'
 import type { Permanence } from '../pack/scene/permanence'
 import type { ScoredTag } from './sampler'
 
@@ -15,6 +15,8 @@ export const HINT_ROWS: readonly HintRow[] = ['doing', 'where', 'also']
 export interface HintClass {
   row: RequestRole | null
   ambience?: boolean
+  /** A place to set a scene in (the taxonomy's scenery:setting: "beach", "library"), not a prop like "flower". Ideas use only these. */
+  place?: boolean
 }
 export type HintClassifier = (tag: string) => HintClass
 
@@ -55,6 +57,19 @@ export function hintsByRow(
 }
 
 /** Activities (Doing) and places (Where, not an ambience) among the suggestions, most likely first. */
+/** Not a place to set a scene in: a plain backdrop, or just "inside" / "outside". */
+const NOT_A_PLACE = /(^|\s)background$|^(indoors|outdoors|border|letterboxed)$/
+/** A body part's position ("clenched hand", "hand on own hip"), a gaze ("looking back") or a grip with nothing in it: not something the character is doing. */
+const GESTURE = /(^|\s)(hands?|arms?|fingers?|fists?|legs?|knees?|hips?|feet|foot|thumbs?|elbows?|head|tongue)(\s|$)|^looking\b|^(holding|carrying|wielding|grabbing)$/
+/** How the body rests: fine in a prompt, weak as the idea of a scene. */
+const POSTURE = /^(standing|sitting|kneeling|lying|squatting|leaning( forward| back)?|on (back|stomach|side)|seiza|contrapposto)$/
+/** An activity: a word ending in -ing that isn't a posture ("reading", "cooking", "fighting stance"). */
+const isActivity = (tag: string) => !POSTURE.test(tag) && /\w{3,}ing\b/.test(tag)
+
+/**
+ * The activities and places worth an idea, in the model's order: activities first ("reading"), then other
+ * Doing tags, postures last; gestures of one body part and plain backdrops never.
+ */
 export function ideaCandidates(suggested: readonly string[], classify: HintClassifier, skip: Iterable<string> = []): { doing: string[]; places: string[] } {
   const skipped = new Set(Array.from(skip, key))
   const doing: string[] = []
@@ -63,11 +78,12 @@ export function ideaCandidates(suggested: readonly string[], classify: HintClass
     const tag = key(raw)
     if (!tag || skipped.has(tag)) continue
     skipped.add(tag)
-    const { row, ambience } = classify(tag)
-    if (row === 'doing') doing.push(tag)
-    else if (row === 'where' && !ambience) places.push(tag)
+    const { row, ambience, place } = classify(tag)
+    if (row === 'doing' && !GESTURE.test(tag)) doing.push(tag)
+    else if (row === 'where' && !ambience && place !== false && !NOT_A_PLACE.test(tag)) places.push(tag)
   }
-  return { doing, places }
+  const rank = (tag: string) => (isActivity(tag) ? 0 : POSTURE.test(tag) ? 2 : 1)
+  return { doing: doing.map((tag, i) => ({ tag, i })).sort((a, b) => rank(a.tag) - rank(b.tag) || a.i - b.i).map((x) => x.tag), places }
 }
 
 export interface SceneIdea {
@@ -129,6 +145,8 @@ export function briefHintClassifier(overrides: Record<string, string>, permanenc
   return (tag) => {
     const route = routeTag(tag, overrides, permanence)
     if (route.kind !== 'request') return { row: null }
-    return route.role === 'where' ? { row: 'where', ambience: isAmbienceTag(tag, overrides, permanence) } : { row: route.role }
+    if (route.role !== 'where') return { row: route.role }
+    const slot = briefRole(briefTagName(tag), overrides, permanence).slot
+    return { row: 'where', ambience: isAmbienceTag(tag, overrides, permanence), place: slot === 'scenery:setting' }
   }
 }
