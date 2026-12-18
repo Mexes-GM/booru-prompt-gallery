@@ -1142,7 +1142,8 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   // shot, shoes and legwear in a close shot. Left in, the cleaner settles the clash by dropping the
   // framing instead. What the user asked for stays, in any of its forms ("red high heels").
   const framed = withoutUnseenClothes(company.tags, args.overrides, { frame: [...company.tags, ...plan.literal, ...args.alwaysAdd], keep: askedFor(args) })
-  const unseen = new Set(company.tags.filter((tag) => !framed.includes(tag)))
+  const shown = new Set(framed)
+  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag)))
   const cleaned = args.clean(framed, unseen.size > 0 ? company.locked.filter((tag) => !unseen.has(tag)) : company.locked)
   if (!cleaned) return null
   // The last pass shared with Classic: a generic tag next to a qualified form gives way (a request never does). A cast's
