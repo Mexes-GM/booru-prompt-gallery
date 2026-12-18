@@ -11,6 +11,7 @@
 import { seededRandom } from "./color-theory"
 import { NUDITY_TAGS, SEXUAL_ACT_TAGS } from "./background-context"
 import { classifyTag } from "./tag-classifier"
+import { getTagSlotFromOverrides } from "./tag-taxonomy"
 
 export type OutfitMode = "keep" | "random"
 export type OutfitDetail = "simple" | "full"
@@ -123,15 +124,35 @@ function stylesForScene(tags: Set<string>, styles: readonly OutfitStyle[]): Outf
 const SIMPLE_SLOTS: readonly OutfitSlot[] = ["outfit", "top", "bottom", "footwear"]
 const SIMPLE_TAGS_PER_SLOT = 2
 const CLOSE_FRAMING = new Set(["portrait", "upper body", "close-up", "face", "headshot", "bust"])
-const MID_FRAMING = new Set(["cowboy shot"])
+/** Framings that cut the picture above the feet. */
+const MID_FRAMING = new Set(["cowboy shot", "feet out of frame", "cropped legs"])
 
-/** Slots the post's framing can't show: shoes and legwear in close shots, shoes in a cowboy shot. */
+/** Slots the post's framing can't show: shoes and legwear in close shots, shoes when the feet are cut off. */
 function hiddenSlots(postTags: readonly string[]): Set<OutfitSlot> {
   const set = new Set(postTags.map(norm))
   const hidden = new Set<OutfitSlot>()
   if ([...set].some((t) => CLOSE_FRAMING.has(t))) hidden.add("footwear").add("legwear")
   else if ([...set].some((t) => MID_FRAMING.has(t))) hidden.add("footwear")
   return hidden
+}
+
+/**
+ * `tags` without the clothes the prompt's framing can't show (hiddenSlots): shoes when the feet
+ * are cut off (cowboy shot, feet out of frame), shoes and legwear in a close shot. Asking for them pulls the picture out to show them.
+ * The framing is read from `frame` (the tags by default); a tag `keep` accepts always stays.
+ */
+export function withoutUnseenClothes(
+  tags: readonly string[],
+  overrides: Record<string, string>,
+  options: { keep?: (tag: string) => boolean; frame?: readonly string[] } = {}
+): string[] {
+  const hidden = hiddenSlots((options.frame ?? tags).map(bareTag))
+  if (hidden.size === 0) return [...tags]
+  return tags.filter((tag) => {
+    const slot = getTagSlotFromOverrides(bareTag(tag), overrides)
+    if (slot?.category !== "clothing" || !hidden.has(slot.subcategory as OutfitSlot)) return true
+    return options.keep?.(tag) ?? false
+  })
 }
 
 /** Tags of one outfit at the chosen detail, without what the framing can't show. */

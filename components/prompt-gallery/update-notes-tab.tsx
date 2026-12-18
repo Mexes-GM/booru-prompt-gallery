@@ -30,7 +30,8 @@ const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: strin
 // This release's notes. Edit on each release; display order comes from
 // KIND_META, so write them in any order.
 const NOTES: UpdateNote[] = [
-  { kind: 'fixed', title: 'Characters added in Who stay in Who', body: "In Pack Mode, a character you pick from Who's suggestions, or type there in full, now goes to Who. Some of them used to end up in Style." },
+  { kind: 'fixed', title: 'Outfits fit the shot', body: 'In Pack Mode, outfits no longer add shoes to cowboy shots, or shoes and stockings to close shots. Close shots also keep their framing when the outfit changes.' },
+  { kind: 'fixed', title: 'Framing in Also', body: 'A framing you add in Also, such as cowboy shot, now replaces the scene\'s own, and every prompt still wears an outfit from the style you picked in Wearing.' },
 ]
 
 const SORTED_NOTES = [...NOTES].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)

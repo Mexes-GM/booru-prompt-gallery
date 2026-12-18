@@ -57,7 +57,6 @@ messy hair | character | state | aspect | Also | body |
 wet hair | character | state | aspect | Also | body |
 shiny skin | character | state | aspect | Also | exposure |
 nail polish | character | state | aspect | Also | exposure |
-upper body | character | state | aspect | Also | exposure |
 blue eyes | character | permanent | aspect | Who | - |
 large breasts | character | permanent | aspect | Who | - |
 long hair | character | permanent | aspect | Who | - |
@@ -189,6 +188,7 @@ open mouth | character | state | expression | Also | face |
 tears | character | state | expression | Also | face |
 from behind | scene | state | framing | Also | camera |
 cowboy shot | scene | state | framing | Also | camera |
+upper body | scene | state | framing | Also | camera |
 looking at viewer | scene | state | framing | Also | camera |
 full body | scene | state | framing | Also | camera |
 from above | scene | state | framing | Also | camera |

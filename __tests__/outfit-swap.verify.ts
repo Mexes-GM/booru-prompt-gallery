@@ -13,6 +13,7 @@
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/outfit-swap.verify.ts
  */
 import {
+  withoutUnseenClothes,
   ADULT_OUTFIT_STYLES,
   DEFAULT_OUTFIT_STYLES,
   outfitPackPool,
@@ -188,6 +189,29 @@ const derivedCostume = derivePostPrompt({ ...booruPost, tag_string_character: "k
 assert(!derivedCostume.displayContent.includes("summer costume") && derivedCostume.displayContent.includes("kotobuki hisako"), `the card keeps the character but not her named costume (${derivedCostume.displayContent})`)
 const plain = formatPrompt("flux2", naturalPromptInput(source, {}), {}, { fullDetail: true }).text
 assert(!plain.includes("ribbed knit"), "without a description the outfit comes from the tags")
+
+// ── Clothes the prompt's framing can't show ──
+{
+  const slots: Record<string, string> = {
+    boots: "clothing:footwear", "high heels": "clothing:footwear", barefoot: "clothing:footwear",
+    thighhighs: "clothing:legwear", pantyhose: "clothing:legwear", dress: "clothing:outfit",
+    "cowboy shot": "pose:camera", "upper body": "pose:camera", "full body": "pose:camera",
+  }
+  const cowboy = withoutUnseenClothes(["red dress", "black thighhighs", "(black boots:1.2)", "cowboy shot"], slots)
+  assert(cowboy.join() === "red dress,black thighhighs,cowboy shot", `a cowboy shot loses the shoes, weighted too, and keeps the legwear (${cowboy})`)
+  const close = withoutUnseenClothes(["red dress", "black thighhighs", "barefoot", "upper body"], slots)
+  assert(close.join() === "red dress,upper body", `a close shot loses shoes and legwear (${close})`)
+  const feetOut = withoutUnseenClothes(["white skirt", "white sandals", "feet out of frame"], { ...slots, sandals: "clothing:footwear", "feet out of frame": "pose:camera" })
+  assert(feetOut.join() === "white skirt,feet out of frame", `feet out of frame loses the shoes (${feetOut})`)
+  const full = withoutUnseenClothes(["red dress", "black thighhighs", "high heels", "full body"], slots)
+  assert(full.length === 4, "a full-body shot keeps everything")
+  const none = withoutUnseenClothes(["red dress", "high heels"], slots)
+  assert(none.length === 2, "no framing tag: nothing is guessed")
+  const kept = withoutUnseenClothes(["red dress", "red high heels", "cowboy shot"], slots, { keep: (tag) => tag.endsWith("high heels") })
+  assert(kept.includes("red high heels"), "a tag the caller keeps stays")
+  const framedElsewhere = withoutUnseenClothes(["red dress", "high heels"], slots, { frame: ["red dress", "high heels", "upper body"] })
+  assert(framedElsewhere.join() === "red dress", `the framing can come from other tags ("Always add") (${framedElsewhere})`)
+}
 
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
