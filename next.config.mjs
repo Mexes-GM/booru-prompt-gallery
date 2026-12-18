@@ -233,6 +233,8 @@ const nextConfig = {
       { source: '/(favicon\\.ico|favicon\\.png|icon\\.png)', headers: cache('public, max-age=86400') },
       { source: '/(sitemap\\.xml|manifest\\.json)', headers: cache('public, s-maxage=86400, stale-while-revalidate=43200') },
       { source: '/(tags-taxonomy-cache|tags-core)\\.json', headers: cache('public, max-age=604800, stale-while-revalidate=86400') },
+      // Pack Mode's scene model (public/scene-model/): a new model ships under a new file name.
+      { source: '/scene-model/:path*', headers: cache('public, max-age=604800, stale-while-revalidate=86400') },
     ]
   },
 }
