@@ -1,7 +1,7 @@
 /**
  * Messages between the page and the scene model's worker (scene-model.worker.ts).
  */
-import type { GeneratedScene, GenerateSceneInput } from './sampler'
+import type { GeneratedScene, GenerateSceneInput, ScoredTag, SuggestedTag, SuggestTagsInput, TagsInContext } from './sampler'
 
 /**
  * The model's base URL from NEXT_PUBLIC_SCENE_MODEL_URL, or null when it isn't set:
@@ -33,6 +33,8 @@ export type SceneModelRequest =
   | { type: 'cancel'; id: number }
   /** The raw logits of one input (to check the model against reference outputs). */
   | { type: 'logits'; id: number; tokens: number[] }
+  | { type: 'suggest'; id: number; input: SuggestTagsInput }
+  | { type: 'score'; id: number; input: TagsInContext }
 
 export type SceneModelLoadStep = 'runtime' | 'vocabulary' | 'model'
 
@@ -44,4 +46,6 @@ export type SceneModelResponse =
   | { type: 'failed'; reason: string }
   | { type: 'scenes'; id: number; scenes: GeneratedScene[]; ms: number[] }
   | { type: 'logits'; id: number; logits: Float32Array }
+  | { type: 'suggested'; id: number; tags: SuggestedTag[] }
+  | { type: 'scored'; id: number; tags: ScoredTag[] }
   | { type: 'error'; id: number; reason: string }
