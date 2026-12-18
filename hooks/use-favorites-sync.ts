@@ -27,6 +27,7 @@ interface UseFavoritesSyncParams {
   setFolders: React.Dispatch<React.SetStateAction<FavoriteFolder[]>>
 }
 
+/** Mirrors favorites and folder changes from other tabs/devices via Supabase Realtime. */
 export function useFavoritesSync({
   userId,
   setFavorites,
@@ -55,36 +56,30 @@ export function useFavoritesSync({
         if (!provider || post_id == null) return
 
         const key = favKey(provider, post_id)
+        const setFolderIds = (ids: string[]) => setFavoriteFolderMap((prev) => ({ ...prev, [key]: ids }))
 
         switch (payload.eventType) {
           case "INSERT":
             if (payload.new) {
+              // Prepend (newest first); Set.add() would append it last.
               setFavorites((prev) => {
-                // Prepend to maintain newest-first (created_at DESC) ordering.
-                // Set.add() appends to the end, which would put new favorites last.
                 const next = new Set(prev)
-                next.delete(key) // ensure no stale position
+                next.delete(key)
                 return new Set([key, ...next])
               })
-              setFavoriteFolderMap((prev) => ({
-                ...prev,
-                [key]: payload.new!.folder_ids || [],
-              }))
+              setFolderIds(payload.new.folder_ids || [])
             }
             break
 
           case "UPDATE":
             if (payload.new) {
+              // Only folder_ids changed: keep the existing position.
               setFavorites((prev) => {
-                // UPDATE only changes folder_ids — preserve existing position.
                 const next = new Set(prev)
                 next.add(key)
                 return next
               })
-              setFavoriteFolderMap((prev) => ({
-                ...prev,
-                [key]: payload.new!.folder_ids || [],
-              }))
+              setFolderIds(payload.new.folder_ids || [])
             }
             break
 
@@ -104,9 +99,7 @@ export function useFavoritesSync({
       }
     )
 
-    // Also sync folder create/delete across tabs & devices.
-    // (No UPDATE case: there is no rename/update-folder UI action — folders are
-    // only created or deleted, so a folder UPDATE payload should never occur.)
+    // Folders are only created or deleted (no rename UI), so no UPDATE case.
     channel.on(
       "postgres_changes",
       {
@@ -135,9 +128,8 @@ export function useFavoritesSync({
             break
 
           case "DELETE":
+            // Affected favorites rows arrive as separate `favorites` UPDATE events.
             setFolders((prev) => prev.filter((f) => f.id !== id))
-            // The favorites rows that referenced this folder are cleaned up by
-            // deleteFolder and arrive as separate `favorites` UPDATE events.
             break
         }
       }

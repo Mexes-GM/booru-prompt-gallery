@@ -4,12 +4,9 @@ import { isUpstreamOutage } from './upstream'
 const OPEN_TIMEOUT_MS = 60_000
 const MAX_FAILS = 2
 
-// Fase 4 (redis-optimization-plan.md): cache circuit-state reads in memory
-// for a short window. Circuit opens are rare, so the cache is almost always
-// fresh+closed, and this eliminates the GET round-trip on nearly every
-// request. The cache only affects checkCircuitOpen (reads); recordSuccess/
-// recordFailure still write through to Redis immediately and also refresh
-// this cache so a state change is visible to this isolate right away.
+// Circuit-state reads are cached in memory briefly (opens are rare), saving a
+// GET on nearly every request. Writes go straight to Redis and refresh this
+// cache, so this isolate sees its own state changes at once.
 const CIRCUIT_CACHE_TTL_MS = 8_000
 type CachedCircuit = { open: boolean; retryAfter: number; state: 'closed' | 'open' | 'half-open'; cachedAt: number }
 const circuitCache = new Map<string, CachedCircuit>()
@@ -45,8 +42,8 @@ export async function checkCircuitOpen(
   return result
 }
 
-export async function recordSuccess(redis: Redis, name: string): Promise<void> {
-  // Atomic Lua: close circuit + clear failCount + clear openedAt — 1 command instead of 3
+async function recordSuccess(redis: Redis, name: string): Promise<void> {
+  // One atomic command: close, clear failCount and openedAt.
   await redis.eval(
     `redis.call('SET', KEYS[1], 'closed')
      redis.call('DEL', KEYS[2])
@@ -58,8 +55,8 @@ export async function recordSuccess(redis: Redis, name: string): Promise<void> {
   circuitCache.set(name, { open: false, retryAfter: 0, state: 'closed', cachedAt: Date.now() })
 }
 
-export async function recordFailure(redis: Redis, name: string): Promise<void> {
-  // Atomic Lua: INCR failCount + EXPIRE + conditional open. 1 command instead of 1-3.
+async function recordFailure(redis: Redis, name: string): Promise<void> {
+  // One atomic command: INCR failCount + EXPIRE + conditional open.
   const now = String(Date.now())
   const count = await redis.eval(
     `local count = redis.call('INCR', KEYS[1])
@@ -76,17 +73,15 @@ export async function recordFailure(redis: Redis, name: string): Promise<void> {
   if (count >= MAX_FAILS) {
     circuitCache.set(name, { open: true, retryAfter: Math.ceil(OPEN_TIMEOUT_MS / 1000), state: 'open', cachedAt: Date.now() })
   } else {
-    // Not yet open — invalidate so the next read re-checks Redis rather
-    // than trusting a possibly-stale "closed" cache entry.
+    // Not open yet: drop the possibly stale "closed" entry.
     circuitCache.delete(name)
   }
 }
 
 /**
- * Feed the breaker with the outcome of one upstream call. Only provider-side
- * failures (5xx, 429, timeouts — see isUpstreamOutage) count: a 4xx caused by
- * the caller's own query must not open the circuit for every user. A success
- * only spends the EVAL when the circuit was not already closed.
+ * Feeds one upstream outcome to the breaker. Only provider-side failures count
+ * (see isUpstreamOutage), never a 4xx from the caller's own query. A success
+ * spends the EVAL only when the circuit was not already closed.
  */
 export async function recordOutcome(
   redis: Redis,

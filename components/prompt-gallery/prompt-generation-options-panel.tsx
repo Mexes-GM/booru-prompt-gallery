@@ -46,11 +46,7 @@ const OUTFIT_TILE_CLASS =
 const OUTFIT_TILE_ON = "border-primary/60 bg-background text-foreground shadow-xs"
 const OUTFIT_TILE_OFF = "border-border/50 text-muted-foreground hover:border-border hover:bg-background/50 hover:text-foreground"
 
-/**
- * Labels + tooltip copy for the "Detailed Random" scene-matching strictness.
- * Shared between the compact and embedded renderings below, so the wording
- * never drifts between the two variants.
- */
+/** "Detailed Random" scene-matching strictness, shared by both variants. */
 export const MATCH_STRICTNESS_OPTIONS: { value: MatchStrictness; label: string }[] = [
   { value: "free", label: "Free" },
   { value: "balanced", label: "Balanced" },
@@ -92,8 +88,7 @@ interface PromptGenerationOptionsPanelProps {
   /** Opt-in rules that guess from indirect signals (see derivePostPrompt). */
   experimentalPromptRules?: boolean
   setExperimentalPromptRules?: (val: boolean) => void
-  /** Whether tags typed in the search bar but missing from a post's own
-   *  prompt get silently appended to the final prompt. */
+  /** Append searched tags the post's own prompt lacks. */
   autoAppendSearchTags?: boolean
   setAutoAppendSearchTags?: (val: boolean) => void
   /** "Fill in missing tags" (added-tags dataset, Danbooru only). The switch shows only with its setter. */
@@ -137,10 +132,7 @@ interface PromptGenerationOptionsPanelProps {
   outfitSafeOnly?: boolean
   setOutfitDetail?: (detail: OutfitDetail) => void
 
-  /**
-   * "embedded" is the Output column of Customize prompt on the main page;
-   * "compact" is the extension's settings, with tighter markup.
-   */
+  /** "embedded": Customize prompt's Output column; "compact": the extension's settings. */
   variant?: "compact" | "embedded"
 }
 
@@ -158,10 +150,7 @@ export function tagWeightsButtonText(count: number, paused: boolean): { text: st
     : { text: "Add", label: "Add tag weights" }
 }
 
-/**
- * The outfit library's styles and detail as tiles, in Random outfit's tray. `safeOnly` keeps the
- * adult styles chosen but unused, and says so.
- */
+/** Random outfit's style and detail tiles. `safeOnly` keeps the adult styles chosen but unused. */
 function OutfitStylePicker({
   idPrefix,
   styles,
@@ -176,7 +165,6 @@ function OutfitStylePicker({
   onToggleStyle: (style: OutfitStyle) => void
   detail: OutfitDetail
   onDetailChange: (detail: OutfitDetail) => void
-  /** Outfits the chosen styles can draw from; null until the library loads. */
   count?: number | null
   safeOnly?: boolean
 }) {
@@ -262,11 +250,34 @@ export function SwitchRow({ id, label, hint, checked, onChange }: {
   )
 }
 
+const COMPACT_ROW_CLASS = "flex items-center justify-between gap-3 rounded-lg transition-colors border border-transparent p-1 hover:bg-muted/30"
+const COMPACT_LABEL_CLASS = "text-xs select-none cursor-pointer flex-1"
+
+/** A compact (extension) switch row; `tooltip` wraps the label in an ⓘ tooltip titled with it. */
+function CompactSwitchRow({ id, label, tooltip, wrapTooltip = false, checked, onChange, ariaLabel, switchClass }: {
+  id: string
+  label: string
+  tooltip?: string
+  /** Puts the tooltip in its own flex wrapper, as some rows had. */
+  wrapTooltip?: boolean
+  checked: boolean
+  onChange: (value: boolean) => void
+  ariaLabel: string
+  switchClass: string
+}) {
+  const labelEl = <Label htmlFor={id} className={COMPACT_LABEL_CLASS}>{label}</Label>
+  const withTooltip = tooltip ? <InfoTooltip title={label} description={tooltip}>{labelEl}</InfoTooltip> : labelEl
+  return (
+    <div className={COMPACT_ROW_CLASS}>
+      {wrapTooltip ? <div className="flex items-center gap-2">{withTooltip}</div> : withTooltip}
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className={switchClass} aria-label={ariaLabel} />
+    </div>
+  )
+}
+
 /**
- * Prompt output options: Customize prompt on the main page ("embedded") or
- * the extension's settings ("compact"). Character names, tag merging, @artist,
- * search tags, experimental rules (or the Aibooru-only LoRA/quality removal),
- * tag weights, and the background mode with its sub-options.
+ * Prompt output options for Customize prompt ("embedded") or the extension's settings ("compact"):
+ * prompt switches, tag weights, background mode and Random outfit.
  */
 export const PromptGenerationOptionsPanel = memo(function PromptGenerationOptionsPanel({
   booruProvider,
@@ -356,22 +367,23 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   const isCompact = variant === "compact"
   const isAibooru = booruProvider === 'aibooru'
 
-  // Native compact switch sizing without blurry CSS transform scaling
+  // Real compact sizes: a CSS scale transform would blur the switch.
   const switchClass = isCompact
     ? "h-5 w-9 shrink-0 [&>span]:h-4 [&>span]:w-4 data-[state=checked]:[&>span]:translate-x-4"
     : "shrink-0"
 
+  const collapseMotion = {
+    initial: shouldReduceMotion ? false : { height: 0, opacity: 0 },
+    animate: { height: "auto", opacity: 1 },
+    exit: shouldReduceMotion ? undefined : { height: 0, opacity: 0 },
+    transition: { duration: 0.2, ease: EASE_OUT_STRONG },
+    className: "overflow-hidden",
+  } as const
+
   const renderBackgroundSubOptions = (idPrefix: string) => (
     <AnimatePresence initial={false}>
       {backgroundMode === 'force_simple' && (
-        <motion.div
-          key="force_simple"
-          initial={shouldReduceMotion ? false : { height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={shouldReduceMotion ? undefined : { height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT_STRONG }}
-          className="overflow-hidden"
-        >
+        <motion.div key="force_simple" {...collapseMotion}>
           <div className={cn("flex items-center gap-2", isCompact ? "pt-1.5" : "pb-2")}>
             <DebouncedInput
               value={simpleBackgroundReplacementTags}
@@ -386,40 +398,26 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
       )}
 
       {backgroundMode === 'random' && (
-        <motion.div
-          key="random"
-          initial={shouldReduceMotion ? false : { height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={shouldReduceMotion ? undefined : { height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT_STRONG }}
-          className="overflow-hidden"
-        >
+        <motion.div key="random" {...collapseMotion}>
           {isCompact ? (
             <div className="flex flex-col gap-2 pt-2">
-              <div className="flex items-center justify-between p-1.5 rounded-lg hover:bg-muted/30 transition-colors">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] font-medium">Include Patterns</span>
-                  <span className="text-[10px] text-muted-foreground leading-tight">Stripes, dots, etc.</span>
+              {[
+                { label: "Include Patterns", hint: "Stripes, dots, etc.", checked: randomBackgroundPatterns, onChange: setRandomBackgroundPatterns, ariaLabel: "Include patterns in random backgrounds" },
+                { label: "Include Gradients", hint: "Gradients and two-tone colors", checked: randomBackgroundIncludeGradients, onChange: setRandomBackgroundIncludeGradients, ariaLabel: "Include gradients in random backgrounds" },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-muted/30 transition-colors">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-medium">{row.label}</span>
+                    <span className="text-[10px] text-muted-foreground leading-tight">{row.hint}</span>
+                  </div>
+                  <Switch
+                    checked={row.checked}
+                    onCheckedChange={row.onChange}
+                    className={switchClass}
+                    aria-label={row.ariaLabel}
+                  />
                 </div>
-                <Switch
-                  checked={randomBackgroundPatterns}
-                  onCheckedChange={setRandomBackgroundPatterns}
-                  className={switchClass}
-                  aria-label="Include patterns in random backgrounds"
-                />
-              </div>
-              <div className="flex items-center justify-between p-1.5 rounded-lg hover:bg-muted/30 transition-colors">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] font-medium">Include Gradients</span>
-                  <span className="text-[10px] text-muted-foreground leading-tight">Gradients and two-tone colors</span>
-                </div>
-                <Switch
-                  checked={randomBackgroundIncludeGradients}
-                  onCheckedChange={setRandomBackgroundIncludeGradients}
-                  className={switchClass}
-                  aria-label="Include gradients in random backgrounds"
-                />
-              </div>
+              ))}
             </div>
           ) : (
             <div className="flex flex-col border-l border-border/60 pl-3">
@@ -431,14 +429,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
       )}
 
       {backgroundMode === 'detailed_random' && (
-        <motion.div
-          key="detailed_random"
-          initial={shouldReduceMotion ? false : { height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={shouldReduceMotion ? undefined : { height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT_STRONG }}
-          className="overflow-hidden"
-        >
+        <motion.div key="detailed_random" {...collapseMotion}>
           <div className={cn("flex flex-col gap-2", isCompact ? "pt-2" : "pb-2")}>
             <span id={`${idPrefix}-strictness-label`} className={isCompact ? "text-[11px] font-medium" : "text-sm text-foreground"}>{isCompact ? "Scene Matching" : "Scene matching"}</span>
             <div
@@ -484,7 +475,6 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
     </AnimatePresence>
   )
 
-  // Styles and Detail for "Random outfit", shared by both variants.
   const renderOutfitTray = (idPrefix: string) => (
     <AnimatePresence initial={false}>
       {outfitMode === "random" && (
@@ -496,7 +486,6 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
           exit={shouldReduceMotion ? undefined : { opacity: 0 }}
           transition={{ duration: 0.18, ease: EASE_OUT_STRONG }}
         >
-          {/* The mode's own tray: picks sit on the panel surface when on. */}
           <div className="mb-1 flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
             <OutfitStylePicker
               idPrefix={idPrefix}
@@ -519,8 +508,6 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   )
 
   if (isCompact) {
-    const rowClass = "flex items-center justify-between gap-3 rounded-lg transition-colors border border-transparent p-1 hover:bg-muted/30"
-    const labelClass = "text-xs select-none cursor-pointer flex-1"
     return (
       <>
         <div className="flex flex-col gap-1 border-t pt-2">
@@ -529,81 +516,59 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
         <div className="flex flex-col gap-1 border-t pt-2">
           {!isAibooru ? (
             <>
-              <div className={rowClass}>
-                <Label htmlFor="include-characters" className={labelClass}>Character Tags</Label>
-                <Switch id="include-characters" checked={includeCharacters} onCheckedChange={setIncludeCharacters} className={switchClass} aria-label="Include character tags in prompts" />
-              </div>
-              <div className={rowClass}>
-                <Label htmlFor="smart-tag" className={labelClass}>Tag Combination</Label>
-                <Switch id="smart-tag" checked={optimizeTags} onCheckedChange={setOptimizeTags} className={switchClass} aria-label="Enable smart tag combination" />
-              </div>
-              <div className={rowClass}>
-                <InfoTooltip
-                  title="Tag Exclusion"
-                  description="Leaves out added tags that the post's picture can't show. If the post is an upper-body shot, a portrait or a close-up, body tags from 'Tags to add' such as thighs or hips are dropped for that card, so the camera doesn't pull back to show them. The same goes for other contradictions, like facial features on a view from behind."
-                >
-                  <Label htmlFor="smart-exclusion" className={labelClass}>Tag Exclusion</Label>
-                </InfoTooltip>
-                <Switch id="smart-exclusion" checked={smartTagExclusion} onCheckedChange={setSmartTagExclusion} className={switchClass} aria-label="Enable smart tag exclusion" />
-              </div>
-              <div className={rowClass}>
-                <div className="flex items-center gap-2">
-                  <InfoTooltip
-                    title="Prepend @artist"
-                    description="Adds the post's artist as &quot;@artist,&quot; at the very start of the prompt. Only works for checkpoints that support Anima's @artist invocation syntax (e.g. Anima Pencil-XL) — other checkpoints treat it as a meaningless literal tag."
-                  >
-                    <Label htmlFor="prepend-anima-artist" className={labelClass}>Prepend @artist</Label>
-                  </InfoTooltip>
-                </div>
-                <Switch id="prepend-anima-artist" checked={prependAnimaArtist} onCheckedChange={setPrependAnimaArtist} className={switchClass} aria-label="Prepend the post's artist as @artist" />
-              </div>
+              <CompactSwitchRow id="include-characters" label="Character Tags" checked={includeCharacters} onChange={setIncludeCharacters} ariaLabel="Include character tags in prompts" switchClass={switchClass} />
+              <CompactSwitchRow id="smart-tag" label="Tag Combination" checked={optimizeTags} onChange={setOptimizeTags} ariaLabel="Enable smart tag combination" switchClass={switchClass} />
+              <CompactSwitchRow
+                id="smart-exclusion"
+                label="Tag Exclusion"
+                tooltip="Leaves out added tags that the post's picture can't show. If the post is an upper-body shot, a portrait or a close-up, body tags from 'Tags to add' such as thighs or hips are dropped for that card, so the camera doesn't pull back to show them. The same goes for other contradictions, like facial features on a view from behind."
+                checked={smartTagExclusion}
+                onChange={setSmartTagExclusion}
+                ariaLabel="Enable smart tag exclusion"
+                switchClass={switchClass}
+              />
+              <CompactSwitchRow
+                id="prepend-anima-artist"
+                label="Prepend @artist"
+                tooltip="Adds the post's artist as &quot;@artist,&quot; at the very start of the prompt. Only works for checkpoints that support Anima's @artist invocation syntax (e.g. Anima Pencil-XL) — other checkpoints treat it as a meaningless literal tag."
+                wrapTooltip
+                checked={prependAnimaArtist}
+                onChange={setPrependAnimaArtist}
+                ariaLabel="Prepend the post's artist as @artist"
+                switchClass={switchClass}
+              />
               {_setFillMissingTags && (
-                <div className={rowClass}>
-                  <InfoTooltip title="Fill in missing tags" description={FILL_MISSING_TAGS_HINT}>
-                    <Label htmlFor="fill-missing-tags" className={labelClass}>Fill in missing tags</Label>
-                  </InfoTooltip>
-                  <Switch id="fill-missing-tags" checked={fillMissingTags} onCheckedChange={setFillMissingTags} className={switchClass} aria-label="Fill in missing tags on Danbooru posts" />
-                </div>
+                <CompactSwitchRow id="fill-missing-tags" label="Fill in missing tags" tooltip={FILL_MISSING_TAGS_HINT} checked={fillMissingTags} onChange={setFillMissingTags} ariaLabel="Fill in missing tags on Danbooru posts" switchClass={switchClass} />
               )}
               {_setExperimentalPromptRules && (
-                <div className={rowClass}>
-                  <div className="flex items-center gap-2">
-                    <InfoTooltip
-                      title="Experimental Rules"
-                      description="Rules that guess from indirect signals, so they can be wrong. Body tags from 'Tags to add' such as thighs or hips are dropped when the post looks like a close shot of faces (a selfie, hands on someone's cheeks) and nothing in it shows the legs. Tags of posts made of several pictures (comic, 4koma, multiple views, reference sheet) are dropped, so you get one picture. Tags you add yourself are always kept."
-                    >
-                      <Label htmlFor="experimental-prompt-rules" className={labelClass}>Experimental Rules</Label>
-                    </InfoTooltip>
-                  </div>
-                  <Switch id="experimental-prompt-rules" checked={experimentalPromptRules} onCheckedChange={setExperimentalPromptRules} className={switchClass} aria-label="Enable experimental prompt rules" />
-                </div>
+                <CompactSwitchRow
+                  id="experimental-prompt-rules"
+                  label="Experimental Rules"
+                  tooltip="Rules that guess from indirect signals, so they can be wrong. Body tags from 'Tags to add' such as thighs or hips are dropped when the post looks like a close shot of faces (a selfie, hands on someone's cheeks) and nothing in it shows the legs. Tags of posts made of several pictures (comic, 4koma, multiple views, reference sheet) are dropped, so you get one picture. Tags you add yourself are always kept."
+                  wrapTooltip
+                  checked={experimentalPromptRules}
+                  onChange={setExperimentalPromptRules}
+                  ariaLabel="Enable experimental prompt rules"
+                  switchClass={switchClass}
+                />
               )}
             </>
           ) : (
             <>
-              <div className={rowClass}>
-                <Label htmlFor="remove-lora" className={labelClass}>Remove LoRa tags</Label>
-                <Switch id="remove-lora" checked={removeLoRaTags} onCheckedChange={setRemoveLoRaTags} className={switchClass} aria-label="Remove LoRa tags from Aibooru prompts" />
-              </div>
-              <div className={rowClass}>
-                <Label htmlFor="remove-quality" className={labelClass}>Remove Quality tags</Label>
-                <Switch id="remove-quality" checked={removeQualityTags} onCheckedChange={setRemoveQualityTags} className={switchClass} aria-label="Remove quality tags from Aibooru prompts" />
-              </div>
+              <CompactSwitchRow id="remove-lora" label="Remove LoRa tags" checked={removeLoRaTags} onChange={setRemoveLoRaTags} ariaLabel="Remove LoRa tags from Aibooru prompts" switchClass={switchClass} />
+              <CompactSwitchRow id="remove-quality" label="Remove Quality tags" checked={removeQualityTags} onChange={setRemoveQualityTags} ariaLabel="Remove quality tags from Aibooru prompts" switchClass={switchClass} />
             </>
           )}
 
-          <div className={rowClass}>
-            <Label htmlFor="auto-append-search-tags" className={labelClass}>Append Search Tags</Label>
-            <Switch id="auto-append-search-tags" checked={autoAppendSearchTags} onCheckedChange={setAutoAppendSearchTags} className={switchClass} aria-label="Append missing search tags to the final prompt" />
-          </div>
+          <CompactSwitchRow id="auto-append-search-tags" label="Append Search Tags" checked={autoAppendSearchTags} onChange={setAutoAppendSearchTags} ariaLabel="Append missing search tags to the final prompt" switchClass={switchClass} />
 
-          <div className={cn(rowClass, "relative")}>
+          <div className={cn(COMPACT_ROW_CLASS, "relative")}>
             <div className="flex items-center gap-1.5 min-w-0">
               <InfoTooltip
                 title="Global Tag Weights"
                 description="All tags are clickable. If you click a tag, you can adjust its weight (e.g., 1.5). If 'Global Tag Weights' is enabled and you click the Globe icon, that weight will automatically be applied to all cards containing said tag."
               >
-                <Label htmlFor="global-weights-toggle" className={labelClass}>Global Tag Weights</Label>
+                <Label htmlFor="global-weights-toggle" className={COMPACT_LABEL_CLASS}>Global Tag Weights</Label>
               </InfoTooltip>
             </div>
             <div className="flex items-center shrink-0 relative">
@@ -684,10 +649,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
     )
   }
 
-  // "embedded": the Output column of Customize prompt. One switch per row,
-  // each with a plain one-line explanation instead of an ⓘ tooltip. Tag
-  // Exclusion lives under "Add to every prompt" in the Tags column, the
-  // only list it affects.
+  // Embedded: one-line hints instead of ⓘ tooltips. Tag Exclusion lives in the Tags column,
+  // the only list it affects.
   const options: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }[] =
     !isAibooru
       ? [
@@ -712,6 +675,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   }
 
   const backgroundLabel = BACKGROUND_MODES.find((mode) => mode.value === backgroundMode)?.label ?? BACKGROUND_MODES[0].label
+  const weightsButton = tagWeightsButtonText(globalWeightCount, isGlobalWeightsPaused)
 
   return (
     <div className="flex flex-col gap-4" data-tour="generation-options">
@@ -726,8 +690,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
             <Switch id={`${o.id}-embedded`} checked={o.checked} onCheckedChange={o.onChange} className="shrink-0" />
           </div>
         ))}
-        {/* Tag weights apply whenever one exists: no switch, just their state
-            on the button that opens them. */}
+        {/* Tag weights apply whenever one exists: no switch, just their state on the button. */}
         <div className="flex min-h-[56px] items-center justify-between gap-3 py-2">
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-sm text-foreground">{PROMPT_OPTION_TEXT.tagWeights.label}</span>
@@ -739,9 +702,9 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
             size="sm"
             onClick={() => setIsGlobalWeightsModalOpen(true)}
             className="relative h-8 shrink-0 px-2.5 text-xs pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
-            aria-label={tagWeightsButtonText(globalWeightCount, isGlobalWeightsPaused).label}
+            aria-label={weightsButton.label}
           >
-            {tagWeightsButtonText(globalWeightCount, isGlobalWeightsPaused).text}
+            {weightsButton.text}
           </Button>
         </div>
         <ComfyUISettingRow />

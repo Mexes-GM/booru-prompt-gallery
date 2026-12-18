@@ -1,12 +1,8 @@
 /**
- * A recording view of the tag slots (the overrides: tag -> "category:subcategory"), for the scene
- * cache (scene-cache.ts): every slot read through it is noted with the answer it got, so a later
- * pool can tell whether the same reads still give the same answers with its own overrides.
- *
- * Code that reads the slots as a whole (statistics over every tag, cached per overrides object)
- * asks for the plain object with `wholeVocabulary`, which ties the reads to that very object; code
- * that derives one value from many slots and can work it out again (a family of tags) uses
- * `derivedRead`, which notes the value instead. Outside a recording view both just pass through.
+ * A recording view of the tag slots (overrides: tag -> "category:subcategory") for the scene cache: every read is noted
+ * with its answer, so a later pool can tell whether the same reads still give the same answers with its own overrides.
+ * `wholeVocabulary` (reads as a whole) and `derivedRead` (one value derived from many slots) cover what a per-key
+ * note can't; outside a recording view both pass through.
  */
 
 /** The slots one extraction read, and how to tell whether they still read the same. */
@@ -22,7 +18,6 @@ export class Reads {
     this.raw = raw
   }
 
-  /** True when every read gives the same answer with `overrides`. */
   holds(overrides: Record<string, string>): boolean {
     if (overrides === this.raw) return true
     if (this.whole) return false
@@ -34,7 +29,6 @@ export class Reads {
 
 const views = new WeakMap<object, Reads>()
 
-/** `raw` seen through a view that notes every slot read into `reads`. */
 export function recordingOverrides(raw: Record<string, string>, reads: Reads): Record<string, string> {
   const note = (key: string) => {
     reads.keys.push(key)
@@ -70,10 +64,7 @@ export function wholeVocabulary(overrides: Record<string, string>): Record<strin
   return reads.raw
 }
 
-/**
- * `compute` on the plain overrides; a recording view notes the value, to be worked out again with
- * later overrides and compared with `same`.
- */
+/** `compute` on the plain overrides; a recording view notes the value, to be recomputed with later overrides and compared with `same`. */
 export function derivedRead<T>(overrides: Record<string, string>, compute: (raw: Record<string, string>) => T, same: (a: T, b: T) => boolean): T {
   const reads = views.get(overrides)
   const value = compute(reads ? reads.raw : overrides)

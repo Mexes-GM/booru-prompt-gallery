@@ -1,10 +1,4 @@
-/**
- * Block list for Pack Mode pools: content involving minors never reaches a prompt.
- *
- * Names are compared whole-word, in both spellings of a tag ("age regression" and
- * "age_regression"), so `young_female` is caught as well as `young female`. A post
- * with ANY blocked tag is discarded entirely, before anything is extracted from it.
- */
+/** Block list for Pack Mode pools: content involving minors never reaches a prompt. A post with ANY blocked tag is dropped whole. */
 import type { BooruPost } from '../../booru/types'
 
 const BLOCK =

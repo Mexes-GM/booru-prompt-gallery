@@ -64,7 +64,7 @@ export const JEV_CRITERIA_33: Record<string, string> = {
 };
 
 /** Option Jev picks when no slot describes the tag. Never stored as a slot. */
-export const JEV_NONE = 'none';
+const JEV_NONE = 'none';
 
 interface SlotCriterion {
   what: string;
@@ -221,7 +221,7 @@ const SLOT_CRITERIA: Record<string, SlotCriterion> = {
 };
 
 /** Criteria for the 33-slot question, plus the "none" option. */
-export const JEV_SLOT_CRITERIA: Record<string, unknown> = {
+const JEV_SLOT_CRITERIA: Record<string, unknown> = {
   ...Object.fromEntries(
     Object.entries(SLOT_CRITERIA).map(([slot, c]) => [
       slot,
@@ -243,12 +243,12 @@ const SLOT_RULES = [
 ].join(' ');
 
 /** Instruction for the slot question about the tag at state path `path`. */
-export function jevSlotInstructions(path: string): string {
+function jevSlotInstructions(path: string): string {
   return `\`${path}\` is a Danbooru tag describing part of an anime illustration. Which taxonomy slot does it belong to? ${SLOT_RULES}`;
 }
 
 /** Per-tag state for the slot question: the site, the tag in words, and up to six aliases. */
-export function jevSlotState(tag: string, aliases: string[] = []): unknown {
+function jevSlotState(tag: string, aliases: string[] = []): unknown {
   const words = (t: string) => t.replace(/_/g, ' ');
   return { site: 'Danbooru', tag: words(tag), aliases: aliases.slice(0, 6).map(words) };
 }
@@ -272,10 +272,10 @@ function getDefaultTypesafeKey(): string {
   return key;
 }
 
-export const JEV_ENDPOINT =
+const JEV_ENDPOINT =
   process.env.JEV_API_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
 
-export const JEV_MODEL =
+const JEV_MODEL =
   process.env.JEV_MODEL || 'jev-1.13.0';
 
 export interface JevChoiceAnswer {

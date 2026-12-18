@@ -1,15 +1,8 @@
 /**
- * Multi-character bases: the user picks ONE character to keep, and only that
- * character's identity should reach the prompts.
- *
- * A post with several characters lists every one of them, plus a group count
- * ("3girls", "multiple girls") and the hair, eyes and body of all of them, in
- * one flat tag list. Nothing on the post says which trait belongs to whom, so
- * the base's own tags can't be split per character. What can be checked is
- * how the chosen character usually looks: posts in the collected pool that
- * show that character ALONE. A base trait is kept only when most of those solo
- * posts carry it too; without enough solo posts every ambiguous trait is
- * dropped and the character tag alone carries the identity.
+ * Multi-character bases: the user picks ONE character to keep, and only that character's identity should reach the prompts.
+ * A multi-character post lists every character, a group count and everyone's hair, eyes and body in one flat list, so its
+ * tags can't be split per character. Instead, a base trait is kept only when most of the chosen character's solo posts in
+ * the pool carry it too; without enough solo posts every ambiguous trait is dropped and the character tag carries the identity.
  */
 import type { BooruPost } from '../booru/types'
 import { splitTags } from '../utils/tag-utils'
@@ -22,27 +15,19 @@ export interface CharacterProfile {
 }
 
 /** Solo posts needed before a profile is trusted to vouch for a base trait. */
-export const MIN_PROFILE_POSTS = 3
+const MIN_PROFILE_POSTS = 3
 /** Share of the character's solo posts a base trait must appear on to be kept. */
 export const TRAIT_SHARE = 0.5
 /** Share of solo posts a subject count tag (1girl, 1boy…) needs to stand in for the group count. */
 const SUBJECT_SHARE = 0.6
-// One person, as each site writes it: Rule34 tags a girl alone "1girls" (and a group
-// "1girls, 2girls"), so on a group post its "1girls" is a count and goes, and the
-// solo posts' "1girls" comes back as the subject, as "1girl" does on Danbooru.
+// Rule34 tags a lone girl "1girls" (a group "1girls, 2girls"): on a group post it is a count and goes; on solo posts it comes back as the subject.
 const SUBJECT_TAGS = ['1girl', '1boy', '1other', '1girls', '1boys']
 
-/**
- * "2girls", "6+boys", "multiple girls"… — how many people are in the picture, not who
- * they are, in Danbooru's vocabulary. On a post with several characters Rule34's
- * "1girls" is one too: that site tags every count up to the real one. Whether a
- * post shows one person or more is read per site (character-identity.ts).
- */
+/** "2girls", "6+boys", "multiple girls"…: how many people, in Danbooru's vocabulary. Rule34's "1girls" counts too on a multi-character post (that site tags every count up to the real one); per-site reading is in character-identity.ts. */
 export function isGroupCountTag(tag: string): boolean {
   return /^(\d+\+?(girls|boys|others)|multiple (girls|boys|others))$/.test(normalizeTagForPack(tag))
 }
 
-/** Normalized, deduped character tags of a post, in on-post order. */
 export function postCharacters(post: BooruPost): string[] {
   return Array.from(new Set(splitTags(post.tag_string_character || '').map(normalizeTagForPack).filter(Boolean)))
 }
@@ -64,13 +49,7 @@ export function buildSoloCharacterProfiles(posts: BooruPost[], characters: strin
   return out
 }
 
-/**
- * The base's appearance tags narrowed to `chosen`: the chosen character tag,
- * the base traits its solo posts confirm, and the subject tag (1girl…) those
- * posts agree on in place of the group count. Other characters, group counts
- * and unconfirmed traits are dropped. A no-op for 0 or 1 characters; with no
- * character chosen yet, only the identity-free tags survive.
- */
+/** The base's appearance tags narrowed to `chosen`: its character tag, base traits its solo posts confirm, and the subject tag (1girl…) they agree on instead of the group count. No-op for 0 or 1 characters; with none chosen, only identity-free tags survive. */
 export function focusAppearanceOnCharacter(
   appearanceTags: string[],
   characterTags: string[],
@@ -97,10 +76,7 @@ export function focusAppearanceOnCharacter(
   return out
 }
 
-/**
- * The base character the current search is about, when exactly one of them
- * appears in it (searching `hatsune_miku` on a Miku + Teto post picks Miku).
- */
+/** The base character the current search is about, when exactly one appears in it (searching `hatsune_miku` on a Miku + Teto post picks Miku). */
 export function characterFromSearch(characterTags: string[], searchTags: string): string | null {
   const searched = new Set(
     searchTags
@@ -114,15 +90,10 @@ export function characterFromSearch(characterTags: string[], searchTags: string)
   return matches.length === 1 ? matches[0] : null
 }
 
-/**
- * The one character a search is about, from its results: a searched tag that
- * most loaded posts list as a character ("super_sonico" → "super sonico").
- * Null with no results, no such tag, or more than one.
- */
+/** The one character a search is about: a searched tag that most loaded posts list as a character ("super_sonico" → "super sonico"). Null with no results, no such tag, or more than one. */
 export function searchedCharacterIn(posts: readonly BooruPost[], searchTags: string, minShare = 0.5): string | null {
   if (posts.length === 0) return null
-  // The search box takes "super sonico, smile" as well as "super_sonico smile":
-  // try each comma-separated piece whole, then each word.
+  // The search box takes "super sonico, smile" and "super_sonico smile": try each comma piece whole, then each word.
   const pieces = searchTags.split(',').map((t) => t.trim()).filter(Boolean)
   const tags = [...pieces, ...pieces.flatMap((t) => t.split(/\s+/))]
     .filter((t) => t && !t.startsWith('-') && !t.includes(':'))

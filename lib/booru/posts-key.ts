@@ -11,10 +11,8 @@ import {
 } from "./tag-limits"
 
 /**
- * Everything that decides which URL a gallery page is fetched from. Kept out of
- * lib/api-client.ts (no React, no SWR) so the first-page prefetch in
- * lib/booru/posts-prefetch.ts can build the exact same URL without pulling the
- * gallery code into the page's first chunk.
+ * Everything that decides a gallery page's URL. No React or SWR here, so the first-page
+ * prefetch builds the same URL without pulling gallery code into the first chunk.
  */
 export interface PostsQuery {
   tags: string
@@ -26,37 +24,27 @@ export interface PostsQuery {
   tagCountFilter?: string
   scoreTier: ScoreTier
   /**
-   * When given, lists which booru page to request for each SWR page index
-   * (non-random orders only), and fetching stops once it runs out — Pack Mode
-   * uses it to sample pages across the whole result set instead of only the
-   * newest ones (see hooks/use-random-page-order.ts).
+   * The booru page for each SWR page index (non-random orders), stopping when it runs out:
+   * Pack Mode samples pages across the whole result set this way.
    */
   pageOrder?: number[]
 }
 
 /**
- * The booru `tags` query useInfinitePosts sends (rating + tagcount + score
- * floor + the user's tags, trimmed to the provider's tag limit), without the
- * order/random metatag it appends per provider. Exported so other requests
- * against the same result set (e.g. Pack Mode's page-range probe) match it.
+ * The booru `tags` query (rating, tag count, score floor, the user's tags trimmed to the
+ * limit) without the order metatag each provider appends. Other requests against the same
+ * result set (Pack Mode's page-range probe) use it to match.
  */
 export function buildBooruQuery(tags: string, ratingFilter: string, order: string, provider: BooruProvider, tagCountFilter?: string, scoreTier: ScoreTier = 'off'): string {
-  // Provider-specific rating vocabulary mapping (e.g. e621 has no "general" tier —
-  // see lib/booru/tag-limits.ts for the full empirical rationale).
   const effectiveRating = mapRatingForProvider(ratingFilter, provider)
 
   const ratingPart = effectiveRating && effectiveRating !== 'all' ? `${effectiveRating} ` : ''
-  // Tag count filter: supported (confirmed empirically) on Danbooru, Aibooru and e621 —
-  // NOT on Gelbooru/Rule34. See lib/booru/tag-limits.ts for the full rationale.
   const tagCountPart = (tagCountFilter && isTagCountSupportedProvider(provider)) ? `tagcount:>=${tagCountFilter.replace(/\D/g, '')} ` : ''
 
-  // Quality floor (Palanca 1, docs/prompt-genericness-mitigation-plan.md §7-§8): score:>=N,
-  // free on all 5 providers (confirmed §7.2). No-op when scoreTier is 'off' (the default).
   const scoreFloor = getScoreFloor(provider, scoreTier)
   const scoreTierPart = scoreFloor != null ? `score:>=${scoreFloor} ` : ''
 
-  // order:rank / random:N are appended to the query later (below, per-provider) and are
-  // confirmed to consume one slot of the provider's tag limit — same as a normal tag.
+  // The order metatag appended later takes one slot of the tag limit.
   const systemOrderTagCount = (order === 'popular' || order === 'random') ? 1 : 0
   const processedTags = processTagsForAPI(tags, provider, systemOrderTagCount)
 
@@ -78,20 +66,21 @@ export function createPostsKey({
   const query = buildBooruQuery(tags, ratingFilter, order, provider, tagCountFilter, scoreTier)
   const encodedQuery = encodeURIComponent(query)
   const pageAt = (pageIndex: number) => pageOrder ? pageOrder[pageIndex] : pageIndex + 1
+  // Random orders always read page 1; a per-page seed keeps the SWR keys unique.
+  const isRandomOrder = order === 'random' || /order:random|random:\d+/i.test(tags)
 
   return (pageIndex: number, previousPageData: unknown[] | null): string | null => {
-    // Stop fetching if we received an empty array (no more results)
     if (previousPageData && previousPageData.length === 0) {
       return null
     }
     if (pageOrder && pageIndex >= pageOrder.length) return null
 
-    // Special handling for Aibooru: Direct client-side fetch to bypass Vercel IP blocks
+    // Aibooru: fetched from the browser, since Vercel's IPs are blocked.
     if (provider === 'aibooru') {
       const promptFilter = hasPrompt ? 'has:prompt' : ''
       let finalTags: string
 
-      // Use raw 'query' instead of 'encodedQuery' to avoid double encoding by URLSearchParams
+      // The raw query: URLSearchParams encodes it.
       if (order === 'recent') {
         finalTags = [query, promptFilter].filter(Boolean).join(' ').trim()
       } else if (order === 'random') {
@@ -101,8 +90,6 @@ export function createPostsKey({
         finalTags = [query, promptFilter, 'order:rank'].filter(Boolean).join(' ')
       }
 
-      // For random order, we must stick to page 1 because random:20 limits the result set to 20 items.
-      // We ensure uniqueness for SWR keys by adding a seed parameter.
       const isRandom = order === 'random'
       const effectivePage = isRandom ? "1" : pageAt(pageIndex).toString()
 
@@ -117,26 +104,19 @@ export function createPostsKey({
         params.append("seed", `${randomSeed}_${pageIndex}`)
       }
 
-      const directUrl = `${PROVIDER_URLS.AIBOORU}/posts.json?${params.toString()}`
-      return directUrl
+      return `${PROVIDER_URLS.AIBOORU}/posts.json?${params.toString()}`
     }
 
-    // Danbooru: direct to danbooru.donmai.us to avoid shared IP rate limiting
-    // (each user's browser has its own IP, so Danbooru's 10 req/s limit is per user)
+    // Danbooru and the e621 engine are fetched from the browser: each user's own IP gets
+    // the per-IP rate limit, instead of sharing ours.
     if (provider === 'danbooru') {
-      const isRandomOrder = order === 'random' || /order:random|random:\d+/i.test(tags)
       const effectivePage = isRandomOrder ? 1 : pageAt(pageIndex)
       return buildDirectDanbooruUrl(query, String(effectivePage), order, randomSeed, pageIndex)
     }
 
-    // E621 (and Floofgens, same engine): direct client fetch — CORS *, no auth required.
-    // Each user's browser has its own IP, eliminating shared rate-limit contention.
-    // ponytail: direct URL, no transform needed (handled by fetcher).
     if (provider === 'e621' || provider === 'floofgens') {
-      const isRandom = order === 'random' || /order:random|random:\d+/i.test(tags)
-      const effectivePage = isRandom ? "1" : pageAt(pageIndex).toString()
-      // buildBooruQuery leaves the order metatag to each provider. Without it the
-      // engine returns its newest posts, whatever Shuffle or Popular asked for.
+      const effectivePage = isRandomOrder ? "1" : pageAt(pageIndex).toString()
+      // Without an order metatag the engine returns its newest posts.
       const orderTag = order === 'random' ? 'order:random' : order === 'popular' ? 'order:rank' : ''
       const params = new URLSearchParams({
         limit: "60",
@@ -146,24 +126,16 @@ export function createPostsKey({
         mode: E621_POSTS_MODE,
         _client: USER_AGENT,
       })
-      if (isRandom) {
+      if (isRandomOrder) {
         params.append("seed", `${randomSeed}_${pageIndex}`)
       }
       return `${provider === 'floofgens' ? PROVIDER_URLS.FLOOFGENS : PROVIDER_URLS.E621}/posts.json?${params.toString()}`
     }
 
-    // Other providers — route through the Worker API
-    const apiEndpoint = '/api/posts'
-
-    const isRandomOrder = order === 'random' || /order:random|random:\d+/i.test(tags)
+    // Other providers go through the Worker.
     const effectivePage = isRandomOrder ? 1 : pageIndex + 1
-
-    const baseUrl = apiUrl(`${apiEndpoint}?page=${effectivePage}&tags=${encodedQuery}&order=${order}&provider=${provider}`)
-
+    const baseUrl = apiUrl(`/api/posts?page=${effectivePage}&tags=${encodedQuery}&order=${order}&provider=${provider}`)
     const seedParam = isRandomOrder && randomSeed ? `&seed=${randomSeed}_${pageIndex}` : ''
-
-    const finalUrl = `${baseUrl}${seedParam}`
-
-    return finalUrl
+    return `${baseUrl}${seedParam}`
   }
 }

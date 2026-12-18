@@ -21,8 +21,7 @@ const ZERO_COUNT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 const NO_STORE = { 'Cache-Control': 'no-store', 'CDN-Cache-Control': 'no-store' }
 
-// Set to false the first time Postgres reports `updated_at` missing (migration
-// 20260930000000 not applied yet) so this isolate stops asking for it.
+// Cleared the first time Postgres reports `updated_at` missing, so this isolate stops asking for it.
 let hasUpdatedAtColumn = true
 
 interface TagCountRow {
@@ -91,12 +90,8 @@ export async function booruTagsHandler(
     return errorResponse(`At most ${MAX_TAGS_PER_REQUEST} tags per request`, 400, NO_STORE)
   }
 
-  // Rate limit
   const redis = getRedis(env)
   const clientIp = getClientIp(request)
-  // Flag-gated: resolves authed:<userId> when ADAPTIVE_LIMITS is on and
-  // the request carries a valid Supabase access token; otherwise null and
-  // behavior is identical to before this existed.
   const userId = await resolveRateLimitUserId(request, env)
   const allowed = await checkRateLimit(redis, clientIp, userId)
   if (!allowed) {
@@ -108,8 +103,7 @@ export async function booruTagsHandler(
     )
   }
 
-  // Circuit breaker for Danbooru — fail fast instead of waiting for timeout.
-  // Aibooru doesn't need one (lower traffic, less likely to be saturated).
+  // Danbooru only: Aibooru has far less traffic.
   let observedCircuitState: 'closed' | 'open' | 'half-open' = 'closed'
   if (provider === 'danbooru' && redis) {
     const circuit = await checkCircuitOpen(redis, 'danbooru-api')
@@ -124,7 +118,6 @@ export async function booruTagsHandler(
     }
   }
 
-  // Normalize
   const normalizedToOriginal = new Map<string, string[]>()
   requestedTags.forEach((tag) => {
     const normalized = normalizeTagName(tag)
@@ -138,7 +131,7 @@ export async function booruTagsHandler(
   const supabase = getSupabase(env)
   const tagCounts: Record<string, number> = {}
 
-  // 1. Fetch from Supabase cache (stale rows count as missing)
+  // Supabase cache first; stale rows count as missing.
   if (supabase) {
     const selectRows = (columns: string) =>
       supabase
@@ -166,12 +159,10 @@ export async function booruTagsHandler(
     }
   }
 
-  // 2. Identify missing tags
   const missingTags = requestedTags.filter((tag) => tagCounts[tag] === undefined)
 
   if (missingTags.length > 0) {
-    // Danbooru credentials are only ever sent to Danbooru — Aibooru is a
-    // different site and must never receive them.
+    // Danbooru credentials must never reach Aibooru.
     const baseUrl = provider === 'aibooru' ? PROVIDER_URLS.AIBOORU : PROVIDER_URLS.DANBOORU
     const headers =
       provider === 'danbooru'
@@ -183,8 +174,7 @@ export async function booruTagsHandler(
       chunks.push(missingTags.slice(i, i + CHUNK_SIZE))
     }
 
-    // Each chunk is an independent request + its own DB upsert (chunking here is
-    // only to stay under a safe URL length); at most 2 chunks by the cap above.
+    // Chunks only keep the URL short; at most 2 by the cap above.
     await Promise.all(chunks.map(async (chunk) => {
       const apiUrl = new URL(`${baseUrl}/tags.json`)
       apiUrl.searchParams.set('search[category]', '4')

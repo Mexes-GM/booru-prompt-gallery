@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * "Customize prompt" in the pack builder: the gallery's prompt settings the pack applies, folded
- * into one line until asked for. They are the same settings as the gallery's (usePackPromptSettings):
- * editing one here edits it there. Built from the gallery's own controls.
- */
+/** "Customize prompt": the gallery's own prompt settings, folded into one line; editing one here edits it there. */
 import { memo, useId, useState } from "react"
 import dynamic from "next/dynamic"
 import { ChevronDown, SlidersHorizontal } from "lucide-react"

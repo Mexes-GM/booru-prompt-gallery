@@ -1,36 +1,14 @@
 /**
- * Key normalization for `auto_suggest_tags` lookups.
+ * Key normalization for `auto_suggest_tags` lookups, whose `name` holds
+ * Danbooru's spelling and is matched with an exact PostgREST `in` filter.
+ * Raw provider tags miss it in two ways:
+ *  1. Separators: Danbooru hyphenates some tags Gelbooru/Rule34 underscore
+ *     (`self-upload` vs `self_upload`, `non-web_source`, `ai-generated`).
+ *  2. HTML entities: Gelbooru/Rule34 serve names escaped (`bird&#039;s-eye_view`).
+ * So candidate spellings are sent to PostgREST and the returned rows are
+ * re-keyed through `toTagLookupKey`.
  *
- * Every consumer of that table matches on `name` with an exact-string PostgREST
- * `in` filter, and `name` holds Danbooru's spelling. Two things make the raw
- * provider tag an unreliable key against it:
- *
- * 1. Separator disagreement. Danbooru writes some tags with a hyphen where
- *    Gelbooru and Rule34 write an underscore, so the exact match silently
- *    misses even though the row exists:
- *
- *      provider          auto_suggest_tags     result
- *      self_upload       self-upload (cat 5)   NOT FOUND -> leaked as content
- *      absurd_res        absurdres   (cat 5)   NOT FOUND
- *      hi_res            highres     (cat 5)   NOT FOUND
- *
- *    There are ~6k hyphenated rows, 25 of them high-volume meta tags
- *    (non-web_source, second-party_source, pixel-perfect_duplicate,
- *    ai-generated, ...) — all invisible to an underscore spelling.
- *
- * 2. HTML entities. Gelbooru and Rule34 serve tag names HTML-escaped
- *    (`hand_on_another&#039;s_head`, `bird&#039;s-eye_view`), so they never match
- *    the apostrophe form the table stores. Providers decode these when building
- *    `tag_string` (see `decodeTagEntities`), but the decode is applied here too
- *    so a caller working from raw provider output cannot reintroduce the miss.
- *
- * The fix is separator-insensitive matching on BOTH sides: candidate spellings
- * are sent to PostgREST (it can only do exact matches), and the rows that come
- * back are re-keyed through `toTagLookupKey` so the caller can resolve a tag
- * regardless of which spelling the row actually used.
- *
- * Deliberately dependency-free: mirrored verbatim into the Cloudflare Worker at
- * workers/booru-image-proxy/src/lib/booru/tag-lookup.ts.
+ * Dependency-free: the Cloudflare Worker imports this file too.
  */
 
 /** Named HTML entities that actually occur in booru tag names. */
@@ -44,11 +22,9 @@ const NAMED_ENTITIES: Record<string, string> = {
 }
 
 /**
- * Decodes the HTML entities Gelbooru/Rule34 embed in tag names.
- *
- * Hand-rolled rather than DOM-based because this runs on the Edge runtime and
- * inside a Worker, where there is no `document`. `&amp;` is resolved last so a
- * double-escaped `&amp;#039;` collapses correctly instead of leaving `&#039;`.
+ * Decodes the HTML entities Gelbooru/Rule34 embed in tag names. Hand-rolled
+ * because Edge and Workers have no `document`. `&amp;` is resolved last so a
+ * double-escaped `&amp;#039;` collapses instead of leaving `&#039;`.
  */
 export function decodeTagEntities(value: string): string {
   if (!value || !value.includes('&')) return value
@@ -62,51 +38,28 @@ export function decodeTagEntities(value: string): string {
     .replace(/&amp;/gi, '&')
 }
 
-/**
- * The tag's own spelling, decoded and lowercased, with separators left intact.
- * This is the form `auto_suggest_tags.name` stores, so it is both the exact-match
- * candidate and the key used to decide that an exact row beats a widened one.
- */
+/** Decoded, lowercased spelling with separators intact: the form `auto_suggest_tags.name` stores. */
 export function toProviderSpelling(name: string): string {
   return decodeTagEntities(name).toLowerCase().trim().replace(/\s+/g, '_')
 }
 
-/**
- * Separator- and case-insensitive identity for a tag name.
- *
- * Collapses every hyphen, underscore and whitespace run to a single underscore,
- * so `self_upload`, `self-upload` and `self upload` all resolve to one key. Used
- * to key the rows coming back from `auto_suggest_tags` and to look them up.
- */
+/** Separator- and case-insensitive key: `self_upload`, `self-upload` and `self upload` match. */
 export function toTagLookupKey(name: string): string {
   return decodeTagEntities(name).toLowerCase().trim().replace(/[-_\s]+/g, '_')
 }
 
 /**
- * How many separator-swapped spellings to generate per tag. Every real
- * divergence observed upstream is a single hyphen, almost always in the first
- * position (`non-web_source`, `pixel-perfect_duplicate`, `hashtag-only_commentary`),
- * so per-position swaps plus the all-hyphen form cover them. The cap keeps the
- * PostgREST URL bounded for pathologically long tags instead of growing 2^n.
+ * Observed divergences are a single hyphen, almost always in the first position,
+ * so per-position swaps cover them; the cap keeps the PostgREST URL bounded.
  */
 const MAX_SWAPPED_PARTS = 5
 
 /**
- * Spellings to send to `auto_suggest_tags.name` for one tag.
- *
- * The tag's OWN spelling always comes first, so the widened match is a strict
- * superset of the exact match it replaced — without it, reconstructing from the
- * separator-collapsed key silently dropped rows whose real name has hyphens in
- * several positions (`top-down_bottom-up`, `rx-78-2_gundam`,
- * `spider-man:_into_the_spider-verse`), since only one position is ever flipped
- * at a time.
- *
- * On top of that: the fully-underscored form (what the providers serve), the
- * fully-hyphenated one, and one variant per separator position with just that
- * separator flipped. Deduplicated, so a tag with no separator yields exactly one
- * candidate and costs nothing extra.
+ * Spellings to send to `auto_suggest_tags.name` for one tag: its own spelling
+ * first (so names hyphenated in several positions, like `rx-78-2_gundam`, still
+ * match exactly), then all-underscore, all-hyphen, and one flip per separator.
  */
-export function toTagLookupCandidates(name: string): string[] {
+function toTagLookupCandidates(name: string): string[] {
   const asIs = toProviderSpelling(name)
   const key = toTagLookupKey(name)
   if (!key) return []
@@ -116,8 +69,7 @@ export function toTagLookupCandidates(name: string): string[] {
 
   const candidates = new Set<string>([asIs, key, parts.join('-')])
 
-  // Flip one separator at a time. Beyond the cap only the first position is
-  // tried, which is where every observed single-hyphen divergence sits.
+  // Beyond the cap only the first position is flipped.
   const swapLimit = parts.length <= MAX_SWAPPED_PARTS ? parts.length - 1 : 1
   for (let i = 0; i < swapLimit; i++) {
     candidates.add(
@@ -129,17 +81,10 @@ export function toTagLookupCandidates(name: string): string[] {
 }
 
 /**
- * Resolves categories for provider tags against `auto_suggest_tags`, tolerating
- * the separator and entity differences described above.
- *
- * `fetchRows` is injected so this stays runtime-agnostic (the Next.js app passes
- * `supabaseAdmin`, the Worker passes its per-request client) and so a failed
- * chunk can be surfaced by the caller rather than decided here.
- *
- * Returns a lookup keyed by `toTagLookupKey`, so callers resolve a tag with
- * `categories.get(toTagLookupKey(tag))` no matter which spelling matched. An
- * exact-spelling row always wins over a separator-swapped one, so widening the
- * match can never reclassify a tag that already resolved correctly.
+ * Resolves categories for provider tags against `auto_suggest_tags`. `fetchRows`
+ * is injected so this stays runtime-agnostic. Returns a map keyed by
+ * `toTagLookupKey`; an exact-spelling row always wins over a separator-swapped
+ * one, so widening can never reclassify a tag that already resolved.
  */
 export async function resolveTagCategories(
   tags: Iterable<string>,

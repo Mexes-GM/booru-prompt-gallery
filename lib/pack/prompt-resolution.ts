@@ -1,17 +1,8 @@
 /**
- * Per-prompt generation resolution for Pack Mode. Some poses need a wider or
- * taller canvas (all fours, wide shots, lying down), so each prompt borrows
- * the proportions of the posts its own tags came from:
- *
- *   1. Pose (camera framing is part of it) — it decides the composition.
- *      A full set came from specific posts, so its proportions are used as
- *      is; for loose tags, the one whose posts lean furthest from the pool's
- *      usual shape wins (most tags, like "looking at viewer", carry none).
- *   2. Scenery, same rule.
- *   3. The base card, then the pool's typical shape.
- *
- * Clothing is ignored: it barely changes the composition. The result is
- * snapped to the closest curated bucket the extension already uses.
+ * Per-prompt generation resolution: each prompt borrows the proportions of the posts its own tags came from.
+ * Pose (camera framing included) decides first, then scenery, then the base card, then the pool's typical shape.
+ * A full set uses its posts' proportions as is; for loose tags the one furthest from the pool's usual shape wins.
+ * Clothing is ignored. The result snaps to the extension's curated buckets.
  */
 import type { TagCategory } from "../tag-taxonomy"
 import { computeGenerationResolution, type GenerationResolution } from "../extension/generation-resolution"
@@ -22,21 +13,18 @@ export const MIN_ASPECT_SUPPORT = 3
 /** Categories that may set the shape, in priority order. */
 const SHAPE_CATEGORIES: readonly TagCategory[] = ["pose", "scenery"]
 
-export interface ValueAspect {
+interface ValueAspect {
   /** Median width / height of the posts carrying the value. */
   aspect: number
-  /** How many posts carry it. */
   count: number
 }
 
-export interface PickPromptAspectArgs {
-  /** The prompt's sampled axis values (bundles and/or single tags). */
+interface PickPromptAspectArgs {
   values: string[]
   categoryOf: (value: string) => TagCategory | undefined
   aspectOf: (category: TagCategory, value: string) => ValueAspect | undefined
   /** Width / height of the base card, when the base is a card with a size. */
   baseAspect?: number | null
-  /** Typical width / height across the pool. */
   poolAspect?: number | null
 }
 
@@ -58,7 +46,7 @@ export function pickPromptAspect({ values, categoryOf, aspectOf, baseAspect, poo
   return baseAspect && baseAspect > 0 ? baseAspect : poolAspect && poolAspect > 0 ? poolAspect : null
 }
 
-export interface ResolutionPrefs {
+interface ResolutionPrefs {
   maxLongSide: number
   strictCap: boolean
 }

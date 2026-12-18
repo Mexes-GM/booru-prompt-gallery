@@ -1,39 +1,15 @@
 // sidepanel/09-inject.js — Inject a prompt (and optional size) into the target tab and click Generate.
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Core: inject prompt into the active tab
-// ─────────────────────────────────────────────────────────────────────────────
 /**
- * Injects `promptText` into the target page's prompt field and clicks Generate.
+ * Writes `promptText` into the page's prompt field and clicks Generate.
+ * `promptLocator` / `generateLocator` (from the SiteProfile) are tried first,
+ * then the built-in SeaArt/TensorArt/A1111 selector cascades.
  *
- * If a `promptLocator` is provided (resolved from the tab's SiteProfile — see
- * resolvePromptLocatorForTab), it is tried FIRST inside the injected function;
- * only if it fails to resolve to a live element does the legacy hardcoded
- * selector cascade (SeaArt/TensorArt/A1111) run as a fallback. This keeps
- * existing platforms working unchanged while letting user-configured sites
- * use their persisted locator across reloads.
- *
- * `generateLocator` does the same for the Generate button: tried
- * first, falling back to the legacy hardcoded button cascade when absent/stale.
- *
- * `sizeConfig` ("Match image resolution" feature) is optional:
+ * `sizeConfig` ("Match image resolution", optional):
  * `{ width?, height?, widthLocator?, heightLocator?, liteGraphApplied? }`.
- * On LiteGraph/ComfyUI sites (e.g. SeaArt), `liteGraphApplied` is already
- * `true` by the time this runs — the caller (processNext) applies that path
- * separately, BEFORE calling this function, via its own executeScript call
- * with `{ world: "MAIN" }` (see tryApplyLiteGraphSize). That's required
- * because window.app/window.graph live in the page's own JS realm, invisible
- * to the ISOLATED world this function runs in. When `liteGraphApplied` is
- * falsy, this function falls back to the DOM mechanism: if both a dimension
- * and its locator are present, the resolved numeric field is set to that
- * value right after the prompt is verified/blurred and BEFORE the Generate
- * button is resolved/clicked — mirroring requirement "modify them before
- * sending to generate". Any missing piece (no dimension, no locator, or the
- * locator fails to resolve) is skipped silently: this is a best-effort
- * enhancement, never a reason to abort sending the prompt itself.
+ * On LiteGraph sites processNext has already set the size in the MAIN world
+ * (liteGraphApplied); otherwise the located DOM fields are set after the
+ * prompt and before the click. A missing piece only skips resizing.
  */
 function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, sizeConfig) {
   return new Promise((resolve) => {
@@ -41,57 +17,37 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
       {
         target: { tabId, allFrames: true },
         func: async (text, promptLocator, generateLocator, sizeConfig) => {
-          // ── 1. Find the prompt field ───────────────────────────────────────
-          // Priority order: persisted locator > user-targeted legacy
-          // class > platform-specific > generic fallback.
+          // ── 1. Find the prompt field ──
+          // Persisted locator > targeted marker class > platform selectors > generic.
+          // Resolvers are inline: chrome.scripting only serializes this function.
           let promptTextarea = null;
 
           if (promptLocator && Array.isArray(promptLocator.candidates)) {
-            // Self-contained resolver copy (see resolveElementLocator in the
-            // outer scope) — func-injection only serializes this function's
-            // own source, so the shared helper can't be referenced directly.
             const tryQuery = (root, selector) => { try { return root.querySelector(selector); } catch (_) { return null; } };
             for (const cand of promptLocator.candidates) {
               try {
                 if (cand.type === "stable-attribute") {
                   const found = tryQuery(document, cand.selector);
                   if (found) {
-                    // ── Uniqueness check ─────────────────────────────────────
-                    // On SeaArt/ComfyUI all textareas share placeholder="text"
-                    // and the same class. A selector like
-                    // textarea[placeholder="text"] matches every one of them;
-                    // querySelector returns the first DOM match, which is almost
-                    // always the wrong field. Only accept a stable-attribute
-                    // candidate if it uniquely identifies a SINGLE element in
-                    // this frame; otherwise fall through to the next candidate
-                    // (structural-path or coordinates) which uses position to
-                    // disambiguate.
+                    // Only a unique match counts: on SeaArt/ComfyUI every
+                    // textarea shares placeholder="text" and the same class.
                     try {
                       const allMatches = document.querySelectorAll(cand.selector);
                       if (allMatches.length === 1) { promptTextarea = found; break; }
-                      // Multiple matches → ambiguous; try next candidate.
                     } catch (_) {
-                      // querySelectorAll failed — treat as unique and proceed
                       promptTextarea = found; break;
                     }
                   }
                 } else if (cand.type === "structural-path") {
-                  // ── Change C: validate className before accepting ────────────
-                  // If the DOM order changed (e.g. different ComfyUI workflow),
-                  // nth-of-type(N) may resolve to a completely different element.
-                  // Confirm the found element has the same className that was
-                  // snapshotted at selection time before trusting this locator.
+                  // A changed workflow can shift nth-of-type onto another
+                  // element, so the class must still match the saved one.
                   const found = tryQuery(document, cand.selector);
                   if (found) {
                     const savedClass = promptLocator.meta && promptLocator.meta.className;
                     const foundClass = typeof found.className === "string" ? found.className.slice(0, 160) : "";
-                    // Accept if: no className was saved (legacy locator), OR
-                    // classes match exactly, OR the found element's class at
-                    // least starts with the saved value (handles minor additions).
                     if (!savedClass || foundClass === savedClass || (savedClass && foundClass.startsWith(savedClass.split(" ")[0]))) {
                       promptTextarea = found; break;
                     }
-                    // Class mismatch → DOM order shifted; fall through to next candidate.
                   }
                 } else if (cand.type === "shadow-path" && Array.isArray(cand.selectors)) {
                   let root = document, el = null;
@@ -105,10 +61,8 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                   }
                   if (el) { promptTextarea = el; break; }
                 } else if (cand.type === "coordinates") {
-                  // ── Change B: find element closest to saved viewport coords ─
-                  // Useful on SeaArt/ComfyUI where textareas share the same class
-                  // and differ only by canvas position. Queries by className first
-                  // (more specific), falling back to all textareas.
+                  // Closest element to the saved position (ComfyUI textareas
+                  // differ only by canvas position).
                   const firstClass = cand.className && cand.className.trim().split(/\s+/)[0];
                   const pool = firstClass
                     ? Array.from(document.querySelectorAll(`.${CSS.escape(firstClass)}`))
@@ -118,9 +72,6 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                   for (const el of pool) {
                     const r = el.getBoundingClientRect();
                     if (r.width === 0 || r.height === 0) continue;
-                    // Use widget rect for comparison when available (more stable
-                    // anchor point than the textarea rect, which sits inside the
-                    // canvas node and can shift with internal re-layout).
                     const ref = cand.widgetRect || cand.rect;
                     const widget = el.closest && el.closest(".dom-widget");
                     const wr = widget ? widget.getBoundingClientRect() : null;
@@ -137,7 +88,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                 }
               } catch (_) { /* try next candidate */ }
             }
-            // Fuzzy fallback: same kind + matching placeholder/aria/text metadata
+            // Fuzzy fallback: same kind + matching metadata.
             if (!promptTextarea && promptLocator.meta) {
               const { kind, placeholder, ariaLabel, text: metaText, className } = promptLocator.meta;
               const selectorByKind = {
@@ -159,19 +110,13 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                 return list;
               };
               const pool = querySelectorAllDeep(selectorByKind[kind] || selectorByKind.other);
-              // Pre-compute how many elements share each attribute value so we
-              // can discount attributes that are non-unique (e.g. placeholder=
-              // "text" on every ComfyUI textarea). A shared value gives every
-              // candidate the same score → querySelector picks the first → wrong.
+              // Shared placeholder/aria values (ComfyUI) don't disambiguate, so
+              // they only score when unique in the pool.
               const phCount  = placeholder ? pool.filter(e => e.getAttribute && e.getAttribute("placeholder") === placeholder).length : 0;
               const alCount  = ariaLabel   ? pool.filter(e => e.getAttribute && e.getAttribute("aria-label")   === ariaLabel).length   : 0;
               let best = null, bestScore = 0;
               for (const cand of pool) {
                 let score = 0;
-                // Only award points for placeholder/ariaLabel when the value is
-                // unique (matches exactly 1 element in the pool). If every
-                // candidate shares the value it contributes zero disambiguating
-                // power, so we skip it to let position-based scoring win.
                 if (placeholder && phCount === 1 && cand.getAttribute && cand.getAttribute("placeholder") === placeholder) score += 3;
                 if (ariaLabel   && alCount === 1 && cand.getAttribute && cand.getAttribute("aria-label")   === ariaLabel)   score += 3;
                 if (metaText && (cand.textContent || "").trim().slice(0, 60) === metaText) score += 2;
@@ -194,7 +139,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
               document.querySelector("textarea.comfy-multiline-input"); // SeaArt
           }
 
-          // Advanced Fallback — but ONLY textareas that look like prompt inputs
+          // Generic fallback: only textareas that look like prompt inputs.
           if (!promptTextarea) {
             const textareas = Array.from(document.querySelectorAll("textarea"));
             promptTextarea =
@@ -203,7 +148,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
               textareas.find((t) => {
                 const style = window.getComputedStyle(t);
                 if (style.display === "none" || style.visibility === "hidden") return false;
-                // Safety: skip textareas that look like search bars (small, single-line)
+                // Skip search-bar-like textareas (small, single-line).
                 const rect = t.getBoundingClientRect();
                 if (rect.height < 40 && t.rows <= 1) return false;
                 return true;
@@ -214,10 +159,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             return { success: false, hasButton: false, reason: "no_textarea" };
           }
 
-          // ── 1b. Generalized field-kind injection helpers ─────────
-          // Supports <textarea>, <input>, and contenteditable elements. Each
-          // kind has its own read/write pair so the rest of the function can
-          // stay kind-agnostic.
+          // ── 1b. Read/write helpers for textarea, input and contenteditable ──
           const isTextareaLike = promptTextarea.tagName === "TEXTAREA";
           const isInputLike = promptTextarea.tagName === "INPUT";
           const isContentEditableLike = !isTextareaLike && !isInputLike && !!promptTextarea.isContentEditable;
@@ -240,9 +182,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                 nativeSetter.call(promptTextarea, value);
               } catch (e) { promptTextarea.value = value; }
             } else if (isContentEditableLike) {
-              // contenteditable has no .value — use execCommand when available
-              // (keeps native undo stack + fires input events framework-side),
-              // falling back to a manual textContent + beforeinput/input dispatch.
+              // execCommand keeps the undo stack and fires real input events.
               promptTextarea.focus();
               try {
                 const sel = window.getSelection();
@@ -264,22 +204,10 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             }
           };
 
-          /**
-           * Real-typing fallback for textarea/input fields whose
-           * framework binding doesn't react to synthetic `input`/`change`
-           * events dispatched on a value set via the native setter — a
-           * confirmed real-world case on comfy.civitai.com's Vue-wrapped
-           * ComfyUI widget: the DOM textarea's .value updates and STAYS
-           * updated (verified with actualValueAfterClick), yet the generation
-           * that fires uses a stale/generic prompt, meaning the page's own
-           * internal state (whatever LiteGraph/Vue reads at generate-time)
-           * never got the update. execCommand("insertText") on a focused,
-           * fully-selected textarea/input routes through the browser's real
-           * text-editing pipeline (same code path as an actual keystroke or
-           * paste) rather than a purely synthetic DOM mutation, which is the
-           * most framework-agnostic way to trigger whatever internal sync
-           * logic the page uses — without needing to know its implementation.
-           */
+          // execCommand("insertText") goes through the browser's real editing
+          // pipeline. Needed where a framework ignores synthetic events: on
+          // comfy.civitai.com the DOM value updated but generation used a
+          // stale prompt.
           const writeFieldValueViaRealTyping = (value) => {
             if (!isTextareaLike && !isInputLike) return false;
             try {
@@ -293,17 +221,8 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
           };
 
           const dispatchInputEvents = () => {
-            // Some frameworks — notably Vue 3 widgets used
-            // by LiteGraph.js-based node editors like ComfyUI — distinguish a
-            // real user input from a generic `new Event("input")`: the DOM
-            // textarea can be a pure visual overlay over a canvas-rendered
-            // node graph, where the "real" value lives in the graph's widget
-            // state and is only synced via specific listeners (often expecting
-            // an InputEvent with inputType, or even keyboard events). Firing a
-            // richer, more realistic event sequence maximizes the chance any
-            // of these sync strategies picks up the change. This does NOT fix
-            // canvas-only widgets that need direct graph API calls, but covers
-            // every DOM-listener-based case we've seen so far.
+            // Vue widgets over LiteGraph canvases may sync only on InputEvents
+            // with inputType, or on key events, so fire a realistic sequence.
             try {
               promptTextarea.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: promptTextarea.value }));
             } catch (_) { /* InputEvent construction can fail on some engines */ }
@@ -318,29 +237,9 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             promptTextarea.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, cancelable: true, key: "a" }));
           };
 
-          // Detect whether this element (or a close
-          // ancestor) is Vue-managed — Vue 3 stamps internal instance refs on
-          // the DOM node (__vueParentComponent / __vnode), and scoped styles
-          // via data-v-* attributes are a reliable tell even when those
-          // internal refs are minified/renamed. Returned in the diagnostics
-          // so we can confirm/rule out "this is a Vue-controlled widget whose
-          // real state lives outside the DOM value we just wrote" without
-          // guessing from outside the page.
-          //
-          // CROSS-BROWSER NOTE: reading `el.__vueParentComponent` directly
-          // only works because Chrome's default ISOLATED world already can't
-          // see page-defined expandos on DOM nodes — this check has always
-          // been a no-op there too (see the comment on the isolated-world
-          // limitation elsewhere in this function). On Firefox the same
-          // Xray-vision isolation applies: a content script's `el` is an Xray
-          // wrapper around the page's real node, and expando properties the
-          // page's own script attached (like Vue's internal refs) are hidden
-          // from that wrapper by design. `el.wrappedJSObject` is Firefox's
-          // (and only Firefox's) escape hatch to reach the underlying
-          // unwrapped object where those expandos are actually visible; it's
-          // undefined on Chrome, so the `?.` fallback keeps this portable
-          // without needing an engine check. Diagnostic-only either way — it
-          // never gates whether the write succeeded, just what gets reported.
+          // Diagnostics only: is the field Vue-managed (instance refs or
+          // data-v-* attributes)? Page expandos are invisible from the
+          // isolated world; on Firefox, wrappedJSObject reaches them.
           const detectFramework = () => {
             let el = promptTextarea;
             let hasVueMarker = false;
@@ -361,13 +260,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
           };
           const frameworkInfo = detectFramework();
 
-          // ComfyUI's stock UI exposes `window.app`/
-          // `window.graph` (LiteGraph.js globals) that expose the REAL node
-          // widget value directly, bypassing whatever DOM sync strategy the
-          // page's own Vue wrapper uses for its textarea overlay. Civitai's
-          // comfy.civitai.com wraps the engine in custom Vue/PrimeVue chrome,
-          // so these globals may or may not be exposed the same way — probing
-          // for them here settles that empirically instead of guessing.
+          // Diagnostics only: are ComfyUI's LiteGraph globals visible here?
           const comfyGlobals = {
             hasWindowApp: typeof window.app !== "undefined",
             hasWindowGraph: typeof window.graph !== "undefined",
@@ -382,17 +275,9 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
 
           const valuesMatch = () => readFieldValue().trim() === text.trim();
 
-          // ── 2. Read what was in the field BEFORE we inject ─────────────────
+          // ── 2. Inject the prompt: real typing first, then native setter + events ──
           const previousValue = readFieldValue();
 
-          // ── 3. Inject the prompt ──────────────────────────────────────────
-          // Try real-typing (execCommand insertText through the
-          // browser's native editing pipeline) FIRST for textarea/input — it
-          // is the most framework-agnostic way to trigger internal sync logic
-          // a page's own JS relies on (Vue widgets, LiteGraph-style DOM
-          // overlays, etc). Falls back to the native-setter + synthetic-event
-          // approach if execCommand is unavailable/fails in this frame, or
-          // for contenteditable (handled separately in writeFieldValue).
           let usedRealTyping = false;
           if ((isTextareaLike || isInputLike) && writeFieldValueViaRealTyping(text)) {
             usedRealTyping = true;
@@ -404,17 +289,11 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
           // Give React/Vue time to update its state before verifying
           await new Promise((r) => setTimeout(r, 400));
 
-          // Diagnostics returned alongside the result so the sidepanel-side
-          // dlog can show exactly what happened without guessing — element
-          // kind, whether the FIRST write attempt already matched, and (if
-          // not) whether the aggressive focus/blur retry fixed it.
           const fieldKind = isTextareaLike ? "textarea" : isInputLike ? "input" : isContentEditableLike ? "contenteditable" : "unknown";
           let firstAttemptMatched = valuesMatch();
           let usedAggressiveRetry = false;
 
-          // ── 4. Verify the DOM value is correct BEFORE any blur ─────────────
-          // Retry the write (NOT another blur) if the field doesn't have the
-          // right value yet — this must fully converge before we ever blur.
+          // ── 3. Verify before any blur; retry the write (not the blur) once ──
           if (!valuesMatch()) {
             usedAggressiveRetry = true;
             // The framework (e.g., TensorArt's React state) might have overwritten our injection.
@@ -426,10 +305,8 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
 
             await new Promise((r) => setTimeout(r, 400));
 
-            // Final verification — if it STILL doesn't match, DO NOT proceed
-            // to blur/click at all: blurring a field with the wrong value
-            // risks the page's own widget-sync logic committing that WRONG
-            // value permanently (confirmed behavior on comfy.civitai.com).
+            // Still wrong: stop. Blurring would let the widget commit the
+            // wrong value (seen on comfy.civitai.com).
             if (!valuesMatch()) {
               return { 
                 success: false, 
@@ -446,52 +323,22 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             }
           }
 
-          // LiteGraph-style DOM-widget overlays (confirmed on
-          // comfy.civitai.com) often only sync the DOM element's value into
-          // the actual graph-node state — the value that gets serialized and
-          // sent to the backend on generate — on BLUR, not on input/change.
-          // We saw the DOM textarea.value stay correct through every step
-          // while the REAL generation still used a stale/generic prompt: the
-          // value never went through the widget's blur-triggered sync
-          // because nothing ever blurred it (a human always does this
-          // implicitly by clicking the Generate button elsewhere on the
-          // page). Fire it EXACTLY ONCE, only after the DOM value is already
-          // fully verified correct above — never as part of a retry loop,
-          // since some widgets' blur-sync APPENDS the DOM value to their
-          // existing internal state instead of replacing it (also confirmed
-          // on comfy.civitai.com): triggering blur more than once per prompt
-          // compounds into visibly duplicated/concatenated text.
+          // LiteGraph DOM widgets copy the value into the graph node only on
+          // blur. Blur exactly once, after verification: some widgets append
+          // on blur, so repeating it duplicates the text.
           if (isTextareaLike || isInputLike) {
             promptTextarea.blur();
             await new Promise((r) => setTimeout(r, 250));
           }
 
-          // ── 4b. "Match image resolution": set width/height fields ─────────
-          // Runs after the prompt is verified + blurred, before the Generate
-          // button is resolved/clicked (requirement: modify size before
-          // sending). Each dimension is independent — missing/unresolvable
-          // locators are skipped, never abort the whole injection.
+          // ── 4. "Match image resolution": width/height before the click ──
+          // Each dimension is independent; an unresolvable field is skipped.
           let widthSet = false;
           let heightSet = false;
           let sizeMethod = "none";
           if (sizeConfig) {
-            // ── LiteGraph/ComfyUI path ─────────────────────────────────────────
-            // Sites like SeaArt render their node graph on a <canvas> via
-            // LiteGraph.js — the width/height "fields" are NOT DOM elements at
-            // all (no input, no contenteditable, nothing an inspector can even
-            // select in their closed state; clicking them opens a transient
-            // `.graphdialog` that's identical for every numeric widget and
-            // gets destroyed on confirm). The reliable approach is to skip the
-            // view entirely and write straight into the graph's own data
-            // model. IMPORTANT: window.app/window.graph are variables the
-            // PAGE's own script defines in the MAIN world — chrome.scripting's
-            // default ISOLATED world (which the rest of this function runs
-            // in, since it interacts with shared DOM) cannot see them at all.
-            // So that step runs SEPARATELY, in processNext, via its own
-            // executeScript({ world: "MAIN" }) call BEFORE injectPromptToTab —
-            // sizeConfig.liteGraphApplied carries whether that already
-            // succeeded, so this ISOLATED-world function only needs to fall
-            // back to the DOM mechanism when it didn't.
+            // On LiteGraph canvases the size widgets aren't DOM elements;
+            // processNext writes them in the MAIN world beforehand.
             if (sizeConfig.liteGraphApplied) {
               widthSet = true;
               heightSet = true;
@@ -521,9 +368,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
                   }
                 } catch (_) { /* try next candidate */ }
               }
-              // Fuzzy fallback: same kind ("input"/"contenteditable") + matching
-              // placeholder/aria-label metadata, mirroring the prompt field's
-              // fallback above.
+              // Fuzzy fallback: same kind + matching placeholder/aria-label.
               if (!field && locator.meta) {
                 const { kind: fieldKind2, placeholder, ariaLabel } = locator.meta;
                 const selector = fieldKind2 === "contenteditable" ? "[contenteditable='true'], [contenteditable='']" : "input";
@@ -574,11 +419,6 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             };
 
             if (sizeMethod !== "litegraph") {
-              // ── DOM fallback (non-LiteGraph sites) ────────────────────────
-              // Only runs when the LiteGraph path above didn't apply (no graph
-              // exposed, or no matching node) — i.e. a "normal" site whose
-              // width/height are plain <input>/contenteditable fields, using
-              // the user's Target-configured locators.
               if (typeof sizeConfig.width === "number" && sizeConfig.widthLocator) {
                 const widthField = tryResolveNumericField(sizeConfig.widthLocator);
                 widthSet = writeNumericField(widthField, sizeConfig.width);
@@ -595,9 +435,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             }
           }
 
-          // ── 5. Find the Generate button ──────────────────────────
-          // Priority: persisted generateButton locator for this origin > legacy
-          // hardcoded selector cascade (SeaArt/TensorArt/A1111) > text search.
+          // ── 5. Find the Generate button: locator > platform selectors > text ──
           let genBtn = null;
           let usedPersistedGenerateLocator = false;
 
@@ -673,39 +511,18 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             });
           }
 
-          // ── 6. SAFETY CHECK: Re-read the field right before clicking ──────
-          // This guards against the bug where React/Vue re-renders reset the
-          // field between our injection and the Generate click. NOTE:
-          // this is now only a DIAGNOSTIC warning, not a hard abort — the
-          // deliberate blur() above (step 5) can legitimately cause some
-          // widgets (confirmed on comfy.civitai.com's LiteGraph-style DOM
-          // overlay) to reformat/resync the DOM value as part of committing
-          // it to their internal graph-node state. Aborting here would throw
-          // away a successful injection just because the page's own sync
-          // logic touched the DOM afterward — the pre-blur verification above
-          // is what actually matters (it confirms OUR write succeeded).
+          // ── 6. Re-read before clicking: warning only, since a widget's blur
+          // sync may reformat the value; the pre-blur check is what counts. ──
           const valueBeforeClick = readFieldValue().trim();
           if (valueBeforeClick !== text.trim()) {
             console.warn("[Queue] pre-click value differs from what we wrote (likely the page's own blur-sync reformatting it) — proceeding anyway since the pre-blur write was verified.", { valueBeforeClick: valueBeforeClick.slice(0, 100), expected: text.slice(0, 100) });
           }
 
-          // ── 7. Click Generate ─────────────────────────────────────────────
-          // ── Avoid multi-frame double-submit ──
-          // injectPromptToTab's executeScript runs with allFrames:true, so
-          // THIS function body (including the click below) executes once per
-          // frame in the tab. When the prompt field was found via a heuristic
-          // fallback (no persisted locator for THIS origin/frame — the common
-          // ambiguous case), more than one frame can independently resolve a
-          // textarea-looking element AND a "Generate"-looking button and BOTH
-          // click it, firing two generations for one queued prompt.
-          // A persisted locator is frame-specific by construction (built from
-          // a click the USER made in one exact frame via startTargeting), so
-          // when one resolved, this is provably the one correct frame and no
-          // extra gating is needed. Only the double-heuristic case is at risk:
-          // skip the click there unless this is the top frame — the top frame
-          // is where a plain single-page app's own Generate button lives in
-          // the overwhelming majority of unconfigured sites, so this keeps the
-          // common case working while removing the extra iframe's click.
+          // ── 7. Click Generate ──
+          // This runs in every frame. With only heuristics (no persisted
+          // locator, which is frame-specific), several frames could each find
+          // a field and button and click, submitting twice; then only the top
+          // frame clicks.
           const isAmbiguousHeuristicFrame = !usedPersistedLocator && !usedPersistedGenerateLocator && window !== window.top;
           if (genBtn && isAmbiguousHeuristicFrame) {
             return {
@@ -733,20 +550,10 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             // Clean up old TensorArt toast messages so they don't falsely trigger the fast-track resolve
             document.querySelectorAll(".n-message").forEach(el => el.remove());
 
-            // ── Dismiss STALE TensorArt rejection dialogs BEFORE submitting ───
-            // (Bug: "same prompt generated twice, mostly when the tab is out of
-            // focus".) A "Generation queue is full" / "Generate failed" dialog
-            // (.n-dialog) from a PREVIOUS prompt can still be in the DOM when we
-            // submit this one — its close-click was likely throttled/deferred by
-            // Chrome's background timer throttling while the tab was unfocused.
-            // If it lingers, waitForGenerateButtonFree sees it (it checks
-            // hitLimit BEFORE the success signal) and mis-reads THIS accepted
-            // submission as "queue full", firing the limit_reached retry path
-            // which re-injects and re-clicks the EXACT same prompt → the
-            // duplicate generation. Clearing stale rejection dialogs here means
-            // any dialog seen afterwards genuinely belongs to THIS submission,
-            // so the retry only fires on a real rejection. Only rejection
-            // dialogs are touched (matched by text); other dialogs are left be.
+            // Remove stale TensorArt rejection dialogs from a previous prompt
+            // (closing them can be throttled in a background tab); otherwise
+            // waitForGenerateButtonFree reads this submission as rejected and
+            // the retry sends the same prompt twice.
             document.querySelectorAll(".n-dialog").forEach((dlg) => {
               const t = dlg.textContent || "";
               if (t.includes("Generation queue is full") || t.includes("Generate failed")) {
@@ -756,20 +563,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
               }
             });
 
-            // ── Click exactly ONE element ─────────────────────────────────────
-            // genBtn.click() ALREADY dispatches a real, bubbling "click". The
-            // old code then ALSO called innerText.click() on a descendant "just
-            // in case we selected the parent div" — but that second real click
-            // bubbles right back up to genBtn, so frameworks (Vue/React) that
-            // listen on the button see TWO clicks and fire the generate handler
-            // twice per prompt. That is the same double-submit class this queue
-            // fought before (the synthetic-events list below already excludes
-            // "click" for exactly this reason). Instead, pick the INNERMOST
-            // known target (the button's text node when present, else the
-            // button) and click it once: a click on the inner node still bubbles
-            // UP to the wrapper's handler, so a single click covers both
-            // "handler on the button" and "handler on the wrapper" — never twice.
-            // Wait for button to become clickable if it's currently in cooldown or disabled (e.g. SeaArt 2-3s cooldown)
+            // Wait out a cooldown or disabled state (e.g. SeaArt's 2-3s cooldown).
             const isButtonBusy = (el) => {
               if (!el) return false;
               const b = el.closest("button") || el.closest(".work-flow-bottom-btn") || el;
@@ -788,11 +582,8 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
               await new Promise((r) => setTimeout(r, 300));
             }
 
-            // ── Don't click into a still-busy button ──
-            // A click on a disabled/cooldown button is a no-op on the page, yet
-            // would report { success: true } and silently drop the prompt when
-            // the site's cooldown outlasts 6s. Bail out with a distinct reason
-            // so processNext can re-queue instead.
+            // Clicking a still-busy button does nothing and would drop the
+            // prompt, so fail and let processNext retry.
             if (isButtonBusy(genBtn)) {
               console.warn("[Queue] Generate button still busy after 6s wait — aborting click for this attempt (will retry via processNext backoff, not a silent no-op click).");
               return {
@@ -807,14 +598,14 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
               };
             }
 
+            // Click exactly one element, the innermost known target: the
+            // click bubbles to the button's handler, and a second click on
+            // another element would submit twice.
             const innerText = genBtn.querySelector(".work-flow-bottom-btn-main-text");
             const clickTarget = innerText || genBtn;
 
-            // ── Real pointer-event order ──
-            // A real interaction fires pointerdown → mousedown → pointerup →
-            // mouseup → click. Frameworks that activate on mouseup/pointerup
-            // would see a second activation if these events came after
-            // click(), so the down/up pair is dispatched first.
+            // Real event order (down/up before click), so handlers that
+            // activate on mouseup don't fire twice.
             const pointerEventsBeforeClick = ["pointerdown", "mousedown", "pointerup", "mouseup"];
             for (const type of pointerEventsBeforeClick) {
               clickTarget.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
@@ -828,10 +619,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
             usedPersistedGenerateLocator,
             previousValue: previousValue.substring(0, 100),
             injectedValue: text.substring(0, 100),
-            // actualValueAfterClick is read AFTER genBtn.click()
-            // fires — if a framework's own state management resets/overwrites the
-            // field on click (a real risk with Vue-controlled inputs), this proves
-            // it independent of any earlier verification step.
+            // Read after the click, to catch frameworks that reset the field on click.
             actualValueAfterClick: readFieldValue().trim().substring(0, 100),
             fieldKind,
             firstAttemptMatched,
@@ -853,10 +641,7 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
           return;
         }
         
-        // Find a successful injection result in any frame — prefer a frame
-        // that actually clicked Generate over one that deliberately skipped
-        // the click (skippedClick, see the ambiguous-subframe guard above),
-        // since only the former represents a real submission.
+        // Prefer a frame that actually clicked over one that skipped the click.
         const successfulFrame =
           results?.find(r => r.result && r.result.success && !r.result.skippedClick) ||
           results?.find(r => r.result && r.result.success);
@@ -869,13 +654,11 @@ function injectPromptToTab(tabId, promptText, promptLocator, generateLocator, si
           resolve({ 
             success: true, 
             hasButton: r.hasButton && !r.skippedClick,
-            frameId: successfulFrame.frameId,
             widthSet: r.widthSet,
             heightSet: r.heightSet,
             sizeMethod: r.sizeMethod,
           });
         } else {
-          // Log why it failed
           const failedFrame = results?.find(r => r.result && r.result.reason);
           const reason = failedFrame?.result?.reason || "unknown";
           console.warn(`[Queue] ✗ Injection failed: ${reason}`, failedFrame?.result);

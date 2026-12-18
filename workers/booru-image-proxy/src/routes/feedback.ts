@@ -43,11 +43,10 @@ export async function feedbackHandler(
       return jsonResponse({ error: 'Internal Server Error' }, 500)
     }
 
-    // Rate limiting
     const ip = getClientIp(request)
     const userAgent = request.headers.get('user-agent') || 'unknown'
 
-    // Cloudflare Turnstile verification (no-op when not configured)
+    // No-op when Turnstile is not configured.
     const turnstileOk = await verifyTurnstile(env, result.data.turnstile_token, ip)
     if (!turnstileOk) {
       return jsonResponse({ error: 'Verification failed. Please try again.' }, 403)
@@ -71,7 +70,6 @@ export async function feedbackHandler(
       await supabase.from('rate_limits').insert({ ip, action: 'feedback' })
     }
 
-    // Save to Supabase
     const { error: dbError } = await supabase.from('feedback').insert({
       type,
       content,

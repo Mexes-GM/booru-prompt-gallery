@@ -3,16 +3,8 @@
 import { useEffect, useRef, useCallback, useId, useLayoutEffect } from "react"
 
 /**
- * Cloudflare Turnstile widget — free, privacy-friendly CAPTCHA alternative.
- *
- * Renders nothing (and reports "ready" immediately) when
- * NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set, so forms keep working in local
- * dev / when Turnstile isn't configured. Server-side verification is the real
- * gate; this widget just produces a token.
- *
- * Setup:
- *   1. Cloudflare dashboard → Turnstile → add a widget, get the Site Key + Secret.
- *   2. Set NEXT_PUBLIC_TURNSTILE_SITE_KEY (client) and TURNSTILE_SECRET_KEY (server).
+ * Renders nothing without NEXT_PUBLIC_TURNSTILE_SITE_KEY, so forms keep working when it isn't configured.
+ * Server-side verification (TURNSTILE_SECRET_KEY) is the real gate; this widget only produces a token.
  */
 
 declare global {
@@ -98,8 +90,6 @@ export function Turnstile({ onVerify, className, theme = "auto" }: TurnstileProp
   }, [siteKey, theme])
 
   useEffect(() => {
-    // When Turnstile isn't configured, behave as a no-op pass-through so the
-    // form's submit logic (which waits for a token only if configured) works.
     if (!isConfigured) return
 
     render()

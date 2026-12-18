@@ -25,10 +25,17 @@ import {
   favKey,
 } from "@/lib/favorites-logic"
 
-// Re-export FavoriteFolder from core (single source of truth)
 export type { FavoriteFolder }
 
 const generateLocalId = () => Math.random().toString(36).substring(2, 9)
+
+function saveLocalFavorites(folders: FavoriteFolder[], favorites: Record<string, string[]>) {
+  try {
+    localStorage.setItem("booruFavoritesV3", JSON.stringify({ folders, favorites }))
+  } catch (e) {
+    console.warn("Error saving favorites to localStorage:", e)
+  }
+}
 
 export interface UseBooruFavoritesReturn {
   favorites: Set<string>
@@ -59,25 +66,21 @@ export function useBooruFavorites(
   const { user } = useUser()
   const supabase = createClient()
 
-  // ── Core state (loading, favourites, folders, folderMap) ──
   const core = useFavoritesCore()
 
-  // ── UI-only state ──
   const [showFavorites, setShowFavorites] = useState(false)
   const [favoritesError, setFavoritesError] = useState<string | null>(null)
-  // Mirror core.error → favoritesError
   useEffect(() => {
     setFavoritesError(core.error)
   }, [core.error])
 
-  // ── Refs so stable callbacks never read stale closures (critical for React.memo'd items) ──
+  // Refs keep toggleFavorite stable without stale closures (React.memo'd items).
   const favoritesRef = useRef(core.favorites)
   const favoriteFolderMapRef = useRef(core.folderMap)
   const favoritePostsRef = useRef<BooruPost[] | undefined>(undefined)
   useEffect(() => { favoritesRef.current = core.favorites }, [core.favorites])
   useEffect(() => { favoriteFolderMapRef.current = core.folderMap }, [core.folderMap])
 
-  // ── Realtime sync (Supabase Realtime → updates core state) ──
   useFavoritesSync({
     userId: user?.id,
     setFavorites: core.setFavorites,
@@ -85,27 +88,14 @@ export function useBooruFavorites(
     setFolders: core.setFolders,
   })
 
-  // ── Auto-save localStorage for anonymous users ──
+  // Debounced auto-save for anonymous users. Never after a load error: the
+  // in-memory state is then empty and would wipe the recoverable stored data.
   useEffect(() => {
-    // Never persist when the load errored. On a parse failure the in-memory
-    // state is empty while localStorage still holds the (recoverable) data;
-    // writing empty over it would permanently wipe the user's favorites.
     if (!user && core.loaded && !core.error && typeof window !== "undefined") {
-      const timeoutId = setTimeout(() => {
-        try {
-          const state = { folders: core.folders, favorites: core.folderMap }
-          localStorage.setItem("booruFavoritesV3", JSON.stringify(state))
-        } catch (e) {
-          console.warn("Error saving favorites to localStorage:", e)
-        }
-      }, 1000)
+      const timeoutId = setTimeout(() => saveLocalFavorites(core.folders, core.folderMap), 1000)
       return () => clearTimeout(timeoutId)
     }
   }, [user, core.loaded, core.error, core.folders, core.folderMap])
-
-  // ═══════════════════════════════════════════
-  // Folder CRUD (adapted from useFavoriteFolders)
-  // ═══════════════════════════════════════════
 
   const createFolder = useCallback(
     async (name: string, icon?: string | null): Promise<FavoriteFolder | null> => {
@@ -157,22 +147,15 @@ export function useBooruFavorites(
       const prevMap = core.folderMap
 
       const newFolders = prevFolders.filter((f) => f.id !== folderId)
-      // Strip the folder id from every favorite that references it, and capture
-      // exactly which rows changed so we can persist the same edits to the DB.
       const { newMap, affected } = removeFolderFromFavorites(prevMap, folderId)
 
-      // Optimistic local update
       core.setFolders(newFolders)
       core.setFolderMap(newMap)
 
       if (user && supabase) {
         try {
-          // A Postgres ON DELETE CASCADE cannot remove an element from a text[]
-          // column, so the orphaned folder id must be stripped from each row
-          // explicitly — otherwise the favorite keeps a dangling folder_ids entry
-          // and disappears from both "Uncategorized" and every folder view.
-          // Each row update targets a distinct favorite (independent write), so run
-          // them concurrently instead of one at a time.
+          // ON DELETE CASCADE can't strip ids from the text[] folder_ids, so
+          // each affected row is updated explicitly (independent rows, in parallel).
           await Promise.all(affected.map(async ({ key, folderIds }) => {
             const [provider, postIdStr] = key.split(":")
             const postId = parseInt(postIdStr, 10)
@@ -194,7 +177,6 @@ export function useBooruFavorites(
             level: "warning",
             tags: { context: "use-booru-favorites", action: "delete_folder" },
           })
-          // Rollback local state so the UI matches the (unchanged) DB.
           core.setFolders(prevFolders)
           core.setFolderMap(prevMap)
           toastError({
@@ -212,10 +194,6 @@ export function useBooruFavorites(
     [core.folders, core.folderMap, user, supabase, core.setFolders, core.setFolderMap],
   )
 
-  // ═══════════════════════════════════════════
-  // toggleFavorite (main action, preserves original 3-param signature)
-  // ═══════════════════════════════════════════
-
   const toggleFavorite = useCallback(
     async (postId: number, providerOverride?: string, folderId?: string | null, postData?: BooruPost) => {
       const targetProvider = providerOverride || booruProvider
@@ -225,10 +203,8 @@ export function useBooruFavorites(
       const currentFavoritePosts = favoritePostsRef.current
       const isCurrentlyFavorited = currentFavorites.has(uniqueKey)
       const currentlyInFolders = currentFolderMap[uniqueKey] || []
-
+      const isAddingNewFavorite = !isCurrentlyFavorited
       let isRemovingEntirely = false
-      let isRemovingFolder = false
-      let isAddingFolder = false
 
       const newFavorites = new Set(
         !isCurrentlyFavorited ? [uniqueKey, ...currentFavorites] : currentFavorites,
@@ -249,94 +225,46 @@ export function useBooruFavorites(
           trackFavorite(postId, "add")
         }
       } else if (folderId === null) {
-        // Explicitly setting to Uncategorized (clear all folders, keep favorited)
+        // Uncategorized: clear all folders, keep favorited
         newMap[uniqueKey] = []
         toast({ title: "Saved to favorites", description: "Saved to Uncategorized" })
       } else {
-        // Toggling a specific folder
-        const hasFolder = currentlyInFolders.includes(folderId)
-        if (hasFolder) {
-          isRemovingFolder = true
-          newMap[uniqueKey] = currentlyInFolders.filter((id) => id !== folderId)
-        } else {
-          isAddingFolder = true
-          newMap[uniqueKey] = [...currentlyInFolders, folderId]
-        }
+        newMap[uniqueKey] = currentlyInFolders.includes(folderId)
+          ? currentlyInFolders.filter((id) => id !== folderId)
+          : [...currentlyInFolders, folderId]
       }
 
-      // ── Optimistic SWR cache update on full removal ──
+      // SWR keys of the favorites grid before and after this toggle.
+      const cacheKeys = () => ({
+        newKey: getFavoritesCacheKey(favoritesSetToItems(newFavorites)),
+        currentKey: getFavoritesCacheKey(favoritesSetToItems(currentFavorites)),
+      })
+      // Optimistic grid update under both keys; skipped when the new set is empty.
+      const showOptimisticPosts = (posts: BooruPost[]) => {
+        const { newKey, currentKey } = cacheKeys()
+        if (!newKey) return
+        mutate(newKey, posts, { revalidate: false })
+        if (currentKey) mutate(currentKey, posts, { revalidate: false })
+      }
+
       if (isRemovingEntirely && currentFavoritePosts) {
-        const newFavoriteItems: FavoriteItem[] = Array.from(newFavorites)
-          .map((key) => {
-            const [p, idStr] = key.split(":")
-            if (!idStr) return { provider: "danbooru" as BooruProvider, id: parseInt(key, 10) }
-            return { provider: p as BooruProvider, id: parseInt(idStr, 10) }
-          })
-          .filter((item) => !isNaN(item.id))
-
-        const newCacheKey = getFavoritesCacheKey(newFavoriteItems)
-        if (newCacheKey) {
-          const filteredPosts = currentFavoritePosts.filter((p: any) => {
-            const k = `${p._provider || p.provider}:${p.id}`
-            return k !== uniqueKey
-          })
-          mutate(newCacheKey, filteredPosts, { revalidate: false })
-
-          const currentItems: FavoriteItem[] = Array.from(currentFavorites)
-            .map((key) => {
-              const [p, idStr] = key.split(":")
-              if (!idStr) return { provider: "danbooru" as BooruProvider, id: parseInt(key, 10) }
-              return { provider: p as BooruProvider, id: parseInt(idStr, 10) }
-            })
-            .filter((item) => !isNaN(item.id))
-          const currentCacheKey = getFavoritesCacheKey(currentItems)
-          if (currentCacheKey) {
-            mutate(currentCacheKey, filteredPosts, { revalidate: false })
-          }
-        }
+        showOptimisticPosts(currentFavoritePosts.filter((p: any) => {
+          const k = `${p._provider || p.provider}:${p.id}`
+          return k !== uniqueKey
+        }))
       }
 
-      // ── Optimistic SWR cache update on ADD ──
-      const isAddingNewFavorite = !isCurrentlyFavorited && !isRemovingEntirely
       if (isAddingNewFavorite && currentFavoritePosts && postData) {
-        const newFavoriteItems: FavoriteItem[] = Array.from(newFavorites)
-          .map((key) => {
-            const [p, idStr] = key.split(":")
-            if (!idStr) return { provider: "danbooru" as BooruProvider, id: parseInt(key, 10) }
-            return { provider: p as BooruProvider, id: parseInt(idStr, 10) }
-          })
-          .filter((item) => !isNaN(item.id))
-
-        const newCacheKey = getFavoritesCacheKey(newFavoriteItems)
-        if (newCacheKey) {
-          const enrichedPost = { ...postData, _provider: postData._provider || targetProvider }
-          const newPosts = [enrichedPost, ...currentFavoritePosts]
-          mutate(newCacheKey, newPosts, { revalidate: false })
-
-          const currentItems: FavoriteItem[] = Array.from(currentFavorites)
-            .map((key) => {
-              const [p, idStr] = key.split(":")
-              if (!idStr) return { provider: "danbooru" as BooruProvider, id: parseInt(key, 10) }
-              return { provider: p as BooruProvider, id: parseInt(idStr, 10) }
-            })
-            .filter((item) => !isNaN(item.id))
-          const currentCacheKey = getFavoritesCacheKey(currentItems)
-          if (currentCacheKey) {
-            mutate(currentCacheKey, newPosts, { revalidate: false })
-          }
-        }
+        const enrichedPost = { ...postData, _provider: postData._provider || targetProvider }
+        showOptimisticPosts([enrichedPost, ...currentFavoritePosts])
       }
 
       core.notifyLocalMutation()
       core.setFavorites(newFavorites)
       core.setFolderMap(newMap)
 
-      // ── Fire-and-forget: cache post metadata for future instant loads ──
-      // The caller usually hands us the post it is showing (postData), so it is
-      // cached directly — no booru request needed. Only when it is absent do we
-      // hydrate it through /api/favorites.
-      // booru_posts_cache RLS only accepts writes from authenticated users, so
-      // anonymous toggles skip it (the upsert would just 401).
+      // Fire-and-forget: cache the post's metadata (postData, else hydrated via
+      // /api/favorites). booru_posts_cache RLS only accepts authenticated writes.
       if (isAddingNewFavorite && user && supabase) {
         const cachePost = (post: BooruPost) => {
           const row = booruPostToCacheRow(post, targetProvider)
@@ -358,12 +286,11 @@ export function useBooruFavorites(
               if (posts?.[0]) cachePost(posts[0])
             })
             .catch(() => {
-              // Silent — post metadata will be cached on next lazy load
+              // Silent: cached on the next lazy load instead
             })
         }
       }
 
-      // ── Persist to Supabase ──
       if (user && supabase) {
         try {
           if (isRemovingEntirely) {
@@ -373,15 +300,12 @@ export function useBooruFavorites(
               .match({ user_id: user.id, provider: targetProvider, post_id: postId })
             if (error) throw error
           } else {
-            const targetFolderIds = newMap[uniqueKey] || []
-            // Only stamp `position` when the favorite is newly created.
-            // For folder-only edits we omit it so the PostgREST upsert preserves
-            // the existing ordering instead of jumping the item to the top.
+            // `position` is stamped only for new favorites, so folder edits keep the order.
             const row = buildFavoriteUpsertRow({
               userId: user.id,
               provider: targetProvider,
               postId,
-              folderIds: targetFolderIds,
+              folderIds: newMap[uniqueKey] || [],
               isNewFavorite: !isCurrentlyFavorited,
             })
             const { error } = await supabase
@@ -397,49 +321,25 @@ export function useBooruFavorites(
             errorSource: "toggle_favorite",
             context: { message: dbError?.message ?? "unknown error" },
           })
-          // Rollback
           core.setFavorites(currentFavorites)
           core.setFolderMap(currentFolderMap)
 
-          if (isRemovingEntirely && currentFavoritePosts) {
-            const currentCacheKey = getFavoritesCacheKey(favoritesSetToItems(currentFavorites))
-            if (currentCacheKey) {
-              mutate(currentCacheKey, currentFavoritePosts, { revalidate: false })
-            }
-          }
-
-          // On a failed ADD, revert the optimistic SWR cache mutation too.
-          // The add optimistically prepended the post to BOTH the new-set cache
-          // key and the current-set cache key; restore both to the pre-add list
-          // so a phantom post does not linger in the favorites grid.
-          if (isAddingNewFavorite && currentFavoritePosts) {
-            const newCacheKey = getFavoritesCacheKey(favoritesSetToItems(newFavorites))
-            const currentCacheKey = getFavoritesCacheKey(favoritesSetToItems(currentFavorites))
-            if (newCacheKey) mutate(newCacheKey, currentFavoritePosts, { revalidate: false })
-            if (currentCacheKey) mutate(currentCacheKey, currentFavoritePosts, { revalidate: false })
+          // Revert the optimistic grid too, so no phantom post lingers.
+          if ((isRemovingEntirely || isAddingNewFavorite) && currentFavoritePosts) {
+            const { newKey, currentKey } = cacheKeys()
+            if (isAddingNewFavorite && newKey) mutate(newKey, currentFavoritePosts, { revalidate: false })
+            if (currentKey) mutate(currentKey, currentFavoritePosts, { revalidate: false })
           }
           return
         }
       } else {
-        // Anonymous users have no Supabase row, and the debounced auto-save
-        // effect may not fire before a fast tab close / navigation. Persist the
-        // new state to localStorage synchronously so the toggle is never lost.
-        if (typeof window !== "undefined") {
-          try {
-            const state = { folders: core.folders, favorites: newMap }
-            localStorage.setItem("booruFavoritesV3", JSON.stringify(state))
-          } catch (e) {
-            console.warn("Error saving favorites to localStorage:", e)
-          }
-        }
+        // Anonymous: save now, the debounced auto-save may not run before a
+        // fast tab close / navigation.
+        if (typeof window !== "undefined") saveLocalFavorites(core.folders, newMap)
       }
     },
     [booruProvider, user, supabase, core.folders, core.notifyLocalMutation, core.setFavorites, core.setFolderMap],
   )
-
-  // ═══════════════════════════════════════════
-  // Other exposed functions
-  // ═══════════════════════════════════════════
 
   const toggleShowFavorites = useCallback(() => {
     setShowFavorites((prev) => {
@@ -454,24 +354,9 @@ export function useBooruFavorites(
     core.syncFavorites()
   }, [core.syncFavorites])
 
-  // ═══════════════════════════════════════════
-  // favoriteItems: ALL favorites (no folder filter — filtering is done in UI)
-  // Passing all items to useBooruPostsByIds keeps SWR cache stable across folder switches.
-  // ═══════════════════════════════════════════
-
-  const favoriteItems: FavoriteItem[] = useMemo(() => {
-    return Array.from(core.favorites)
-      .map((key) => {
-        const [p, idStr] = key.split(":")
-        if (!idStr) return { provider: "danbooru" as BooruProvider, id: parseInt(key, 10) }
-        return { provider: p as BooruProvider, id: parseInt(idStr, 10) }
-      })
-      .filter((item) => !isNaN(item.id))
-  }, [core.favorites])
-
-  // ═══════════════════════════════════════════
-  // useBooruPostsByIds (existing, no changes needed)
-  // ═══════════════════════════════════════════
+  // All favorites, unfiltered (folders filter in the UI), so the SWR key stays
+  // stable across folder switches.
+  const favoriteItems: FavoriteItem[] = useMemo(() => favoritesSetToItems(core.favorites), [core.favorites])
 
   const {
     posts: favoritePosts,
@@ -481,27 +366,18 @@ export function useBooruFavorites(
     mutate: mutateFavoritePosts,
   } = useBooruPostsByIds(favoriteItems)
 
-  // ═══════════════════════════════════════════
-  // Inject Recovered Posts
-  // ═══════════════════════════════════════════
   const injectRecoveredPosts = useCallback(async (recovered: BooruPost[]) => {
     if (recovered.length === 0) return
-    // Save to Supabase booru_posts_cache so they survive page reloads
+    // Into booru_posts_cache first, so the re-fetch finds them without the booru API.
     await persistToCache(recovered)
-    // Trigger SWR re-fetch. Since they are now in the DB cache, the fetcher
-    // will grab them instantly without hitting the booru API again.
     await mutateFavoritePosts()
   }, [mutateFavoritePosts])
 
-  // Keep ref in sync so stable toggleFavorite always sees latest posts
   useEffect(() => {
     favoritePostsRef.current = favoritePosts
   }, [favoritePosts])
 
-  // ═══════════════════════════════════════════
-  // postsError: post-fetch failed despite having items to load
-  // ═══════════════════════════════════════════
-
+  // The post fetch finished with nothing despite having items to load.
   const postsError = useMemo(() => {
     return (
       core.loaded &&
@@ -512,10 +388,6 @@ export function useBooruFavorites(
       (!favoritePosts || favoritePosts.length === 0)
     )
   }, [core.loaded, core.error, favoritesLoading, favoritesProgress, favoritePosts])
-
-  // ═══════════════════════════════════════════
-  // Return: identical public API to the original hook
-  // ═══════════════════════════════════════════
 
   return {
     favorites: core.favorites,

@@ -1,12 +1,7 @@
 import { SOCIAL_URLS } from "@/lib/constants"
 
-/**
- * The text half of the gallery hero: h1, pitch, supported boorus and author
- * credit. Static and hook-free on purpose: AppShell renders it as the loading
- * fallback and GalleryHero renders it in the live page, so the two cannot
- * drift apart. Pass `onSocialClick` for analytics; it is optional so the
- * component stays usable without any client code.
- */
+/** The hero's text half. Hook-free on purpose: AppShell (server) and
+ *  GalleryHero both render it, so the two cannot drift apart. */
 
 const BOORUS = ["Danbooru", "Aibooru", "Rule34", "Gelbooru", "e621", "Floofgens"]
 

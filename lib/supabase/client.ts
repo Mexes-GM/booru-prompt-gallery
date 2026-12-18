@@ -1,6 +1,5 @@
 import { createBrowserClient } from '@supabase/ssr'
 
-// Singleton pattern for the browser client
 let supabase: ReturnType<typeof createBrowserClient> | undefined
 
 export function isSupabaseConfigured(): boolean {

@@ -9,8 +9,7 @@ import { canonicalProvider, migrateRetiredArtist } from "@/lib/booru/retired-pro
 
 export type { SavedArtist }
 
-// Module-level flag: prevents repeated migration attempts within the same session.
-// Once migration runs (success or no data), we skip it for the rest of the page lifetime.
+// The local-to-cloud migration runs at most once per page lifetime.
 let _migrationCompleted = false
 
 interface DbSavedArtistRow {
@@ -77,11 +76,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
     })
   }, [userId, supabase])
 
-  const loadFromLocal = useCallback((): SavedArtist[] => {
-    return userPreferences.getSavedArtists()
-  }, [])
-
-  // One-time migration of local → cloud when a user signs in and has local artists
+  // Moves local artists to the cloud when a user signs in.
   const migrateLocalToCloud = useCallback(async () => {
     if (!userId || !supabase || _migrationCompleted) return
     const local = userPreferences.getSavedArtists()
@@ -121,7 +116,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
           const cloud = await loadFromSupabase()
           if (isMounted) setSavedArtists(cloud)
         } else {
-          if (isMounted) setSavedArtists(loadFromLocal())
+          if (isMounted) setSavedArtists(userPreferences.getSavedArtists())
         }
         if (isMounted) setLoaded(true)
       } catch (e) {
@@ -133,7 +128,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
     return () => {
       isMounted = false
     }
-  }, [userId, userLoading, loadFromSupabase, loadFromLocal, migrateLocalToCloud])
+  }, [userId, userLoading, loadFromSupabase, migrateLocalToCloud])
 
   const isSaved = useCallback(
     (provider: string, artistTag: string) => {
@@ -147,7 +142,6 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
     async (artist: Omit<SavedArtist, "timestamp">) => {
       if (isSaved(artist.provider, artist.artistTag)) return
 
-      // Optimistic update
       const newArtist: SavedArtist = { ...artist, timestamp: Date.now() }
       setSavedArtists((prev) => [newArtist, ...prev])
 
@@ -165,7 +159,6 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         if (error) {
           console.error("[useSavedArtists] save error:", error)
           toastError({ title: "Couldn't save the artist", description: "Try again in a moment.", errorSource: "save_artist", context: { message: error.message } })
-          // Rollback
           setSavedArtists((prev) =>
             prev.filter((a) => buildKey(a.provider, a.artistTag) !== buildKey(artist.provider, artist.artistTag)),
           )
@@ -196,7 +189,6 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         if (error) {
           console.error("[useSavedArtists] remove error:", error)
           toastError({ title: "Couldn't remove the artist", description: "Try again in a moment.", errorSource: "remove_artist", context: { message: error.message } })
-          // Rollback
           setSavedArtists(before)
           return
         }
@@ -219,11 +211,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
   }
 }
 
-// -----------------------------------------------------------------------------
-// Context provider — ensures a single shared source of truth across the app so
-// that any SaveArtistButton and the ArtistGrid stay in sync when artists are
-// added/removed from anywhere in the tree.
-// -----------------------------------------------------------------------------
+// One shared source of truth, so every SaveArtistButton and the ArtistGrid stay in sync.
 
 const SavedArtistsContext = createContext<UseSavedArtistsReturn | null>(null)
 

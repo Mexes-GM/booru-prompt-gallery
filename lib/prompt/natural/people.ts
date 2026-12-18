@@ -1,17 +1,14 @@
 /**
  * People in a scene: how gendered tags read, what only one gender has, and who
- * does what to whom. `attributeTraits` (scene.ts) decides who owns each trait;
- * this module holds the vocabulary it relies on and the wording of acts between
- * two people ("The man is performing oral sex on the woman"), which a shared
- * "They are performing oral sex on a woman" turns into a third person.
+ * does what to whom, so an act between two people is not said of everyone (which
+ * would add a third person).
  */
 import type { Scene, SceneCharacter } from "./scene"
 import { capitalize, joinList, takesPluralVerb } from "./english"
 
 export type Gender = "female" | "male" | "futa"
 
-// "dark-skinned female", "muscular male", "dark-skinned futa": one adjective and
-// who it describes. Longer tags ("futa with female") are pairings, not traits.
+// "dark-skinned female": one adjective and who it describes. Longer tags ("futa with female") are pairings.
 const GENDERED_TRAIT_RE = /^([a-z][a-z-]*) (female|male|futa|futanari)$/
 // "clothed female nude male" (and the reverse): one state for each person.
 const CLOTHED_PAIR_RE = /^(clothed|nude|naked) (female|male) (clothed|nude|naked) (female|male)$/
@@ -29,9 +26,7 @@ export function genderedTraits(tag: string): { gender: Gender; trait: string }[]
 export const FUTA_RE = /\bfuta(nari)?\b/
 export const CROSSDRESSING_RE = /^(crossdressing|trap|otoko no ko|femboy|feminization|male in dress)$/
 
-// For tags the gender profiles do not list (rare ones, other boorus' spellings):
-// body parts and garments only one of them has. "penis on face" or "cum on
-// breasts" relate two things, so they belong to no one in particular.
+// For tags the gender profiles do not list. Tags relating two things ("cum on breasts") belong to no one.
 const FEMALE_BODY_RE = /\b(breasts?|boobs|tits|cleavage|underboob|sideboob|nipples?|areolae?|areola|pussy|vulva|vagina|labia|clitoris|clitoral hood|cameltoe|cleft of venus|lactation|pregnant|busty|voluptuous|curvaceous|wide hips)\b/
 const MALE_BODY_RE = /\b(penis(es)?|cock|dick|erection|testicles|balls|scrotum|foreskin|precum|pectorals|beard|facial hair|mustache|stubble|bulge)\b/
 const RELATION_RE = /\b(on|in|into|inside|between|against|under|over|from|to|through|around|with)\b/
@@ -56,10 +51,7 @@ const NOUNS: Record<"female" | "male", { young: [string, string]; adult: [string
   male: { young: ["boy", "boys"], adult: ["man", "men"] },
 }
 
-/**
- * "girl" / "boy" as booru counts write them, "woman" / "man" in questionable
- * and explicit posts, where "a girl and a boy" would read as minors.
- */
+/** "girl" / "boy", but "woman" / "man" in questionable and explicit posts, where "girl" would read as a minor. */
 export function personNoun(scene: Pick<Scene, "rating">, gender: "female" | "male", plural: boolean): string {
   const nouns = NOUNS[gender][scene.rating === "q" || scene.rating === "e" ? "adult" : "young"]
   return nouns[plural ? 1 : 0]
@@ -70,9 +62,8 @@ export interface Role {
   label: string
   plural: boolean
   possessive: string
-  /** The one entry of `scene.people` it names; absent for "one of the women" and "one of them". */
+  /** Absent for "one of the women" and "one of them". */
   person?: SceneCharacter
-  /** The gender a "one of the women" role was picked from. */
   pool?: Gender
 }
 
@@ -80,18 +71,17 @@ export function possessivePronoun(person: Pick<SceneCharacter, "gender" | "plura
   return person.plural ? "their" : person.gender === "male" ? "his" : person.gender === "female" ? "her" : "their"
 }
 
-export interface SceneRoles {
-  /** The one person (or group) of this gender, as the owner or object of something. */
+interface SceneRoles {
+  /** The one person (or group) of this gender. */
   owner(gender: Gender): Role | null
-  /** Who a gendered adjective or an act describes: that person, or "one of the women" among several. */
+  /** That person, or "one of the women" among several. */
   one(gender: Gender): Role | null
-  /** Who has this anatomy: the man (or the futanari when there is none), the woman (not the futanari when there is another). */
+  /** Who has this anatomy: the man (else the futanari), the woman (not the futanari when there is another). */
   body(anatomy: "female" | "male"): Role | null
-  /** Everyone but `role`, as one subject: the other of two people, or "the woman" when the rest are one woman. */
+  /** Everyone but `role`, as one subject. */
   besides(role: Role): Role | null
-  /** Someone the tags do not single out: "one of the girls", or "one of them" in a mixed picture. */
+  /** "one of the girls", or "one of them" in a mixed picture. */
   someone: Role
-  /** How many people the picture shows. */
   count: number
   mixed: boolean
   futa: boolean
@@ -121,12 +111,11 @@ export function sceneRoles(scene: Scene): SceneRoles | null {
     if (anatomy === "male") {
       if (scene.boys > 0) return one("male")
       if (futa) return one("futa")
-      // Women only, one of them a futanari: the penis is "one of the women"'s.
       return futaTagged && scene.girls > 1 ? one("female") : null
     }
     const women = scene.people.filter((p) => p.gender === "female" && !p.futa)
     if (women.length === 1 && !women[0].plural) return asRole(women[0])
-    // "2girls" with no names has no entries in `scene.people`, only the count.
+    // Unnamed "2girls" have no entries in `scene.people`, only the count.
     if (women.length || (!futa && scene.girls > 0)) return one("female")
     return futa ? one("futa") : null
   }
@@ -141,26 +130,22 @@ export function sceneRoles(scene: Scene): SceneRoles | null {
     const genders = new Set(rest.map((p) => (p.futa ? "futa" : p.gender)))
     return genders.size === 1 && rest.length ? one([...genders][0] as Gender) : null
   }
-  // Someone the tags do not single out: "one of the girls" when they are all girls.
   const only = scene.others === 0 && !mixed ? one(scene.boys > 0 ? "male" : "female") : null
   const someone = only && !only.person ? only : ONE_OF_THEM
   return { owner, one, body, besides, someone, count: people, mixed, futa }
 }
 
-/** Who an act describes in a picture of several people; see `roleAct`. */
 export type ActWho = "together" | "self" | "female" | "male" | "doer" | "receiver"
 /** The body the other person in an act must have ("anyone" when it does not matter, "none" when there is no one). */
 export type ActPartner = "female" | "male" | "anyone" | "none"
 
 const PENETRATION_RE = /^(female|male|futa) (penetrated|penetrating)(?: (female|male|futa))?$/
-// "a man having vaginal intercourse with a woman", "a woman on top of a man", "a person
-// with a vagina being penetrated": the act with its subject in it, which the role replaces.
+// A phrase's own subject ("a man having ...", "a woman on top of ..."), which the role replaces.
 const NOUN_SUBJECT_RE = /^(?:an?|the) (?:(?:male|female) )?(?:man|woman|girl|boy|futanari|male|female|anthro|human|person|partner)(?: with (?:[a-z]+ )+?)? ?(?=(?:[a-z]+ly )?[a-z]+ing\b|on top\b)/
-// How a phrase written for one person names the other: "another person's", "someone", "a partner".
+// How a phrase written for one person names the other.
 const PARTNER_POSSESSIVE_RE = /\b(?:another person's|another's|someone(?: else)?'s|(?:a|another|the|her|his|their) (?:(?:female|male) )?partner's)/g
 const PARTNER_NOUN_RE = /\b(?:another person|someone(?: else)?|(?:a|another|the|her|his|their) (?:(?:female|male) )?partner)\b/g
-// ... or by sex ("a woman"), which names the partner only when the partner is of that sex.
-// ("a female" as a noun too, but not "a female body").
+// By sex ("a woman", not "a female body"): the partner only when of that sex.
 const PARTNER_BY_SEX_RE = {
   female: /\b(?:a|another) (?:woman|girl|female)('s)?\b(?! (?:body|figure|form|anatomy|genitalia|character)\b)/g,
   male: /\b(?:a|another) (?:man|boy|male)('s)?\b(?! (?:body|figure|form|anatomy|genitalia|character)\b)/g,
@@ -168,12 +153,8 @@ const PARTNER_BY_SEX_RE = {
 const ORGAN_RE = { male: /\b(?:a|the) (penis|cock|testicles)\b/g, female: /\b(?:a|the) (vulva|vagina|pussy|clitoris)\b/g }
 const ONE_OF_THEM: Role = { label: "one of them", plural: false, possessive: "their" }
 
-/**
- * Names the other person in a phrase written for one: "spanking another person"
- * -> "spanking the woman", "performing oral sex on a penis" -> "... on the man's penis".
- * "Together with another woman" stays when the partner is the man.
- */
-export function namePartner(text: string, label: string, partner: ActPartner): string {
+/** "spanking another person" -> "spanking the woman", "... on a penis" -> "... on the man's penis". */
+function namePartner(text: string, label: string, partner: ActPartner): string {
   let out = text.replace(PARTNER_POSSESSIVE_RE, possessiveOf(label)).replace(PARTNER_NOUN_RE, label)
   for (const sex of ["female", "male"] as const) {
     if (partner === sex || partner === "anyone") out = out.replace(PARTNER_BY_SEX_RE[sex], (_, s?: string) => (s ? possessiveOf(label) : label))
@@ -182,7 +163,7 @@ export function namePartner(text: string, label: string, partner: ActPartner): s
   return out
 }
 
-/** True when a phrase names someone else by role ("standing behind another person", "a partner's hand"). */
+/** "standing behind another person", "a partner's hand". */
 export function namesPartner(text: string): boolean {
   return new RegExp(PARTNER_NOUN_RE.source).test(text) || new RegExp(PARTNER_POSSESSIVE_RE.source).test(text)
 }
@@ -196,10 +177,7 @@ export function onlyPartners(text: string): boolean {
 
 const NUMBER_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, several: 3, multiple: 2 }
 const COUNTED_PEOPLE_RE = /\b(two|three|four|five|several|multiple) (partners|others|people|persons|men|women|girls|boys|males|females)\b/g
-/**
- * How many people a phrase needs ("three women together" -> 3, "between two
- * partners" -> the subject and two more), or 0 when it counts nobody.
- */
+/** How many people a phrase needs ("between two partners" -> 3), or 0 when it counts nobody. */
 export function peopleNamed(text: string): number {
   let named = 0
   let others = false
@@ -216,11 +194,8 @@ export function eachOther(text: string): string {
 }
 
 /**
- * Who does an act and to whom, from its dictionary roles (`who`, `partner`):
- * the partner is found by their body, the subject is then the other person.
- * "doer"/"male" in a picture of a woman and a man: the woman performs oral sex
- * on the man. When the body decides nothing, two people are "one of them" and
- * "the other". Null leaves the act to the shared sentence.
+ * Who does an act and to whom: the partner is found by their body, the subject is the other
+ * person; else "one of them" and "the other". Null leaves the act to the shared sentence.
  */
 function castAct(who: ActWho, partner: ActPartner, roles: SceneRoles): { subject: Role; partner: string | null } | null {
   const target = partner === "female" || partner === "male" ? roles.body(partner) : null
@@ -241,11 +216,7 @@ function castAct(who: ActWho, partner: ActPartner, roles: SceneRoles): { subject
   return { subject: roles.someone, partner: roles.count === 2 ? "the other" : null }
 }
 
-/**
- * A sex act or contact as one person's action ("The man is performing oral sex
- * on the woman"), from the dictionary's roles for the tag (or the tag itself:
- * "male penetrating female"). Null leaves the act to the shared sentence.
- */
+/** An act as one person's action, from the dictionary roles or the tag ("male penetrating female"). */
 export function roleAct(
   tag: string,
   entry: { text: string; who?: ActWho; partner?: ActPartner } | undefined,
@@ -265,17 +236,17 @@ export function roleAct(
   const cast = castAct(entry.who, partner, roles)
   if (!cast) return null
   let text = entry.text.replace(NOUN_SUBJECT_RE, "").replace(/\{pos\}/g, cast.subject.possessive)
-  // "The man is shown with a penis ...": an organ of the subject's own sex is the subject's, not the partner's.
+  // An organ of the subject's own sex is the subject's, not the partner's.
   if (entry.who === "female" || entry.who === "male") text = text.replace(ORGAN_RE[entry.who], `${cast.subject.possessive} $1`)
   if (cast.partner) text = namePartner(text, cast.partner, partner === entry.who ? "anyone" : partner)
   return { role: cast.subject, text }
 }
 
-export function possessiveOf(label: string): string {
+function possessiveOf(label: string): string {
   return /s$/.test(label) ? `${label}'` : `${label}'s`
 }
 
-// Adjectives that cannot describe the same person: they are two of them.
+// Adjectives that cannot describe the same person.
 const OPPOSITES: [string, string][] = [
   ["smaller", "bigger"], ["smaller", "larger"], ["shorter", "taller"], ["short", "tall"],
   ["dark-skinned", "pale-skinned"], ["dark-skinned", "light-skinned"], ["pale-skinned", "tan"],
@@ -285,7 +256,7 @@ const OPPOSITES: [string, string][] = [
 const opposed = (a: string, b: string) => OPPOSITES.some(([x, y]) => (a === x && b === y) || (a === y && b === x))
 
 /** Groups adjectives into people: ["smaller", "dark-skinned", "bigger"] -> [["smaller", "dark-skinned"], ["bigger"]]. */
-export function splitOpposites(adjectives: string[]): string[][] {
+function splitOpposites(adjectives: string[]): string[][] {
   const people: string[][] = []
   for (const adjective of adjectives) {
     const fits = people.find((p) => !p.some((a) => opposed(a, adjective)))
@@ -304,7 +275,6 @@ const POSTURES: [string, RegExp][] = [
   ["squatting", /^squatting$/],
   ["all fours", /^(all fours|on all fours)$/],
 ]
-// Where both arms or hands are ("hands on hips", "arms behind back"), or one of them ("arm up").
 const BOTH_ARMS_RE = /^(?:both )?(?:arms|hands) (behind back|behind head|on hips|on knees|on head|up|over head|at sides|on own (?:head|chest|knees|thighs|cheeks|face))$|^(crossed|spread|outstretched) arms$/
 const ONE_ARM_RE = /^(?:arm|hand) (up|behind back|behind head|on hip|on own (?:hip|head|chest|knee|thigh|cheek|face))$|^(outstretched) arm$/
 
@@ -319,10 +289,8 @@ function poseUse(tag: string): { posture?: string; both?: string; one?: string }
 }
 
 /**
- * Poses that cannot be one person's, split into people: "lying" and "standing
- * on tiptoes", or "hands behind back", "hands on hips" and "hands on knees"
- * among three women. Poses of no particular body part are left out. One group
- * means everything fits one body, so the shared sentence is right.
+ * Poses that cannot be one person's, split into people ("lying" and "standing"). Poses of no
+ * particular body part are left out; one group means everything fits one body.
  */
 export function splitPoses<T extends { tag: string }>(poses: T[]): T[][] {
   const people: { posture?: string; both?: string; ones: Set<string>; items: T[] }[] = []

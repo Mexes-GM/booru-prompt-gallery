@@ -1,11 +1,6 @@
 "use client"
 
-/**
- * The inline "Add" editor of the Pack Builder's chips, shared by Scenes (a
- * character's block) and Classic (a category row): tag autocomplete, Add, Done,
- * and a note when people-count tags were refused. Classic's pools use it too,
- * always shown: no Done, no focus on its own.
- */
+/** Inline "Add" editor for Pack Builder chips: tag autocomplete, Add, optional Done, refused-tags note. */
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { TagAutocompleteTextarea } from "./tag-autocomplete-textarea"
@@ -20,13 +15,12 @@ export function AddTagsField({
   autoFocus = true,
 }: {
   label: string
-  /** Keeps the label for screen readers only (the field sits in a row that already says what it is). */
+  /** Label for screen readers only. */
   labelHidden?: boolean
-  /** Adds the typed tags; returns true when some were refused (people counts). */
+  /** Returns true when some tags were refused (people counts). */
   onAdd: (text: string) => boolean
-  /** Closes the editor; without it there is no Done button. */
+  /** Without it there is no Done button. */
   onDone?: () => void
-  /** Shown when tags were refused. */
   refusedMessage?: string
   placeholder?: string
   autoFocus?: boolean

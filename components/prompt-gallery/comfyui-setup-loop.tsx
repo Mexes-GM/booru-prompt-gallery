@@ -1,19 +1,13 @@
 "use client"
 
-/**
- * Short muted loops of where to click in ComfyUI, for the setup guide's
- * install and publish steps (made with the site's feature videos, in video/).
- * Decorative: the steps next to them say the same. They load only when their
- * step is on screen; with reduced motion they stay on their first-look poster.
- */
+// Decorative loops (the steps beside them say the same); reduced motion shows the poster.
 import { useReducedMotion } from "framer-motion"
-import { cn } from "@/lib/utils"
 
-export function SetupLoop({ name, className }: { name: "install" | "publish"; className?: string }) {
+export function SetupLoop({ name }: { name: "install" | "publish" }) {
   const reduced = useReducedMotion()
   const src = `/comfyui-setup/${name}`
   return (
-    <div aria-hidden className={cn("pointer-events-none select-none overflow-hidden rounded-xl border border-border/70 bg-muted/30", className)}>
+    <div aria-hidden className="pointer-events-none select-none overflow-hidden rounded-xl border border-border/70 bg-muted/30">
       {reduced ? (
         // eslint-disable-next-line @next/next/no-img-element -- a static poster from public/, no optimization needed
         <img src={`${src}.jpg`} alt="" width={960} height={480} className="block aspect-[2/1] w-full" />

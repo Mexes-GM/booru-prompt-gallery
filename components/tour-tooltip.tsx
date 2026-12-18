@@ -6,23 +6,13 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-/**
- * Extra per-step fields read by the tooltip. Joyride passes `step.data` through
- * untouched, so each tour can set a leading icon or override the primary label
- * (e.g. "Show me" on the welcome step) without a custom tooltip per step.
- */
+/** Joyride passes `step.data` through untouched, so a step can set an icon or the primary label. */
 export interface TourStepData {
   icon?: ReactNode
   primaryLabel?: string
   skipLabel?: string
 }
 
-/**
- * Shared Joyride tooltip for the gallery and the extension Pocket. Built from
- * the app's own primitives and tokens so the tour reads as part of the UI.
- * Deliberately terse: icon + title, one line of body, step counter, and a
- * single primary action — the tour should feel like a quick glance, not a read.
- */
 function TourTooltipBase({
   step,
   index,
@@ -126,7 +116,6 @@ export function CompactTourTooltip(props: TooltipRenderProps) {
   return <TourTooltipBase {...props} compact />
 }
 
-/** Joyride theming shared by both tours; colors follow the active theme. */
 export const TOUR_OPTIONS = {
   primaryColor: "var(--primary)",
   arrowColor: "var(--popover)",

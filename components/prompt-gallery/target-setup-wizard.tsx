@@ -20,28 +20,22 @@ import { cn } from "@/lib/utils"
 
 const TARGET_ORIGIN = "*"
 
-// Verbose logging for the setup wizard, gated to non-production builds so end
-// users' consoles stay quiet (mirrors extension/sidepanel/'s dlog() dev-only pattern,
-// but that flag lives in the parent frame and isn't reachable from here).
+// Dev-only logging; the extension's own dev flag lives in the parent frame and isn't reachable here.
 function wlog(...args: unknown[]) {
   if (process.env.NODE_ENV !== "production") console.log("%c[TargetWizard]", "color:#f59e0b;font-weight:bold", ...args)
 }
 
-/** targetKind understood by extension/sidepanel/07-targeting.js's startTargeting(targetKind) (Fase 2a,
- *  extended with width/height for "Match image resolution"). */
+/** targetKind understood by extension/sidepanel/07-targeting.js's startTargeting(targetKind). */
 type TargetKind = "prompt" | "generate" | "queue" | "width" | "height"
 
-/** Per-step targeting state, mirrors the TARGET_STATUS values the sidepanel host emits. */
+/** Mirrors the TARGET_STATUS values the sidepanel host emits. */
 type StepState = "idle" | "arming" | "waiting" | "selected" | "error"
 
 interface WizardStep {
-  /** For the "resolution" step (two sub-targets), kind is a placeholder —
-   *  the actual targeting happens via subKinds below, not this field. */
+  /** "resolution" is a placeholder: that step targets its subKinds instead. */
   kind: TargetKind | "resolution"
   title: string
   description: string
-  /** Present only for the "resolution" step: the two sub-targets (width,
-   *  height) rendered as separate Start buttons within the same step. */
   subKinds?: { kind: TargetKind; label: string }[]
 }
 
@@ -79,11 +73,8 @@ interface SiteProfileStatus {
   generateConfigured: boolean
   widthConfigured: boolean
   heightConfigured: boolean
-  /** True when this frame exposes a LiteGraph-style graph (window.app.graph /
-   *  window.graph) with a node carrying both a "width" and "height" widget —
-   *  e.g. SeaArt's ComfyUI canvas. On these sites, width/height are painted on
-   *  a <canvas> and have no DOM to Target at all; the extension instead reads
-   *  and writes the widget values directly, with zero configuration needed. */
+  /** The page has a LiteGraph graph (e.g. SeaArt's ComfyUI canvas) whose width/height widgets are
+   *  painted on a <canvas>: nothing to Target, the extension sets the widget values directly. */
   liteGraphResolutionAvailable: boolean
   queueLevel: 0 | 1 | 2
   queueMode: "none" | "button" | "container"
@@ -92,14 +83,32 @@ interface SiteProfileStatus {
   unlimited: boolean
 }
 
+type SelectedInfo = { tag?: string; text?: string; placeholder?: string }
+
+function parseSiteProfileStatus(data: any): SiteProfileStatus {
+  return {
+    origin: data.origin ?? null,
+    builtin: !!data.builtin,
+    promptConfigured: !!data.promptConfigured,
+    generateConfigured: !!data.generateConfigured,
+    widthConfigured: !!data.widthConfigured,
+    heightConfigured: !!data.heightConfigured,
+    liteGraphResolutionAvailable: !!data.liteGraphResolutionAvailable,
+    queueLevel: data.queueLevel ?? 0,
+    queueMode: data.queueMode ?? "none",
+    hasBusySignal: !!data.hasBusySignal,
+    concurrencyLimit: typeof data.concurrencyLimit === "number" ? data.concurrencyLimit : 1,
+    unlimited: !!data.unlimited,
+  }
+}
+
+function requestSiteProfileStatus() {
+  window.parent.postMessage({ type: "REQUEST_SITE_PROFILE_STATUS" }, TARGET_ORIGIN)
+}
+
 /**
- * True when a message genuinely comes from our embedding parent (the
- * sidepanel wrapper), not from an arbitrary iframe/page. Extension-page
- * origins are browser-dependent: `chrome-extension://<id>` on Chrome/
- * Chromium, `moz-extension://<id>` on Firefox — Gecko never uses the
- * `chrome-extension://` scheme, so a check for only one of the two silently
- * drops every parent-origin message on whichever browser isn't covered (this
- * is what happened here for Firefox before both were accepted).
+ * True when a message comes from our embedding parent (the sidepanel wrapper). Firefox uses
+ * `moz-extension://`, never `chrome-extension://`, so both schemes must be accepted.
  */
 function isTrustedSidepanelMessage(event: MessageEvent): boolean {
   if (event.source !== window.parent) return false
@@ -111,11 +120,18 @@ function isTrustedSidepanelMessage(event: MessageEvent): boolean {
   )
 }
 
-/**
- * Compact status pill shown in the main panel. Reflects the active tab's
- * SiteProfile (requested from the sidepanel host on mount and refreshed live after
- * every successful Target selection). Opens the setup wizard on click.
- */
+/** What was actually picked, so a checkmark is never the only sign the right element was chosen. */
+function SelectedEvidence({ info, className }: { info: SelectedInfo; className: string }) {
+  return (
+    <div className={className}>
+      Selected: <code className="font-mono">{`<${(info.tag || "element").toLowerCase()}>`}</code>
+      {info.text && <> &ldquo;{info.text}&rdquo;</>}
+      {!info.text && info.placeholder && <> placeholder &ldquo;{info.placeholder}&rdquo;</>}
+    </div>
+  )
+}
+
+/** Status pill for the active tab's SiteProfile; opens the setup wizard on click. */
 export function SiteTargetStatusBadge({ onOpenWizard }: { onOpenWizard: () => void }) {
   const [status, setStatus] = useState<SiteProfileStatus | null>(null)
 
@@ -124,24 +140,11 @@ export function SiteTargetStatusBadge({ onOpenWizard }: { onOpenWizard: () => vo
       if (!isTrustedSidepanelMessage(event)) return
       if (!event.data || event.data.type !== "SITE_PROFILE_STATUS") return
       wlog("[Badge] received SITE_PROFILE_STATUS", event.data)
-      setStatus({
-        origin: event.data.origin ?? null,
-        builtin: !!event.data.builtin,
-        promptConfigured: !!event.data.promptConfigured,
-        generateConfigured: !!event.data.generateConfigured,
-        widthConfigured: !!event.data.widthConfigured,
-        heightConfigured: !!event.data.heightConfigured,
-        liteGraphResolutionAvailable: !!event.data.liteGraphResolutionAvailable,
-        queueLevel: event.data.queueLevel ?? 0,
-        queueMode: event.data.queueMode ?? "none",
-        hasBusySignal: !!event.data.hasBusySignal,
-        concurrencyLimit: typeof event.data.concurrencyLimit === "number" ? event.data.concurrencyLimit : 1,
-        unlimited: !!event.data.unlimited,
-      })
+      setStatus(parseSiteProfileStatus(event.data))
     }
     window.addEventListener("message", handleMessage)
     wlog("[Badge] mounted — requesting initial SITE_PROFILE_STATUS")
-    window.parent.postMessage({ type: "REQUEST_SITE_PROFILE_STATUS" }, TARGET_ORIGIN)
+    requestSiteProfileStatus()
     return () => window.removeEventListener("message", handleMessage)
   }, [])
 
@@ -176,10 +179,8 @@ export function SiteTargetStatusBadge({ onOpenWizard }: { onOpenWizard: () => vo
 }
 
 /**
- * 3-step setup wizard: prompt field → generate button → queue (optional).
- * Each step drives the sidepanel host's Target flow with a specific targetKind
- * (Fase 2a) and shows live feedback from TARGET_STATUS. Configuring a site
- * persists into its SiteProfile (Fase 1c/2a/2d) so it survives reloads.
+ * Step-by-step setup: each step drives the sidepanel host's Target flow with one targetKind and
+ * shows live TARGET_STATUS feedback. The choices persist in the site's SiteProfile.
  */
 export function TargetSetupWizard({
   open,
@@ -198,37 +199,25 @@ export function TargetSetupWizard({
   })
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [status, setStatus] = useState<SiteProfileStatus | null>(null)
-  // Concrete evidence of what got selected per step (tag/text/placeholder),
-  // shown next to the "Set" badge so the user can verify the RIGHT element
-  // was picked instead of just trusting a checkmark.
-  const [selectedInfo, setSelectedInfo] = useState<Record<TargetKind, { tag?: string; text?: string; placeholder?: string } | null>>({
+  const [selectedInfo, setSelectedInfo] = useState<Record<TargetKind, SelectedInfo | null>>({
     prompt: null,
     generate: null,
     queue: null,
     width: null,
     height: null,
   })
-  // Fase 5a: "learn the busy signal live" sub-flow for step 3.
   const [captureStage, setCaptureStage] = useState<"idle" | "awaiting_idle" | "awaiting_busy" | "done">("idle")
   const [captureMessage, setCaptureMessage] = useState<string | null>(null)
-  // How many simultaneous generations this site's queue tolerates before
-  // being treated as "busy" (persisted as queue.concurrencyLimit). Local
-  // input state mirrors status.concurrencyLimit once it arrives, then is
-  // edited freely and pushed to the sidepanel host on blur/Enter — permissive/
-  // parallel queues (e.g. TensorArt) need this raised above the 1-slot
-  // default, while strict single-slot queues (SeaArt) keep it at 1.
+  // Simultaneous generations before the queue counts as busy (queue.concurrencyLimit). Parallel
+  // queues (TensorArt) need more than 1; strict single-slot ones (SeaArt) keep 1. Sent on blur/Enter.
   const [concurrencyInput, setConcurrencyInput] = useState("1")
   const concurrencyHydratedRef = useRef(false)
-  // (Fase 6) "No wait" override: true skips ALL queue waiting for this site
-  // (Level 0/1/2 and even the platform-specific SeaArt/TensorArt path). For
-  // fast/permissive/parallel queues (e.g. TensorArt) where waiting is pure
-  // wasted time. Persisted alongside concurrencyLimit; toggling it back off
-  // restores whatever numeric limit was configured.
+  // "No wait": skips all queue waiting for this site; turning it off restores the numeric limit.
   const [unlimitedInput, setUnlimitedInput] = useState(false)
 
   const refreshStatus = useCallback(() => {
     wlog("[Wizard] refreshStatus() → requesting SITE_PROFILE_STATUS")
-    window.parent.postMessage({ type: "REQUEST_SITE_PROFILE_STATUS" }, TARGET_ORIGIN)
+    requestSiteProfileStatus()
   }, [])
 
   useEffect(() => {
@@ -238,10 +227,7 @@ export function TargetSetupWizard({
     concurrencyHydratedRef.current = false
   }, [open, refreshStatus])
 
-  // Hydrate the concurrency input from the persisted profile exactly once per
-  // wizard open, so it reflects the site's saved value without fighting the
-  // user's in-progress edits on every subsequent SITE_PROFILE_STATUS refresh
-  // (which fires after every Target selection and busy-signal capture).
+  // Hydrate once per open, so later status refreshes (after every selection) don't overwrite edits.
   useEffect(() => {
     if (!open || !status || concurrencyHydratedRef.current) return
     setConcurrencyInput(String(status.concurrencyLimit))
@@ -256,29 +242,13 @@ export function TargetSetupWizard({
 
       if (event.data.type === "SITE_PROFILE_STATUS") {
         wlog("[Wizard] received SITE_PROFILE_STATUS", event.data)
-        setStatus({
-          origin: event.data.origin ?? null,
-          builtin: !!event.data.builtin,
-          promptConfigured: !!event.data.promptConfigured,
-          generateConfigured: !!event.data.generateConfigured,
-          widthConfigured: !!event.data.widthConfigured,
-          heightConfigured: !!event.data.heightConfigured,
-          liteGraphResolutionAvailable: !!event.data.liteGraphResolutionAvailable,
-          queueLevel: event.data.queueLevel ?? 0,
-          queueMode: event.data.queueMode ?? "none",
-          hasBusySignal: !!event.data.hasBusySignal,
-          concurrencyLimit: typeof event.data.concurrencyLimit === "number" ? event.data.concurrencyLimit : 1,
-          unlimited: !!event.data.unlimited,
-        })
+        setStatus(parseSiteProfileStatus(event.data))
         return
       }
 
       if (event.data.type !== "TARGET_STATUS") return
       const { state, detail } = event.data
-      // STEPS[activeStep].kind can be "resolution" (a step-level placeholder,
-      // not a real targetKind — that step's Start buttons always pass an
-      // explicit width/height via startStep). Fall back to "prompt" in the
-      // (should-never-happen) case detail.targetKind is missing on that step.
+      // The resolution step always sends an explicit width/height targetKind; "prompt" is only a fallback.
       const stepKind = STEPS[activeStep].kind
       const kind: TargetKind = detail?.targetKind ?? (stepKind === "resolution" ? "prompt" : stepKind)
       wlog(`[Wizard] received TARGET_STATUS state="${state}" kind="${kind}"`, detail)
@@ -357,19 +327,17 @@ export function TargetSetupWizard({
     window.parent.postMessage({ type: "QUEUE_ACTION", action: "set_concurrency_limit", value, unlimited }, TARGET_ORIGIN)
   }, [concurrencyInput, unlimitedInput])
 
+  // A switch has no "still typing" state, so it commits right away.
   const toggleUnlimited = useCallback((checked: boolean) => {
     setUnlimitedInput(checked)
-    // Commit immediately on toggle (no blur/Enter needed like the numeric
-    // input) since a switch has no intermediate "still typing" state.
     commitConcurrencyLimit(checked)
   }, [commitConcurrencyLimit])
 
   const current = STEPS[activeStep]
+  const currentKind = current.kind as TargetKind
   const isResolutionStep = current.kind === "resolution"
-  // For the resolution step, "current state" isn't a single kind — treat it
-  // as done once BOTH width and height are selected (or the origin already
-  // has both configured from a prior session).
-  const currentState = isResolutionStep ? stepStates.width : stepStates[current.kind as TargetKind]
+  const currentState = isResolutionStep ? stepStates.width : stepStates[currentKind]
+  const currentInfo = selectedInfo[currentKind]
   const isLastStep = activeStep === STEPS.length - 1
   const resolutionDone = (stepStates.width === "selected" && stepStates.height === "selected")
     || (!!status?.widthConfigured && !!status?.heightConfigured)
@@ -393,12 +361,11 @@ export function TargetSetupWizard({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Step indicator */}
         <div className="flex items-center gap-1.5" aria-label={`Step ${activeStep + 1} of ${STEPS.length}`}>
           {STEPS.map((step, i) => {
             const done = step.kind === "resolution"
               ? resolutionDone
-              : stepStates[step.kind as TargetKind] === "selected" || (step.kind === "queue" && (status?.queueLevel ?? 0) >= 2)
+              : stepStates[step.kind] === "selected" || (step.kind === "queue" && (status?.queueLevel ?? 0) >= 2)
             return (
               <button
                 key={step.kind}
@@ -415,7 +382,6 @@ export function TargetSetupWizard({
           })}
         </div>
 
-        {/* Active step content */}
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
@@ -429,9 +395,7 @@ export function TargetSetupWizard({
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">{current.description}</p>
 
-          {/* Built-in sites work without this step, but the button stays idle
-              until the user explicitly clicks Start — make that unambiguous
-              instead of leaving a blank "Start" button with no context. */}
+          {/* Built-in sites work without this step; say so instead of leaving a bare Start button. */}
           {status?.builtin && currentState === "idle" && current.kind !== "queue" && current.kind !== "resolution" && (
             <Alert className="py-2 border-info-border bg-info/5">
               <AlertDescription className="text-xs text-info-text">
@@ -449,7 +413,7 @@ export function TargetSetupWizard({
 
           <Button
             type="button"
-            onClick={() => startStep(current.kind as TargetKind)}
+            onClick={() => startStep(currentKind)}
             disabled={isResolutionStep || currentState === "arming" || currentState === "waiting"}
             variant={currentState === "selected" ? "outline" : "default"}
             className={cn("h-9 text-xs font-semibold gap-1.5", isResolutionStep && "hidden")}
@@ -473,10 +437,6 @@ export function TargetSetupWizard({
             )}
           </Button>
 
-          {/* LiteGraph/ComfyUI sites (SeaArt): width/height are painted on a
-              <canvas> with no DOM to Target at all. The extension detects
-              this automatically and reads/writes the graph's own widget
-              values directly — no manual targeting needed or possible. */}
           {isResolutionStep && status?.liteGraphResolutionAvailable && (
             <Alert className="py-2 border-info-border bg-info/5">
               <AlertDescription className="text-xs text-info-text">
@@ -486,11 +446,6 @@ export function TargetSetupWizard({
             </Alert>
           )}
 
-          {/* Resolution step: two independent sub-targets (width, height)
-              instead of the single Start button above. Each behaves exactly
-              like a normal step — its own arming/waiting/selected state and
-              evidence line — just rendered side by side. Hidden when
-              LiteGraph auto-detection already covers this site. */}
           {isResolutionStep && current.subKinds && !status?.liteGraphResolutionAvailable && (
             <div className="flex flex-col gap-2">
               {current.subKinds.map(({ kind: subKind, label }) => {
@@ -524,11 +479,10 @@ export function TargetSetupWizard({
                       )}
                     </Button>
                     {subState === "selected" && subInfo && (
-                      <div className="rounded-md border border-success-border bg-success/5 px-2.5 py-1.5 text-[11px] text-success-text">
-                        Selected: <code className="font-mono">{`<${(subInfo.tag || "element").toLowerCase()}>`}</code>
-                        {subInfo.text && <> &ldquo;{subInfo.text}&rdquo;</>}
-                        {!subInfo.text && subInfo.placeholder && <> placeholder &ldquo;{subInfo.placeholder}&rdquo;</>}
-                      </div>
+                      <SelectedEvidence
+                        info={subInfo}
+                        className="rounded-md border border-success-border bg-success/5 px-2.5 py-1.5 text-[11px] text-success-text"
+                      />
                     )}
                   </div>
                 )
@@ -536,26 +490,15 @@ export function TargetSetupWizard({
             </div>
           )}
 
-          {/* Concrete evidence of what was actually clicked, so a checkmark is
-              never the only signal that something was configured correctly. */}
-          {!isResolutionStep && currentState === "selected" && selectedInfo[current.kind as TargetKind] && (
-            <div className="rounded-md border border-success-border bg-success/5 px-2.5 py-2 text-[11px] text-success-text">
-              Selected: <code className="font-mono">{`<${(selectedInfo[current.kind as TargetKind]?.tag || "element").toLowerCase()}>`}</code>
-              {selectedInfo[current.kind as TargetKind]?.text && <> &ldquo;{selectedInfo[current.kind as TargetKind]?.text}&rdquo;</>}
-              {!selectedInfo[current.kind as TargetKind]?.text && selectedInfo[current.kind as TargetKind]?.placeholder && (
-                <> placeholder &ldquo;{selectedInfo[current.kind as TargetKind]?.placeholder}&rdquo;</>
-              )}
-            </div>
+          {!isResolutionStep && currentState === "selected" && currentInfo && (
+            <SelectedEvidence
+              info={currentInfo}
+              className="rounded-md border border-success-border bg-success/5 px-2.5 py-2 text-[11px] text-success-text"
+            />
           )}
 
-          {/* Concurrency: how many simultaneous generations this site's queue
-              tolerates before being treated as "busy". Always visible on this
-              step (not gated on having a queue container selected) because it
-              also matters for Level 0/1 sites with no container configured —
-              e.g. TensorArt runs generations in parallel and almost never
-              actually queues, so the single-slot default makes the extension
-              wait for no reason. Raising this lets fast/permissive sites move
-              at their real pace instead of the conservative default. */}
+          {/* Shown even without a queue container: Level 0/1 sites that run generations in parallel
+              (e.g. TensorArt) would otherwise wait for no reason at the single-slot default. */}
           {current.kind === "queue" && (
             <div className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/30 p-3">
               <div className="flex items-center justify-between gap-3">
@@ -606,7 +549,6 @@ export function TargetSetupWizard({
             </div>
           )}
 
-          {/* Fase 5a: optional queue container + busy-signal learning, step 3 only */}
           {current.kind === "queue" && currentState === "selected" && (
             <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/30 p-3">
               <p className="text-xs font-medium">Teach it what &ldquo;busy&rdquo; looks like (optional)</p>

@@ -1,28 +1,18 @@
 // sidepanel/08-queue-wait.js — Waiting strategies: SeaArt/TensorArt, generic button (L1), queue container (L2).
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
 
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Core: wait for the Generate action to be confirmed or rejected by SeaArt
-// ─────────────────────────────────────────────────────────────────────────────
 /**
- * After clicking Generate, polls the page to detect whether SeaArt accepted
- * the generation or rejected it (upgrade modal / "task creation failed").
+ * After clicking Generate, polls the page to detect whether SeaArt/TensorArt
+ * accepted the generation or rejected it (upgrade modal / "task creation
+ * failed"). SeaArt's ComfyUI Generate button never becomes busy, so polling
+ * continues for POST_CLICK_MODAL_WATCH_MS whatever the button state.
  *
- * CRITICAL: In SeaArt ComfyUI the Generate button NEVER becomes "busy" ─
- * it stays clickable. So we CANNOT rely on button state alone. Instead we
- * use a mandatory "modal watch window" (POST_CLICK_MODAL_WATCH_MS) during
- * which we keep polling for the upgrade modal regardless of button state.
- *
- * Returns a Promise resolving to:
+ * Resolves to:
  *   { status: "free" }                             – generation accepted
  *   { status: "limit_reached", activeTasks, ... }  – upgrade modal or error
  *   { status: "error" }                            – scripting failure
  *   { status: "timeout" }                          – 5-min deadline hit
  */
-function waitForGenerateButtonFree(tabId, frameId) {
+function waitForGenerateButtonFree(tabId) {
   return new Promise((resolve) => {
     const deadline = Date.now() + GENERATE_TIMEOUT_MS;
     const modalWatchUntil = Date.now() + POST_CLICK_MODAL_WATCH_MS;
@@ -68,7 +58,7 @@ function waitForGenerateButtonFree(tabId, frameId) {
               return list.length > 0 ? list[0] : null;
             };
 
-            // ── 1. Count active tasks (SeaArt & TensorArt) ────────────────
+            // ── 1. Count active tasks (SeaArt & TensorArt) ──
             let activeTasks = querySelectorAllDeep(".message-process-loading-span").length;
             if (activeTasks === 0) {
               const historyItems = querySelectorAllDeep(".c-workflow-history-item");
@@ -85,9 +75,9 @@ function waitForGenerateButtonFree(tabId, frameId) {
               }
             }
             
-            // TensorArt active tasks (look for "Generating", "Queued" in h2 elements)
+            // TensorArt shows task states in h2 elements; skip hidden ones
+            // (e.g. the mobile sidebar).
             const tensorTasks = querySelectorAllDeep("h2").filter(el => {
-              // Ignore hidden elements (e.g. mobile versions of the sidebar)
               if (el.offsetParent === null) return false;
               const style = window.getComputedStyle(el);
               if (style.display === "none" || style.visibility === "hidden") return false;
@@ -97,7 +87,6 @@ function waitForGenerateButtonFree(tabId, frameId) {
             });
             activeTasks += tensorTasks.length;
             if (activeTasks === 0) {
-              // Deep text nodes walk fallback
               const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
               let node;
               while (node = walker.nextNode()) {
@@ -106,13 +95,12 @@ function waitForGenerateButtonFree(tabId, frameId) {
               }
             }
 
-            // ── 2. Check for the Upgrade / paywall / queue limit modals ──────────────────
+            // ── 2. Upgrade / paywall / queue-full modals ──
             const upgradeModalBtn = querySelectorDeep(".user-upgrade-close");
             const businessModal = querySelectorDeep(
               ".business-modal-backdrop, .user-upgrade, .hy-business-dialog"
             );
             
-            // TensorArt Queue Full Modal
             const tensorModal = querySelectorDeep(".n-dialog");
             let isTensorQueueFull = false;
             let tensorCloseBtn = null;
@@ -130,10 +118,9 @@ function waitForGenerateButtonFree(tabId, frameId) {
             if (upgradeModalBtn || businessModal || isTensorQueueFull) {
               hitLimit = true;
 
-              // Instead of parsing VIP text, the limit is the number of active tasks that triggered the modal
+              // The limit is however many tasks were active when the modal appeared.
               detectedLimit = activeTasks || null;
 
-              // Close the modal
               try {
                 if (upgradeModalBtn) upgradeModalBtn.click();
                 if (tensorCloseBtn) tensorCloseBtn.click();
@@ -146,9 +133,8 @@ function waitForGenerateButtonFree(tabId, frameId) {
               } catch (e) { /* ignore */ }
             }
 
-            // ── 3. Check for "task creation failed" error notification ─────
+            // ── 3. "Task creation failed" notification ──
             let taskFailed = false;
-            // SeaArt shows a top banner / notification when creation fails
             const errorEls = querySelectorAllDeep(
               ".el-notification, .el-message, .el-message--error, " +
               "[class*='notification'], [class*='message-error'], " +
@@ -167,7 +153,7 @@ function waitForGenerateButtonFree(tabId, frameId) {
               }
             }
 
-            // ── 3.5 Check for TensorArt success / loading spinners ─────────
+            // ── 3.5 TensorArt success toast / loading spinners ──
             let taskSucceeded = false;
             let globalBusy = false;
 
@@ -180,7 +166,7 @@ function waitForGenerateButtonFree(tabId, frameId) {
               globalBusy = true;
             }
 
-            // ── 4. Check Generate button state ────────────────────────────
+            // ── 4. Generate button state ──
             const btn =
               querySelectorDeep('button[data-gtm-event="Complete Generation Image"]') ||
               querySelectorDeep('button[data-gtm-event*="Generation"]') ||
@@ -255,50 +241,39 @@ function waitForGenerateButtonFree(tabId, frameId) {
             }
           }
 
-          // ── Immediate resolve: limit modal detected ─────────────────────
           if (anyHitLimit) {
             console.warn(`[Queue] Upgrade modal detected! Tasks: ${maxTasks}, Limit: ${detectedLimit}`);
             resolve({ status: "limit_reached", activeTasks: maxTasks, detectedLimit, taskFailed: anyTaskFailed });
             return;
           }
 
-          // ── Immediate resolve: "task creation failed" error ─────────────
           if (anyTaskFailed) {
             console.warn(`[Queue] "task creation failed" detected! Tasks: ${maxTasks}`);
             resolve({ status: "limit_reached", activeTasks: maxTasks, detectedLimit, taskFailed: true });
             return;
           }
 
-          // ── Immediate resolve: "Task submitted successfully" (TensorArt) ──
           if (anyTaskSucceeded) {
             dlog(`[Queue] Task submitted successfully (fast-track resolve).`);
             resolve({ status: "free" });
             return;
           }
 
-          // ── MODAL WATCH WINDOW ──────────────────────────────────────────
-          // The Generate button in SeaArt ComfyUI NEVER becomes "busy".
-          // If we resolved "free" immediately, we'd miss the upgrade modal
-          // that appears 2-4 seconds later. So we MUST keep polling during
-          // this window even if the button looks free.
-          
+          // The upgrade modal can appear 2-4 s after the click, so keep polling
+          // through the watch window even if the button looks free.
           if (anyGlobalBusy) {
-            // TensorArt spinner is active, wait for it to finish
             setTimeout(poll, 800);
             return;
           }
 
           const stillWatching = Date.now() < modalWatchUntil;
           if (stillWatching) {
-            // Fast polling during modal watch (every 800ms)
             setTimeout(poll, 800);
             return;
           }
 
-          // ── Post-watch: normal button-state check ───────────────────────
-          // NOTE: maxTasks >= limit WITHOUT the upgrade modal is NOT a block.
-          // SeaArt accepts tasks beyond the displayed limit (internal queue).
-          // Only the upgrade modal (anyHitLimit) or "task creation failed" are real blocks.
+          // At capacity without the modal is not a block: SeaArt queues
+          // tasks beyond the displayed limit.
           if (seaArtLimit && maxTasks >= seaArtLimit) {
             dlog(`[Queue] Active tasks at capacity (${maxTasks}/${seaArtLimit}) but no modal — generation was accepted.`);
           }
@@ -313,44 +288,21 @@ function waitForGenerateButtonFree(tabId, frameId) {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GENERIC QUEUE STRATEGIES — work on ANY site, zero config
-// ─────────────────────────────────────────────────────────────────────────────
-// waitForGenerateButtonFree (above) is SeaArt/TensorArt-specific: it also
-// watches for their paywall/upgrade modals and platform task counters. That
-// full richness stays reserved for origins with a queue.mode of "button" that
-// resolve to those built-in profiles. For a site the user has NOT configured
-// at all (queue.mode === "none", the default skeleton from getSiteProfile),
-// we use these two much simpler, universal strategies instead:
-//
-//   Level 0 (pacing)      — inject → click → wait a fixed delay → repeat.
-//                            Never fails, works everywhere, is what the
-//                            legacy code already did when seaArtLimit was
-//                            null (optimistic mode). GENERATE_PACING_DEFAULT_MS
-//                            is used when the profile doesn't specify pacingMs.
-//   Level 1 (watch button) — poll the actual Generate button element (found by
-//                            the SAME logic injectPromptToTab used to click it)
-//                            for disabled/aria-disabled/spinner/opacity/generating-
-//                            text cues, with a hard timeout. This is the most
-//                            universal "is it busy" signal there is — most
-//                            sites disable the button while generating.
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Generic strategies for any site ──────────────────────────────────────────
+//   Level 0 (pacing): wait a fixed delay after the click (pacingMs, or
+//     GENERATE_PACING_DEFAULT_MS).
+//   Level 1 (watch button): poll the Generate button for disabled / spinner /
+//     opacity / "generating" text cues, with a hard timeout.
 const GENERATE_PACING_DEFAULT_MS = 6000;
-// Minimal pacing used for sites explicitly marked "unlimited" (queue.
-// unlimited=true) with no Generate button resolved at all — just enough for
-// the DOM to register the click before injecting the next prompt. Distinct
-// from GENERATE_PACING_DEFAULT_MS, which is the conservative default for
-// sites we know nothing about.
+// Level 0 delay for sites marked "unlimited": just enough for the click to register.
 const UNLIMITED_PACING_MS = 500;
 const GENERIC_BUTTON_WATCH_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes — shorter than the SeaArt-specific 5 min, since there's no modal to wait out
 const GENERIC_BUTTON_POLL_INTERVAL_MS = 1000;
 
 /**
- * Level 1: poll the Generate button (resolved the same way injectPromptToTab
- * resolves it — persisted locator first, then the legacy cascade) until it no
- * longer looks busy, or the timeout elapses. Returns { status: "free" | "timeout" | "no_button" }.
- * Deliberately has NO platform-specific modal/task-counter logic — that's what
- * makes it safe to run against a site we know nothing about.
+ * Level 1: poll the Generate button (persisted locator first, then a text
+ * search) until it no longer looks busy. No platform-specific logic, so it is
+ * safe on unknown sites. Resolves { status: "free" | "timeout" | "no_button" }.
  */
 function waitForGenericButtonFree(tabId, generateLocator, unlimited) {
   return new Promise((resolve) => {
@@ -441,48 +393,21 @@ function waitForGenericButtonFree(tabId, generateLocator, unlimited) {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Level 2 — queue container + configurable busy signal
-// ─────────────────────────────────────────────────────────────────────────────
-// Used when queue.mode === "container": the user pointed Target at the page's
-// queue/history container (targetKind:"queue"), and optionally configured a
-// busySignal. Three ways to decide "is the queue busy" from the container,
-// tried in this priority order — ALL of them now compare a count against
-// `concurrencyLimit` (configurable per-site via the wizard's Queue step, see
-// the QUEUE_ACTION "set_concurrency_limit" handler below) rather than treating
-// any match as an instant block. This matters for permissive/fast/parallel
-// queues (e.g. TensorArt tolerates several simultaneous generations and its
-// "Generating" text or progress-bar class can show up more than once without
-// actually being full) as much as for strict single-slot queues:
-//   1. busySignal.type === "text"  — count how many times any of the
-//      comma-separated keywords (e.g. "Generating,Queued,En cola") appear in
-//      the container's text. Busy while count >= concurrencyLimit.
-//   2. busySignal.type === "class" — count elements under the container
-//      matching busySignal.value as a CSS selector (e.g. a spinner class
-//      learned via a live idle-vs-busy snapshot comparison). Busy while count
-//      >= concurrencyLimit.
-//   3. No busySignal configured — fall back to counting the container's
-//      direct children. Busy while that count >= concurrencyLimit (default 1,
-//      i.e. "any child present = busy", the original single-slot behavior).
-// This intentionally does NOT try to understand arbitrary queues semantically;
-// it is a thin, configurable read of whatever signal the user pointed out.
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Level 2: queue container + busy signal ───────────────────────────────────
+// queue.mode === "container": the user targeted the page's queue container.
+// Busy while a count reaches concurrencyLimit (default 1), counting by
+// busySignal.type:
+//   "text"  — occurrences of the comma-separated keywords in the container's text;
+//   "class" — elements matching busySignal.value (a CSS selector);
+//   none    — the container's direct children.
 const CONTAINER_QUEUE_POLL_INTERVAL_MS = 1500;
 const CONTAINER_QUEUE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes, matches the platform-specific ceiling
 
 /**
- * Level 2: poll the persisted queue container (via its locator) until it no
- * longer looks busy per the configured busySignal/concurrencyLimit, or the
- * timeout elapses. Returns { status: "free" | "timeout" | "no_container" }.
- *
- * `containerLocator`, `busySignal`, `concurrencyLimit`, `unlimited` are the
- * INITIAL config resolved right before this call — but each poll() iteration
- * re-resolves the live config from siteProfiles instead of trusting those
- * closed-over values for the whole (up to 5 minute) wait. Without this, a
- * Target Wizard change made WHILE a poll is already in flight (e.g. running
- * Capture Idle/Capture Busy, or bumping the concurrency limit) had no effect
- * until the current wait timed out — the poll kept comparing against the
- * pre-change busySignal/limit for its entire remaining lifetime.
+ * Level 2: poll the queue container until it no longer looks busy.
+ * Resolves { status: "free" | "timeout" | "no_container" }. The arguments are
+ * the starting config; every poll re-reads the live profile so wizard changes
+ * made during a (up to 5 minute) wait take effect.
  */
 function waitForContainerQueueFree(tabId, containerLocator, busySignal, concurrencyLimit, unlimited) {
   return new Promise((resolve) => {
@@ -505,8 +430,6 @@ function waitForContainerQueueFree(tabId, containerLocator, busySignal, concurre
       }
       pollCount++;
 
-      // Re-resolve the live config on EVERY poll instead of trusting the
-      // snapshot this wait started with — see the doc comment above for why.
       const liveConfig = await resolveQueueConfigForTab(tabId);
       if (liveConfig.unlimited) {
         dlog(`[Queue][L2] ◀ unlimited turned on mid-wait (poll#${pollCount}) → resolving free immediately.`);
@@ -547,12 +470,7 @@ function waitForContainerQueueFree(tabId, containerLocator, busySignal, concurre
             if (signal && signal.type === "text" && signal.value) {
               const keywords = String(signal.value).split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
               const text = (container.textContent || "").toLowerCase();
-              // Count how many keyword occurrences show up in the container's
-              // text — a rough proxy for "how many active items are listed".
-              // Sites with a generous/parallel queue (e.g. TensorArt) tolerate
-              // several simultaneous "Generating"/"Queued" mentions before
-              // actually being full, so we compare against concurrencyLimit
-              // instead of treating any single match as "busy".
+              // Keyword occurrences approximate how many items are active.
               let matchCount = 0;
               for (const kw of keywords) {
                 if (!kw) continue;
@@ -569,7 +487,6 @@ function waitForContainerQueueFree(tabId, containerLocator, busySignal, concurre
               const busy = count >= effectiveLimit;
               return { found: true, busy, signalType: "class", matchCount: count, effectiveLimit };
             }
-            // Fallback: direct-child count vs concurrencyLimit
             const childCount = container.children ? container.children.length : 0;
             const effectiveLimit = typeof limit === "number" && limit > 0 ? limit : 1;
             return { found: true, busy: childCount >= effectiveLimit, childCount, signalType: "child-count", effectiveLimit };
@@ -599,48 +516,28 @@ function waitForContainerQueueFree(tabId, containerLocator, busySignal, concurre
   });
 }
 
-/**
- * Look up the tab's origin and return its persisted queue.container
- * locator, or null when unconfigured. Mirrors resolvePromptLocatorForTab /
- * resolveGenerateLocatorForTab.
- */
-function resolveQueueContainerLocatorForTab(tabId) {
-  return new Promise((resolve) => {
-    chrome.tabs.get(tabId, (tab) => {
-      if (chrome.runtime.lastError || !tab || !tab.url) { resolve(null); return; }
-      const origin = originFromUrl(tab.url);
-      const profile = origin ? siteProfiles[origin] : null;
-      resolve((profile && profile.queue && profile.queue.container && profile.queue.container.locator) || null);
-    });
-  });
+/** The persisted queue container locator for the tab's origin, or null. */
+async function resolveQueueContainerLocatorForTab(tabId) {
+  const profile = await getTabProfile(tabId);
+  return (profile && profile.queue && profile.queue.container && profile.queue.container.locator) || null;
 }
 
-/** Snapshot state kept between the "idle" and "busy" capture steps. */
+/** Container classes captured by the "idle" step. */
 let busySignalIdleSnapshot = null;
 
 /**
- * One step of the "learn the busy signal live" flow. Resolves the
- * active tab's queue container and snapshots the set of CSS classes present
- * on its descendants.
- *   step === "idle": just stores the snapshot for later comparison.
- *   step === "busy": diffs against the stored idle snapshot; any class that
- *     appears now but didn't before is a candidate "busy" indicator (e.g. a
- *     spinner/progress class). The most specific new class (fewest matches in
- *     the busy snapshot — likely the spinner itself, not a generic wrapper)
- *     is persisted as `queue.busySignal = { type: "class", value: selector }`.
- * Reports progress/result back to the React iframe via TARGET_STATUS so the
- * wizard can show live feedback, reusing the same channel Target uses.
+ * One step of learning the busy signal live: snapshot the classes inside the
+ * queue container while idle, then while a generation runs. A class that only
+ * appears while busy (spinner-like names preferred) is saved as
+ * `queue.busySignal = { type: "class", value: selector }`. Progress goes to
+ * the app as TARGET_STATUS.
  */
 function captureBusySignalStep(step) {
   dlog(`[BusySignal] ▶ captureBusySignalStep step="${step}"`);
   chrome.tabs.query({ currentWindow: true }, (allTabs) => {
     const { tab, urlHidden } = resolveTargetTab(allTabs);
     if (!tab || !tab.id) {
-      // If the reason is a hidden url (missing <all_urls> — should
-      // normally already be granted by the time the user reaches this step,
-      // since the "prompt" step forces it — but can happen if permission was
-      // revoked mid-session), surface that specifically instead of a generic
-      // "no tab" message that gives the user nothing actionable to do.
+      // A hidden URL means <all_urls> was revoked after the Prompt step granted it.
       dlog(`[BusySignal] ◀ no_tab${urlHidden ? " (url hidden — missing <all_urls> permission)" : ""}`);
       sendTargetStatus("error", {
         reason: urlHidden ? "permission_denied" : "no_tab",
@@ -713,7 +610,6 @@ function captureBusySignalStep(step) {
             return;
           }
 
-          // step === "busy": diff against the idle snapshot
           if (!busySignalIdleSnapshot) {
             dlog(`[BusySignal] ◀ no_idle_snapshot (busy step called before idle step)`);
             sendTargetStatus("error", { reason: "no_idle_snapshot", message: "Capture the idle snapshot first, then trigger a generation and capture again." });
@@ -729,8 +625,7 @@ function captureBusySignalStep(step) {
             });
             return;
           }
-          // Heuristic: prefer shorter/more specific-looking class names (spinner-
-          // like tokens) over layout-utility classes; fall back to the first one.
+          // Prefer spinner-like class names over layout utilities.
           const spinnerLike = newClasses.find(c => /spin|load|progress|busy|active|pending|queue/i.test(c));
           const chosen = spinnerLike || newClasses[0];
           const selector = `.${chosen.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`;
@@ -754,23 +649,10 @@ function captureBusySignalStep(step) {
 }
 
 /**
- * Persist `queue.concurrencyLimit` (and optionally `queue.unlimited`) for the
- * active tab's origin — how many simultaneous generations this site's queue
- * tolerates before it's treated as "busy". Exposed in the wizard's Queue step
- * so users can raise it for permissive/parallel queues (e.g.
- * TensorArt, which rarely if ever queues) instead of being stuck with the
- * single-slot default. Used by waitForContainerQueueFree's busySignal count
- * comparisons; harmless (simply unused) for origins on Level 0/1 with no
- * queue container configured yet. `value` is coerced to a positive integer,
- * defaulting to 1 if invalid.
- *
- * `unlimited` is a separate boolean override: when true, ALL queue
- * waiting for this origin is skipped entirely (see the unlimited checks in
- * waitForContainerQueueFree, waitForGenericButtonFree, and processNext's
- * usePlatformSpecificQueueLogic/Level-0 pacing) — for sites the user knows
- * are effectively never full (fast, parallel, generous queues). It does NOT
- * clear concurrencyLimit, so toggling unlimited back off restores whatever
- * numeric limit was previously configured.
+ * Saves the active tab origin's `queue.concurrencyLimit` (how many
+ * simultaneous generations count as busy; invalid values become 1) and
+ * `queue.unlimited` (skip all queue waits). Turning unlimited off restores
+ * the saved limit.
  */
 function setConcurrencyLimitForActiveTab(value, unlimited) {
   const parsed = Number.parseInt(value, 10);

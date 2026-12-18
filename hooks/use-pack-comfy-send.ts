@@ -28,9 +28,8 @@ const ENDED_MS = { all: 2500, some: 8000 }
 const loadSend = () => import("@/components/prompt-gallery/comfyui-send").then((m) => m.sendToComfy)
 
 /**
- * Send to ComfyUI for a pack's list: one job per row, drawn by the row, and Send
- * all, which queues the rows one after another. Sending a row again replaces its
- * job (a job still waiting in ComfyUI's queue is canceled), Send all included.
+ * Send to ComfyUI for a pack's list: one job per row, plus Send all, which queues rows one after
+ * another. Sending a row again replaces its job (a job still queued in ComfyUI is canceled).
  */
 export function usePackComfySend() {
   const enabled = useComfyEnabled()

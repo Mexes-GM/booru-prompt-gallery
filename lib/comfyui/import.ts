@@ -31,7 +31,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** API format: a non-empty object whose values all carry a string `class_type`. */
-export function isApiFormat(value: unknown): value is ApiWorkflow {
+function isApiFormat(value: unknown): value is ApiWorkflow {
   if (!isPlainObject(value)) return false
   const nodes = Object.values(value)
   return (
@@ -41,7 +41,7 @@ export function isApiFormat(value: unknown): value is ApiWorkflow {
 }
 
 /** UI format: the saved-graph shape with a `nodes` array. */
-export function isUiFormat(value: unknown): value is Record<string, unknown> {
+function isUiFormat(value: unknown): value is Record<string, unknown> {
   return isPlainObject(value) && Array.isArray(value.nodes)
 }
 

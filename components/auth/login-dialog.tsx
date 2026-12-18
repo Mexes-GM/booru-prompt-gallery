@@ -45,9 +45,7 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
       setIsSuccess(true)
     } catch (error) {
       const msg = error instanceof Error ? error.message : ""
-      // The "For security purposes, you can only request this after N seconds"
-      // rate-limit is an expected, user-facing condition — surface it via toast
-      // but don't report it as an error (was a recurring non-actionable issue).
+      // Supabase's "only request this after N seconds" rate limit is expected: toast it, don't report it.
       const isExpectedRateLimit =
         /for security purposes|only request this after|rate limit|too many/i.test(msg)
       // The request never reached the sign-in service: offline, or blocked by

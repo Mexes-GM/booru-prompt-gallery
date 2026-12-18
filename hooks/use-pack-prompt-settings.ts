@@ -59,11 +59,7 @@ export interface UsePackPromptSettingsResult {
   isGlobalWeightsEnabled: boolean
 }
 
-/**
- * The gallery's prompt settings as the pack builder reads and edits them: the same stored settings
- * through the same hooks, so a change here is a change there (each copy hears the other's writes),
- * and the gallery never passes them in.
- */
+/** The gallery's prompt settings as the pack builder edits them: the same stored settings through the same hooks, so each copy hears the other's writes. */
 export function usePackPromptSettings(): UsePackPromptSettingsResult {
   const [addInput, setAddInput] = usePersistentState("", userPreferences.getAddTagsInput, userPreferences.setAddTagsInput, "addTags", STORAGE_KEYS.ADD_TAGS)
   const [excludeInput, setExcludeInput] = usePersistentState("", userPreferences.getExcludeTagsInput, userPreferences.setExcludeTagsInput, "excludeTags", STORAGE_KEYS.EXCLUDE_TAGS)

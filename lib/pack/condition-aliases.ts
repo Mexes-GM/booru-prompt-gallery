@@ -1,11 +1,6 @@
 /**
- * Other names of the tags a pack meets as conditions ("qipao" for "china dress"), from the
- * `aliases` column of `auto_suggest_tags`, the table the gallery's tag search already reads.
- * A booru that resolves an alias when searching returns posts tagged with the other name; the
- * engine counts those as the condition (ScenePackArgs.conditionAliases).
- *
- * One query per new set of names, cached for the session. Never blocks a pack: on any failure the
- * names are taken as having no aliases.
+ * Other names of the tags a pack meets as conditions ("qipao" for "china dress"), from `auto_suggest_tags.aliases`.
+ * Cached per session; never blocks a pack: on failure the names have no aliases.
  */
 import { createClient } from "@/lib/supabase/client"
 import { normalizeTagForPack } from "./pack-generator"
@@ -13,7 +8,7 @@ import { normalizeTagForPack } from "./pack-generator"
 const cache = new Map<string, readonly string[]>()
 
 /** The aliases column as stored: a text array, or one comma- or space-separated string. */
-export function parseAliases(raw: unknown): string[] {
+function parseAliases(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,\s]+/) : []
   return list
     .filter((a): a is string => typeof a === "string")

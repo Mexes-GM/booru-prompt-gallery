@@ -23,29 +23,30 @@ import { SendGlyph } from './comfyui-motion'
 import { cn } from '@/lib/utils'
 import { OpenAIIcon, AnthropicIcon, GoogleIcon, DeepSeekIcon, OpenRouterIcon, CloudflareIcon } from "@/components/icons/brand-icons"
 import { track } from '@/lib/analytics'
-// ── Provider icons ──────────────────────────────────────────────────────────
-const ProviderIcon = ({ provider }: { provider: string }) => {
-  const size = 14
-  switch (provider) {
-    case 'cloudflare':
-      return <CloudflareIcon size={size} />
-    case 'openai':
-      return <OpenAIIcon size={size} />
-    case 'gemini':
-      return <GoogleIcon size={size} />
-    case 'claude':
-      return <AnthropicIcon size={size} />
-    case 'deepseek':
-      return <DeepSeekIcon size={size} />
-    case 'openrouter':
-      return <OpenRouterIcon size={size} />
-    default:
-      return <CloudflareIcon size={size} />
-  }
-}
-// ─────────────────────────────────────────────────────────────────────────────
 
-// ── Provider model catalogs ─────────────────────────────────────────────────
+const PROVIDER_ICONS: Record<string, typeof CloudflareIcon> = {
+  cloudflare: CloudflareIcon,
+  openai: OpenAIIcon,
+  gemini: GoogleIcon,
+  claude: AnthropicIcon,
+  deepseek: DeepSeekIcon,
+  openrouter: OpenRouterIcon,
+}
+
+const ProviderIcon = ({ provider }: { provider: string }) => {
+  const Icon = PROVIDER_ICONS[provider] ?? CloudflareIcon
+  return <Icon size={14} />
+}
+
+const PROVIDER_OPTIONS: { value: LLMProvider; label: string }[] = [
+  { value: 'cloudflare', label: 'Cloudflare Free' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'claude', label: 'Anthropic Claude' },
+  { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'openrouter', label: 'OpenRouter' },
+]
+
 const PROVIDER_MODELS: Record<string, { id: string; label: string; tag?: string }[]> = {
   openai: [
     { id: 'gpt-5.4-mini',  label: 'GPT-5.4 Mini',  tag: 'recommended' },
@@ -81,12 +82,21 @@ const PROVIDER_MODELS: Record<string, { id: string; label: string; tag?: string 
     { id: 'openai/gpt-5.4-mini',                      label: 'GPT-5.4 Mini' },
   ],
 }
-// ─────────────────────────────────────────────────────────────────────────────
+
+const HEADER_BUTTON_CLASS = "h-8 px-2.5 rounded-lg hover:bg-secondary border-border/60 transition-colors text-xs font-semibold"
+const FIELD_LABEL_CLASS = "text-[10px] font-bold text-muted-foreground uppercase tracking-wider"
 
 export interface ConvertMeta {
   characters?: string
   series?: string
   artist?: string
+}
+
+interface HistoryItem {
+  id: string
+  tags: string
+  result: string
+  timestamp: number
 }
 
 interface AiConvertStickyFooterProps {
@@ -117,21 +127,10 @@ const AiConvertStickyFooterComponent = ({
   const focusSend = useCallback(() => sendRef.current?.focus(), [])
   const [isPulseActive, setIsPulseActive] = useState(false)
   const [dailyRemaining, setDailyRemaining] = useState<number | null>(null)
-  // Turnstile token for the free AI tier. Stays null
-  // (and the widget renders nothing) until NEXT_PUBLIC_TURNSTILE_SITE_KEY is set,
-  // so this is a no-op today. Sent only for the free 'cloudflare' provider.
+  // Stays null (the widget renders nothing) until NEXT_PUBLIC_TURNSTILE_SITE_KEY is set.
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
-
-  // Controlled popover state so it closes on Save
+  // Controlled so the popover closes on Save.
   const [settingsOpen, setSettingsOpen] = useState(false)
-
-  interface HistoryItem {
-    id: string
-    tags: string
-    result: string
-    timestamp: number
-  }
-
   const [history, setHistory] = useState<HistoryItem[]>([])
 
   useEffect(() => {
@@ -162,9 +161,10 @@ const AiConvertStickyFooterComponent = ({
     localStorage.removeItem('ai-convert-history')
   }
 
-  const copyHistoryItem = async (text: string) => {
+  const copyWithToast = async (text: string, onCopied?: () => void) => {
     try {
       await copyText(text)
+      onCopied?.()
       toastCopied()
     } catch {
       toastCopyFailed('copy_ai_convert')
@@ -173,20 +173,18 @@ const AiConvertStickyFooterComponent = ({
 
   // ComfyUI mode: history items send instead of copying; progress shows in the footer.
   const sendHistoryItem = async (text: string) => {
-    if (await comfy.send(text, () => copyHistoryItem(text))) {
+    if (await comfy.send(text, () => copyWithToast(text))) {
       toast({ title: 'Sent to ComfyUI', description: 'Its progress shows below the converted prompt.' })
     }
   }
 
-  // Local state for settings form
   const [tempProvider, setTempProvider] = useState<LLMProvider>('cloudflare')
   const [tempApiKey, setTempApiKey] = useState('')
   const [tempCustomModel, setTempCustomModel] = useState('')
   const [tempRemember, setTempRemember] = useState(false)
-  // 'custom' means user wants to type a free-form model ID
+  // 'custom' means the user types a free-form model ID.
   const [tempModelSelection, setTempModelSelection] = useState<string>('')
 
-  // Sync settings popover form state
   useEffect(() => {
     if (isLoaded) {
       setTempProvider(settings.provider)
@@ -194,7 +192,6 @@ const AiConvertStickyFooterComponent = ({
       setTempRemember(settings.remember ?? false)
       const savedModel = settings.customModel || ''
       setTempCustomModel(savedModel)
-      // Determine if saved model is in the catalog or is a custom entry
       const catalog = PROVIDER_MODELS[settings.provider] ?? []
       const inCatalog = catalog.some(m => m.id === savedModel)
       setTempModelSelection(inCatalog ? savedModel : savedModel ? 'custom' : '')
@@ -212,7 +209,7 @@ const AiConvertStickyFooterComponent = ({
     setResult('')
     setError(null)
     resetCopyFeedback()
-    
+
     const startTime = Date.now()
     track('ai_convert_started', {
       provider: prov,
@@ -232,15 +229,14 @@ const AiConvertStickyFooterComponent = ({
           apiKey: prov === 'cloudflare' ? undefined : key,
           model: model || undefined,
           image: image || undefined,
-          // Authoritative identity metadata (character/series) from the booru API,
-          // so the model uses exact names instead of guessing from the tag soup.
+          // Exact character/series names from the booru, so the model doesn't guess them from the tags.
           meta: meta && (meta.characters || meta.series || meta.artist) ? meta : undefined,
           // Only the free 'cloudflare' tier is gated server-side.
           turnstile_token: prov === 'cloudflare' ? (turnstileToken || undefined) : undefined,
         }),
       })
 
-      // Read remaining daily quota from headers on every response (success or 429)
+      // The daily quota header comes on every response, success or 429.
       status = res.status
       const remaining = res.headers.get('X-RateLimit-Daily-Remaining')
       if (remaining !== null) setDailyRemaining(parseInt(remaining, 10))
@@ -264,7 +260,7 @@ const AiConvertStickyFooterComponent = ({
 
       setResult(data.result)
       addToHistory(tagsToConvert, data.result)
-      
+
       track('ai_convert_completed', {
         provider: prov,
         model_id: model || 'default',
@@ -279,14 +275,13 @@ const AiConvertStickyFooterComponent = ({
         error_message: String(err?.message ?? err).slice(0, 200),
         generation_duration_ms: Date.now() - startTime
       })
-      // Show inline only — no duplicate toast
+      // Inline only, no toast.
       setError(err.message)
     } finally {
       setIsLoading(false)
     }
   }
 
-  // Trigger conversion and pulse when a new tags payload is received
   useEffect(() => {
     if (tags && isOpen && tags !== lastConvertedTagsRef.current) {
       setIsPulseActive(true)
@@ -311,15 +306,10 @@ const AiConvertStickyFooterComponent = ({
   }
 
   const handleCopy = async () => {
-    if (!result) return
-    try {
-      await copyText(result)
-      triggerCopyFeedback()
-      toastCopied()
-    } catch {
-      toastCopyFailed('copy_ai_convert')
-    }
+    if (result) await copyWithToast(result, triggerCopyFeedback)
   }
+
+  const hasModelCatalog = (PROVIDER_MODELS[tempProvider]?.length ?? 0) > 0
 
   return (
     <AnimatePresence>
@@ -340,7 +330,6 @@ const AiConvertStickyFooterComponent = ({
           className={`fixed bottom-6 left-0 right-0 mx-auto z-50 w-[95%] max-w-3xl border shadow-2xl rounded-2xl overflow-hidden ring-1 ring-foreground/5 ${shouldReduceMotion ? "bg-background/95" : "bg-background/85 backdrop-blur-xl"}`}
           style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
-          {/* Border Glow Effect */}
           {!shouldReduceMotion && (
             <div className="absolute inset-0 z-[-1] overflow-hidden rounded-2xl pointer-events-none">
               <div
@@ -350,13 +339,10 @@ const AiConvertStickyFooterComponent = ({
           )}
 
           <div className="p-3 sm:p-4 flex flex-col gap-3">
-            {/* Turnstile for the free AI tier. Renders nothing until
-                NEXT_PUBLIC_TURNSTILE_SITE_KEY is set; kept in the DOM (sr-only)
-                so a token is produced non-interactively for the free provider. */}
+            {/* Kept in the DOM (sr-only) so a token is produced non-interactively for the free provider. */}
             {isTurnstileEnabled() && settings.provider === 'cloudflare' && (
               <Turnstile onVerify={setTurnstileToken} className="sr-only" />
             )}
-            {/* Header controls */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-primary/10 rounded-lg text-primary-text border border-primary/20">
@@ -366,7 +352,6 @@ const AiConvertStickyFooterComponent = ({
                   AI Prompt Converter
                 </span>
 
-                {/* Daily quota indicator — always visible for free Cloudflare tier */}
                 {settings.provider === 'cloudflare' ? (
                   <span
                     className={cn(
@@ -409,7 +394,7 @@ const AiConvertStickyFooterComponent = ({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 px-2.5 rounded-lg hover:bg-secondary border-border/60 transition-colors text-xs font-semibold"
+                      className={HEADER_BUTTON_CLASS}
                       aria-label="View history"
                       title="View history"
                     >
@@ -476,15 +461,15 @@ const AiConvertStickyFooterComponent = ({
                                   Send
                                 </Button>
                               ) : (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => copyHistoryItem(item.result)}
-                              >
-                                <Copy className="w-3 h-3 mr-1" />
-                                Copy
-                              </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => copyWithToast(item.result)}
+                                >
+                                  <Copy className="w-3 h-3 mr-1" />
+                                  Copy
+                                </Button>
                               )}
                             </div>
                           </div>
@@ -494,14 +479,13 @@ const AiConvertStickyFooterComponent = ({
                   </SheetContent>
                 </Sheet>
 
-                {/* AI settings Popover — controlled to close on save */}
                 {/* closeOnScroll off: the footer is fixed, so the trigger never moves with the page. */}
                 <Popover open={settingsOpen} onOpenChange={setSettingsOpen} closeOnScroll={false}>
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 px-2.5 rounded-lg hover:bg-secondary border-border/60 transition-colors text-xs font-semibold"
+                      className={HEADER_BUTTON_CLASS}
                       aria-label="AI Provider Settings"
                       title="AI Provider Settings"
                     >
@@ -517,18 +501,15 @@ const AiConvertStickyFooterComponent = ({
 
                     <div className="p-4 space-y-4">
                       <div className="space-y-1.5">
-                        <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">AI Provider</Label>
+                        <Label className={FIELD_LABEL_CLASS}>AI Provider</Label>
                         <Select value={tempProvider} onValueChange={(v) => { setTempProvider(v as LLMProvider); setTempModelSelection(''); setTempCustomModel('') }}>
                           <SelectTrigger className="h-9 rounded-lg bg-background text-xs">
                             <SelectValue placeholder="Select a provider" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="cloudflare"><span className="flex items-center gap-2"><ProviderIcon provider="cloudflare" /> Cloudflare Free</span></SelectItem>
-                            <SelectItem value="openai"><span className="flex items-center gap-2"><ProviderIcon provider="openai" /> OpenAI</span></SelectItem>
-                            <SelectItem value="gemini"><span className="flex items-center gap-2"><ProviderIcon provider="gemini" /> Google Gemini</span></SelectItem>
-                            <SelectItem value="claude"><span className="flex items-center gap-2"><ProviderIcon provider="claude" /> Anthropic Claude</span></SelectItem>
-                            <SelectItem value="deepseek"><span className="flex items-center gap-2"><ProviderIcon provider="deepseek" /> DeepSeek</span></SelectItem>
-                            <SelectItem value="openrouter"><span className="flex items-center gap-2"><ProviderIcon provider="openrouter" /> OpenRouter</span></SelectItem>
+                            {PROVIDER_OPTIONS.map((p) => (
+                              <SelectItem key={p.value} value={p.value}><span className="flex items-center gap-2"><ProviderIcon provider={p.value} /> {p.label}</span></SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                         {tempProvider === 'cloudflare' && (
@@ -541,7 +522,7 @@ const AiConvertStickyFooterComponent = ({
                       {tempProvider !== 'cloudflare' && (
                         <div className="space-y-4 pt-3 border-t border-border/30">
                           <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">API Key</Label>
+                            <Label className={FIELD_LABEL_CLASS}>API Key</Label>
                             <Input
                               type="password"
                               name="llm-api-key"
@@ -569,65 +550,52 @@ const AiConvertStickyFooterComponent = ({
                             </label>
                           </div>
                           <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Model</Label>
-                            {(PROVIDER_MODELS[tempProvider]?.length ?? 0) > 0 ? (
-                              <>
-                                <Select
-                                  value={tempModelSelection}
-                                  onValueChange={(v) => {
-                                    setTempModelSelection(v)
-                                    if (v !== 'custom') setTempCustomModel(v)
-                                    else setTempCustomModel('')
-                                  }}
-                                >
-                                  <SelectTrigger className="h-9 rounded-lg bg-background text-xs">
-                                    <SelectValue placeholder="Select a model…" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {PROVIDER_MODELS[tempProvider].map((m) => (
-                                      <SelectItem key={m.id} value={m.id} className="text-xs">
-                                        <span className="flex items-center gap-1.5">
-                                          {m.label}
-                                          {m.tag && (
-                                            <span className={cn(
-                                              'text-[10px] px-1.5 py-0 rounded-full font-bold uppercase tracking-wide',
-                                              m.tag === 'recommended' && 'bg-primary/15 text-primary-text',
-                                              m.tag === 'best'        && 'bg-mode-convert-soft text-mode-convert-text',
-                                              m.tag === 'fastest'     && 'bg-success-soft text-success-text',
-                                              m.tag === 'free'        && 'bg-info-soft text-info-text',
-                                            )}>
-                                              {m.tag}
-                                            </span>
-                                          )}
-                                        </span>
-                                      </SelectItem>
-                                    ))}
-                                    <SelectItem value="custom" className="text-xs text-muted-foreground">
-                                      ✏️ Custom model ID…
+                            <Label className={FIELD_LABEL_CLASS}>Model</Label>
+                            {hasModelCatalog && (
+                              <Select
+                                value={tempModelSelection}
+                                onValueChange={(v) => {
+                                  setTempModelSelection(v)
+                                  setTempCustomModel(v === 'custom' ? '' : v)
+                                }}
+                              >
+                                <SelectTrigger className="h-9 rounded-lg bg-background text-xs">
+                                  <SelectValue placeholder="Select a model…" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {PROVIDER_MODELS[tempProvider].map((m) => (
+                                    <SelectItem key={m.id} value={m.id} className="text-xs">
+                                      <span className="flex items-center gap-1.5">
+                                        {m.label}
+                                        {m.tag && (
+                                          <span className={cn(
+                                            'text-[10px] px-1.5 py-0 rounded-full font-bold uppercase tracking-wide',
+                                            m.tag === 'recommended' && 'bg-primary/15 text-primary-text',
+                                            m.tag === 'best'        && 'bg-mode-convert-soft text-mode-convert-text',
+                                            m.tag === 'fastest'     && 'bg-success-soft text-success-text',
+                                            m.tag === 'free'        && 'bg-info-soft text-info-text',
+                                          )}>
+                                            {m.tag}
+                                          </span>
+                                        )}
+                                      </span>
                                     </SelectItem>
-                                  </SelectContent>
-                                </Select>
-                                {tempModelSelection === 'custom' && (
-                                  <Input
-                                    type="text"
-                                    name="llm-custom-model"
-                                    autoComplete="off"
-                                    placeholder="e.g. gpt-5.5, claude-sonnet-4-6…"
-                                    value={tempCustomModel}
-                                    onChange={(e) => setTempCustomModel(e.target.value)}
-                                    className="h-9 rounded-lg bg-background text-xs mt-1.5"
-                                  />
-                                )}
-                              </>
-                            ) : (
+                                  ))}
+                                  <SelectItem value="custom" className="text-xs text-muted-foreground">
+                                    ✏️ Custom model ID…
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            )}
+                            {(!hasModelCatalog || tempModelSelection === 'custom') && (
                               <Input
                                 type="text"
                                 name="llm-custom-model"
                                 autoComplete="off"
-                                placeholder="Custom model ID…"
+                                placeholder={hasModelCatalog ? "e.g. gpt-5.5, claude-sonnet-4-6…" : "Custom model ID…"}
                                 value={tempCustomModel}
                                 onChange={(e) => setTempCustomModel(e.target.value)}
-                                className="h-9 rounded-lg bg-background text-xs"
+                                className={hasModelCatalog ? "h-9 rounded-lg bg-background text-xs mt-1.5" : "h-9 rounded-lg bg-background text-xs"}
                               />
                             )}
                           </div>
@@ -662,7 +630,6 @@ const AiConvertStickyFooterComponent = ({
               </div>
             </div>
 
-            {/* Prompt Output Display */}
             <motion.div
               animate={isPulseActive && !shouldReduceMotion ? {
                 scale: [1, 1.015, 1]
@@ -670,7 +637,6 @@ const AiConvertStickyFooterComponent = ({
               transition={{ duration: 0.5 }}
               className={`relative rounded-xl border ${isPulseActive ? "border-primary/60" : "border-border/60"} bg-secondary/15 min-h-[90px] max-h-[160px] flex flex-col overflow-hidden transition-colors duration-300`}
             >
-              {/* Scrollable text area */}
               <div
                 className="flex-1 overflow-y-auto p-4 pb-2"
                 aria-live="polite"
@@ -702,7 +668,7 @@ const AiConvertStickyFooterComponent = ({
                 )}
               </div>
 
-              {/* Action buttons row — pinned at bottom, never overlapping text */}
+              {/* Pinned under the text so the buttons never overlap it. */}
               {(hasConverted || error) && !isLoading && (
                 <div className="flex justify-end gap-2 px-3 pb-3 pt-1 shrink-0">
                   <ComfyInlineJobPresence show={comfy.enabled && (comfy.job !== null || comfy.sending)}>
@@ -717,7 +683,7 @@ const AiConvertStickyFooterComponent = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 px-2.5 rounded-lg hover:bg-secondary border-border/60 transition-colors text-xs font-semibold"
+                    className={HEADER_BUTTON_CLASS}
                     onClick={() => handleConvert(tags)}
                     aria-label="Regenerate conversion"
                     title="Regenerate conversion"

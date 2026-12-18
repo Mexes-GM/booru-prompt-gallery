@@ -5,10 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { generateRequestId } from '@/lib/logger'
 import { isAdminMfaRequired } from '@/lib/auth/mfa'
 
-/**
- * Stamp a response with the correlation request ID and return it.
- * Every response must pass through this so x-request-id is always present.
- */
+/** Every response passes through this so x-request-id is always present. */
 function withRequestId(response: NextResponse, requestId: string): NextResponse {
   response.headers.set('x-request-id', requestId)
   return response
@@ -17,14 +14,10 @@ function withRequestId(response: NextResponse, requestId: string): NextResponse 
 export async function proxy(request: NextRequest) {
   const url = request.nextUrl
 
-  // --- Request ID: generate or propagate ---
   const requestId = request.headers.get('x-request-id') ?? generateRequestId()
 
-  // --- Maintenance Mode Curtain ---
-  // When MAINTENANCE_MODE=1, block every route the matcher covers (API, admin,
-  // auth). The static pages (/, /extension) are outside the matcher and render
-  // their own curtain at build time, so this stops API calls, Supabase
-  // connections and admin access during migrations.
+  // Maintenance: static pages are outside the matcher and render their own
+  // curtain at build time; this blocks API, admin and auth.
   if (process.env.MAINTENANCE_MODE === "1") {
     return withRequestId(NextResponse.json(
       { error: 'The app is temporarily offline for maintenance. Please check back in a few minutes.' },
@@ -32,13 +25,10 @@ export async function proxy(request: NextRequest) {
     ), requestId)
   }
 
-  // --- API Routes: Lightweight path (NO Supabase auth) ---
-  // API routes don't need session updates. Skipping updateSession() saves
-  // a Supabase round-trip on every API call, reducing Fast Origin Transfer.
+  // API routes need no session update, which saves a Supabase round-trip.
   if (url.pathname.startsWith('/api/')) {
     const response = NextResponse.next()
 
-    // Minimal security + CORS headers for API routes
     response.headers.set('X-Content-Type-Options', 'nosniff')
     response.headers.set('Access-Control-Allow-Origin', url.origin)
     response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
@@ -47,24 +37,17 @@ export async function proxy(request: NextRequest) {
     return withRequestId(response, requestId)
   }
 
-  // --- Non-API Routes: Full Supabase auth path ---
-  //
-  // Skip the Supabase round-trip when there are no auth cookies at all.
-  // Supabase cookies are named `sb-<project-ref>-auth-token` (two cookies:
-  // one for access token, one for refresh). If neither exists, getUser()
-  // would return null immediately — we can skip the call entirely.
+  // Without a `sb-<ref>-auth-token` cookie getUser() would return null, so skip it.
   const hasAuthCookie = request.cookies.getAll().some(
     c => c.name.startsWith('sb-') && c.name.endsWith('-auth-token')
   )
 
-  // Admin routes always need auth, so never skip
   if (!hasAuthCookie && !url.pathname.startsWith('/admin')) {
     return withRequestId(NextResponse.next(), requestId)
   }
 
   const { response, user } = await updateSession(request)
 
-  // Admin route protection with role verification
   if (url.pathname.startsWith('/admin')) {
     if (url.pathname === '/admin/login') {
       if (user) {
@@ -76,7 +59,6 @@ export async function proxy(request: NextRequest) {
         return withRequestId(NextResponse.redirect(loginUrl), requestId)
       }
 
-      // Verify admin role
       const { data: profile } = await supabaseAdmin
         .from('profiles')
         .select('role')
@@ -98,12 +80,9 @@ export async function proxy(request: NextRequest) {
   return withRequestId(response, requestId)
 }
 
-// Only routes that need per-request logic. Everything else (/, /extension,
-// /about, static assets) must stay out: on Netlify, middleware is an edge
-// function that runs BEFORE the CDN cache, so a matched page pays an edge
-// invocation (and its cold start) on every request even when the HTML is
-// cached. Security headers, the CSP included, are static and live in
-// next.config.mjs, as does the /?code= -> /auth/callback redirect.
+// Only routes that need per-request logic: on Netlify, middleware runs before
+// the CDN cache, so a matched page pays an edge invocation on every request.
+// Security headers (CSP included) and the /?code= redirect live in next.config.mjs.
 export const config = {
   matcher: ['/api/:path*', '/admin/:path*', '/auth/:path*'],
 }

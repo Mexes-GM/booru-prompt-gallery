@@ -1,18 +1,11 @@
 /**
- * Clothing that belongs to a work: a named school's uniform ("kuoh academy
- * school uniform"), a garment named after the series it comes from ("kita high
- * school uniform (subarashiki hibi)") or after something of that series
- * ("mizutsune (armor)"). Like a hairstyle, it is part of who the donor is, so it
- * never travels with a scene. Generic garments ("school uniform", "pom pom
- * (clothes)") are not affected.
- *
- * Told from the tag's own shape and the vocabulary the app already has, not
- * from a list:
+ * Clothing that belongs to a work: a named school's uniform, a garment named after its series ("kita high school
+ * uniform (subarashiki hibi)") or after something of it ("mizutsune (armor)"). Like a hairstyle it is part of who
+ * the donor is, so it never travels with a scene; generic garments ("school uniform") are not affected.
+ * Told from the tag's own shape and the app's vocabulary, not a list:
  *  - a parenthesised suffix that is not a generic qualifier names a work;
- *  - a generic qualifier ("(armor)", "(clothes)") on a tag the taxonomy doesn't
- *    know as clothing, whose base isn't clothing either, marks a named item;
- *  - "<name> (school) uniform" where a word of the name appears in no other tag
- *    of the vocabulary: a proper name, not a kind of uniform ("summer", "gym").
+ *  - a generic qualifier on a tag the taxonomy doesn't know as clothing (nor its base) marks a named item;
+ *  - "<name> (school) uniform" where a word of the name is in no other vocabulary tag is a proper name.
  */
 import { getTagSlotFromOverrides } from '../../tag-taxonomy'
 import type { TagKind } from './scene'
@@ -28,7 +21,6 @@ const NAMED_UNIFORM = /^(.+?) (?:school )?uniform$/
 
 const vocabularyCache = new WeakMap<Record<string, string>, Map<string, number>>()
 
-/** How many tags of the vocabulary (both spellings counted once) use each word. */
 function wordCounts(vocabulary: Record<string, string>): Map<string, number> {
   const overrides = wholeVocabulary(vocabulary)
   let counts = vocabularyCache.get(overrides)
@@ -42,11 +34,7 @@ function wordCounts(vocabulary: Record<string, string>): Map<string, number> {
   return counts
 }
 
-/**
- * The words before a garment the taxonomy knows at the end of a tag: "summer pockets"
- * for "summer pockets school uniform" (when "school uniform" is clothing). Null when no
- * shorter tail is a garment or nothing is left before it.
- */
+/** The words before a taxonomy garment at the end of a tag ("summer pockets" for "summer pockets school uniform"); null if none. */
 export function garmentPrefix(tag: string, overrides: Record<string, string>): string | null {
   const words = tag.split(' ')
   for (let i = 1; i < words.length; i++) {
@@ -57,11 +45,8 @@ export function garmentPrefix(tag: string, overrides: Record<string, string>): s
 }
 
 /**
- * True for a garment tag that names a work or something of it. `tag` is in spaced form.
- * `kindOf` is what the booru says a tag is: a garment whose prefix is a series there
- * ("summer pockets" + "school uniform") is that work's. Only a series counts: a
- * character prefix is as often a common word ("domino" is a character on Gelbooru,
- * "domino mask" a mask).
+ * True for a garment tag that names a work or something of it (`tag` in spaced form). `kindOf` is what the booru says
+ * a tag is; only a series prefix counts, since a character prefix is often a common word ("domino" mask).
  */
 export function isFranchiseGarment(tag: string, overrides: Record<string, string>, kindOf?: (tag: string) => TagKind | undefined): boolean {
   const prefix = garmentPrefix(tag, overrides)
@@ -92,11 +77,7 @@ export function lastQualifier(tag: string): string | null {
   return match ? match[1].trim() : null
 }
 
-/**
- * True for a tag whose last qualifier is a work or a character the booru knows
- * ("la manchaland (identity) (project moon)"): a name tied to that work, not a
- * thing a scene can carry elsewhere. `kindOf` is the booru's own tag list.
- */
+/** True for a tag whose last qualifier is a work or character the booru knows: a name tied to that work. */
 export function isQualifiedName(tag: string, kindOf?: (tag: string) => TagKind | undefined): boolean {
   const qualifier = lastQualifier(tag)
   if (!qualifier || !kindOf) return false

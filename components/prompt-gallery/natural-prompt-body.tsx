@@ -54,12 +54,8 @@ function PromptLength({ prompt, alternate, shortened, shortWords, onToggleFullDe
   )
 }
 
-/**
- * A card's prompt in a natural-language format: plain, selectable text with no
- * visible format label, since the user picked the format. It fills the same
- * box as the tag prompt, so switching
- * formats never changes the card's height.
- */
+/** No visible format label (the user picked it); fills the same box as the tag
+ *  prompt, so switching formats never changes the card's height. */
 export const NaturalPromptBody = memo(function NaturalPromptBody({
   format,
   view,

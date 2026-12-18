@@ -37,7 +37,6 @@ import type { BooruPost, BooruProvider } from "@/lib/api-client"
 import type { TagCategory } from "@/lib/tag-classifier"
 import { postToParent } from "./pocket-bridge"
 
-/** Same breakdown rows the web card's tag-count tooltip lists. */
 const CATEGORY_BREAKDOWN = [
   { key: "appearance", label: "Appearance", Icon: Smile, className: "text-cat-appearance-text" },
   { key: "clothing", label: "Clothing", Icon: Shirt, className: "text-cat-clothing-text" },
@@ -66,35 +65,22 @@ export interface PocketCardProps {
   isPreviouslyCopied?: boolean
   hasTarget?: boolean
   onNoTarget?: () => void
-  /** "Match image resolution" toggle state (lifted from ExtensionClient settings). */
   matchResolution?: boolean
   maxLongSide?: number
-  /** When true, maxLongSide is a hard per-side cap instead of a total-area budget. */
+  /** Hard per-side cap instead of a total-area budget. */
   strictResolutionCap?: boolean
-  /** When true, snap to the closest curated aspect-ratio bucket instead of
-   *  the post's raw aspect ratio. */
   snapToBucket?: boolean
-  /** Whether this origin has widthField+heightField configured in its SiteProfile. */
+  /** Whether this origin has width/height fields configured in its SiteProfile. */
   resolutionConfigured?: boolean
   /** Called once per send when matchResolution is on but fields aren't configured yet. */
   onNoResolutionFields?: () => void
-  /** Auto-Downloading "group by character" — the single character tag the
-   *  active search is locked to (folder-name form), or null when not locked
-   *  to exactly one character. Attached to INJECT_PROMPT for the sidepanel host to
-   *  use when filing the auto-downloaded image. */
+  /** The single character tag the search is locked to (folder-name form), sent so the host can file auto-downloads. */
   characterFolder?: string | null
 }
 
 /**
- * The Pocket's card: the web app's MasonryItem in miniature, with a Send action
- * that queues the prompt into the generator via the sidepanel host. Prompt
- * derivation goes through the shared useCardPrompt hook (same pipeline as
- * MasonryItem) so both shells always produce an identical prompt, and the image
- * overlays mirror MasonryItem's (one "prompt adjusted" dot + one tag-count chip
- * whose tooltip carries the per-category breakdown).
- *
- * Memoized: the Pocket re-renders on every QUEUE_STATUS message from the host
- * while a batch runs, and none of that should re-render the grid.
+ * The web card (MasonryItem) in miniature, with a Send action that queues the prompt via the
+ * sidepanel host. Memoized so host QUEUE_STATUS re-renders don't touch the grid.
  */
 export const PocketCard = memo(function PocketCard({
   post,
@@ -120,15 +106,13 @@ export const PocketCard = memo(function PocketCard({
 }: PocketCardProps) {
   const lowMotion = useLowMotion()
   const [copied, setCopied] = useState(false)
-  /** 'idle' | 'queued' (amber, handed to the host queue) */
   const [sendState, setSendState] = useState<"idle" | "queued">("idle")
   const [useFallbackUrl, setUseFallbackUrl] = useState(false)
   const [cdnRetry, setCdnRetry] = useState(0)
   const [imageGaveUp, setImageGaveUp] = useState(false)
   const [modifiedContent, setModifiedContent] = useState<string | null>(null)
 
-  // Feedback timers are tracked so an unmount (virtualized grid scrolling the
-  // card away) never sets state on a dead component.
+  // Tracked so an unmount (virtualized grid) never sets state on a dead component.
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
@@ -165,8 +149,6 @@ export const PocketCard = memo(function PocketCard({
   const itemProvider = (post._provider || booruProvider) as BooruProvider
   const postUrl = getPostUrl(itemProvider, post.id, isAiPost)
 
-  // Same prompt format as the web card (shared setting): the natural-language
-  // formats rewrite the cleaned prompt, and Copy and Send use that text.
   const { format: promptFormat, fullDetail } = usePromptFormat()
   const keepNames = promptOptions.includeCharacters && !isAiPost
   const cardOutfitDescription = outfitDescription ?? undefined
@@ -214,7 +196,6 @@ export const PocketCard = memo(function PocketCard({
     copyText(displayPrompt)
   }
 
-  // "Copy as": this card in another format, once, without changing the setting.
   const copyAs = async (format: PromptFormat) => {
     if (format === "tags") return copyText(tagPrompt)
     if (format === promptFormat && natural.prompt) return copyText(natural.prompt.text)
@@ -249,10 +230,7 @@ export const PocketCard = memo(function PocketCard({
     } catch (err) {
       console.warn("Clipboard copy in iframe failed:", err)
     }
-    // "Match image resolution": derive a generation width/height from the
-    // source post's real aspect ratio (post.width/post.height), scaled to
-    // maxLongSide. Missing post dimensions or an unconfigured resolution
-    // fields target degrade gracefully — the prompt still sends as-is.
+    // Missing post dimensions degrade gracefully: the prompt still sends as-is.
     const resolution = matchResolution
       ? computeGenerationResolution(post.width, post.height, { maxLongSide, strictCap: strictResolutionCap, snapToBucket })
       : null
@@ -262,41 +240,30 @@ export const PocketCard = memo(function PocketCard({
       ...(resolution ? { width: resolution.width, height: resolution.height } : {}),
       ...(characterFolder ? { character: characterFolder } : {}),
     })
-    // If the user hasn't picked a destination field yet, the prompt will sit in
-    // the queue with nowhere to go — guide them to set a target first.
+    // Without a target the prompt would sit in the queue with nowhere to go.
     if (!hasTarget) onNoTarget?.()
-    // Guide the user to configure width/height fields once, when the toggle
-    // is on but this origin's SiteProfile has no widthField/heightField yet.
     if (matchResolution && resolution && !resolutionConfigured) onNoResolutionFields?.()
     setSendState("queued")
     onUsedPrompt(post)
-    // Revert to idle so the card is re-sendable.
     if (sendTimerRef.current) clearTimeout(sendTimerRef.current)
     sendTimerRef.current = setTimeout(() => setSendState("idle"), 2500)
   }
 
-  // Double-clicking the card triggers the same action as the Send button —
-  // but NOT when the double-click lands on the interactive prompt (tags are
-  // click/double-click-selectable text) or on a button/link, to avoid
-  // hijacking text selection or double-firing an action.
+  // Double-click sends, except on the prompt (selectable text) or a button/link.
   const handleCardDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement
     if (target.closest(".prompt-container") || target.closest("button, a")) return
     handleSend(e)
   }
 
-  // Gelbooru: preview_file_url is always used for thumbnails. Others: fallback chain.
   const isGelbooru = itemProvider === "gelbooru"
   const rawFileUrl = isGelbooru
     ? (post.preview_file_url || post.file_url)
     : (post.preview_file_url || post.file_url || post.large_file_url)
   const isDanbooruImg = !!rawFileUrl && (rawFileUrl.includes("donmai.us") || rawFileUrl.includes("cdn.donmai.us"))
 
-  // Gelbooru/Rule34 route through a referrer-injecting proxy (CloudFront for
-  // Gelbooru when configured, else the Worker).
-  // Danbooru: CloudFront primary, with a one-shot cache-busting retry (?_r=N)
-  // so a transient origin-pull failure retries CloudFront before falling back
-  // to the same-origin /api/download proxy (keeps failures off Vercel Fluid).
+  // Gelbooru/Rule34 go through a referrer-injecting proxy. Danbooru: CloudFront with one
+  // cache-busting retry (?_r=N) before the same-origin /api/download proxy.
   const danbooruCdnUrl = getDanbooruCdnUrl(rawFileUrl || "")
   const danbooruCdnUrlWithRetry = danbooruCdnUrl && cdnRetry > 0
     ? `${danbooruCdnUrl}${danbooruCdnUrl.includes("?") ? "&" : "?"}_r=${cdnRetry}`
@@ -360,8 +327,6 @@ export const PocketCard = memo(function PocketCard({
           />
         )}
 
-        {/* Top-right: open the original post. Hidden until hover/focus on
-            pointer devices, always visible on touch. */}
         <a
           href={postUrl}
           target="_blank"
@@ -374,8 +339,6 @@ export const PocketCard = memo(function PocketCard({
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
 
-        {/* Bottom-left: one static "prompt adjusted" dot (same as MasonryItem);
-            the tooltip carries which option changed the prompt. */}
         {promptAdjusted && (
           <div className="absolute bottom-2 left-2 z-20">
             <Tooltip>
@@ -404,8 +367,6 @@ export const PocketCard = memo(function PocketCard({
           </div>
         )}
 
-        {/* Bottom-right: a single tag-count chip; categories + character post
-            count live in its tooltip (same as MasonryItem). */}
         {totalTagsCount > 0 && (
           <div className="absolute bottom-2 right-2 z-10">
             <Tooltip>
@@ -431,8 +392,7 @@ export const PocketCard = memo(function PocketCard({
                       </Fragment>
                     ))}
                   </div>
-                  {/* Hidden when "Include Characters" is off so an anonymized
-                      prompt doesn't leak the character's identity. */}
+                  {/* Hidden when characters are excluded so an anonymized prompt doesn't leak identity. */}
                   {tagCountIndicator && promptOptions.includeCharacters && (
                     <span className="flex items-center gap-1.5 border-t border-border pt-1 text-muted-foreground">
                       <Users className="w-3 h-3" aria-hidden="true" />
@@ -468,7 +428,6 @@ export const PocketCard = memo(function PocketCard({
           )}
         </div>
 
-        {/* Copy · per-category copy options · Send (primary). */}
         <div className="flex button-group items-stretch isolate w-full mt-2">
           <Button
             onClick={handleCopy}

@@ -19,12 +19,7 @@ export interface CachedPost {
   stale_at: string | null
 }
 
-/**
- * Transforma un BooruPost (del fetch de booru) a una fila lista para
- * UPSERT en la tabla `booru_posts_cache` de Supabase.
- *
- * Sección 2.3 del plan: favorites-metadata-cache.md
- */
+/** A BooruPost as a row to upsert into Supabase's `booru_posts_cache`. */
 export function booruPostToCacheRow(
   post: BooruPost,
   provider: string,
@@ -66,6 +61,6 @@ export function booruPostToCacheRow(
     tag_string_copyright: post.tag_string_copyright || null,
     tag_string_meta: post.tag_string_meta || null,
     ai_metadata: post.ai_metadata as Record<string, unknown> | null ?? null,
-    stale_at: null, // Danbooru inmutable; otros providers actualizan en refresh
+    stale_at: null,
   }
 }

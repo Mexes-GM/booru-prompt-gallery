@@ -1,18 +1,4 @@
-/**
- * The source plan: which booru searches a pack's posts come from, worked out from
- * the brief. Scene searches give the pool the engine takes scenes from; appearance
- * searches read a named character's usual look from posts that show them alone,
- * whenever the pool doesn't only show them alone (`baseLookFromPool`).
- *
- * Only what the brief asks the characters to do (`SceneRequests.select`) goes in a
- * scene search: clothes, places and the rest are imposed later by the engine and
- * would only shrink the pool. Garments and places met as conditions get searches of
- * their own (`donors`): posts of anyone that meet them, which only lend that part to
- * the scenes (ScenePackArgs.donorPosts). Every search fits the booru's tag limit, and a
- * requested tag that doesn't fit is reported in `leftOut`, never dropped quietly.
- *
- * Pure: no React, no requests.
- */
+/** The source plan: which booru searches a pack's posts come from. Only `SceneRequests.select` goes in a scene search (clothes and places are imposed later and would shrink the pool); a tag that doesn't fit the booru's tag limit goes to `leftOut`. Pure. */
 import type { BooruProvider } from '../booru/types'
 import { getProviderTagLimit, processTagsForAPI } from '../booru/tag-limits'
 import type { PackRatingMode } from '../../hooks/use-pack-seed-search'
@@ -21,84 +7,52 @@ import { normalizeTagForPack } from './pack-generator'
 import { castPeople, compositionQuery, holdsCast, type CastRole } from './scene/cast'
 import type { PackPeople } from './scene/scene-pool'
 
-/**
- * What a scene search looks for, in the order the plan prefers them:
- *  - own: the base character's posts: alone ("name, solo"), by name only ("name": alone or with anyone),
- *    or with the first requested pose ("name, pose");
- *  - group: pictures with the same mix of people (a cast, or a head count the user set);
- *  - gallery: the gallery's search, for a character without a name (a pasted prompt);
- *  - theme: the requested poses (and the head count, when there is one), without any name;
- *  - anchor: the first pose alone, for when `theme` asks for several at once and finds few posts.
- */
+/** What a scene search looks for, in preferred order: own (the base character's posts: alone, by name only, or with the first pose); group (the same mix of people); gallery (the gallery's search, for an unnamed character); theme (the requested poses, no name); anchor (the first pose alone, when `theme` finds few posts). */
 export type SceneSearchKind = 'own' | 'group' | 'gallery' | 'theme' | 'anchor'
 
-export interface PlannedSearch {
-  /** Stable across plans while the search is the same: use it as the feed and cache key. */
+interface PlannedSearch {
+  /** Stable across plans while the search is the same: the feed and cache key. */
   id: string
-  /** Tags as the booru spells them (underscores). */
   tags: string[]
-  /** `tags` joined with ", ", the form the post feeds take. */
   query: string
 }
 
 export interface SceneSearch extends PlannedSearch {
   kind: SceneSearchKind
-  /** The requested poses (brief spelling) this search asks for. */
   poses: string[]
-  /**
-   * The composition this search asks for, in a pack that mixes several (one search per
-   * composition of two or more). Missing elsewhere: the plan's `people` says it.
-   */
+  /** The composition asked for, in a pack that mixes several; missing elsewhere (the plan's `people`). */
   people?: PackPeople
   /** One per prompt in turn (castTurns), with nothing asked for: the character this own search is of (brief spelling). */
   character?: string
-  /**
-   * One per prompt in turn with clothes or a place asked for and no pose: the tag of Wearing or Where
-   * this theme search looks for (brief spelling), so its posts are of that concept.
-   */
+  /** One per prompt with clothes or a place asked and no pose: the Wearing/Where tags this theme search looks for. */
   concept?: { role: 'wearing' | 'where'; tags: string[] }
-  /**
-   * One per prompt in turn with more characters than scene searches and nothing asked for: the one
-   * search every character's scenes come from (anyone, alone when the pack has a one-person make-up).
-   */
+  /** One per prompt with more characters than scene searches and nothing asked: the one search all their scenes come from. */
   everyone?: true
 }
 
 export interface AppearanceSearch extends PlannedSearch {
-  /** The character, as the brief spells it. */
   character: string
-  /** One rating, the plan's first. */
   ratingFilter: string
-  /** Most-liked posts first, the same read the cast's looks use. Takes one tag slot on Danbooru-like boorus. */
+  /** Most-liked posts first. Takes one tag slot on Danbooru-like boorus. */
   order: 'popular'
 }
 
-/**
- * A search for the posts that meet a condition (SceneRequests.conditions): every garment met as a
- * condition together ('wearing'), or every place ('where'), without any name or head count. Its
- * posts lend that part only: the hook passes the ids of the posts it brought and no scene search
- * did as ScenePackArgs.donorPosts. Fetched at one rating, the plan's first.
- */
+/** A search for posts that meet conditions: all garments together ('wearing') or all places ('where'), no name or head count. Its posts only lend that part (ScenePackArgs.donorPosts). */
 export interface DonorSearch extends PlannedSearch {
   kind: 'wearing' | 'where'
-  /** The conditions it asks for (brief spelling). */
   conditions: string[]
-  /** The one rating it is fetched at (the plan's first). */
   ratingFilter: string
 }
 
 export interface LeftOutTag {
   tag: string
-  /** A requested pose, a tag of the gallery's search (unnamed character), or a condition (garment or place). */
   from: 'pose' | 'gallery-search' | 'condition'
   reason: 'tag-limit'
 }
 
-/** A scene search the plan wanted and had no room for: a pack runs at most MAX_SCENE_SEARCHES. */
 export interface LeftOutSearch {
   kind: SceneSearchKind
   query: string
-  /** The composition it would have asked for (a mixed pack's), or null. */
   people: PackPeople | null
   reason: 'search-limit'
 }
@@ -106,110 +60,56 @@ export interface LeftOutSearch {
 export interface SourcePlan {
   provider: BooruProvider
   rating: PackRatingMode
-  /** Rating filters; every scene search is fetched once per rating. */
+  /** Every scene search is fetched once per rating filter. */
   ratings: string[]
-  /**
-   * For a safe pack, whether sensitive posts are drawn from: 'unavailable' where the
-   * booru has no separate sensitive rating (e621). Null for other ratings.
-   */
+  /** Safe pack: whether sensitive posts are drawn; 'unavailable' where the booru has no sensitive rating (e621). Null otherwise. */
   sensitive: 'included' | 'excluded' | 'unavailable' | null
-  /** Scene searches, preferred first. Never empty, at most MAX_SCENE_SEARCHES. */
   scenes: SceneSearch[]
-  /**
-   * One per named character whose look can't come from the pool (every one unless `baseLookFromPool`),
-   * but past the first MAX_LOOK_SEARCHES of them, those with a trait profile (env.profiled): their
-   * look comes from it, with no search.
-   */
+  /** One per named character whose look can't come from the pool (all unless `baseLookFromPool`); past the first MAX_LOOK_SEARCHES, those with a trait profile (env.profiled) get none. */
   appearance: AppearanceSearch[]
-  /** The named characters (brief spelling) whose look comes from their trait profile, with no search. Missing when none. */
   lookFromProfile?: string[]
-  /**
-   * Whether the pool can give the base character's look: only when every scene search brings posts
-   * of them alone. A search by name brings them with company too (other people's hair and eyes in
-   * the same posts), and every plan with "name, solo" also has "name", so it is false for every
-   * plan today, and their look comes from `appearance`.
-   */
+  /** Whether the pool gives the base character's look: only when every scene search shows them alone. A search by name also brings company, so the look comes from `appearance`. */
   baseLookFromPool: boolean
-  /** Searches for the conditions' donors: at most MAX_DONOR_SEARCHES ('wearing' first). Empty without conditions. */
   donors: DonorSearch[]
-  /** Requested tags no scene search could hold. */
   leftOut: LeftOutTag[]
   /** Scene searches past MAX_SCENE_SEARCHES, least preferred last. Empty but in a mixed pack with many compositions. */
   leftOutSearches: LeftOutSearch[]
-  /** The head count the scene searches ask for, or null (the character's own posts, or any). */
   people: PackPeople | null
   /** A cast whose roles aren't all known yet: the base character's own search stands in until they are. */
   rolesPending: boolean
   /** Changes only when the scene searches or the ratings do: a new value means new posts to fetch. */
   sceneKey: string
-  /** Changes only when the appearance searches do. */
   appearanceKey: string
-  /** Changes only when the donor searches do ('' without them). */
   donorKey: string
-  /** All of the above (without donor searches, the scene and appearance keys only, as before). */
   key: string
 }
 
 export interface SourcePlanEnv {
   provider: BooruProvider
   rating: PackRatingMode
-  /** The saved "include sensitive" preference; only read for a safe pack. */
   includeSensitive: boolean
-  /**
-   * Roles of the named characters, in brief order (from castMemberRole). A missing or
-   * null entry falls back to the role set in the brief.
-   */
+  /** Roles of the named characters, in brief order (castMemberRole); missing or null falls back to the brief's role. */
   roles?: ReadonlyArray<CastRole | null | undefined>
-  /** The gallery's current search: the source an unnamed character starts from. */
   gallerySearch?: string
-  /**
-   * Tags of the brief's Wearing and Where met as conditions: the same list the hook passes the engine
-   * as SceneRequests.conditions. Each kind gets a donor search. Missing or empty: none.
-   */
   conditions?: readonly string[]
-  /**
-   * The compositions a pack mixes (ScenePackArgs.compositions), in the order they were ticked,
-   * when two or more. Each composition of two or more people gets the search a pack of only that
-   * composition has (its head count, with the first pose when one is asked), between the
-   * character's own search (alone, or with the pose) and the search that reaches every
-   * composition (by name, or the pose without any count). The plan keeps MAX_SCENE_SEARCHES of
-   * them in that order and reports the rest in `leftOutSearches`. One or missing: the plan as before.
-   */
+  /** The compositions a pack mixes, in ticked order (2+). Each of 2+ people gets the search a pack of only it has; the plan keeps MAX_SCENE_SEARCHES and reports the rest in `leftOutSearches`. */
   compositions?: ReadonlyArray<PackPeople>
-  /**
-   * Whether each named character, in brief order, has a trait profile their look can be drawn from.
-   * Past the first MAX_LOOK_SEARCHES characters, one with a profile gets no appearance search. A
-   * missing entry counts as no profile.
-   */
+  /** Whether each named character, in brief order, has a trait profile their look can come from (missing: none). Past MAX_LOOK_SEARCHES, one with a profile gets no appearance search. */
   profiled?: ReadonlyArray<boolean>
 }
 
-/**
- * Most characters whose look a plan reads from their own posts when the rest have a trait profile.
- * Every pack of up to MAX_CAST characters searches all of them, as before; past them (a pack of one
- * per prompt) a character's look comes from their profile, and only those without one are searched.
- */
+/** Most characters whose look is read from their own posts when the rest have a trait profile; past them only those without one are searched. */
 export const MAX_LOOK_SEARCHES = 3
 
-/** Most scene searches a plan has (own, theme, anchor). */
 export const MAX_SCENE_SEARCHES = 3
-/** Most ratings a plan fetches ("both", or safe with sensitive). */
 export const MAX_RATINGS = 2
-/** Feeds a hook needs to run any plan: one per scene search and rating. */
 export const MAX_FEEDS = MAX_SCENE_SEARCHES * MAX_RATINGS
-/** Most donor searches a plan has (one for the garments, one for the places). */
 export const MAX_DONOR_SEARCHES = 2
-/** Feeds a hook needs for the donor searches: one rating each (planDonorFeeds). */
 export const MAX_DONOR_FEEDS = MAX_DONOR_SEARCHES
 
-/** Booru spelling of a brief tag. */
 const toBooru = (tag: string) => tag.trim().replace(/\s+/g, '_')
 
-/**
- * True for a metatag the booru doesn't count against its limit ("rating:", "score:").
- * processTagsForAPI keeps free metatags and trims counted tags to the limit, so with
- * the whole Danbooru limit taken up front only a free tag survives.
- */
+/** True for a metatag the booru doesn't count against its limit ("rating:", "score:"): with the whole Danbooru limit taken up front, only a free tag survives processTagsForAPI. */
 const isFreeTag = (tag: string) => processTagsForAPI(tag, 'danbooru', getProviderTagLimit('danbooru')) !== ''
 
 const countedTags = (tags: readonly string[]) => tags.filter((tag) => !isFreeTag(tag)).length
@@ -222,7 +122,6 @@ const sceneSearch = (provider: BooruProvider, kind: SceneSearchKind, tags: strin
   poses,
 })
 
-/** The rating filters for a pack rating; a safe pack adds sensitive posts when asked and the booru has them. */
 export function planRatings(
   rating: PackRatingMode,
   includeSensitive: boolean,
@@ -242,36 +141,26 @@ export function planRatings(
   }
 }
 
-/** `lead` plus as many `poses` as the limit leaves room for; the rest come back apart. */
 function fill(lead: string[], poses: readonly string[], limit: number): { tags: string[]; taken: string[]; rest: string[] } {
   const room = Number.isFinite(limit) ? Math.max(0, limit - countedTags(lead)) : poses.length
   const taken = poses.slice(0, room)
   return { tags: [...lead, ...taken.map(toBooru)], taken, rest: poses.slice(room) }
 }
 
-/**
- * Whether a plan with one named character and no pose also searches them alone ("name, solo"):
- * when the pack's compositions include one person (no head count set, one set, or a mix that has
- * one) and the booru's limit leaves room for both tags. A head count of two or more never gets
- * here (its own search).
- */
+/** Whether a plan with one named character and no pose also searches them alone ("name, solo"): the compositions include one person and the limit has room for both tags. */
 function soloSearchFits(env: SourcePlanEnv, mixed: boolean, limit: number): boolean {
   if (limit < 2) return false
   return !mixed || (env.compositions ?? []).some((people) => people.girls + people.boys === 1)
 }
 
-/** True when a scene search brings only posts of `character` alone: their own search with "solo". */
 function showsAlone(search: SceneSearch, character: string): boolean {
   return search.kind === 'own' && search.tags[0] === toBooru(character) && search.tags.includes('solo')
 }
 
-/** A character's solo posts for their look, within the limit left once the "popular" order takes its slot. */
 function appearanceSearch(character: string, provider: BooruProvider, ratingFilter: string): AppearanceSearch {
   const limit = getProviderTagLimit(provider)
   const name = toBooru(character)
-  // The same search the cast's looks use (characterSearchTags), less "solo" when the order
-  // tag leaves no room for it: the booru client would drop it anyway. typicalLook keeps
-  // only the posts that show the character alone either way.
+  // Same search as the cast's looks (characterSearchTags), less "solo" when the order tag leaves no room (the booru client would drop it; typicalLook keeps only solo posts anyway).
   const tags = !Number.isFinite(limit) || limit - 1 >= 2 ? [name, 'solo'] : [name]
   return {
     id: `look|${provider}|${ratingFilter}|${tags.join(' ')}`,
@@ -283,7 +172,6 @@ function appearanceSearch(character: string, provider: BooruProvider, ratingFilt
   }
 }
 
-/** The tags of the gallery's search that fit the limit, and those that don't. */
 function gallerySearchTags(search: string, limit: number): { tags: string[]; rest: string[] } {
   const all = search.split(',').map((tag) => tag.trim()).filter(Boolean).map(toBooru)
   const tags: string[] = []
@@ -297,7 +185,6 @@ function gallerySearchTags(search: string, limit: number): { tags: string[]; res
   return { tags, rest }
 }
 
-/** The head count of a cast, or the one the user set; null for one person. */
 function groupPeople(brief: PackBrief, roles: ReadonlyArray<CastRole | null>): { people: PackPeople | null; rolesPending: boolean } {
   const set = brief.people
   if (set && set.girls + set.boys >= 2) return { people: { ...set }, rolesPending: false }
@@ -306,19 +193,13 @@ function groupPeople(brief: PackBrief, roles: ReadonlyArray<CastRole | null>): {
   return { people: castPeople(roles), rolesPending: false }
 }
 
-/** The lead tags (head count, pairing) of a group search with room for at least one pose. */
 function groupLead(people: PackPeople, provider: BooruProvider, rating: PackRatingMode, firstPose: string | null): string[] {
   if (!firstPose) return compositionQuery(people, provider, '', rating).split(', ').filter(Boolean)
   const pose = toBooru(firstPose)
-  // compositionQuery picks the lead that leaves room for one extra tag; the poses are
-  // added here, so none is cut without being reported.
+  // compositionQuery leaves room for one extra tag; the poses are added here so none is cut unreported.
   return compositionQuery(people, provider, pose, rating).split(', ').filter((tag) => tag && tag !== pose)
 }
 
-/**
- * The compositions of a mixed pack that get a search of their own: two or more people, room for
- * every named character (and for their roles, once all are known), each once, in the order given.
- */
 function groupCompositions(compositions: ReadonlyArray<PackPeople>, roles: ReadonlyArray<CastRole | null>): PackPeople[] {
   const cast = roles.length > 0 && roles.every(Boolean) ? castPeople(roles) : null
   const out: PackPeople[] = []
@@ -332,15 +213,25 @@ function groupCompositions(compositions: ReadonlyArray<PackPeople>, roles: Reado
   return out
 }
 
-/**
- * The scene searches whose posts a pack uses first (ScenePackArgs.preferredPosts): the character's
- * own searches and, when the plan also has those, the searches of a mixed pack's compositions
- * without a pose. A composition's search stands for that composition as it would in a pack of
- * only that composition, which has no own search above it; placed after the own searches, its
- * posts would only be used once the character's own posts ran out, and the composition would get
- * almost none of the pack. A search with a pose ('theme') stays after the own one, as in a pack of
- * one composition. Without an own search, none: every post counts alike.
- */
+const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
+
+function poseSearches(provider: BooruProvider, rating: PackRatingMode, anchor: string, poses: readonly string[], limit: number, mixGroups: readonly PackPeople[], people: PackPeople | null): SceneSearch[] {
+  const out: SceneSearch[] = []
+  for (const group of mixGroups) {
+    const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
+    out.push(forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group))
+  }
+  const lead = people ? groupLead(people, provider, rating, anchor) : []
+  const theme = fill(lead, poses, limit)
+  out.push(sceneSearch(provider, 'theme', theme.tags, theme.taken))
+  if (theme.taken.length > 1) {
+    const alone = fill(lead, [anchor], limit)
+    out.push(sceneSearch(provider, 'anchor', alone.tags, alone.taken))
+  }
+  return out
+}
+
+/** Searches whose posts a pack uses first (ScenePackArgs.preferredPosts): the own ones plus a mixed pack's composition searches without a pose; placed after the own ones they would be used only once the character's ran out. None without an own search. */
 export function preferredSearchIds(plan: Pick<SourcePlan, 'scenes'>): string[] {
   const own = plan.scenes.filter((s) => s.kind === 'own')
   if (own.length === 0) return []
@@ -348,26 +239,12 @@ export function preferredSearchIds(plan: Pick<SourcePlan, 'scenes'>): string[] {
 }
 
 /**
- * The plan for a brief. In preference order:
- *  - no pose asked: the cast's mix of people (a cast, or a head count of two or more the user
- *    set); else, for one named character, their posts alone ("name, solo", which fills a pack of
- *    them alone quickly) whenever the pack's compositions include them alone (soloSearchFits),
- *    and their posts by name ("name": alone or with anyone, so the pool has every composition of
- *    theirs for the People line to offer); or, for an unnamed character, the gallery's search;
- *  - poses asked: the base character with the first pose ("name, pose") when the brief
- *    names one character, then the poses without any name (with the head count of a
- *    cast), then the first pose alone when the theme search asks for several.
- * The first pose written is the anchor: it goes in every pose search, and later ones
- * fill the room the limit leaves. A named character's look is read from their own
- * solo posts whenever the pool doesn't show only them alone.
- *
- * A pack that mixes compositions (env.compositions) asks for no head count in those searches,
- * and adds one search per composition of two or more people, built as a pack of only that
- * composition builds it, right after the character's own first search: without a pose,
- * "name, solo" (when the mix has them alone), each composition's group search in the order
- * ticked, then "name"; with a pose, "name, pose", each composition's theme search, then the
- * pose without any count (and the first pose alone). Past MAX_SCENE_SEARCHES the last ones go
- * to `leftOutSearches`.
+ * The plan for a brief, searches in preference order:
+ *  - no pose: the cast's mix of people (or a user head count of 2+); for one named character "name, solo"
+ *    (soloSearchFits) and "name"; for an unnamed one, the gallery's search;
+ *  - poses: the base character with the first pose, then the poses without a name, then the first pose alone.
+ * The first pose is the anchor: it goes in every pose search. A mixed pack (env.compositions) asks no head
+ * count and adds one search per composition of 2+ people after the character's first; past MAX_SCENE_SEARCHES the last go to `leftOutSearches`.
  */
 export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
   const { provider, rating } = env
@@ -393,11 +270,8 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
   const anchor = poses[0] ?? null
   const base = named[0]?.tag ?? null
 
-  // A mixed pack's compositions of two or more people that can hold the cast, in the order ticked.
   const mixGroups = mixed ? groupCompositions(env.compositions ?? [], roles) : []
-  const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
 
-  // Every search the plan wants, preferred first; trimmed to MAX_SCENE_SEARCHES below.
   const wanted: Array<{ search: SceneSearch; galleryRest?: string[] }> = []
   if (!anchor) {
     if (people) {
@@ -417,24 +291,12 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
       const own = fill([toBooru(base)], [anchor], limit)
       if (own.taken.length > 0) wanted.push({ search: sceneSearch(provider, 'own', own.tags, own.taken) })
     }
-    // Each composition of a mixed pack: the theme search a pack of only that composition has.
-    for (const group of mixGroups) {
-      const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
-      wanted.push({ search: forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group) })
-    }
-    const lead = people ? groupLead(people, provider, rating, anchor) : []
-    const theme = fill(lead, poses, limit)
-    wanted.push({ search: sceneSearch(provider, 'theme', theme.tags, theme.taken) })
-    if (theme.taken.length > 1) {
-      const alone = fill(lead, [anchor], limit)
-      wanted.push({ search: sceneSearch(provider, 'anchor', alone.tags, alone.taken) })
-    }
+    for (const search of poseSearches(provider, rating, anchor, poses, limit, mixGroups, people)) wanted.push({ search })
   }
 
   return finishPlan(brief, env, { wanted, poses, people, rolesPending, ratings, sensitive, limit, base, named: named.map((c) => c.tag) })
 }
 
-/** The scene searches a plan keeps (MAX_SCENE_SEARCHES), what they leave out, and the rest of the plan around them. */
 function finishPlan(brief: PackBrief, env: SourcePlanEnv, p: {
   wanted: Array<{ search: SceneSearch; galleryRest?: string[] }>
   poses: string[]
@@ -443,10 +305,8 @@ function finishPlan(brief: PackBrief, env: SourcePlanEnv, p: {
   ratings: string[]
   sensitive: SourcePlan['sensitive']
   limit: number
-  /** The character the pool can give the look of when it shows only them alone; null: none. */
   base: string | null
   named: string[]
-  /** Leaves out a donor search that asks what a scene search already does (its posts are in the pool). */
   dedupeDonors?: boolean
 }): SourcePlan {
   const { provider, rating } = env
@@ -464,12 +324,10 @@ function finishPlan(brief: PackBrief, env: SourcePlanEnv, p: {
     scenes.push(search)
     galleryRest?.forEach((tag) => leftOut.push({ tag, from: 'gallery-search', reason: 'tag-limit' }))
   }
-  // A requested pose no search kept holds is reported, in the order written.
   const searched = new Set(scenes.flatMap((s) => s.poses))
   poses.filter((pose) => !searched.has(pose)).forEach((tag) => leftOut.push({ tag, from: 'pose', reason: 'tag-limit' }))
 
-  // The pool gives the base character's look only when all of it shows them alone; everyone
-  // else (a cast waiting for its roles) still has their look read apart.
+  // The pool gives the base look only when all of it shows them alone (a cast waiting for roles is read apart).
   const baseLookFromPool = !!base && scenes.every((s) => showsAlone(s, base))
   // Random characters (PackBrief.randomCast) are all drawn from their profile: no look search at all.
   const fromProfile = (i: number) => !!brief.randomCast || (i >= MAX_LOOK_SEARCHES && !!env.profiled?.[i])
@@ -505,20 +363,11 @@ function finishPlan(brief: PackBrief, env: SourcePlanEnv, p: {
 }
 
 /**
- * The plan of a pack with one character per prompt, in turn (castTurns). The scenes come from what
- * the pack asks for, not from any one character, searched as for a pack without a named character:
- *  - a pose: the theme search (and the first pose alone, when several), with the head count of
- *    People when it sets two or more, and each composition's theme search in a mixed pack;
- *  - no pose, but clothes or a place: a theme search for the first garment of Wearing (else the
- *    first place of Where), with the same head count; the conditions keep their donor searches, but
- *    one that asks the same as that search (its posts are already scenes);
- *  - nothing asked: each character's own search, alone ("name, solo") when the pack has a one-person
- *    make-up, else by name, in brief order; with more characters than MAX_SCENE_SEARCHES, one search
- *    for all of them instead (`everyone`: "solo", or the head count of People), so no character's
- *    scenes come from another's posts and the searches don't grow with the cast; the same for
- *    random characters (PackBrief.randomCast), which get no search of their own at all.
- * Every character's look is read from their own appearance search, but past MAX_LOOK_SEARCHES
- * (finishPlan).
+ * The plan of a pack with one character per prompt (castTurns); scenes come from what the pack asks for, not from one character:
+ *  - a pose: the theme search (plus the first pose alone when several), per composition in a mixed pack;
+ *  - no pose, but clothes or a place: a theme search for the first garment (else place); a donor search asking the same is dropped;
+ *  - nothing asked: each character's own search, or one `everyone` search past MAX_SCENE_SEARCHES characters or with random ones.
+ * Looks come from appearance searches (see finishPlan).
  */
 function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): SourcePlan {
   const { provider, rating } = env
@@ -535,30 +384,14 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
   const mixed = (env.compositions?.length ?? 0) >= 2
   const set = brief.people
   const people = !mixed && set && set.girls + set.boys >= 2 ? { girls: set.girls, boys: set.boys } : null
-  // Each composition of two or more of a mixed pack, once: every prompt has one named person.
-  const mixGroups: PackPeople[] = []
-  for (const group of mixed ? env.compositions ?? [] : []) {
-    if (group.girls + group.boys < 2 || mixGroups.some((g) => g.girls === group.girls && g.boys === group.boys)) continue
-    mixGroups.push({ girls: group.girls, boys: group.boys })
-  }
-  const forGroup = (search: SceneSearch, group: PackPeople): SceneSearch => ({ ...search, people: { girls: group.girls, boys: group.boys } })
+  const mixGroups = mixed ? groupCompositions(env.compositions ?? [], []) : []
 
   const wanted: Array<{ search: SceneSearch }> = []
   const anchor = poses[0] ?? null
   const conceptRole: 'wearing' | 'where' | null = requests.wearing.length > 0 ? 'wearing' : requests.where.length > 0 ? 'where' : null
   const conceptTag = conceptRole ? requests[conceptRole][0] : null
   if (anchor) {
-    for (const group of mixGroups) {
-      const own = fill(groupLead(group, provider, rating, anchor), poses, limit)
-      wanted.push({ search: forGroup(sceneSearch(provider, 'theme', own.tags, own.taken), group) })
-    }
-    const lead = people ? groupLead(people, provider, rating, anchor) : []
-    const theme = fill(lead, poses, limit)
-    wanted.push({ search: sceneSearch(provider, 'theme', theme.tags, theme.taken) })
-    if (theme.taken.length > 1) {
-      const alone = fill(lead, [anchor], limit)
-      wanted.push({ search: sceneSearch(provider, 'anchor', alone.tags, alone.taken) })
-    }
+    for (const search of poseSearches(provider, rating, anchor, poses, limit, mixGroups, people)) wanted.push({ search })
   } else if (conceptRole && conceptTag) {
     const concept = (lead: string[]): SceneSearch | null => {
       const theme = fill(lead, [conceptTag], limit)
@@ -572,7 +405,6 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
     if (search) wanted.push({ search })
   }
   if (wanted.length === 0) {
-    // Nothing to search the scenes by: each character's own posts.
     const onePerson = mixed ? (env.compositions ?? []).some((g) => g.girls + g.boys === 1) : !people
     const alone = limit >= 2 && onePerson
     if (named.length > MAX_SCENE_SEARCHES || brief.randomCast) {
@@ -589,11 +421,7 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
   return finishPlan(brief, env, { wanted, poses, people, rolesPending: false, ratings, sensitive, limit, base: null, named, dedupeDonors: true })
 }
 
-/**
- * The donor searches of a brief: the garments of Wearing met as conditions, all in one search (a
- * donor must meet them together), and the places of Where, in another. The first tags written fill
- * the limit; the rest go to `leftOut` (from 'condition').
- */
+/** Donor searches: the Wearing conditions together in one (a donor must meet them together), the Where ones in another. The first tags written fill the limit; the rest go to `leftOut`. */
 function donorSearches(brief: PackBrief, env: SourcePlanEnv, ratingFilter: string, limit: number, leftOut: LeftOutTag[]): DonorSearch[] {
   const conditions = new Set((env.conditions ?? []).map(normalizeTagForPack).filter(Boolean))
   if (conditions.size === 0) return []
@@ -623,7 +451,6 @@ function donorSearches(brief: PackBrief, env: SourcePlanEnv, ratingFilter: strin
   return out.slice(0, MAX_DONOR_SEARCHES)
 }
 
-/** The feeds of a plan's donor searches, one rating each, garments first. A hook runs them on MAX_DONOR_FEEDS slots of their own. */
 export function planDonorFeeds(plan: Pick<SourcePlan, 'donors'>, sessionSeed: number): FeedSpec[] {
   return plan.donors.slice(0, MAX_DONOR_SEARCHES).map((search) => ({
     feedId: `${search.id}|${search.ratingFilter}`,
@@ -634,9 +461,7 @@ export function planDonorFeeds(plan: Pick<SourcePlan, 'donors'>, sessionSeed: nu
   }))
 }
 
-/** One feed of a plan: a scene search at one rating. */
 export interface FeedSpec {
-  /** `<search id>|<rating>`. */
   feedId: string
   searchId: string
   query: string
@@ -649,14 +474,12 @@ export interface FeedSlot extends FeedSpec {
   active: boolean
 }
 
-/** A per-search seed: stable for a session, so a search that comes back finds its cached pages. */
 export function feedSeed(searchId: string, sessionSeed: number): number {
   let hash = 0
   for (let i = 0; i < searchId.length; i++) hash = (Math.imul(hash, 31) + searchId.charCodeAt(i)) | 0
   return (sessionSeed + hash) >>> 0
 }
 
-/** The feeds a plan needs, preferred search first and its ratings in order. */
 export function planFeeds(plan: Pick<SourcePlan, 'scenes' | 'ratings'>, sessionSeed: number): FeedSpec[] {
   return plan.scenes.slice(0, MAX_SCENE_SEARCHES).flatMap((search) =>
     plan.ratings.slice(0, MAX_RATINGS).map((ratingFilter) => ({
@@ -669,13 +492,7 @@ export function planFeeds(plan: Pick<SourcePlan, 'scenes' | 'ratings'>, sessionS
   )
 }
 
-/**
- * Places the wanted feeds in a fixed number of slots (hooks can't be called in a
- * loop). A feed already in a slot stays there, so its pages are kept; new feeds take
- * free slots. A slot left without a feed keeps its last spec: switching it to another
- * feed's query would make it reset that feed's pages, and to a new one, fetch it.
- * On the first call, unused slots copy the first feed (the same request, deduped).
- */
+/** Places the wanted feeds in fixed slots (hooks can't be called in a loop): a feed already in a slot stays, a freed slot keeps its last spec; on the first call unused slots copy the first feed. */
 export function assignFeedSlots(prev: readonly FeedSlot[] | null, wanted: readonly FeedSpec[], count: number = MAX_FEEDS): FeedSlot[] {
   const slots: Array<FeedSlot | null> = prev
     ? Array.from({ length: count }, (_, i) => (prev[i] ? { ...prev[i], active: false } : null))

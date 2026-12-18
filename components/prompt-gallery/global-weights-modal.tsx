@@ -56,11 +56,9 @@ export function GlobalWeightsModal({
         onSaveWeight(newTag.trim(), newWeight)
         setNewTag("")
         setNewWeight(1.1)
-        // Keep focus for rapid entry
         inputRef.current?.focus()
     }
 
-    // Sort weights alphabetically
     const sortedWeights = useMemo(() => {
         return Object.entries(weights).sort((a, b) => a[0].localeCompare(b[0]))
     }, [weights])
@@ -91,7 +89,6 @@ export function GlobalWeightsModal({
                     </p>
                 ))}
 
-                {/* Add a weight by hand */}
                 <form
                     className="flex items-end gap-2"
                     onSubmit={(e) => {
@@ -117,7 +114,6 @@ export function GlobalWeightsModal({
                     </Button>
                 </form>
 
-                {/* Saved weights */}
                 {hasWeights ? (
                     <ul className="-mx-2 flex max-h-[min(22rem,45dvh)] flex-col overflow-y-auto px-2" aria-label="Saved tag weights">
                         {sortedWeights.map(([tag, weight]) => (
@@ -179,10 +175,7 @@ export function GlobalWeightsModal({
     )
 }
 
-/**
- * − [value] + : every part is keyboard reachable. The value is a number
- * input (type a weight, or ArrowUp/ArrowDown), committed on blur or Enter.
- */
+/** − [value] + ; the value is typed or stepped with ArrowUp/ArrowDown, committed on blur or Enter. */
 function WeightStepper({
     value,
     onChange,

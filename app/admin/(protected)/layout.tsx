@@ -16,11 +16,9 @@ export default async function AdminLayout({
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    // Should be handled by middleware, but safe fallback
     return redirect('/admin/login')
   }
 
-  // Double check role for safety
   const { data: profile } = await supabase
     .from('profiles')
     .select('role')

@@ -1,12 +1,6 @@
 /**
- * Turns a card's cleaned tag prompt into one of the natural-language formats.
- * Loaded on demand (see natural-prompt-loader.ts) together with the phrase
- * dictionary, so nothing here ships with the tag format.
- *
- * The input is the prompt the card already shows, after the user's options
- * (added and removed tags, find & replace, backgrounds, "@artist"), so every
- * format keeps those edits. Names come from the post's own fields when it has
- * them; flat-tag boorus get them split out through the taxonomy.
+ * Turns a card's cleaned tag prompt (after the user's edits) into a natural-language format.
+ * Loaded on demand with the phrase dictionary, so nothing here ships with the tag format.
  */
 import {
   buildScene,
@@ -73,9 +67,7 @@ const TYPED_PROVIDERS = new Set(["danbooru", "aibooru", "e621", "floofgens"])
 
 export function naturalPromptInput(source: NaturalPromptSource, overrides: Record<string, string>): NaturalPromptInput {
   const split = splitPromptTags(source.prompt, overrides, { guessNames: !!source.handWritten })
-  // Such a post's fields are complete, and the card leaves its series out of the
-  // prompt: a series the taxonomy finds there is a misfiled tag ("twitter logo"),
-  // and no general tag of theirs is a name.
+  // Their fields are complete: a series found in the prompt is a misfiled tag, and no general tag is a name.
   const trusted = TYPED_PROVIDERS.has(source.provider ?? "") && !source.handWritten
   const characters = uniqueTags([...fieldTags(source.characters), ...(split.characters ?? [])])
   const copyrights = uniqueTags([...fieldTags(source.copyrights), ...(trusted ? [] : split.copyrights ?? [])])
@@ -92,11 +84,8 @@ export function naturalPromptInput(source: NaturalPromptSource, overrides: Recor
 }
 
 /**
- * General tags without an exact taxonomy entry, worth looking up before
- * rendering. That includes tags the scene would place through a suffix: the
- * suffix is a guess, right for "frilled red dress" (a dress) but wrong for a
- * series or a creature named after an object ("youkai watch" is not a watch).
- * So do the general tags read as names (`inferredNames`): "x (series)" may be an item.
+ * General tags (and inferred names) without an exact taxonomy entry, worth looking up before
+ * rendering: a suffix match is only a guess ("youkai watch" is not a watch).
  */
 export function unclassifiedTags(input: NaturalPromptInput, overrides: Record<string, string>): string[] {
   const tags = new Set<string>()
@@ -107,20 +96,13 @@ export function unclassifiedTags(input: NaturalPromptInput, overrides: Record<st
   return [...tags]
 }
 
-/**
- * The card's character names whose trait profiles are worth loading: with two
- * or more characters, or one next to someone unnamed ("1girl, 1boy" naming only
- * her), where the profile tells which of the two she is.
- */
+/** Character names whose trait profiles are worth loading: two or more, or one next to someone unnamed. */
 export function traitNames(input: NaturalPromptInput): string[] {
   const names = [...new Set((input.characters ?? []).map(normalizeTag))]
   return names.length >= 2 || (names.length === 1 && peopleCount(input.general) >= 2) ? names : []
 }
 
-/**
- * Profiles for the card's names, keyed by the card's own tags. A name from
- * another booru is looked up under the Danbooru name it maps to.
- */
+/** Profiles keyed by the card's own tags, looked up under the Danbooru name. */
 export function cardTraits(names: string[], aliases: Record<string, string>, profiles: CharacterTraits): CharacterTraits {
   const traits: CharacterTraits = {}
   for (const name of names) {
@@ -141,10 +123,7 @@ export interface FormatPromptOptions {
   characterAliases?: Record<string, string>
 }
 
-/**
- * `fullDetail` lifts the word budget of the prose formats (FLUX.2 and Krea 2,
- * MOSS-Image). Anima keeps every tag either way and has no budget.
- */
+/** `fullDetail` lifts the word budget of the prose formats; Anima has none. */
 export function formatPrompt(
   format: NaturalPromptFormat,
   input: NaturalPromptInput,

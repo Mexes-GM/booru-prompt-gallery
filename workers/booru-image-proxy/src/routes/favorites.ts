@@ -12,19 +12,10 @@ import { logger, logRateLimitBlock } from '../logger'
 
 /** Hard cap per request — callers batch (the frontend sends ≤ 100 at a time). */
 const MAX_FAVORITES_PER_REQUEST = 100
-/**
- * Gelbooru costs one provider call per id, and Cloudflare caps a Worker
- * invocation at 50 subrequests (provider + Supabase + Upstash all count), so a
- * request may carry at most this many Gelbooru ids. The frontend sends 20.
- */
+/** Gelbooru costs one call per id and Workers cap an invocation at 50 subrequests. The frontend sends 20. */
 const MAX_GELBOORU_IDS_PER_REQUEST = 30
 
-/**
- * Ids per `id:a,b,c` lookup. Danbooru-family and e621 accept long id lists
- * (bounded by `limit`, max 200/320); Rule34's support is only known to hold
- * for short lists, so it keeps the historical 20. Gelbooru is looked up one
- * id per call (see GELBOORU_CONCURRENCY).
- */
+/** Ids per `id:a,b,c` lookup; Rule34 is only known to handle short lists. Gelbooru goes one id per call. */
 const ID_LIST_BATCH: Partial<Record<BooruProviderType, number>> = {
   danbooru: 100,
   aibooru: 100,
@@ -48,9 +39,8 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 /**
  * Parses `{ favorites: [{id, provider}] }` or the legacy `{ ids, provider }`
- * body into provider → ids. Ids must be positive integers: they are spliced
- * into an `id:` search, so a string like "1 rating:e" would otherwise turn
- * this endpoint into an unmetered general-purpose search proxy.
+ * into provider → ids. Ids must be positive integers: they are spliced into an
+ * `id:` search, so "1 rating:e" would make this an unmetered search proxy.
  */
 function parseFavorites(body: unknown): Map<BooruProviderType, number[]> | null {
   if (!body || typeof body !== 'object') return null
@@ -66,7 +56,7 @@ function parseFavorites(body: unknown): Map<BooruProviderType, number[]> | null 
     const { id, provider: itemProvider } = item as Record<string, unknown>
     const numericId = typeof id === 'string' && /^\d+$/.test(id) ? Number(id) : id
     if (typeof numericId !== 'number' || !Number.isSafeInteger(numericId) || numericId <= 0) return null
-    if (!isBooruProvider(itemProvider)) continue // unknown provider: ignore, as before
+    if (!isBooruProvider(itemProvider)) continue
     if (!groups.has(itemProvider)) groups.set(itemProvider, new Set())
     groups.get(itemProvider)!.add(numericId)
   }
@@ -146,8 +136,7 @@ export async function favoritesHandler(request: Request, env: Env): Promise<Resp
     }
   }
 
-  // Rule34/Gelbooru return flat tags and need the Supabase client to resolve
-  // categories (see BaseBooruProvider.enrichPostsWithCategories).
+  // Rule34/Gelbooru need Supabase to resolve their flat tags' categories.
   const supabase = getSupabase(env)
   const credentials = providerEnv(env)
   const allPosts: FavoritePost[] = []
@@ -157,8 +146,7 @@ export async function favoritesHandler(request: Request, env: Env): Promise<Resp
     const tag = (posts: BooruPost[]) => posts.map((post) => ({ ...post, _provider: providerName }))
 
     if (providerName === 'gelbooru') {
-      // Fetch raw, then classify the whole batch once: enriching per id cost
-      // two Supabase calls per favorite on top of the provider call.
+      // Fetch raw, then classify the batch once instead of per id.
       const results = await mapWithConcurrency(ids, GELBOORU_CONCURRENCY, async (id) => {
         try {
           const posts = await provider.search({ tags: `id:${id}`, page: '1', order: 'recent', enrich: false })
@@ -203,6 +191,5 @@ export async function favoritesHandler(request: Request, env: Env): Promise<Resp
     }
   }
 
-  // POST responses are never shared-cacheable; say so explicitly.
   return jsonResponse(allPosts, 200, NO_STORE)
 }

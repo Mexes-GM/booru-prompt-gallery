@@ -71,17 +71,12 @@ function describeStatus(s: QueueStatus): { label: string; tone: Tone; busy: bool
 }
 
 interface PocketQueueBarProps {
-  /** "idle" | "arming" | "waiting" | "selected" | "none" | "error" | "cancelled" */
   targetState: string
   onTarget: () => void
   onOpenWizard: () => void
 }
 
-/**
- * Floating queue bar. Owns the high-frequency QUEUE_STATUS state from the
- * sidepanel host on its own so a running batch only re-renders this bar — not
- * the whole Pocket and its card grid.
- */
+/** Owns the high-frequency QUEUE_STATUS state so a running batch re-renders only this bar, not the grid. */
 export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQueueBarProps) {
   const { toast } = useToast()
   const lowMotion = useLowMotion()
@@ -108,8 +103,7 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
     })
   })
 
-  // Response to QUEUE_ACTION "export_job_ledger": download the per-prompt
-  // state history as JSON and toast a quick human-readable summary.
+  // Response to QUEUE_ACTION "export_job_ledger".
   useHostMessage<{ jobs?: unknown[]; tally?: BatchTally }>("JOB_LEDGER_EXPORT", (d) => {
     const jobs = Array.isArray(d.jobs) ? d.jobs : []
     try {
@@ -149,8 +143,7 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
     setIsRequeuing(true)
     sendQueueAction({ action: "requeue_lost_jobs" })
     if (requeueTimeoutRef.current) clearTimeout(requeueTimeoutRef.current)
-    // No ACK means the sidepanel script predates this action (the extension
-    // wasn't reloaded after an update).
+    // No ACK: the sidepanel script predates this action (extension not reloaded after an update).
     requeueTimeoutRef.current = setTimeout(() => {
       setIsRequeuing(false)
       requeueTimeoutRef.current = null
@@ -176,7 +169,6 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
 
   return (
     <div className="fixed bottom-3 inset-x-3 flex flex-col items-center gap-1.5 z-50 pointer-events-none">
-      {/* Target pill + per-site config status */}
       <div className="flex items-center gap-1.5 pointer-events-auto">
         <AnimatePresence initial={false}>
           {status.platform !== "Unknown" && (
@@ -195,7 +187,6 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
       </div>
 
       <Card className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border-border bg-background/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        {/* Status */}
         <div className="flex items-center gap-1.5 shrink-0" role="status" aria-live="polite">
           <span className="relative flex h-2 w-2 shrink-0">
             {busy && !lowMotion && (
@@ -211,7 +202,6 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
           )}
         </div>
 
-        {/* Batch report — only when a drained batch lost items. */}
         {showReport && tally && (
           <div className="flex items-center gap-0.5 shrink-0">
             <Button
@@ -248,7 +238,6 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
           </div>
         )}
 
-        {/* Actions */}
         <div className="flex items-center gap-1 shrink-0">
           <Button
             id="extension-target-btn"
@@ -288,9 +277,6 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
             <Sparkles className="w-3 h-3" />
           </Button>
 
-          {/* Manual pause/resume — stops sending without dropping the queue
-              (unlike Clear). Always available so the user can pre-emptively
-              pause before a Bulk Send. */}
           <Button
             variant="outline"
             size="sm"

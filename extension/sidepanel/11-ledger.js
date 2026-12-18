@@ -1,28 +1,13 @@
 // sidepanel/11-ledger.js — Job ledger: per-prompt state machine, batch tally, watchdog.
-// Classic script: shares the global scope with the other sidepanel/*.js
-// files, loaded in numeric order by sidepanel.html. Load-time code may only
-// use names declared in this file or an earlier one.
-
-// ─────────────────────────────────────────────────────────────────────────────
-// JOB LEDGER (batch send / auto-download pipeline)
-// ─────────────────────────────────────────────────────────────────────────────
-// Every prompt that enters the queue gets a jobId and travels through the
-// pipeline as a tracked "job" instead of a bare string, so every step can be
-// verified end-to-end. It is the single source of truth for the
-// batch-completion report shown in the UI.
 //
-// State machine (see JOB_STATE below):
+// Every queued prompt is a job with a jobId, tracked through the pipeline;
+// the ledger backs the batch report. States:
 //   queued → injected → submitted → completed
-//                            ↘ rejected  (queue-full / paywall / task-failed)
-//                            ↘ unconfirmed (no positive AND no negative signal
-//                                            within the confirmation window)
-//   queued → failed  (field verification failed / no textarea found / max
-//                       injection retries exhausted)
-//
-// `rejected`/`unconfirmed`/`failed` jobs are NOT silently dropped — they are
-// re-queued (with their own retry counter, capped) or, once that cap is hit,
-// kept in the ledger as terminal failures so the end-of-batch report can
-// show an accurate count instead of a queue that silently drained to zero.
+//   submitted → stalled (no image within the watchdog threshold)
+//   injected → rejected (queue full / paywall), then failed if the retry is blocked too
+//   failed: injection retries exhausted, or the download failed
+// Failed, rejected and stalled jobs stay in the ledger so the report counts
+// them, and the user can requeue them.
 const JOB_STATE = Object.freeze({
   QUEUED: "queued",
   INJECTED: "injected",
@@ -34,23 +19,17 @@ const JOB_STATE = Object.freeze({
   STALLED: "stalled",
 });
 
-/** All jobs seen this session, keyed by jobId. Not persisted — mirrors the
- *  in-memory promptQueue's own lifetime (a reload starts a fresh batch). */
+/** Jobs keyed by jobId (persisted via persistLedger). */
 const jobLedger = new Map();
 
-/** Monotonic id source so jobIds are stable, sortable, and never collide even
- *  when several prompts are enqueued in the same millisecond (bulk send). */
+// The counter keeps ids unique when several prompts arrive in the same millisecond.
 let jobIdCounter = 0;
 function nextJobId() {
   jobIdCounter += 1;
   return `job_${Date.now()}_${jobIdCounter}`;
 }
 
-/**
- * Registers a brand-new job in the ledger at enqueue time. Returns the jobId
- * so the caller can stamp it onto the queue item and carry it through the
- * rest of the pipeline (injection, submission confirmation, download).
- */
+/** Registers a new job at enqueue time and returns its jobId. */
 function ledgerCreate(prompt, character, width, height, targetOrigin) {
   const jobId = nextJobId();
   jobLedger.set(jobId, {
@@ -71,13 +50,7 @@ function ledgerCreate(prompt, character, width, height, targetOrigin) {
   return jobId;
 }
 
-/**
- * Records a state transition + the evidence that justified it. `evidence` is
- * a free-form object (e.g. { reason: "verification_failed" } or
- * { activeTasksDelta: 1 }) kept purely for diagnostics/export — never parsed
- * back out programmatically, so callers can pass whatever is useful to see in
- * the exported log without needing a shared schema.
- */
+/** Records a state transition. `evidence` is free-form, kept for the exported log only. */
 function ledgerTransition(jobId, state, evidence) {
   const job = jobLedger.get(jobId);
   if (!job) return null;
@@ -85,7 +58,6 @@ function ledgerTransition(jobId, state, evidence) {
   job.updatedAt = Date.now();
   job.history.push({ state, at: Date.now(), evidence: evidence || undefined });
   console.log(`[Ledger] ${jobId} → ${state}${evidence ? ` ${JSON.stringify(evidence)}` : ""}`);
-  batchTallyDirty = true;
   persistLedger();
   return job;
 }
@@ -94,11 +66,7 @@ function ledgerGet(jobId) {
   return jobLedger.get(jobId) || null;
 }
 
-/**
- * Snapshot counts across the whole ledger, for the end-of-batch report and
- * for the live queue-status pill. Cheap enough to recompute on demand (jobs
- * are capped by however many prompts a user actually sends in a session).
- */
+/** Counts per state, for the batch report and the queue pill. */
 function ledgerTally() {
   const tally = {
     total: jobLedger.size,
@@ -111,16 +79,7 @@ function ledgerTally() {
   return tally;
 }
 
-/** Set whenever a transition happens; cleared once the UI has been notified,
- *  so notifyIframe doesn't need to recompute ledgerTally() on every call that
- *  doesn't actually change it (updateQueueUI runs frequently). */
-let batchTallyDirty = false;
-
-/**
- * Exports the full ledger as plain JSON-serializable objects. Sent to the React
- * side on request (EXPORT_JOB_LEDGER) so it can be copied/downloaded as a
- * file for post-mortem analysis of a batch that lost items.
- */
+/** The ledger as plain objects, for the app's "export_job_ledger" action. */
 function exportJobLedger() {
   return Array.from(jobLedger.values()).map((job) => ({
     jobId: job.jobId,
@@ -139,10 +98,8 @@ function exportJobLedger() {
 }
 
 /**
- * Re-enqueues all lost jobs (FAILED, REJECTED, STALLED) back into promptQueue
- * for generation, preserving prompt text, character tagging, resolution, and
- * targetOrigin. Transitions their state in the ledger back to QUEUED, keeping
- * their history.
+ * Puts every failed, rejected or stalled job back in the queue (same prompt,
+ * character, size and target), keeping its ledger history. Returns the count.
  */
 function requeueLostJobs() {
   const lostJobs = [];
@@ -187,7 +144,7 @@ function requeueLostJobs() {
   persistQueue();
   persistLedger();
 
-  // Reset ALL queue stall/pause flags so processNext() is guaranteed to execute
+  // Clear every pause flag so processNext() runs.
   isProcessing = false;
   isWaitingForSlot = false;
   isPausedForVisibility = false;
@@ -203,30 +160,14 @@ function requeueLostJobs() {
 }
 
 /**
- * Reconciliation watchdog: a prompt whose image never arrives was, somewhere
- * along the way, never actually generated. Jobs sitting in SUBMITTED for longer than STALLED_THRESHOLD_MS without ever
- * reaching COMPLETED are marked STALLED: the generation was (as far as the
- * ledger knows) accepted, but no matching image ever arrived. This catches
- * failure modes none of the earlier per-stage checks can see on their own —
- * e.g. a generation that silently errored out server-side well after
- * submission, or an auto-download observer that missed an image because the
- * page was reloaded at exactly the wrong moment.
- *
- * Deliberately does NOT auto-requeue stalled jobs (unlike UNCONFIRMED, which
- * has strong evidence the click had no effect) — a SUBMITTED job might still
- * complete a few seconds later, and blindly resubmitting it risks a genuine
- * duplicate generation on the site. Surfaced in the ledger/tally for the
- * batch report instead, so the user can decide (re-add the prompt manually,
- * or accept the loss) with actual information instead of a queue that just
- * looks "done".
+ * Watchdog: a SUBMITTED job whose image never arrives (a server-side error
+ * after submission, or an image the observer missed) becomes STALLED. It is
+ * not requeued automatically: the image may still arrive, and resubmitting
+ * could generate it twice. Jobs that expect no download complete instead.
  */
 const STALLED_THRESHOLD_MS = 6 * 60 * 1000; // 6 minutes — generous vs. GENERATE_TIMEOUT_MS (5 min) elsewhere
-// A fixed threshold alone mislabels jobs under load: with concurrencyLimit=4
-// and a long queue, SeaArt's own backlog can legitimately take longer than 6
-// minutes to reach a job. The threshold is therefore STALLED_THRESHOLD_MS plus
-// a per-job margin for every job still in flight (queued, injected or
-// submitted) at tick time, a rough proxy for the backlog SeaArt is still
-// working through. Never shrinks below the base.
+// Extra grace per job still in flight: a long SeaArt backlog can take longer
+// than the base threshold to reach a job.
 const STALLED_PER_INFLIGHT_JOB_MS = 20 * 1000; // ~20s/job of extra grace per job still ahead in the pipeline
 const WATCHDOG_INTERVAL_MS = 30 * 1000;
 let ledgerWatchdogTimer = null;
@@ -248,7 +189,6 @@ function ledgerWatchdogTick() {
         (!job.targetOrigin && currentPlatform === "SeaArt")
       );
       if (!expectsDownload) {
-        // Not tracking downloads for this job — it was already submitted successfully
         ledgerTransition(job.jobId, JOB_STATE.COMPLETED, { via: "no_download_tracking" });
         changed = true;
       } else if (now - job.updatedAt > dynamicThresholdMs) {
@@ -263,8 +203,4 @@ function ledgerWatchdogTick() {
 function startLedgerWatchdog() {
   if (ledgerWatchdogTimer) return;
   ledgerWatchdogTimer = setInterval(ledgerWatchdogTick, WATCHDOG_INTERVAL_MS);
-}
-
-function stopLedgerWatchdog() {
-  if (ledgerWatchdogTimer) { clearInterval(ledgerWatchdogTimer); ledgerWatchdogTimer = null; }
 }

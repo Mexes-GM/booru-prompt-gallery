@@ -1,5 +1,4 @@
-// Image proxy — adapted from original workers/image-proxy/index.js
-// Handles Danbooru/Gelbooru image proxying with CF edge caching
+// Image proxy with Cloudflare edge caching.
 import { memoryRateLimit } from '../lib/rate-limit-cache'
 import {
   USER_AGENT,
@@ -13,7 +12,6 @@ import { logRateLimitBlock } from '../logger'
 import { WORKER_LIMITS } from '../lib/limits'
 import { ALLOWED_ORIGINS, isAllowedOrigin } from '../utils'
 
-
 const UPSTREAM_TIMEOUT_MS = 15_000
 
 function isOriginAllowed(origin: string, referer: string): boolean {
@@ -24,6 +22,13 @@ const RATE_LIMIT_MAX = WORKER_LIMITS.image.perIp.max
 const GLOBAL_RATE_LIMIT_MAX = WORKER_LIMITS.image.global.max
 const GLOBAL_RATE_WINDOW = WORKER_LIMITS.image.global.windowS
 const PER_IP_RATE_WINDOW = WORKER_LIMITS.image.perIp.windowS
+
+function jsonError(body: object, status: number, allowedOrigin: string): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
+  })
+}
 
 function getClientId(request: Request): string {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown'
@@ -47,12 +52,10 @@ export async function imageProxyHandler(
     })
   }
 
-  // ponytail: Sec-Fetch-Dest: image replaces the old isDirect bypass.
-  // <img> tags with referrerPolicy="no-referrer" (used by the gallery frontend)
-  // don't send Origin or Referer, but browsers ALWAYS send Sec-Fetch-Dest.
-  // Page scripts cannot forge it via fetch()/XHR, but non-browser clients
-  // (curl, scrapers) can send any value — so this is a CORS-style gate for
-  // other websites, not an access control; the rate limits below are.
+  // The gallery's no-referrer <img> tags send no Origin or Referer, but browsers
+  // always send Sec-Fetch-Dest and page scripts cannot forge it. Non-browser
+  // clients can, so this only gates other websites; the rate limits below are
+  // the access control.
   const origin = request.headers.get('Origin') || ''
   const referer = request.headers.get('Referer') || ''
   const secFetchDest = request.headers.get('Sec-Fetch-Dest') || ''
@@ -60,33 +63,20 @@ export async function imageProxyHandler(
   const isAllowed = isOriginAllowed(origin, referer) || isBrowserImg
   const allowedOrigin = origin && isOriginAllowed(origin, referer) ? origin : ALLOWED_ORIGINS[0]
 
-  if (!isAllowed) {
-    return new Response(JSON.stringify({ error: 'Unauthorized origin' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-    })
-  }
+  if (!isAllowed) return jsonError({ error: 'Unauthorized origin' }, 403, allowedOrigin)
 
   let parsedUrl: URL
   try {
     parsedUrl = new URL(imageUrl)
   } catch {
-    return new Response(JSON.stringify({ error: 'Invalid URL' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-    })
+    return jsonError({ error: 'Invalid URL' }, 400, allowedOrigin)
   }
 
-  // Image CDN hosts only (see isAllowedImageHost) — API/site hosts are refused.
   if (parsedUrl.protocol !== 'https:' || !isAllowedImageHost(parsedUrl.hostname)) {
-    return new Response(JSON.stringify({ error: 'Domain not allowed' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-    })
+    return jsonError({ error: 'Domain not allowed' }, 403, allowedOrigin)
   }
 
-  // Cache check — keyed on the target URL only, so extra query params added
-  // to the proxy URL cannot bypass the cache and force an upstream fetch.
+  // Keyed on the target URL only, so extra query params cannot bypass the cache.
   const cache = caches.default
   const cacheUrl = new URL(request.url)
   cacheUrl.search = new URLSearchParams({ url: parsedUrl.toString() }).toString()
@@ -94,9 +84,8 @@ export async function imageProxyHandler(
   const cached = await cache.match(cacheKey)
   if (cached) return cached
 
-  // Rate limit (cache misses only). Counted in memory, per isolate: this is the
-  // Worker's busiest path and it spends no shared provider budget, so one Upstash
-  // command per miss would outrun the monthly allowance for little extra safety.
+  // Cache misses only, counted in memory: the busiest path, and one Upstash
+  // command per miss would outrun the monthly allowance.
   const clientId = getClientId(request)
 
   if (!memoryRateLimit(`imageproxy:${clientId}`, RATE_LIMIT_MAX, PER_IP_RATE_WINDOW * 1000)) {
@@ -137,15 +126,10 @@ export async function imageProxyHandler(
     const headers: Record<string, string> = {
       'User-Agent': isDanbooru ? getDanbooruUserAgent(env.DANBOORU_USERNAME) : USER_AGENT,
       'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-      // CDN-Loop tells Cloudflare to NOT process this request through its CDN
-      // stack and pass it directly to the origin. This prevents cross-Cloudflare
-      // WAF blocking when the Worker (Cloudflare IP) fetches cdn.donmai.us (also
-      // Cloudflare). Without this, Cloudflare sees "internal" traffic and blocks.
-      // ponytail: one header to skip the CDN layer. Add when: Cloudflare Workers
-      // get a first-class way to tag internal-to-internal fetches as safe.
+      // cdn.donmai.us is also behind Cloudflare, whose WAF blocks Worker
+      // (Cloudflare IP) fetches without CDN-Loop. The Sec-Fetch headers make it
+      // look like a browser image load for origin WAF rules.
       'CDN-Loop': 'cloudflare',
-      // Sec-Fetch headers: belt-and-suspenders with CDN-Loop. Makes the request
-      // look like a same-origin browser image load for origin-level WAF rules.
       'Sec-Fetch-Dest': 'image',
       'Sec-Fetch-Mode': 'no-cors',
       'Sec-Fetch-Site': 'same-origin',
@@ -158,13 +142,8 @@ export async function imageProxyHandler(
         headers,
         redirect: 'follow',
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-        // cf options: attempt to bypass Cloudflare's CDN layer for the upstream.
-        // cdn.donmai.us is behind Cloudflare, and Worker fetches from Cloudflare
-        // IPs get 403'd by the upstream's WAF (cross-Cloudflare blocking).
-        // cacheTtl: 0 + cacheEverything: false tells the runtime to fetch from
-        // origin, potentially using a different egress path.
-        // ponytail: best-effort bypass. Add when: Workers support explicit
-        // origin-only egress for Cloudflare-proxied upstreams.
+        // Best-effort: fetch from origin, possibly via a different egress path,
+        // to dodge the same cross-Cloudflare 403s.
         cf: {
           cacheEverything: false,
           cacheTtl: 0,
@@ -184,18 +163,12 @@ export async function imageProxyHandler(
 
     if (!response.ok) {
       await response.body?.cancel()
-      return new Response(JSON.stringify({ error: `Upstream error: ${response.status}` }), {
-        status: response.status >= 500 ? 502 : response.status,
-        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-      })
+      return jsonError({ error: `Upstream error: ${response.status}` }, response.status >= 500 ? 502 : response.status, allowedOrigin)
     }
 
     if (!isMediaContentType(response.headers.get('content-type'))) {
       await response.body?.cancel()
-      return new Response(JSON.stringify({ error: 'Upstream did not return an image' }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-      })
+      return jsonError({ error: 'Upstream did not return an image' }, 502, allowedOrigin)
     }
 
     const contentType = response.headers.get('content-type') || 'image/jpeg'
@@ -204,9 +177,7 @@ export async function imageProxyHandler(
       status: 200,
       headers: {
         'Content-Type': contentType,
-        // Booru thumbnails are content-addressed (hashed filenames) and never
-        // change, so cache aggressively. Browser TTL was 1 day (flagged by
-        // Lighthouse as an inefficient cache lifetime); bumped to 30 days.
+        // Booru files are content-addressed (hashed filenames) and never change.
         'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=86400, immutable',
         'Access-Control-Allow-Origin': allowedOrigin,
         'X-RateLimit-Limit': String(RATE_LIMIT_MAX),
@@ -218,9 +189,6 @@ export async function imageProxyHandler(
     return proxyResponse
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
-    return new Response(JSON.stringify({ error: timedOut ? 'Image fetch timed out' : 'Failed to fetch image' }), {
-      status: timedOut ? 504 : 502,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin },
-    })
+    return jsonError({ error: timedOut ? 'Image fetch timed out' : 'Failed to fetch image' }, timedOut ? 504 : 502, allowedOrigin)
   }
 }

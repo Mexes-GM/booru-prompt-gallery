@@ -10,51 +10,28 @@ const AUTO_START_DELAY_MS = 700
 
 const MainTourJoyride = dynamic(() => loadMainTourJoyride().then((m) => m.MainTourJoyride), { ssr: false, loading: () => null })
 
-interface MainTourProps {
-  /** Bump this number to force-(re)start the tour, e.g. from a Help button. */
-  runSignal?: number
-  /**
-   * Called right before the tour starts (auto or manual) so the host can make
-   * sure every step's target is on-screen.
-   */
-  onStart?: () => void
-}
-
-/**
- * First-visit welcome tour for the main gallery. The intro step asks before
- * spotlighting anything, so skipping costs one click. Auto-starts once per
- * browser (localStorage) and can be replayed anytime from the corner "⋯"
- * menu (bump `runSignal`).
- */
-export function MainTour({ runSignal, onStart }: MainTourProps) {
+/** Welcome tour: auto-starts once per browser; bump `runSignal` to replay it. */
+export function MainTour({ runSignal }: { runSignal?: number }) {
   const [run, setRun] = useState(false)
   const [hasRun, setHasRun] = useState(false)
   if (run && !hasRun) setHasRun(true)
 
-  // Auto-start on first visit only.
   useEffect(() => {
     if (localStorage.getItem(TOUR_STORAGE_KEY) === "1") return
     if (isFeatureIntroPreview()) return
-    // Fetch the tour's code now so it is ready when the delay below ends.
     preloadMainTour()
     const timer = setTimeout(() => {
-      // Never cover something already open (a dialog, a menu). The flag stays
-      // unset, so the tour starts on the next visit instead of popping up later
-      // in this one, once the user is busy with something else.
+      // Never cover something already open; the flag stays unset, so the tour
+      // starts on the next visit instead.
       if (isOverlayOpen()) return
-      // Persist the flag at auto-start, not only on FINISH/SKIP: an interrupted
-      // tour (reload, tab close, a missing target stalling Joyride) must not
-      // re-trigger on every visit. Written here, not before the timeout, so a
-      // StrictMode double-mount doesn't see the flag and cancel the tour.
+      // Set at start, not only on finish, so an interrupted tour doesn't return
+      // every visit; inside the timeout so a StrictMode double-mount still runs it.
       try {
         localStorage.setItem(TOUR_STORAGE_KEY, "1")
       } catch {}
-      onStart?.()
       setRun(true)
     }, AUTO_START_DELAY_MS)
     return () => clearTimeout(timer)
-    // Mount-only: onStart is recreated every parent render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const markDone = useCallback(() => {
@@ -64,13 +41,10 @@ export function MainTour({ runSignal, onStart }: MainTourProps) {
     setRun(false)
   }, [])
 
-  // Manual replay from the Help button.
   useEffect(() => {
     if (runSignal && runSignal > 0) {
-      onStart?.()
       setRun(true)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runSignal])
 
   // Mounted from the first run on and kept mounted, so a replay reuses it.

@@ -63,11 +63,7 @@ const median = (values: readonly number[]): number | null => {
   return sorted[Math.floor(sorted.length / 2)]
 }
 
-/**
- * Scenes the scene model writes for the pack (lib/pack/scene/invented.ts), in a
- * worker, in the background: the pool uses the latest batch for the current
- * conditions and never waits for one. Off, it downloads nothing.
- */
+/** Scenes the scene model writes for the pack (lib/pack/scene/invented.ts) in a background worker: the pool uses the latest batch for the current conditions and never waits. Off, nothing downloads. */
 export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScenesResult {
   const { enabled, posts, contentRating, people, identity, characters, copyrights, fixed, never, enrichTags } = args
   const model = useSyncExternalStore(subscribeSceneModel, sceneModelState, () => IDLE)

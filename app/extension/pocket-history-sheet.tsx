@@ -28,12 +28,7 @@ interface PocketHistorySheetProps {
   clearHistory: () => void
 }
 
-/**
- * The Pocket's copy history. History entries only store a post snapshot (not
- * the prompt text), exactly like the web app's History view — so each row
- * re-derives its prompt through the shared useCardPrompt pipeline with the
- * CURRENT settings, same as the web History grid does.
- */
+/** History entries store only a post snapshot, so each row re-derives its prompt with the current settings. */
 export function PocketHistorySheet(props: PocketHistorySheetProps) {
   return (
     <Sheet>
@@ -47,8 +42,7 @@ export function PocketHistorySheet(props: PocketHistorySheetProps) {
           <SheetTitle className="text-sm font-bold">Prompt History</SheetTitle>
           <SheetDescription className="text-xs">Recently copied or sent prompts, rebuilt with your current settings.</SheetDescription>
         </SheetHeader>
-        {/* Mounted only while open (Radix unmounts closed content), so legacy
-            entries are hydrated over the network only when actually viewed. */}
+        {/* Mounted only while open, so legacy entries are hydrated over the network only when viewed. */}
         <HistoryList {...props} />
       </SheetContent>
     </Sheet>
@@ -58,8 +52,7 @@ export function PocketHistorySheet(props: PocketHistorySheetProps) {
 function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: PocketHistorySheetProps) {
   const { posts, isLoading, total } = useHistoryPosts(history)
 
-  // Newest timestamp + every history row id per post, so a row can show when
-  // it was last used and "remove" drops all duplicate entries of that post.
+  // Per post: first-listed timestamp and every row id, so "remove" drops all duplicates.
   const meta = useMemo(() => {
     const map = new Map<string, { timestamp: number; ids: string[] }>()
     for (const item of history) {

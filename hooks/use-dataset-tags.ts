@@ -5,11 +5,9 @@ import type { BooruPost } from "@/lib/booru/types"
 import { peekDatasetTags, requestDatasetTags, wantsDatasetTags } from "@/lib/dataset-tags-cache"
 
 /**
- * The dataset tags of a card's post, once loaded; undefined before that, on
- * failure, or when wantsDatasetTags says no (then nothing is requested).
- * Cards mount only near the viewport (MasonryGrid virtualizes), so mounting is
- * the visibility signal: no observer of its own. A card scrolled back into
- * view renders its tags on the first paint from the page-wide results.
+ * The dataset tags of a card's post once loaded; undefined before that, on failure, or when
+ * wantsDatasetTags says no (nothing is requested then). Cards mount only near the viewport
+ * (MasonryGrid virtualizes), so mounting is the visibility signal.
  */
 export function useDatasetTags(post: BooruPost, provider: string | undefined, enabled: boolean): readonly string[] | undefined {
   const wanted = wantsDatasetTags(enabled, provider, post)

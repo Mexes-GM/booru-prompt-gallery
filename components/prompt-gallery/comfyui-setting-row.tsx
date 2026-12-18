@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils"
 import { ComfyUIDialog, preloadComfyDialogs } from "./comfyui-panel-host"
 import { ComfyStatusDot } from "./comfyui-status"
 
-/** The row's status line and dot: why it can't be on, or how the connection is while it is. */
 function rowStatus(
   enabled: boolean,
   canTurnOn: boolean,
@@ -33,12 +32,7 @@ function rowStatus(
   return { tone, hint: line.text }
 }
 
-/**
- * The "Send to ComfyUI" row of Customize prompt's Output column: a switch for
- * the mode, its live status while on, and the button that opens the ComfyUI
- * panel (whose code loads on first use). The switch stays off until a
- * workflow is saved, since Send has nothing to send with before that.
- */
+/** The switch stays off until a workflow is saved, since Send has nothing to send with before that. */
 export function ComfyUISettingRow() {
   const { enabled, url, activeWorkflow, workflows, setupDone, setEnabled } = useComfyUISettings()
   const { diagnosis, checking } = useComfyStatus(url, enabled)
@@ -63,7 +57,6 @@ export function ComfyUISettingRow() {
         enabled
           ? cn(
               "-mx-2 my-1 rounded-lg border px-2 sm:-mx-3 sm:px-3",
-              // On reads as active; a problem while on asks for attention.
               tone === "problem" ? "border-warning-border bg-warning-soft" : "border-primary/25 bg-primary/[0.07]",
             )
           : "border-t border-border/50",

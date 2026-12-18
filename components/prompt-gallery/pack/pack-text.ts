@@ -1,14 +1,9 @@
-/**
- * The words and small rules the pack's components share, kept apart from the
- * components so each component file exports only components.
- */
+/** The words and small rules the pack's components share, so each component file exports only components. */
 import type { ChangesAxis } from "@/lib/pack/brief"
 import type { FitNote } from "@/lib/pack/brief-pack"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
 import type { SendAllState } from "@/lib/pack/pack-comfy-send"
 import { companionsLabel } from "./slots"
-
-// ── Generate ─────────────────────────────────────────────────────────────────────
 
 export const MIN_PROMPTS = 1
 export const MAX_PROMPTS = 100
@@ -27,11 +22,8 @@ export const BLOCKED = {
   noScenes: "No scenes to make prompts from. Try changing what they're doing.",
 } as const
 
-// ── The builder ──────────────────────────────────────────────────────────────────
-
 export const BUILDER_TEXT = {
   title: "Pack",
-  exit: "Exit Pack Mode",
   close: "Close pack",
   closeHint: "Close. Your pack stays here until you start a new one.",
   newPack: "New pack",
@@ -44,10 +36,7 @@ export const BUILDER_TEXT = {
   providerNeedsConsent: "Choose it in the gallery first to confirm adult content",
   providerNoSensitive: "Safe only: no sensitive rating there",
   providerChanged: (site: string) => `Now searching ${site}`,
-  /**
-   * After the fit line: the posts the scenes come from, and the ones that only lend clothes or a
-   * place (the donor searches'); `all` once the site has no more for these searches.
-   */
+  /** `lend`: posts of the donor searches; `all` once the site has no more for these searches. */
   loadedFrom: (posts: number, site: string, all: boolean, lend = 0) => {
     const lending = lend > 0 ? `, plus ${lend} that only lend clothes or places` : ""
     return all
@@ -58,7 +47,7 @@ export const BUILDER_TEXT = {
   retry: "Try again",
   rerollFailed: "No other scene is left for this prompt.",
   findMore: "Find more scenes",
-  /** On the fit line of a pack saved with scenes left out: puts them all back (Undo takes it back). */
+  /** On the fit line of a pack saved with scenes left out. */
   putBack: (n: number) => `Put back ${n} left-out ${n === 1 ? "scene" : "scenes"}`,
   putBackDone: (n: number) => `Put back ${n} ${n === 1 ? "scene" : "scenes"}`,
   howItSearches: "How it searches",
@@ -85,10 +74,7 @@ export const CORRECTION_TEXT = {
   working: "Updating the prompts…",
 } as const
 
-/**
- * After Copy all, when what was copied isn't the whole, current pack: how many are
- * missing, and whether the brief changed after the prompts were made.
- */
+/** After Copy all, when what was copied isn't the whole, current pack. */
 export function copyNoteText({ missing, stale }: { missing: number; stale: boolean }): string | undefined {
   const parts = [
     missing > 0 ? `${missing} ${missing === 1 ? "prompt is" : "prompts are"} missing.` : null,
@@ -97,7 +83,7 @@ export function copyNoteText({ missing, stale }: { missing: number; stale: boole
   return parts.length > 0 ? parts.join(" ") : undefined
 }
 
-/** The size option of Copy all, worded as the old builder's (pack-add-resolution). */
+/** The size option of Copy all, worded as the classic builder's. */
 export const SIZE_TEXT = {
   option: "Add size as [WIDTHxHEIGHT]",
   optionDetail: "For the extension's Import List. Taken from the post each prompt's scene came from.",
@@ -116,7 +102,7 @@ export const WEARING_TEXT = {
   changes: "Each prompt takes its outfit from another scene",
 } as const
 
-/** The outfit library's styles as Wearing offers them (not tags: a whole outfit of the style per prompt). */
+/** The outfit library's styles as Wearing offers them: a whole outfit of the style per prompt. */
 export const STYLE_TEXT = {
   name: (style: string) => style.charAt(0).toUpperCase() + style.slice(1),
   count: (n: number) => `${n} ${n === 1 ? "outfit" : "outfits"}`,
@@ -129,7 +115,7 @@ export const STYLE_TEXT = {
 /** "4 prompts missing" beside the results, when the pack came out short. */
 export const missingText = (missing: number) => `${missing} ${missing === 1 ? "prompt" : "prompts"} missing`
 
-/** The empty brief's examples (lib/pack/brief-pack.ts BRIEF_EXAMPLES), as the user reads them. */
+/** The empty brief's examples (BRIEF_EXAMPLES), as the user reads them. */
 export const EXAMPLE_TEXT: Readonly<Record<string, { title: string; detail: string }>> = {
   "beach-day": { title: "A day at the beach", detail: "sundress · beach" },
   library: { title: "Sitting in a library", detail: "sitting · library" },
@@ -176,11 +162,7 @@ export const RATING_OPTIONS = [
   { value: "both", label: "Questionable and explicit" },
 ] as const
 
-// ── Copy ─────────────────────────────────────────────────────────────────────────
-
 export const COPY_FAILED = "Couldn't copy. Select the text and copy it yourself."
-
-// ── Send to ComfyUI ──────────────────────────────────────────────────────────────
 
 /** Send to ComfyUI in a pack, shown only while ComfyUI mode is on. */
 export const SEND_TEXT = {
@@ -231,8 +213,6 @@ export function sendAllAnnouncement(state: SendAllState): string {
   }
 }
 
-// ── Changes ──────────────────────────────────────────────────────────────────────
-
 export const CHANGES_OPTIONS: ReadonlyArray<{ value: ChangesAxis; label: string; explain: string }> = [
   { value: "scene", label: "Whole scene", explain: "Each prompt comes from a different scene." },
   { value: "outfit", label: "Only the outfit", explain: "Same pose and place in every prompt; the outfit changes." },
@@ -241,11 +221,9 @@ export const CHANGES_OPTIONS: ReadonlyArray<{ value: ChangesAxis; label: string;
   { value: "expression", label: "Only the expression", explain: "Everything stays the same except the expression." },
 ]
 
-// ── People ───────────────────────────────────────────────────────────────────────
-
 export const peopleKey = (p: PackPeople) => `${p.girls}g${p.boys}b`
 
-/** Never and Style: the tags every new pack starts with (pack-preferences), set from a row on purpose. */
+/** Never and Style: the tags every new pack starts with, set from a row on purpose. */
 export const DEFAULTS_TEXT = {
   use: "Use in new packs",
   clear: "Start new packs empty",
@@ -271,8 +249,6 @@ export const PEOPLE_TEXT = {
 
 /** The line under People when the requested pose needs company: "This pose needs 2 people". */
 export const poseNeedsText = (people: number) => `This pose needs ${people} people`
-
-// ── Wearing ──────────────────────────────────────────────────────────────────────
 
 /** What the pack wears while Wearing has no chips: the outfit menu's choices. */
 export type OutfitSource =
@@ -315,12 +291,7 @@ export const OUTFIT_DETAIL_TEXT = {
   ],
 } as const
 
-// ── Fit line ─────────────────────────────────────────────────────────────────────
-
-/**
- * One sentence of the fit line (lib/pack/brief-pack.ts's FitNote); the offer of
- * sensitive pictures carries what accepting it does.
- */
+/** One sentence of the fit line; the offer of sensitive pictures carries what accepting it does. */
 export type FitState =
   | Exclude<FitNote, { kind: "few-rated" | "paused" }>
   /** Few scenes at the safe content rating; the user can allow the next one. */
@@ -432,11 +403,7 @@ export function fitText(state: FitState): { text: string; spoken: string } {
   return { text, spoken: state.kind === "finding" ? "Finding scenes" : state.kind === "finding-variants" ? "Finding variants" : text }
 }
 
-
-/**
- * "Customize prompt" in the builder: the gallery's own prompt settings, shown and edited here. They
- * apply to every prompt, the gallery's and the pack's; Also and Never are this pack's alone.
- */
+/** "Customize prompt" in the builder: the gallery's own prompt settings, shown and edited here. */
 export const PROMPT_OPTIONS_TEXT = {
   title: "Customize prompt",
   intro: "The gallery's settings, applied to every prompt. Changing one here changes it in the gallery too. For this pack only, use Also and Never.",
@@ -458,7 +425,6 @@ export function promptOptionsSummary(s: {
   maxLongSide: number
   defaultMaxLongSide: number
 }): string {
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
   const parts = [
     s.added > 0 ? `+${plural(s.added, "tag")}` : null,
     s.removed > 0 ? `−${plural(s.removed, "tag")}` : null,

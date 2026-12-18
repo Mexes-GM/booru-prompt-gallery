@@ -5,10 +5,6 @@ import { useReducedMotion } from "framer-motion"
 import { Shuffle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/* ------------------------------------------------------------------------ */
-/* Shuffle: the word itself gets shuffled                                    */
-/* ------------------------------------------------------------------------ */
-
 const SCRAMBLE_FRAME_MS = 38
 /** Frames each letter stays scrambled beyond the one before it settles. */
 const SCRAMBLE_FRAMES_PER_LETTER = 1.6
@@ -22,12 +18,8 @@ interface ShuffleLabelProps {
 }
 
 /**
- * "Shuffle" label whose letters get dealt out of order: each position cycles
- * through random letters of the word itself (an anagram, not random glyphs),
- * hopping a pixel or two like riffled cards, and they settle left to right.
- * Every letter sits in a cell sized by its final glyph (the shown glyph is
- * absolutely positioned inside it), so the button's width never changes
- * mid-animation.
+ * Letters cycle through the word's own letters and settle left to right. Each cell is
+ * sized by its final glyph, so the button's width never changes mid-animation.
  */
 export function ShuffleLabel({ label = "Shuffle", playKey, className }: ShuffleLabelProps) {
   const reduceMotion = useReducedMotion()
@@ -37,7 +29,7 @@ export function ShuffleLabel({ label = "Shuffle", playKey, className }: ShuffleL
   const firstRun = useRef(true)
 
   useEffect(() => {
-    // Never animate on mount / rehydration — only on user actions.
+    // Only animate on user actions, never on mount.
     if (firstRun.current) {
       firstRun.current = false
       return
@@ -85,8 +77,6 @@ export function ShuffleLabel({ label = "Shuffle", playKey, className }: ShuffleL
           const scrambling = !!frame && shown !== c
           return (
             <span key={idx} style={{ position: "relative", display: "inline-block" }}>
-              {/* Invisible final glyph alone sizes the cell; the shown glyph is
-                  out of flow, so a wider stand-in letter can't resize it. */}
               <span style={{ visibility: "hidden" }}>{c}</span>
               <span
                 style={{
@@ -107,10 +97,6 @@ export function ShuffleLabel({ label = "Shuffle", playKey, className }: ShuffleL
   )
 }
 
-/* ------------------------------------------------------------------------ */
-/* NSFW: a redaction bar passes over the word                                */
-/* ------------------------------------------------------------------------ */
-
 const REDACT_MS = 380
 
 interface CensorLabelProps {
@@ -120,17 +106,10 @@ interface CensorLabelProps {
   className?: string
 }
 
-/**
- * "NSFW" label that is always plainly readable at rest — the animation only
- * happens during the change. Toggling slaps a redaction bar over the word
- * (grows from the left), swaps its color underneath while covered, then the
- * bar peels off to the right. Like a document being censored / declassified.
- */
+/** On toggle, a redaction bar sweeps over the word and its color swaps while covered. */
 export function CensorLabel({ label = "NSFW", revealed, className }: CensorLabelProps) {
   const reduceMotion = useReducedMotion()
-  // Counts real toggles (not the initial value). Each one remounts the bar
-  // with a fresh key, so the CSS animation restarts cleanly every time — even
-  // on rapid clicks — with no timers or imperative animation handles to leak.
+  // Counts real toggles; each remounts the bar with a fresh key so the CSS animation restarts.
   const [prevRevealed, setPrevRevealed] = useState(revealed)
   const [runs, setRuns] = useState(0)
   if (revealed !== prevRevealed) {

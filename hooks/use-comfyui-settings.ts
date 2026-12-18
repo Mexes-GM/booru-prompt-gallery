@@ -127,10 +127,7 @@ export function useComfyUISettings(): ComfyUIState & typeof actions {
 
 const getEnabledServer = () => false
 
-/**
- * Only whether Send mode is on. For components that render many cards and
- * should not re-render when a workflow or option changes.
- */
+/** Only whether Send mode is on, for components that render many cards and shouldn't re-render on workflow or option changes. */
 export function useComfyEnabled(): boolean {
   return useSyncExternalStore(subscribeComfySettings, getComfyEnabled, getEnabledServer)
 }

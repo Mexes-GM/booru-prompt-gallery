@@ -11,12 +11,12 @@
  * Our boxes are not the size ComfyUI draws, so overlapping top-level boxes are
  * pushed apart afterwards.
  */
-import type { ApiWorkflow, InputValue, NodeRef } from "./types"
+import { compareNodeIds, isLink, type ApiWorkflow, type InputValue } from "./types"
 
-export const NODE_WIDTH = 240
+const NODE_WIDTH = 240
 export const NODE_HEADER = 34
 export const NODE_ROW = 26
-export const NODE_PADDING = 8
+const NODE_PADDING = 8
 const GROUP_PADDING = 24
 const GROUP_HEADER = 36
 const GAP_X = 72
@@ -74,9 +74,6 @@ interface SubgraphLike {
   nodes?: UiNodeLike[]
 }
 
-function isLink(value: unknown): value is NodeRef {
-  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "number"
-}
 
 function asPoint(value: unknown): [number, number] | null {
   if (!value || typeof value !== "object") return null
@@ -86,23 +83,8 @@ function asPoint(value: unknown): [number, number] | null {
   return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
 }
 
-/** Same order ComfyUI ids sort in: numeric per segment. */
-export function compareNodeIds(a: string, b: string): number {
-  const pa = a.split(":")
-  const pb = b.split(":")
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if (pa[i] === undefined) return -1
-    if (pb[i] === undefined) return 1
-    const nx = Number(pa[i])
-    const ny = Number(pb[i])
-    if (Number.isFinite(nx) && Number.isFinite(ny)) {
-      if (nx !== ny) return nx - ny
-    } else if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
-  }
-  return 0
-}
 
-export function nodeHeight(inputCount: number): number {
+function nodeHeight(inputCount: number): number {
   return NODE_HEADER + Math.max(inputCount, 1) * NODE_ROW + NODE_PADDING
 }
 

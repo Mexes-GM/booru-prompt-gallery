@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 import { SLOT_LABEL_CELL, SLOT_ROW, SlotLabel, slotContentCell } from "./brief-slot"
 import { CHANGES_OPTIONS } from "./pack-text"
 
-export interface ChangesSelectProps {
+interface ChangesSelectProps {
   value: ChangesAxis
   onChange: (value: ChangesAxis) => void
   /** Options the current card can't do (no outfits to swap, say). */

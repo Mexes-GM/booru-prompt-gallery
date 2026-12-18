@@ -59,10 +59,8 @@ function createRatelimiters(env: Env) {
 }
 
 /**
- * Run a limiter, failing open when Upstash errors (unreachable, or the monthly
- * command quota is exhausted). @upstash/ratelimit throws in that case, which
- * used to turn every conversion into a generic 500 (2026-09-29 → 10-01 outage).
- * Workers AI keeps its own daily cap, so failing open stays bounded.
+ * Fail open when Upstash errors (unreachable or quota exhausted): @upstash/ratelimit
+ * throws then. Workers AI keeps its own daily cap, so failing open stays bounded.
  */
 async function safeLimit(limiter: Ratelimit, key: string) {
   try {
@@ -79,14 +77,7 @@ function isCfAiQuotaError(err: unknown): boolean {
   return msg.includes('limit') || msg.includes('quota') || msg.includes('exceed') || msg.includes('rate')
 }
 
-/**
- * Safely extract text content from an OpenAI-compatible chat completion response.
- * Handles: content, reasoning_content (thinking models), legacy text field,
- * empty/missing choices, and null content.
- *
- * Returns { content, usage } — content is always a string (empty if extraction failed).
- * Logs full response body when content extraction fails, so operators can diagnose.
- */
+/** Text of an OpenAI-compatible chat completion (always a string); logs the body when empty. */
 function extractOpenAICompatibleContent(
   data: any,
   provider: string,
@@ -100,8 +91,7 @@ function extractOpenAICompatibleContent(
     return { content: '', usage: data?.usage ?? null }
   }
 
-  // Try content first, then reasoning_content (thinking models like DeepSeek V4),
-  // then legacy text field, then empty string.
+  // reasoning_content: thinking models like DeepSeek V4.
   const content =
     choice.message?.content?.trim() ||
     choice.message?.reasoning_content?.trim() ||
@@ -119,23 +109,12 @@ function extractOpenAICompatibleContent(
 }
 
 const TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
-// Alternatives:
-// '@cf/meta/llama-3.3-70b-instruct-fp8-fast' — 70B, most natural prose
-// '@cf/zai-org/glm-4.7-flash' — instruction-following, fast
-// '@cf/meta/llama-3.1-8b-instruct-fast' — 8B, fastest
+// If this id is wrong, analyzeImageForPrompt() returns '' and image conversions
+// silently degrade to tags-only.
 const VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-// Gemma 4 26B MoE (4B active) — vision, fast, uses free CF neurons quota
-//
-// ⚠️ VERIFY-AGAINST-CATALOG: the VISION_MODEL id above (and the OpenRouter
-// 'google/gemma-4-31b-it:free' entry, plus the Anthropic 'anthropic-version'
-// header below) could not be verified against live provider catalogs. If the
-// vision model id is wrong, analyzeImageForPrompt() throws → returns '' and
-// every image-based conversion silently degrades to tags-only. Confirm these
-// ids before shipping.
 
-// Generation tuning for the tag→prose task. Low temperature keeps the model
-// faithful to the tags (the SYSTEM_PROMPT forbids filler/hallucination); a
-// bounded max output stops it rambling past the 2–6 sentence target.
+// Low temperature keeps the model faithful to the tags; the token cap stops it
+// rambling past the 2–6 sentence target.
 const GEN_TEMPERATURE = 0.4
 const MAX_OUTPUT_TOKENS = 768
 // OpenAI counts reasoning tokens against the cap, so leave headroom for them.
@@ -145,16 +124,9 @@ function isExternalUrl(s: string): boolean {
   return s.startsWith('http://') || s.startsWith('https://')
 }
 
-function isDataUrl(s: string): boolean {
-  return s.startsWith('data:')
-}
-
-/** Validate API key format per provider. Rejects obviously malformed/malicious input. */
 function isValidApiKey(provider: string, key: string): boolean {
   if (!key || typeof key !== 'string') return false
-  // Max reasonable length — no legitimate key exceeds 200 chars
   if (key.length > 200) return false
-  // Reject keys with control chars, newlines, or null bytes (injection attempt)
   if (/[\x00-\x1f\x7f]/.test(key)) return false
 
   // Only the prefix is checked: current keys carry more dashes and underscores
@@ -169,78 +141,49 @@ function isValidApiKey(provider: string, key: string): boolean {
   }
 }
 
-/** Validate provider is one of the allowed values. */
 function isValidProvider(provider: string): boolean {
   return ['cloudflare', 'openai', 'gemini', 'claude', 'deepseek', 'openrouter'].includes(provider)
 }
 
-/**
- * Validate model ID format: alphanumerics, hyphens, underscores, dots, slashes
- * ("google/gemini-pro") and colons for OpenRouter variants ("…:free", "…:beta").
- */
+/** Slashes for "google/gemini-pro", colons for OpenRouter variants ("…:free"). */
 function isValidModelId(model: string): boolean {
   if (!model || typeof model !== 'string') return false
   if (model.length > 100) return false
   return /^[a-zA-Z0-9._\-\/:]+$/.test(model)
 }
 
-/**
- * Validate image URL to prevent SSRF attacks.
- * Only allows domains that the image proxy supports.
- */
+/** SSRF guard: same host allow-list as the image proxy the URL is routed through. */
 function isSafeImageUrl(url: string): boolean {
   if (!url || typeof url !== 'string') return false
-
-  // Must be http or https
-  if (!url.startsWith('http://') && !url.startsWith('https://')) return false
-
-  // Max URL length
+  if (!isExternalUrl(url)) return false
   if (url.length > 2000) return false
 
   try {
-    const parsed = new URL(url)
-    const hostname = parsed.hostname.toLowerCase()
-
-    // Same allow-list as the image proxy it is routed through.
-    const isAllowed = isAllowedImageHost(hostname)
-
-    return isAllowed
+    return isAllowedImageHost(new URL(url).hostname.toLowerCase())
   } catch {
     return false
   }
 }
 
-function proxyImageUrl(rawUrl: string, workerHost: string): string {
-  // Route external images through the worker's own image proxy
-  // so CF AI downloads from us, not from the CDN directly
-  return `https://${workerHost}/?url=${encodeURIComponent(rawUrl)}`
+/** External images go through the Worker's own image proxy, so the model fetches from us, not the CDN. */
+function modelImageUrl(image: string, workerHost: string): string {
+  return isExternalUrl(image) ? `https://${workerHost}/?url=${encodeURIComponent(image)}` : image
 }
 
-/**
- * Authoritative identity metadata pulled from the booru API (not guessed by the
- * model). Injected as a context block so the LLM uses correct names instead of
- * inferring which tags are character/series/artist.
- */
+/** Character/series/artist names from the booru API, so the model need not guess them. */
 interface ConvertMeta {
   characters?: string
   series?: string
   artist?: string
 }
 
-/** Cap length + strip control chars from a metadata string. Returns '' if invalid/empty. */
+/** Strips control chars and caps length; '' when invalid or empty. */
 function sanitizeMetaField(v: unknown): string {
   if (typeof v !== 'string') return ''
   const cleaned = v.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim()
   return cleaned.slice(0, 200)
 }
 
-/**
- * Build an authoritative context block from booru metadata. The app knows the
- * character/series/artist names exactly from the API, so we hand them to the
- * model rather than forcing it to guess. Directly reinforces the SYSTEM_PROMPT
- * rules about proper-casing names and never replacing a named character with
- * "girl"/"woman". Returns '' when there is no metadata.
- */
 function buildContextHints(meta?: ConvertMeta): string {
   if (!meta) return ''
   const lines: string[] = []
@@ -251,7 +194,6 @@ function buildContextHints(meta?: ConvertMeta): string {
   return `CONTEXT (authoritative identity from booru metadata — use these exact names with correct capitalization; never replace a named character with "girl" or "woman"):\n${lines.join('\n')}\n\n`
 }
 
-/** Compose the text-only user message: context hints + one-shot template + tags. */
 function textUserMessage(tags: string, hints = ''): string {
   return `${hints}${USER_MESSAGE_TEMPLATE.replace('TAGS_PLACEHOLDER', tags)}`
 }
@@ -271,8 +213,7 @@ Describe the character, their appearance, outfit, pose, the setting, and the lig
     userContent = 'Describe this image as a detailed natural language prompt for an image generator. Focus on subject identity, body/appearance, clothing, pose, setting, lighting, style, and composition.'
   }
 
-  // Route external URLs through the worker's own image proxy
-  const imgUrl = isExternalUrl(image) ? proxyImageUrl(image, workerHost) : image
+  const imgUrl = modelImageUrl(image, workerHost)
 
   return {
     model: VISION_MODEL,
@@ -289,10 +230,7 @@ Describe the character, their appearance, outfit, pose, the setting, and the lig
   }
 }
 
-/**
- * Build multimodal messages for providers with native vision (OpenAI, Claude, OpenRouter).
- * The provider downloads the image directly — no proxy needed.
- */
+/** User text for providers with native vision (OpenAI, Claude, OpenRouter). */
 function buildNativeVisionUserContent(tags: string | undefined, image: string, hints = ''): string {
   if (tags) {
     return `${hints}TAGS:\n${tags}\n\nDescribe this image in natural language, combining the character/outfit/scene information from the tags with the visual details (colors, lighting, composition, spatial relationships) you see in the image.`
@@ -300,22 +238,34 @@ function buildNativeVisionUserContent(tags: string | undefined, image: string, h
   return `${hints}Describe this image as a natural language prompt for an image generator. Focus on subject identity, appearance, clothing, pose, setting, lighting, and composition.`
 }
 
+/** OpenAI-style messages; with an image, the user turn carries it as `image_url`. */
+function openAiStyleMessages(tags: string | undefined, image: string | undefined, workerHost: string, hints: string) {
+  if (!image) {
+    return [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: textUserMessage(tags as string, hints) }
+    ]
+  }
+  return [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: [
+      { type: 'text', text: buildNativeVisionUserContent(tags, image, hints) },
+      { type: 'image_url', image_url: { url: modelImageUrl(image, workerHost) } }
+    ]}
+  ]
+}
+
 function buildTextMessages(tags: string, model?: string, hints = '') {
-  const userMessage = `${hints}${USER_MESSAGE_TEMPLATE.replace('TAGS_PLACEHOLDER', tags)}`
   return {
     model: model || TEXT_MODEL,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: userMessage }
+      { role: 'user', content: textUserMessage(tags, hints) }
     ]
   }
 }
 
-/**
- * Analyze an image using the free vision model (Gemma 4) and return a concise
- * visual description to inject into the prompt of text-only models.
- * Returns empty string on failure so the pipeline degrades gracefully.
- */
+/** Describes the image with the free vision model for text-only models; '' on failure. */
 async function analyzeImageForPrompt(
   tags: string | undefined,
   image: string,
@@ -337,10 +287,6 @@ async function analyzeImageForPrompt(
   }
 }
 
-/**
- * Build text messages enriched with an image description for models that
- * lack native vision. The description is injected as context before the tags.
- */
 function buildEnrichedUserMessage(imageDescription: string, tags: string, hints = ''): string {
   return `${hints}[Visual analysis of the reference image]:\n${imageDescription}\n\nTAGS:\n${tags}\n\nUsing both the visual analysis above and the tags below, produce a natural language description. The visual analysis provides colors, lighting, composition and spatial details. The tags provide character identity, outfits, and attributes. Combine both sources.`
 }
@@ -365,6 +311,38 @@ function extractCfAiResult(response: any): string {
     || ''
 }
 
+/**
+ * User message for text-only providers: tags, enriched with a vision-model
+ * description when there is an image. A Response means the request failed.
+ */
+async function textOnlyUserMessage(
+  tags: string | undefined,
+  image: string | undefined,
+  workerHost: string,
+  hints: string,
+  ai: Ai | undefined,
+): Promise<string | Response> {
+  if (!image) return textUserMessage(tags as string, hints)
+  if (!ai) return errorResponse('AI service temporarily unavailable', 503)
+  const imageDesc = await analyzeImageForPrompt(tags, image, workerHost, ai)
+  if (!imageDesc && !tags) {
+    return errorResponse('Could not analyze the image. Please try again or add tags.', 502)
+  }
+  return imageDesc
+    ? buildEnrichedUserMessage(imageDesc, tags as string, hints)
+    : textUserMessage(tags as string, hints)
+}
+
+/** Passes 4xx provider errors through (user-actionable); 5xx become a generic 503. */
+async function providerError(res: Response, name: string): Promise<Response> {
+  const error = await res.json() as any;
+  console.error(`${name} error:`, res.status, error)
+  if (res.status >= 400 && res.status < 500) {
+    return errorResponse(error.error?.message || `Invalid request to ${name}`, res.status)
+  }
+  return errorResponse(`${name} service temporarily unavailable`, 503)
+}
+
 export async function convertPromptHandler(
   request: Request,
   env: Env
@@ -380,23 +358,18 @@ export async function convertPromptHandler(
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : body.apiKey
     const customModel = typeof body.model === 'string' ? body.model.trim() : body.model
 
-    // ── Input Validation ──────────────────────────────────────────────────────
-    // Validate provider early
     if (!isValidProvider(provider)) {
       return errorResponse('Invalid provider. Supported: cloudflare, openai, gemini, claude, deepseek, openrouter.', 400)
     }
 
-    // Validate tags length (prevent token abuse / DoS)
     if (tags && tags.length > 3000) {
       return errorResponse('Tags too long. Maximum 3000 characters.', 400)
     }
 
-    // Validate image URL (SSRF protection)
     if (image && !isSafeImageUrl(image)) {
       return errorResponse('Invalid or unsafe image URL. Must be a public HTTP/HTTPS URL.', 400)
     }
 
-    // Validate custom model ID format
     if (customModel && !isValidModelId(customModel)) {
       return errorResponse('Invalid model ID format. Only letters, numbers, hyphens, underscores, dots, slashes and colons are allowed.', 400)
     }
@@ -405,21 +378,14 @@ export async function convertPromptHandler(
       return errorResponse('Either tags or image (or both) are required', 400)
     }
 
-    // Validate API key format for non-free providers
     if (apiKey && provider !== 'cloudflare') {
       if (!isValidApiKey(provider, apiKey)) {
         return errorResponse('Invalid API key format. Please check your key and try again.', 400)
       }
     }
-    // ──────────────────────────────────────────────────────────────────────────
 
-    // Worker host for self-referencing the image proxy
     const workerHost = new URL(request.url).host
 
-    // ── Context hints ───────────────────────────────────────────────────────
-    // Authoritative identity metadata (character/series/artist) from the booru
-    // API. Sanitized + length-capped, then rendered into a context block that is
-    // prepended to every provider's user message so the model uses exact names.
     const meta: ConvertMeta | undefined = rawMeta
       ? {
           characters: sanitizeMetaField(rawMeta.characters) || undefined,
@@ -428,19 +394,13 @@ export async function convertPromptHandler(
         }
       : undefined
     const hints = buildContextHints(meta)
-    // ──────────────────────────────────────────────────────────────────────────
 
-    // ── Rate Limiting ──────────────────────────────────────────────────────────
     const ip = request.headers.get('cf-connecting-ip') || 'unknown'
     const isFreeTier = provider === 'cloudflare' || !apiKey
 
-    // gate the FREE tier — which spends OUR shared
-    // Cloudflare Workers AI quota — behind Turnstile. Enforced ONLY when the
-    // explicit flag TURNSTILE_AI_GATE='1' is set (decoupled from the feedback
-    // secret, so setting TURNSTILE_SECRET_KEY alone never breaks AI). Default
-    // off → no behavior change. The paid tier (user's own API key, no cost to
-    // us) is never challenged. Runs before the Redis limiters so a token-less
-    // bot is rejected without spending rate-limit commands.
+    // Turnstile guards only the free tier (it spends the shared Workers AI quota),
+    // and only with TURNSTILE_AI_GATE='1', so setting the feedback secret alone
+    // never breaks AI. Runs before the limiters so bots spend no Redis commands.
     if (isFreeTier && env.TURNSTILE_AI_GATE === '1') {
       const turnstileOk = await verifyTurnstile(env, turnstile_token, ip)
       if (!turnstileOk) {
@@ -457,7 +417,6 @@ export async function convertPromptHandler(
 
     if (limiters) {
       if (isFreeTier) {
-        // 1. Check daily budget first (10 req / 24 h)
         const daily = await safeLimit(limiters.freeDaily, ip)
         if (daily) dailyRemaining = daily.remaining
         if (daily && !daily.success) {
@@ -473,7 +432,6 @@ export async function convertPromptHandler(
           )
         }
 
-        // 2. Check per-minute burst limit (15 req / min)
         const minute = await safeLimit(limiters.freeMinute, ip)
         if (minute && !minute.success) {
           return errorResponse(
@@ -489,7 +447,6 @@ export async function convertPromptHandler(
           )
         }
       } else {
-        // Paid / own API key: only per-minute protection (60 req / min)
         const minute = await safeLimit(limiters.paidMinute, ip)
         if (minute && !minute.success) {
           return errorResponse(
@@ -505,23 +462,17 @@ export async function convertPromptHandler(
         }
       }
     }
-    // ───────────────────────────────────────────────────────────────────────────
 
-    // ── Cloudflare Workers AI (Default, Free) ──────────────────────────────────
     if (provider === 'cloudflare' || !apiKey) {
       if (!env.AI) return errorResponse('AI service temporarily unavailable', 503)
 
-      // Shared headers exposing remaining daily budget to the client
       const rlHeaders: Record<string, string> = {}
       if (dailyRemaining !== null) rlHeaders['X-RateLimit-Daily-Remaining'] = dailyRemaining.toString()
 
       try {
         if (image) {
-          // Vision path: analyze image with Gemma 4, then feed to text model
           const imageDesc = await analyzeImageForPrompt(tags, image, workerHost, env.AI)
-          // Graceful fallback: if vision produced nothing, use tags-only rather
-          // than injecting an empty "[Visual analysis]:" block. If there are no
-          // tags either, we have nothing to work with.
+          // No description: fall back to tags-only instead of an empty "[Visual analysis]:" block.
           if (!imageDesc && !tags) {
             return errorResponse('Could not analyze the image. Please try again or add tags.', 502, rlHeaders)
           }
@@ -531,7 +482,6 @@ export async function convertPromptHandler(
           const response = await env.AI.run(textMsg.model, { messages: textMsg.messages, temperature: GEN_TEMPERATURE, max_tokens: MAX_OUTPUT_TOKENS }) as any
           return jsonResponse({ result: extractCfAiResult(response) }, 200, rlHeaders)
         } else {
-          // Text path
           const textMsg = buildTextMessages(tags!, customModel, hints)
           const response = await env.AI.run(textMsg.model, { messages: textMsg.messages, temperature: GEN_TEMPERATURE, max_tokens: MAX_OUTPUT_TOKENS }) as any
           const result = extractCfAiResult(response)
@@ -548,75 +498,36 @@ export async function convertPromptHandler(
             503
           )
         }
-        throw aiErr // re-throw so the outer catch returns a generic 500
+        throw aiErr
       }
     }
 
-    // ── OpenAI ──
     if (provider === 'openai') {
       // -pro models are Responses-API only; Chat Completions rejects them.
       if (customModel && /-pro$/.test(customModel)) {
         return errorResponse(`${customModel} is not supported here. Pick another OpenAI model in ⚙️ Settings.`, 400)
       }
-      let messages: any[]
-      if (image) {
-        // Native vision: user's key, OpenAI downloads the image
-        const imgUrl = isExternalUrl(image) ? proxyImageUrl(image, workerHost) : image
-        messages = [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: [
-            { type: 'text', text: buildNativeVisionUserContent(tags, image, hints) },
-            { type: 'image_url', image_url: { url: imgUrl } }
-          ]}
-        ]
-      } else {
-        messages = [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: textUserMessage(tags as string, hints) }
-        ]
-      }
+      const messages = openAiStyleMessages(tags, image, workerHost, hints)
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
         // GPT-5 models reject `max_tokens` and any non-default `temperature`.
-        // max_completion_tokens also covers reasoning tokens, hence the larger
-        // budget; the SYSTEM_PROMPT keeps the visible output short.
         body: JSON.stringify({ model: customModel || 'gpt-5.4-mini', messages, max_completion_tokens: OPENAI_MAX_COMPLETION_TOKENS })
       })
-      if (!res.ok) {
-        const error = await res.json() as any;
-        console.error('OpenAI error:', res.status, error)
-        // Pass through user-actionable errors (4xx), generic message for server errors (5xx)
-        if (res.status >= 400 && res.status < 500) {
-          return errorResponse(error.error?.message || 'Invalid request to OpenAI', res.status)
-        }
-        return errorResponse('OpenAI service temporarily unavailable', 503)
-      }
+      if (!res.ok) return providerError(res, 'OpenAI')
       const data = await res.json() as any;
       const { content, usage } = extractOpenAICompatibleContent(data, 'openai')
       return jsonResponse({ result: content, usage }, 200)
     }
 
-    // ── Gemini ──
     if (provider === 'gemini') {
       if (!apiKey) {
         return errorResponse('Gemini API key required. Provide your own key in ⚙️ Settings.', 400)
       }
 
-      let userMessage: string
-      if (image) {
-        // Gemini fileData.fileUri doesn't accept external URLs — use Gemma 4 vision pipeline
-        if (!env.AI) return errorResponse('AI service temporarily unavailable', 503)
-        const imageDesc = await analyzeImageForPrompt(tags, image, workerHost, env.AI)
-        if (!imageDesc && !tags) {
-          return errorResponse('Could not analyze the image. Please try again or add tags.', 502)
-        }
-        userMessage = imageDesc
-          ? buildEnrichedUserMessage(imageDesc, tags as string, hints)
-          : textUserMessage(tags as string, hints)
-      } else {
-        userMessage = textUserMessage(tags as string, hints)
-      }
+      // Gemini's fileData.fileUri rejects external URLs, so images go through the vision model.
+      const userMessage = await textOnlyUserMessage(tags, image, workerHost, hints, env.AI)
+      if (userMessage instanceof Response) return userMessage
 
       const modelName = customModel || 'gemini-3.5-flash'
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
@@ -630,14 +541,7 @@ export async function convertPromptHandler(
           generationConfig: { temperature: GEN_TEMPERATURE, maxOutputTokens: MAX_OUTPUT_TOKENS }
         })
       })
-      if (!res.ok) {
-        const error = await res.json() as any;
-        console.error('Gemini error:', res.status, error)
-        if (res.status >= 400 && res.status < 500) {
-          return errorResponse(error.error?.message || 'Invalid request to Gemini', res.status)
-        }
-        return errorResponse('Gemini service temporarily unavailable', 503)
-      }
+      if (!res.ok) return providerError(res, 'Gemini')
       const data = await res.json() as any;
       return jsonResponse({
         result: data.candidates?.[0]?.content?.parts?.[0]?.text || '',
@@ -645,15 +549,12 @@ export async function convertPromptHandler(
       }, 200)
     }
 
-    // ── Claude (Anthropic) ──
     if (provider === 'claude') {
       let claudeContent: any
       if (image) {
-        // Native vision: user's key, Claude downloads the image
-        const imgUrl = isExternalUrl(image) ? proxyImageUrl(image, workerHost) : image
         claudeContent = [
           { type: 'text', text: buildNativeVisionUserContent(tags, image, hints) },
-          { type: 'image', source: { type: 'url', url: imgUrl } }
+          { type: 'image', source: { type: 'url', url: modelImageUrl(image, workerHost) } }
         ]
       } else {
         claudeContent = textUserMessage(tags as string, hints)
@@ -672,14 +573,7 @@ export async function convertPromptHandler(
           temperature: GEN_TEMPERATURE, max_tokens: MAX_OUTPUT_TOKENS
         })
       })
-      if (!res.ok) {
-        const error = await res.json() as any;
-        console.error('Claude error:', res.status, error)
-        if (res.status >= 400 && res.status < 500) {
-          return errorResponse(error.error?.message || 'Invalid request to Claude', res.status)
-        }
-        return errorResponse('Claude service temporarily unavailable', 503)
-      }
+      if (!res.ok) return providerError(res, 'Claude')
       const data = await res.json() as any;
       const content = data?.content?.[0]?.text || ''
       if (!content) {
@@ -688,63 +582,26 @@ export async function convertPromptHandler(
       return jsonResponse({ result: content, usage: data.usage || null }, 200)
     }
 
-    // ── DeepSeek ──
     if (provider === 'deepseek') {
-      let userMessage: string
-      if (image) {
-        if (!env.AI) return errorResponse('AI service temporarily unavailable', 503)
-        const imageDesc = await analyzeImageForPrompt(tags, image, workerHost, env.AI)
-        if (!imageDesc && !tags) {
-          return errorResponse('Could not analyze the image. Please try again or add tags.', 502)
-        }
-        userMessage = imageDesc
-          ? buildEnrichedUserMessage(imageDesc, tags as string, hints)
-          : textUserMessage(tags as string, hints)
-      } else {
-        userMessage = textUserMessage(tags as string, hints)
-      }
+      const userMessage = await textOnlyUserMessage(tags, image, workerHost, hints, env.AI)
+      if (userMessage instanceof Response) return userMessage
       const res = await fetch('https://api.deepseek.com/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
         body: JSON.stringify({
-          // deepseek-chat is deprecated as of July 2026; use deepseek-v4-flash (fast) or deepseek-v4-pro (best)
           model: customModel || 'deepseek-v4-flash',
           messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: userMessage }],
           temperature: GEN_TEMPERATURE, max_tokens: MAX_OUTPUT_TOKENS
         })
       })
-      if (!res.ok) {
-        const error = await res.json() as any;
-        console.error('DeepSeek error:', res.status, error)
-        if (res.status >= 400 && res.status < 500) {
-          return errorResponse(error.error?.message || 'Invalid request to DeepSeek', res.status)
-        }
-        return errorResponse('DeepSeek service temporarily unavailable', 503)
-      }
+      if (!res.ok) return providerError(res, 'DeepSeek')
       const data = await res.json() as any;
       const { content, usage } = extractOpenAICompatibleContent(data, 'deepseek')
       return jsonResponse({ result: content, usage }, 200)
     }
 
-    // ── OpenRouter ──
     if (provider === 'openrouter') {
-      let messages: any[]
-      if (image) {
-        // Native vision: user's key, OpenRouter passes through to underlying model
-        const imgUrl = isExternalUrl(image) ? proxyImageUrl(image, workerHost) : image
-        messages = [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: [
-            { type: 'text', text: buildNativeVisionUserContent(tags, image, hints) },
-            { type: 'image_url', image_url: { url: imgUrl } }
-          ]}
-        ]
-      } else {
-        messages = [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: textUserMessage(tags as string, hints) }
-        ]
-      }
+      const messages = openAiStyleMessages(tags, image, workerHost, hints)
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -758,14 +615,7 @@ export async function convertPromptHandler(
           messages, temperature: GEN_TEMPERATURE, max_tokens: MAX_OUTPUT_TOKENS
         })
       })
-      if (!res.ok) {
-        const error = await res.json() as any;
-        console.error('OpenRouter error:', res.status, error)
-        if (res.status >= 400 && res.status < 500) {
-          return errorResponse(error.error?.message || 'Invalid request to OpenRouter', res.status)
-        }
-        return errorResponse('OpenRouter service temporarily unavailable', 503)
-      }
+      if (!res.ok) return providerError(res, 'OpenRouter')
       const data = await res.json() as any;
       const { content, usage } = extractOpenAICompatibleContent(data, 'openrouter')
       return jsonResponse({ result: content, usage }, 200)
@@ -774,7 +624,6 @@ export async function convertPromptHandler(
     return errorResponse('Invalid provider', 400)
   } catch (error: any) {
     console.error('LLM Convert error:', error)
-    // Generic error message — don't leak internal details
     return errorResponse('An unexpected error occurred. Please try again.', 500)
   }
 }

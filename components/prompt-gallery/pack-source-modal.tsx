@@ -1,10 +1,6 @@
 "use client"
 
-/**
- * Pack Mode's "source of variations" modal — content rating, booru and which
- * posts to sample from. A new base starts on the current search without it;
- * this only opens from the source chip in the builder's header.
- */
+/** The classic builder's source of variations: content rating, booru and which posts to sample from. */
 import { useEffect, useMemo, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -15,6 +11,7 @@ import { Search, Pencil, Ban, AlertTriangle, SlidersHorizontal } from "lucide-re
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 import { hasMultipleTags, getProviderTagLimit, type BooruProvider } from "@/lib/api-client"
 import { splitRatingFromTags, formatRatingBreakdown, type RatingBreakdown } from "@/lib/pack/source-rating"
+import { PROVIDERS, PROVIDER_LABELS } from "./provider-select"
 
 export type PackTagsSource = "current" | "custom" | "empty"
 
@@ -23,25 +20,19 @@ export interface PackSourceAnswers {
   tagsSource: PackTagsSource
   /** Set by "From a character": these tags came with the typed character, not from the user's source settings. */
   fromCharacter?: boolean
-  /** The actual tags to search — resolved from tagsSource at Apply time
-   *  (currentSearchTags when "current", the edited draft when "custom", ""
-   *  when "empty"). Kept separate from tagsSource so callers don't need to
-   *  re-derive it. */
+  /** The tags to search, resolved from tagsSource at Apply time. */
   searchTags: string
-  /** Which booru to sample from — independent of the main gallery's tab. */
+  /** Independent of the main gallery's tab. */
   booruProvider: BooruProvider
 }
 
-/** Back-compat alias — the answers shape used to live in pack-setup-modal.tsx. */
-export type PackSetupAnswers = PackSourceAnswers
-
 export interface PackSourceModalProps {
-  /** Currently-applied answers — also this modal's draft starting point every time it opens. */
+  /** Also the draft's starting point every time it opens. */
   answers: PackSourceAnswers
   onApply: (answers: PackSourceAnswers) => void
   /** Closing without applying (Cancel, X, Escape, backdrop). */
   onCancel: () => void
-  /** The main gallery's current search tags — used as the "Current search" option. */
+  /** The "Current search" option. */
   currentSearchTags: string
   /** How many posts are currently loaded for these answers. */
   postCount: number
@@ -61,27 +52,12 @@ const NSFW_SUB_OPTIONS: { value: "questionable" | "explicit" | "both"; label: st
   { value: "both", label: "Both", description: "Half questionable, half explicit" },
 ]
 
-export const PROVIDERS: BooruProvider[] = ['danbooru', 'gelbooru', 'aibooru', 'rule34', 'e621', 'floofgens']
-export const PROVIDER_LABELS: Record<BooruProvider, string> = {
-  danbooru: 'Danbooru',
-  gelbooru: 'Gelbooru',
-  aibooru: 'Aibooru',
-  rule34: 'Rule34',
-  e621: 'e621',
-  floofgens: 'Floofgens',
-}
-
-/** Counts how many limit-consuming tags a raw comma-separated string has —
- *  same "free metatag" rules as lib/booru/tag-limits.ts's own counting, but
- *  exposed here as a plain count (not a boolean) so the UI can say exactly
- *  how many tags are over the limit, not just that it's exceeded. */
+/** How many tags a comma-separated string has, so the UI can say how many are over the limit. */
 function countUserTags(tags: string): number {
   return tags.split(',').map((t) => t.trim()).filter(Boolean).length
 }
 
-/** Picks the best alternative provider for a given tag count: the smallest
- *  limit that still fits everything, falling back to the most permissive
- *  provider if nothing fits. Never recommends the provider already selected. */
+/** The smallest limit that still fits every tag, else the most permissive; never `exclude`. */
 function recommendProvider(tagCount: number, exclude: BooruProvider): BooruProvider | null {
   const candidates = PROVIDERS.filter((p) => p !== exclude)
   const fitting = candidates
@@ -107,8 +83,7 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
   const [customTags, setCustomTags] = useState(answers.tagsSource === "custom" ? answers.searchTags : currentSearchTags)
   const [booruProvider, setBooruProvider] = useState<BooruProvider>(answers.booruProvider)
 
-  // Reset the draft to the currently-applied answers every time the modal
-  // opens, so a cancelled edit (closing without Apply) never leaks in next time.
+  // Reset the draft every time the modal opens, so a cancelled edit never leaks in next time.
   /* eslint-disable react-hooks/set-state-in-effect -- mirrors the externally-
      applied `answers` prop into local draft state on open; not derived from
      render inputs (the draft must diverge from `answers` while being edited). */
@@ -124,8 +99,7 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const effectiveTags = tagsSource === "current" ? currentSearchTags : tagsSource === "custom" ? customTags : ""
-  // A `rating:` tag in the search wins over the selector: both end up in the
-  // same query, so letting them disagree would match no posts at all.
+  // A `rating:` tag in the search wins over the selector: disagreeing, they would match no posts.
   const searchRating = useMemo(() => splitRatingFromTags(effectiveTags), [effectiveTags])
   const shownTier: "sfw" | "nsfw" = searchRating.rating ? (searchRating.rating === "sfw" ? "sfw" : "nsfw") : ratingTier
   const shownSub = searchRating.rating && searchRating.rating !== "sfw" ? searchRating.rating : nsfwSub
@@ -161,7 +135,6 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
           </DialogDescription>
         </DialogHeader>
 
-        {/* Rating */}
         <div className="space-y-2">
           <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Content rating</Label>
           <div className="grid grid-cols-2 gap-1.5">
@@ -209,7 +182,6 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
           )}
         </div>
 
-        {/* Provider */}
         <div className="space-y-2">
           <Label htmlFor="pack-source-provider" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Sample from</Label>
           <Select value={booruProvider} onValueChange={(v) => setBooruProvider(v as BooruProvider)}>
@@ -224,7 +196,6 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
           </Select>
         </div>
 
-        {/* Tags source */}
         <div className="space-y-2">
           <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Posts to sample from</Label>
           <div className="grid grid-cols-3 gap-1.5">

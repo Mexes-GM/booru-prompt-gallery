@@ -1,9 +1,6 @@
 import type { RoleKey } from "@/lib/comfyui/role-choices"
 
-/**
- * One color per role, shared by the panel's summary and the workflow viewer.
- * Each role also carries its name in text, so color is never the only cue.
- */
+/** Each role also carries its name in text, so color is never the only cue. */
 export const ROLE_STYLE: Record<RoleKey, { label: string; swatch: string; chip: string; row: string; hint: string }> = {
   prompt: {
     label: "Prompt",

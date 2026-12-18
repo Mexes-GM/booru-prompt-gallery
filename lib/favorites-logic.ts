@@ -1,8 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// Pure favorites logic — extracted from use-booru-favorites so the decision logic
-// can be unit-tested without React/Supabase/SWR. No side effects, no imports of
-// runtime state. See lib/favorites-logic.test.ts.
-// ─────────────────────────────────────────────────────────────────────────────
+// Pure favorites logic, testable without React, Supabase or SWR.
 
 import type { BooruProvider } from "./booru/types"
 import { canonicalProvider } from "./booru/retired-providers"
@@ -13,31 +9,18 @@ export interface FavoriteItem {
 }
 
 /**
- * Canonical favorites key builder. ALWAYS lowercases the provider so the key is
- * identical no matter where it is built (DB load, realtime, optimistic toggle,
- * render). Fixes F9: previously the load/realtime paths lowercased the provider
- * but the toggle/render/isFavorite paths did not, which would desync the heart
- * state and folder filter for any provider stored with mixed case.
- * A retired provider id (saved "e6ai") keys as its replacement, so old
- * favorites and history match the posts now served by Floofgens.
+ * The one favorites key builder: the provider is always canonical (lowercase, and a
+ * retired id such as "e6ai" as its replacement), so keys built on load, realtime,
+ * toggle and render always match.
  */
 export function favKey(provider: string, id: number | string): string {
   return `${canonicalProvider(provider)}:${id}`
 }
 
 /**
- * Remove a folder id from every favorite that references it.
- *
- * WHY THIS EXISTS (root cause of the "favorites disappear from folders" bug):
- * `favorites.folder_ids` is a Postgres `text[]` column, not a foreign key, so a
- * standard `ON DELETE CASCADE` on `favorite_folders` CANNOT strip the deleted
- * folder id out of those arrays. If the id is left behind, the favorite keeps a
- * non-empty `folder_ids` pointing at a folder that no longer exists — it then
- * vanishes from "Uncategorized" (array not empty) AND from every folder view
- * (no matching folder tab). We must clean the arrays explicitly.
- *
- * Returns the new in-memory map plus the list of rows that actually changed, so
- * the caller can persist exactly those rows to the database.
+ * `folder_ids` is a text[] column, not a foreign key, so no ON DELETE CASCADE strips a
+ * deleted folder from it; a leftover id hides the favorite from "Uncategorized" and from
+ * every folder. Returns the new map and the rows that changed, for the caller to persist.
  */
 export function removeFolderFromFavorites(
   folderMap: Record<string, string[]>,
@@ -69,14 +52,8 @@ export interface FavoriteUpsertRow {
 }
 
 /**
- * Build the row for a `favorites` upsert.
- *
- * WHY (root cause of the "favorites reorder themselves" bug): `position` must be
- * stamped ONLY when a favorite is first created. The previous code set
- * `position: Date.now() * -1` on every upsert, so merely toggling a folder on an
- * existing favorite rewrote its position and catapulted it to the top on the
- * next load. A PostgREST upsert only updates the columns present in the payload,
- * so omitting `position` for edits preserves the original ordering.
+ * `position` is stamped only on creation: a PostgREST upsert updates just the columns it
+ * sends, so leaving it out of edits keeps a favorite from jumping to the top.
  */
 export function buildFavoriteUpsertRow(params: {
   userId: string
@@ -98,12 +75,7 @@ export function buildFavoriteUpsertRow(params: {
   return row
 }
 
-/**
- * Convert an in-memory favorites Set (keys `provider:postId`) into the
- * FavoriteItem[] shape used to compute SWR cache keys. Mirrors the mapping used
- * throughout the hook; centralized here so the optimistic-add rollback and other
- * call sites cannot drift apart.
- */
+/** `provider:postId` keys as FavoriteItem[] (for SWR cache keys); a bare id is Danbooru. */
 export function favoritesSetToItems(favorites: Set<string> | string[]): FavoriteItem[] {
   const keys = Array.isArray(favorites) ? favorites : Array.from(favorites)
   return keys

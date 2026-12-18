@@ -9,7 +9,6 @@ interface InfiniteScrollTriggerProps {
  isLoading: boolean
  hasNextPage: boolean
  error?: boolean
- /** Total posts already loaded (used to calculate current page) */
  loadedCount?: number
 }
 
@@ -24,20 +23,14 @@ export function InfiniteScrollTrigger({
 }: InfiniteScrollTriggerProps) {
  const triggerRef = useRef<HTMLDivElement>(null)
  const isLoadingRef = useRef(isLoading)
- // Stable ref for onIntersect — the observer reads from this instead
- // of the closure, so the observer effect never recreates when the
- // callback reference changes (e.g. due to `size` in useCallback deps).
+ // The observer reads these refs so it is never recreated on isLoading/onIntersect changes.
  const onIntersectRef = useRef(onIntersect)
 
- // Sync props to refs (observer callback reads these, not the closure)
  useEffect(() => { onIntersectRef.current = onIntersect }, [onIntersect])
   useEffect(() => {
     isLoadingRef.current = isLoading
   }, [isLoading])
 
- // --- Single persistent IntersectionObserver ---
- // Created once when hasNextPage/error stabilize, NEVER recreates
- // on isLoading or onIntersect changes.
  useEffect(() => {
  if (!hasNextPage || error) {
  console.log(`[InfiniteScroll] Observer NOT created: hasNextPage=${hasNextPage}, error=${error}`)
@@ -52,12 +45,10 @@ export function InfiniteScrollTrigger({
  const entry = entries[0]
 
  if (!entry.isIntersecting) {
- // Trigger left viewport — safe to reset for next scroll-down
  loadMoreFired = false
  return
  }
 
- // Trigger entered viewport — fire loadMore ONCE per intersection
  if (loadMoreFired) {
  console.log(`[InfiniteScroll] SKIPPED — loadMoreFired=true`)
  return
@@ -79,8 +70,6 @@ export function InfiniteScrollTrigger({
  console.log(`[InfiniteScroll] Observer DISCONNECTED`)
  observer.disconnect()
  }
- // ONLY hasNextPage and error can recreate the observer.
- // isLoading and onIntersect are read from refs.
  }, [hasNextPage, error])
 
  if (!hasNextPage) return null
