@@ -574,3 +574,20 @@ export function inventedScenesLine(status: InventedScenesStatus, inPool: number)
       return null
   }
 }
+
+/** The scene model's hints in the brief (use-scene-model-hints): suggestions under a row, scene ideas, a tag that doesn't fit. */
+export const HINT_TEXT = {
+  /** Screen readers: the line of suggestions under a row. */
+  suggestions: (row: string) => `Suggested for ${row}`,
+  add: (tag: string, row: string) => `Add ${tag} to ${row}`,
+  /** Tooltip of a suggestion. */
+  suggestionHint: "Often seen with the rest of this pack",
+  /** On a request chip whose tag rarely goes with the others. */
+  unusual: "Rarely seen with the rest of this pack",
+  ideasHeading: (name: string) => `Scene ideas for ${name}`,
+  moreIdeas: "More ideas",
+  getIdeas: (name: string) => `Get scene ideas for ${name}`,
+  getIdeasNote: "Downloads a small AI model once (about 9 MB)",
+  loading: "Downloading the model…",
+  failed: "Couldn't load the model. Try again.",
+} as const

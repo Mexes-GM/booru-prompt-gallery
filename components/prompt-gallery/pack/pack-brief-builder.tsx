@@ -6,7 +6,7 @@
  * gallery is hidden behind it and does no work, and focus stays inside until it closes.
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
-import { AlertTriangle, ChevronDown, Info, Package, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, Info, Package, RefreshCw, Sparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -20,6 +20,9 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { toast } from "@/hooks/use-toast"
 import { usePackBrief, type UsePackBriefResult } from "@/hooks/use-pack-brief"
 import { usePackBriefScenes } from "@/hooks/use-pack-brief-scenes"
+import { useSceneModelHints } from "@/hooks/use-scene-model-hints"
+import { briefHintClassifier } from "@/lib/scene-model/hints"
+import { SCENE_MODEL_BASE_URL, loadSceneModel } from "@/lib/scene-model/client"
 import { usePackSources, type UsePackSourcesResult } from "@/hooks/use-pack-sources"
 import { useTagSuggestions } from "@/hooks/use-tag-suggestions"
 import { briefShown, summaryLineShown, useBuilderLayout } from "./builder-layout"
@@ -121,7 +124,7 @@ import { scenePostHref } from "./scene-ref"
 import { FitLine } from "./fit-line"
 import { GenerateBar, ResultsToolbar } from "./generate-bar"
 import { PackBriefPanel } from "./pack-brief-panel"
-import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
+import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
 import type { BriefOffer } from "./pack-brief-panel"
 import { ResultRow, type ResultRowProps } from "./result-row"
@@ -1373,6 +1376,39 @@ function BriefWorkspace({
     const label = ex.tags.length > 0 ? `Added ${ex.tags.map((t) => t.tag).join(", ")}` : "Changed what varies"
     changeTo(briefWithExample(brief, ex, overrides), label)
   }, [brief, overrides, changeTo])
+
+  // The scene model's hints (only once it is loaded): suggestions under Doing, Where and Also, scene
+  // ideas for the character in place of the fixed examples, and request tags that don't fit the rest.
+  const hintClassify = useMemo(() => briefHintClassifier(overrides, permanence ?? undefined), [overrides, permanence])
+  const hintTags = useMemo(() => [...identity.identity, ...brief.requests.map((r) => r.tag)], [identity.identity, brief.requests])
+  const hintNever = useMemo(() => [...brief.never, ...identity.never], [brief.never, identity.never])
+  const hintSkip = useMemo(() => [...brief.literal, ...brief.others], [brief.literal, brief.others])
+  const hintScored = useMemo(() => brief.requests.filter((r) => r.role !== "wearing").map((r) => r.tag), [brief.requests])
+  const hints = useSceneModelHints({
+    conditions: engine.hintConditions,
+    tags: hintTags,
+    never: hintNever,
+    skip: hintSkip,
+    scored: hintScored,
+    classify: hintClassify,
+    ideas: showExamples,
+    enrichTags: enrichTagSlots,
+  })
+  const [ideaPage, setIdeaPage] = useState(0)
+  const ideaList = hints.ideas.length > 0 ? hints.ideas[ideaPage % hints.ideas.length] : null
+  const ideaCards = useMemo<ExampleBrief[] | null>(
+    () => ideaList?.map((idea, i) => ({ id: String(i), parts: [`${idea.doing} · ${idea.where}`] })) ?? null,
+    [ideaList]
+  )
+  const pickIdea = useCallback((id: string) => {
+    const idea = ideaList?.[Number(id)]
+    if (!idea) return
+    const tags = [{ tag: idea.doing, role: "doing" as const }, { tag: idea.where, role: "where" as const }]
+    changeTo(briefWithExample(brief, { id: "idea", tags }, overrides), `Added ${idea.doing}, ${idea.where}`)
+  }, [ideaList, brief, overrides, changeTo])
+  const hintRows = hints.ready ? hints.suggestions : null
+  // Ideas need the model: with a named character, the examples offer to load it.
+  const offerIdeas = SCENE_MODEL_BASE_URL !== null && !!firstName && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
   // The builder no longer lists scenes to leave out one by one, so a saved pack's are offered back at once.
   const leftOutKey = leftOutPosts(brief).join(",")
   const poolScenes = engine.pool?.scenes
@@ -1479,7 +1515,40 @@ function BriefWorkspace({
         />
       )}
       {showExamples && (
-        <PackEmptyState heading={EXAMPLES_HEADING} examples={examples} onPick={pickExample} />
+        ideaCards && firstName ? (
+          <PackEmptyState
+            heading={HINT_TEXT.ideasHeading(firstName)}
+            examples={ideaCards}
+            onPick={pickIdea}
+            footer={hints.ideas.length > 1 ? (
+              <button type="button" onClick={() => setIdeaPage((p) => p + 1)} className={QUIET_ACTION}>
+                <RefreshCw className="size-3.5" aria-hidden />
+                {HINT_TEXT.moreIdeas}
+              </button>
+            ) : undefined}
+          />
+        ) : (
+          <PackEmptyState
+            heading={EXAMPLES_HEADING}
+            examples={examples}
+            onPick={pickExample}
+            footer={offerIdeas && firstName ? (
+              hints.status === "loading" ? (
+                <p role="status" className="text-xs text-muted-foreground">{HINT_TEXT.loading}</p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <button type="button" onClick={loadSceneModel} className={QUIET_ACTION}>
+                    <Sparkles className="size-3.5" aria-hidden />
+                    {HINT_TEXT.getIdeas(firstName)}
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    {hints.status === "failed" ? HINT_TEXT.failed : HINT_TEXT.getIdeasNote}
+                  </span>
+                </div>
+              )
+            ) : undefined}
+          />
+        )
       )}
       {resultsTip && <PackTip text={TIP_TEXT.results} onDismiss={() => closeTip("results")} />}
       {result && hasPrompts && (
@@ -1597,6 +1666,8 @@ function BriefWorkspace({
               offers={offers}
               suggestions={suggestions.suggestions}
               suggestionStatus={suggestions.status}
+              hints={hintRows}
+              unusual={hints.unusual}
               onQueryChange={suggestions.onQueryChange}
             />
           )}
@@ -1621,6 +1692,13 @@ function BriefWorkspace({
     </>
   )
 }
+
+/** A quiet text button under the examples (More ideas, Get scene ideas). */
+const QUIET_ACTION = cn(
+  "-ml-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground pointer-coarse:h-11",
+  "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+)
 
 /** The nearest ancestor of `el` that scrolls. */
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {
