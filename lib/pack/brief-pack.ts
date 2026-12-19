@@ -2,7 +2,7 @@
  * From a brief to a pack: the engine's arguments (characters, Never, ScenePackArgs) and what the interface says
  * about it (fit line, People line). Pure; the React side is hooks/use-pack-brief-scenes.ts.
  */
-import { lookYieldingTo, splitSignature } from './character-identity'
+import { isQualifiedVariant, lookYieldingTo, splitSignature } from './character-identity'
 import { normalizeTagForPack, type PackPrompt } from './pack-generator'
 import { getTagSlotFromOverrides } from '../tag-taxonomy'
 import type { BooruProvider } from '../booru/types'
@@ -231,6 +231,37 @@ export function packLibraryOutfits(library: readonly Outfit[], styles: readonly 
     .map((o) => ({ outfitId: o.id, tags: outfitTags(o, detail).map(normalizeTagForPack), style: o.style }))
 }
 
+/** Wearing's style made of the outfits the pack's own posts wear ("Outfits from the posts"). */
+export const POSTS_OUTFIT_STYLE = 'posts'
+/** A post's outfit id: POSTS_OUTFIT_ID_BASE + its post id, above every library id (which index outfits.json and its descriptions), and the same on every visit. */
+export const POSTS_OUTFIT_ID_BASE = 1_000_000_000
+/** Whether a post's garments dress the whole body: a full outfit (dress, uniform, swimsuit), a top with something below, or two pieces of underwear. Shorts alone, a jacket alone or accessories don't. */
+function dressesBody(tags: readonly string[], overrides: Record<string, string>): boolean {
+  const count = (slot: string) => tags.filter((tag) => getTagSlotFromOverrides(tag, overrides)?.slot === slot).length
+  const top = count('clothing:top'), bottom = count('clothing:bottom'), under = count('clothing:underwear')
+  return count('clothing:outfit') > 0 || (top > 0 && bottom + under > 0) || (bottom > 0 && under > 0) || under >= 2
+}
+const MAX_POSTS_OUTFITS = 300
+
+/** The outfits the real one-person scenes wear, each once (the most worn first), as library outfits of POSTS_OUTFIT_STYLE. */
+export function postsOutfits(scenes: readonly Scene[], overrides: Record<string, string>): LibraryOutfit[] {
+  const byKey = new Map<string, { outfit: LibraryOutfit; count: number }>()
+  for (const scene of scenes) {
+    // One person in the picture: a group's tags mix everyone's clothes.
+    if (scene.invented || !scene.people || scene.people.girls + scene.people.boys !== 1) continue
+    const garments = Array.from(new Set(scene.units.outfit.map(normalizeTagForPack)))
+      .filter((tag) => getTagSlotFromOverrides(tag, overrides)?.category === 'clothing')
+    // "dress" says nothing "sleeveless dress" doesn't.
+    const tags = garments.filter((tag) => !garments.some((other) => other !== tag && isQualifiedVariant(other, tag)))
+    if (!dressesBody(tags, overrides)) continue
+    const key = [...tags].sort().join('|')
+    const seen = byKey.get(key)
+    if (seen) seen.count++
+    else byKey.set(key, { outfit: { outfitId: POSTS_OUTFIT_ID_BASE + scene.postId, tags, style: POSTS_OUTFIT_STYLE }, count: 1 })
+  }
+  return Array.from(byKey.values()).sort((a, b) => b.count - a.count).slice(0, MAX_POSTS_OUTFITS).map((e) => e.outfit)
+}
+
 /** `library` with each style's outfits narrowed to the ones picked by hand; a style with none picked keeps all. */
 export function pickedLibrary(library: readonly LibraryOutfit[], picks: Readonly<Record<string, readonly number[]>> | undefined): readonly LibraryOutfit[] {
   if (!picks) return library
@@ -299,7 +330,8 @@ export function briefPackArgs(brief: PackBrief, who: BriefIdentity, env: BriefPa
   const hasOutfits = !!outfits && who.blocks.some((b) => (outfits.get(b.character)?.length ?? 0) > 0)
   const axis = oneAxis(brief)
   // "Only the outfit" takes every outfit from the scenes: no outfit of the character's own.
-  const clothing = outfitSetting(env.outfit, requests.wearing.length > 0, {
+  // An outfit style in Wearing is asked-for clothes, like a garment: it replaces the usual outfit.
+  const clothing = outfitSetting(env.outfit, requests.wearing.length > 0 || !!styles, {
     characterOutfits: hasOutfits,
     library: (env.library?.length ?? 0) > 0,
     outfitChanges: axis === 'outfit',
@@ -369,11 +401,12 @@ export type FitNote =
   /** A page waits for the site's pace limit and goes by itself. */
   | { kind: 'waiting' }
   /** Wearing or Where met as conditions: `variants` different forms across `prompts` prompts; `what` names the tags or library styles. */
-  | { kind: 'variety'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; prompts: number }
+  // With styles, `what` names the library's and `fromPosts` says the posts' outfits are one of them (POSTS_OUTFIT_STYLE).
+  | { kind: 'variety'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; prompts: number; fromPosts?: true }
   /** In `prompts` prompts no form of the condition was found: the tags went in as typed (`partial`: some of them). */
-  | { kind: 'as-written'; role: 'wearing' | 'where'; what: string; prompts: number; partial: boolean; styles?: boolean }
+  | { kind: 'as-written'; role: 'wearing' | 'where'; what: string; prompts: number; partial: boolean; styles?: boolean; fromPosts?: true }
   /** Before generating: only `variants` different forms of the condition are loaded, for `asked` prompts. */
-  | { kind: 'condition-supply'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; asked: number }
+  | { kind: 'condition-supply'; role: 'wearing' | 'where'; what: string; styles: boolean; variants: number; asked: number; fromPosts?: true }
   /** One-part pack: how many values of the part go with the scene that repeats. */
   | { kind: 'axis-fit'; axis: OneAxis; variations: number }
   | { kind: 'finding-variants'; axis: OneAxis }
@@ -496,6 +529,12 @@ export function shortConditionRoles(conditions: readonly ConditionSupply[], coun
 const andList = (tags: readonly string[]) =>
   tags.length <= 1 ? tags.join('') : `${tags.slice(0, -1).join(', ')} and ${tags[tags.length - 1]}`
 
+/** Outfit styles as the fit line names them: the library's in `what`, the posts' outfits apart. */
+function stylesWhat(styles: readonly string[]): { what: string; fromPosts?: true } {
+  const library = styles.filter((s) => s !== POSTS_OUTFIT_STYLE)
+  return { what: andList(library), ...(library.length < styles.length ? { fromPosts: true as const } : {}) }
+}
+
 /** Before generating: a condition with fewer different forms loaded than prompts asked for (none said while scenes are still coming). */
 function supplyNotes(conditions: readonly ConditionSupply[] | undefined, count: number, finding: boolean): FitNote[] {
   if (!conditions || finding) return []
@@ -503,8 +542,8 @@ function supplyNotes(conditions: readonly ConditionSupply[] | undefined, count: 
     .filter((c) => (c.tags.length > 0 || (c.styles?.length ?? 0) > 0) && c.variants < count)
     .map((c) => {
       const styles = c.tags.length === 0 && (c.styles?.length ?? 0) > 0
-      const what = styles ? andList(c.styles ?? []) : andList(c.tags.map((t) => t.replace(/_/g, ' ')))
-      return { kind: 'condition-supply', role: c.role, what, styles, variants: c.variants, asked: count }
+      const named = styles ? stylesWhat(c.styles ?? []) : { what: andList(c.tags.map((t) => t.replace(/_/g, ' '))) }
+      return { kind: 'condition-supply', role: c.role, ...named, styles, variants: c.variants, asked: count }
     })
 }
 
@@ -606,9 +645,10 @@ function varietyNotes(issue: Extract<ScenePackIssue, { kind: 'condition-variety'
   const prompts = issue.fromScene + issue.fromDonors + issue.fromLibrary + issue.imposed
   if (prompts === 0) return []
   const styles = issue.tags.length === 0 && issue.styles.length > 0
-  const what = styles ? andList(issue.styles) : andList(issue.tags)
-  const notes: FitNote[] = [{ kind: 'variety', role: issue.role, what, styles, variants: issue.variants, prompts }]
-  if (issue.imposed > 0) notes.push({ kind: 'as-written', role: issue.role, what, prompts: issue.imposed, partial: false, ...(styles ? { styles } : {}) })
+  const named = styles ? stylesWhat(issue.styles) : { what: andList(issue.tags) }
+  const what = named.what
+  const notes: FitNote[] = [{ kind: 'variety', role: issue.role, ...named, styles, variants: issue.variants, prompts }]
+  if (issue.imposed > 0) notes.push({ kind: 'as-written', role: issue.role, ...named, prompts: issue.imposed, partial: false, ...(styles ? { styles } : {}) })
   if (issue.partial > 0) notes.push({ kind: 'as-written', role: issue.role, what, prompts: issue.partial, partial: true })
   return notes
 }
