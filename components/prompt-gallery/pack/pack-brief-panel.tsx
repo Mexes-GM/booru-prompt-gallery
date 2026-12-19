@@ -23,7 +23,7 @@ import { OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
 import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton, seriesName } from "./cast-picker"
-import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, outfitSourceLabel } from "./pack-text"
+import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
@@ -305,12 +305,17 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
   // A kind per prompt, or the same tags in all.
   const anyKind = wearing.some((t) => exactness[t] === false)
   const sourceShown = wearing.length === 0 && styleChips.length === 0 && !outfitNote
+  const activeStyles = styleChips.filter((c) => !c.inactive)
+  // The posts' outfits go in whole: the detail menu is for the library's.
+  const onlyPosts = activeStyles.length > 0 && activeStyles.every((c) => isPostsStyle(c.style))
   const wearingNote = outfitNote && wearing.length === 0
     ? outfitNote
     : wearing.length > 0 && hasNamed
       ? (anyKind ? WEARING_TEXT.anyKind : WEARING_TEXT.exact)
-      : wearing.length === 0 && styleChips.some((c) => !c.inactive)
-        ? (outfitPicker?.styles.length && outfitPicker.styles.every((s) => s.picked.length > 0) ? WEARING_TEXT.picked : WEARING_TEXT.styles)
+      : wearing.length === 0 && activeStyles.length > 0
+        ? (outfitPicker?.styles.length && outfitPicker.styles.every((s) => s.picked.length > 0)
+          ? WEARING_TEXT.picked
+          : onlyPosts ? WEARING_TEXT.postsStyle : WEARING_TEXT.styles)
         : null
 
   return (
@@ -342,10 +347,10 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
           leading: styleChips.map((c) => (
             <RequestChip key={`style:${c.style}`} label={c.label} inactive={c.inactive} onRemove={c.onRemove} />
           )),
-          actions: outfitDetail && styleChips.some((c) => !c.inactive) ? (
+          actions: outfitDetail && activeStyles.length > 0 ? (
             <>
               {outfitPicker && outfitPicker.styles.length > 0 && <OutfitPicker styles={outfitPicker.styles} onChange={outfitPicker.onChange} />}
-              <OutfitDetailMenu value={outfitDetail.value} onChange={outfitDetail.onChange} />
+              {!onlyPosts && <OutfitDetailMenu value={outfitDetail.value} onChange={outfitDetail.onChange} />}
             </>
           ) : undefined,
           // Empty, the field reads what the pack wears, with its menu; any chip replaces it.

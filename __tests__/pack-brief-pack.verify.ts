@@ -170,6 +170,19 @@ check("outfit menu → engine clothing", () => {
   assert.ok(args.identity.includes("white tank top"))
 })
 
+check("an outfit style in Wearing replaces the usual outfit, like a garment", () => {
+  const brief = briefFromCharacters(["tifa lockhart"])
+  const args = briefPackArgs(brief, identityOf(brief), {
+    overrides: OVERRIDES, permanence, count: 10, seed: 1, people: null, outfit: { kind: "usual" },
+    characterOutfits: new Map([["tifa lockhart", ["white tank top", "black skirt"]]]), clean: (t) => t.join(", "),
+    outfitStyles: ["summer"], outfitLibrary: [{ outfitId: 1, tags: ["sundress", "sandals"], style: "summer" }],
+  })
+  assert.equal(args.settings.clothing, "scene")
+  assert.equal(args.characterOutfit, undefined)
+  assert.ok(!args.identity.includes("white tank top"))
+  assert.deepEqual(args.requests?.outfitStyles, ["summer"])
+})
+
 check("preferredPostIds: the posts of the character's own search", () => {
   const origin = new Map([[1, "own"], [2, "theme"], [3, "own"]])
   assert.deepEqual(preferredPostIds(origin, new Set(["own"])), [1, 3])

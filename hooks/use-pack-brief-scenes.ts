@@ -40,6 +40,8 @@ import {
   packOutfitDetail,
   packOutfitStyles,
   pickedLibrary,
+  POSTS_OUTFIT_STYLE,
+  postsOutfits,
   type BriefOutfit,
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
@@ -68,7 +70,6 @@ import {
   type ScenePackArgs,
   type ScenePackIssue,
 } from "@/lib/pack/scene-pack"
-import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { getCharacterTraits, getNoCharacterTraits, loadCharacterTraits, subscribeCharacterTraits } from "@/lib/prompt/natural-prompt-loader"
 import { useCharacterLooks } from "./use-character-looks"
@@ -199,10 +200,10 @@ export interface UsePackBriefScenesResult {
   /** Wearing and Where met as conditions, with the loaded pictures that meet them (for the fit line's forecast). */
   conditionSupply: readonly ConditionSupply[]
   /** Outfits of the library per style allowed at the pack's rating; empty until the library loads. */
-  styleCounts: Readonly<Partial<Record<OutfitStyle, number>>>
+  styleCounts: Readonly<Partial<Record<string, number>>>
   /** Each allowed style's outfits as the pack writes them (main pieces), for picking some by hand. */
-  styleOutfits: Readonly<Partial<Record<OutfitStyle, readonly LibraryOutfit[]>>>
-  allowedStyles: readonly OutfitStyle[]
+  styleOutfits: Readonly<Partial<Record<string, readonly LibraryOutfit[]>>>
+  allowedStyles: readonly string[]
   /** The first character's official outfits, by name. */
   officialOutfits: string[]
   /** The first character's outfit data has loaded. */
@@ -691,20 +692,34 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   // The library offers its styles in Wearing and lends outfits to the conditions: loaded with the pack.
   // Every style is offered (not the gallery's Random outfit choice), the adult ones only above Safe.
   const outfitLibrary = useOutfitLibrary(true)
-  const allowedStyles = useMemo(() => packOutfitStyles(rating), [rating])
+  const libraryStyles = useMemo(() => packOutfitStyles(rating), [rating])
+  // The outfits the pack's own posts wear, offered in Wearing as one more style.
+  const fromPosts = useMemo(
+    () => (basePool ? postsOutfits(basePool.allScenes ?? basePool.scenes, overrides) : []),
+    [basePool, overrides]
+  )
+  const allowedStyles = useMemo<readonly string[]>(
+    () => (fromPosts.length > 0 ? [...libraryStyles, POSTS_OUTFIT_STYLE] : libraryStyles),
+    [libraryStyles, fromPosts]
+  )
   const styleCounts = useMemo(() => {
-    const out: Partial<Record<OutfitStyle, number>> = {}
-    for (const o of outfitLibrary) if (allowedStyles.includes(o.style)) out[o.style] = (out[o.style] ?? 0) + 1
+    const out: Partial<Record<string, number>> = {}
+    for (const o of outfitLibrary) if (libraryStyles.includes(o.style)) out[o.style] = (out[o.style] ?? 0) + 1
+    if (fromPosts.length > 0) out[POSTS_OUTFIT_STYLE] = fromPosts.length
     return out
-  }, [outfitLibrary, allowedStyles])
+  }, [outfitLibrary, libraryStyles, fromPosts])
   // Every outfit allowed at the rating, whole or at the brief's detail when it asks for styles (packOutfitDetail).
+  // The posts' outfits are whole either way: they are what the post shows.
   const libraries = useMemo<Readonly<Record<"simple" | "full", LibraryOutfit[]>>>(
-    () => ({ simple: packLibraryOutfits(outfitLibrary, allowedStyles, "simple"), full: packLibraryOutfits(outfitLibrary, allowedStyles, "full") }),
-    [outfitLibrary, allowedStyles]
+    () => ({
+      simple: [...packLibraryOutfits(outfitLibrary, libraryStyles, "simple"), ...fromPosts],
+      full: [...packLibraryOutfits(outfitLibrary, libraryStyles, "full"), ...fromPosts],
+    }),
+    [outfitLibrary, libraryStyles, fromPosts]
   )
   const styleOutfits = useMemo(() => {
-    const out: Partial<Record<OutfitStyle, LibraryOutfit[]>> = {}
-    for (const o of libraries.simple) (out[o.style as OutfitStyle] ??= []).push(o)
+    const out: Partial<Record<string, LibraryOutfit[]>> = {}
+    for (const o of libraries.simple) if (o.style) (out[o.style] ??= []).push(o)
     return out
   }, [libraries])
   const conditionLibrary = useMemo(() => pickedLibrary(libraries[packOutfitDetail(coreBrief)], coreBrief.outfitPicks), [libraries, coreBrief])
@@ -728,7 +743,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     if (!scenes) return []
     const wearing = requests.wearing.filter((t) => conditions.includes(t))
     const where = requests.where.filter((t) => conditions.includes(t))
-    const styles = (coreBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style as OutfitStyle))
+    const styles = (coreBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style))
     // Outfits picked by hand in every style: few of them is the choice, not a shortage to warn about.
     const handPicked = styles.length > 0 && styles.every((style) => (coreBrief.outfitPicks?.[style]?.length ?? 0) > 0)
     // With the permanence lookup: conditions spelled as the scenes are, by the engine's rule.
@@ -769,7 +784,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         resolution: (aspect: number) => resolutionForAspect(aspect, prefs),
         baseScene,
         conditions: briefConditions(forBrief, overrides),
-        outfitStyles: (forBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style as OutfitStyle)),
+        outfitStyles: (forBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style)),
         donorPosts,
         outfitLibrary: [...pickedLibrary(libraries[packOutfitDetail(forBrief)], forBrief.outfitPicks)],
         conditionAliases,

@@ -103,19 +103,29 @@ export const WEARING_TEXT = {
   anyKind: "Each prompt gets its own kind of it, in place of the usual outfit",
   exact: "Replaces the usual outfit",
   styles: "Each prompt wears a different outfit from the library",
+  /** Only "Outfits from the posts" in Wearing. */
+  postsStyle: "Each prompt wears a different outfit from the posts",
   picked: "Each prompt wears one of the outfits you picked",
   /** A one-part pack where only the outfit changes. */
   changes: "Each prompt takes its outfit from another scene",
 } as const
 
-/** The outfit library's styles as Wearing offers them: a whole outfit of the style per prompt. */
+// The style made of the posts' own outfits (POSTS_OUTFIT_STYLE in lib/pack/brief-pack.ts).
+const POSTS_STYLE = "posts"
+export const isPostsStyle = (style: string) => style === POSTS_STYLE
+const capitalized = (style: string) => style.charAt(0).toUpperCase() + style.slice(1)
+
+/** The outfit library's styles as Wearing offers them, and the posts' outfits as one more: a whole outfit of the style per prompt. */
 export const STYLE_TEXT = {
-  name: (style: string) => style.charAt(0).toUpperCase() + style.slice(1),
+  name: (style: string) => (isPostsStyle(style) ? "From the posts" : capitalized(style)),
   count: (n: number) => `${n} ${n === 1 ? "outfit" : "outfits"}`,
-  chip: (style: string) => `${style.charAt(0).toUpperCase() + style.slice(1)} outfits`,
-  /** The chip with some outfits picked by hand: "3 summer outfits". */
-  picked: (style: string, n: number) => `${n} ${style} ${n === 1 ? "outfit" : "outfits"}`,
+  chip: (style: string) => (isPostsStyle(style) ? "Outfits from the posts" : `${capitalized(style)} outfits`),
+  /** The chip with some outfits picked by hand: "3 summer outfits", "3 outfits from the posts". */
+  picked: (style: string, n: number) =>
+    isPostsStyle(style) ? `${n} ${n === 1 ? "outfit" : "outfits"} from the posts` : `${n} ${style} ${n === 1 ? "outfit" : "outfits"}`,
   notAtRating: "Not used at the Safe rating",
+  /** The posts' style while the posts show no outfit to take. */
+  noPostsOutfits: "No outfits in the posts yet",
   unused: (styles: readonly string[]) =>
     `${styles.map((s) => `${s.charAt(0).toUpperCase() + s.slice(1)} outfits`).join(" and ")} ${styles.length === 1 ? "isn't" : "aren't"} used at the Safe rating.`,
 } as const
@@ -321,6 +331,12 @@ export type FitState =
   | { kind: "paused"; onLoadMore: () => void; waiting: boolean; nothingNew?: boolean }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** An outfit of the styles a fit note names: "summer outfit", "outfit from the posts", "summer outfit or one from the posts". */
+const styledOutfit = (what: string, fromPosts?: boolean) =>
+  !fromPosts ? `${what} outfit` : what ? `${what} outfit or one from the posts` : "outfit from the posts"
+/** `n` of them: "3 summer outfits", "3 outfits from the posts", "3 summer outfits or ones from the posts". */
+const styledOutfits = (n: number, what: string, fromPosts?: boolean) =>
+  !fromPosts ? plural(n, `${what} outfit`) : what ? `${plural(n, `${what} outfit`)} or ones from the posts` : `${plural(n, "outfit")} from the posts`
 
 function shortText(state: Extract<FitState, { kind: "short" }>): string {
   if (state.scenes === 0) return state.what ? `No scene has ${state.what}` : "No scenes found"
@@ -382,24 +398,27 @@ function fitSentence(state: FitState): string {
     case "waiting":
       return "Waiting a few seconds to keep searching"
     case "variety": {
-      const kind = state.styles ? `${state.what} outfit` : state.what
+      const kind = state.styles ? styledOutfit(state.what, state.fromPosts) : state.what
       if (state.variants >= state.prompts) {
         return state.role === "where" ? `Each prompt is at a different ${kind}` : `Each prompt wears a different ${kind}`
       }
       return state.styles
-        ? `${plural(state.variants, `${state.what} outfit`)} across ${plural(state.prompts, "prompt")}`
+        ? `${styledOutfits(state.variants, state.what, state.fromPosts)} across ${plural(state.prompts, "prompt")}`
         : `${plural(state.variants, "kind")} of ${state.what} across ${plural(state.prompts, "prompt")}`
     }
     case "as-written":
-      if (state.styles) return `${plural(state.prompts, "prompt")} ${state.prompts === 1 ? "has" : "have"} no ${state.what} outfit: the library has no other one`
+      if (state.styles) {
+        const source = !state.fromPosts ? "the library has" : state.what ? "there's" : "the posts have"
+        return `${plural(state.prompts, "prompt")} ${state.prompts === 1 ? "has" : "have"} no ${styledOutfit(state.what, state.fromPosts)}: ${source} no other one`
+      }
       return state.partial
         ? `${plural(state.prompts, "prompt")} ${state.prompts === 1 ? "has" : "have"} only part of ${state.what} from another picture; the rest is as typed`
         : `${plural(state.prompts, "prompt")} ${state.prompts === 1 ? "has" : "have"} ${state.what} as typed: no other kind was found`
     case "condition-supply":
       if (state.styles) {
-        return state.variants === 0
-          ? `The library has no ${state.what} outfit for this pack`
-          : `Only ${plural(state.variants, `${state.what} outfit`)} for ${plural(state.asked, "prompt")}`
+        if (state.variants > 0) return `Only ${styledOutfits(state.variants, state.what, state.fromPosts)} for ${plural(state.asked, "prompt")}`
+        if (!state.fromPosts) return `The library has no ${state.what} outfit for this pack`
+        return state.what ? `No ${styledOutfit(state.what, true)} for this pack yet` : "The posts have no outfit for this pack yet"
       }
       return state.variants === 0
         ? `No loaded picture has ${state.what} yet, so it would go as typed`

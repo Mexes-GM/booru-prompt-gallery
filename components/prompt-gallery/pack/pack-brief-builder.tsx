@@ -103,10 +103,10 @@ import {
   type ConditionSupply,
   type FitNote,
   leftOutPosts,
+  POSTS_OUTFIT_STYLE,
 } from "@/lib/pack/brief-pack"
 import type { PackPrompt } from "@/lib/pack/pack-generator"
 import { preferredSearchIds, type SourcePlan } from "@/lib/pack/source-plan"
-import type { OutfitStyle } from "@/lib/outfit-swap"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
 
@@ -1330,7 +1330,7 @@ function BriefWorkspace({
     () => chosenStyles.map((style) => ({
       style,
       label: picks?.[style]?.length ? STYLE_TEXT.picked(style, picks[style].length) : STYLE_TEXT.chip(style),
-      inactive: engine.allowedStyles.includes(style as OutfitStyle) ? undefined : STYLE_TEXT.notAtRating,
+      inactive: engine.allowedStyles.includes(style) ? undefined : style === POSTS_OUTFIT_STYLE ? STYLE_TEXT.noPostsOutfits : STYLE_TEXT.notAtRating,
       onRemove: () => removeStyle(style, STYLE_TEXT.chip(style)),
     })),
     [chosenStyles, engine.allowedStyles, removeStyle, picks]
@@ -1338,8 +1338,8 @@ function BriefWorkspace({
   const { setOutfitPicks } = pack
   const outfitPicker = useMemo(() => ({
     styles: chosenStyles
-      .filter((style) => engine.allowedStyles.includes(style as OutfitStyle))
-      .map((style) => ({ style, outfits: engine.styleOutfits[style as OutfitStyle] ?? [], picked: picks?.[style] ?? NO_PICKS }))
+      .filter((style) => engine.allowedStyles.includes(style))
+      .map((style) => ({ style, outfits: engine.styleOutfits[style] ?? [], picked: picks?.[style] ?? NO_PICKS }))
       .filter((s) => s.outfits.length > 0),
     onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
   }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
@@ -1350,7 +1350,7 @@ function BriefWorkspace({
     [engineInvented, brief.invented, setInvented]
   )
   const outfitDetail = useMemo(() => ({ value: brief.outfitDetail ?? "simple", onChange: setOutfitDetail }), [brief.outfitDetail, setOutfitDetail])
-  const unusedStyles = chosenStyles.filter((style) => !engine.allowedStyles.includes(style as OutfitStyle))
+  const unusedStyles = chosenStyles.filter((style) => style !== POSTS_OUTFIT_STYLE && !engine.allowedStyles.includes(style))
   const styleNote = unusedStyles.length > 0 ? STYLE_TEXT.unused(unusedStyles) : undefined
 
   // Others shows once the make-up has someone besides the characters.
