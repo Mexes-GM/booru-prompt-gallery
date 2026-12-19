@@ -590,9 +590,10 @@ export const HINT_TEXT = {
   suggestionHint: "Often seen with the rest of this pack",
   /** On a request chip whose tag rarely goes with the others. */
   unusual: "Rarely seen with the rest of this pack",
-  ideasHeading: (name: string) => `Scene ideas for ${name}`,
+  /** `name` null: an original character, known by its look. */
+  ideasHeading: (name: string | null) => `Scene ideas for ${name ?? "your character"}`,
   moreIdeas: "More ideas",
-  getIdeas: (name: string) => `Get scene ideas for ${name}`,
+  getIdeas: (name: string | null) => `Get scene ideas for ${name ?? "your character"}`,
   getIdeasNote: "Downloads a small AI model once (about 9 MB)",
   loading: "Downloading the model…",
   failed: "Couldn't load the model. Try again.",

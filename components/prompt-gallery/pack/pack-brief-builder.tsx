@@ -1423,7 +1423,7 @@ function BriefWorkspace({
   }, [ideaList, brief, overrides, changeTo])
   const hintRows = hints.ready ? hints.suggestions : null
   // Ideas need the model: with a named character, the examples offer to load it.
-  const offerIdeas = SCENE_MODEL_BASE_URL !== null && !!firstName && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
+  const offerIdeas = SCENE_MODEL_BASE_URL !== null && (!!firstName || original) && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
   // The builder no longer lists scenes to leave out one by one, so a saved pack's are offered back at once.
   const leftOutKey = leftOutPosts(brief).join(",")
   const poolScenes = engine.pool?.scenes
@@ -1532,7 +1532,7 @@ function BriefWorkspace({
         />
       )}
       {showExamples && (
-        ideaCards && firstName ? (
+        ideaCards ? (
           <PackEmptyState
             heading={HINT_TEXT.ideasHeading(firstName)}
             examples={ideaCards}
@@ -1549,7 +1549,7 @@ function BriefWorkspace({
             heading={EXAMPLES_HEADING}
             examples={examples}
             onPick={pickExample}
-            footer={offerIdeas && firstName ? (
+            footer={offerIdeas ? (
               hints.status === "loading" ? (
                 <p role="status" className="text-xs text-muted-foreground">{HINT_TEXT.loading}</p>
               ) : (

@@ -569,11 +569,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const inventedPosts = invented.posts
   // The scene model's hints (use-scene-model-hints) read the pack as invented scenes do, at its most common rating.
   const hintConditions = useMemo<SceneConditions | null>(() => {
-    if (SCENE_MODEL_BASE_URL === null || !people || named.length === 0) return null
+    // A named character, or an original one described by its look (the model then writes for no known character).
+    if (SCENE_MODEL_BASE_URL === null || !people || (named.length === 0 && !brief.who.some((c) => c.addedLook.length > 0))) return null
     const [main] = ratingPlan(rated.map((post) => post.rating), sceneRatingsFor(rating), 1)
     if (!main) return null
     return inventedSceneSpec({ rating: main, people, identity: identity.identity, characters: named, series: seriesOf(undefined, rated, named) }).conditions
-  }, [people, named, rated, rating, identity.identity])
+  }, [people, named, rated, rating, identity.identity, brief.who])
   const refreshInvented = invented.refresh
   // The source's own posts go first in a pack: invented scenes count as own, or a character with
   // many posts would never get one.
