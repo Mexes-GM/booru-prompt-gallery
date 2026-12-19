@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { normalizeTagForPack } from '@/lib/pack/pack-generator'
 import { sceneModelState, scoreSceneTags, subscribeSceneModel, suggestSceneTags, type SceneModelState } from '@/lib/scene-model/client'
-import type { SceneConditions } from '@/lib/scene-model/sampler'
+import { inOrder, type SceneConditions } from '@/lib/scene-model/sampler'
 import { hintsByRow, ideaCandidates, pairIdeas, unusualTags, type HintClassifier, type HintRow, type SceneIdea } from '@/lib/scene-model/hints'
 
 /** Waits this long after the brief's last change before asking the model. */
@@ -158,12 +158,13 @@ function useSceneIdeas({ wanted, current, suggestKey, conditions, condKey, class
     const activities = candidates.doing.slice(0, IDEA_ACTIVITIES)
     ;(async () => {
       const placesOf = new Map<string, string[]>()
-      for (const act of activities) {
+      await inOrder(activities, async (act) => {
         const list = await suggestSceneTags({ conditions, tags: [...tagList, act], exclude: neverList, count: PLACES_PER_ACTIVITY })
-        if (!active) return
+        if (!active) return false
         // Only what the brief takes as a place.
         placesOf.set(act, ideaCandidates(list.map((s) => s.tag), classify).places)
-      }
+        return true
+      })
       if (active) setIdeaPages({ key: ideasKey, cond: condKey, pages: pairIdeas(activities, (d) => placesOf.get(d) ?? [], candidates.places) })
     })().catch(() => undefined)
     return () => {

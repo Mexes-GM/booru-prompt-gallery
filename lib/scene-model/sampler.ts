@@ -301,6 +301,16 @@ export interface ScoredTag {
 }
 
 /**
+ * Runs `run` on each item, one after the other (never two at once: the model has one session),
+ * until it returns false.
+ */
+export async function inOrder<T>(items: readonly T[], run: (item: T) => Promise<boolean>, from = 0): Promise<void> {
+  if (from >= items.length) return
+  if (!(await run(items[from]))) return
+  return inOrder(items, run, from + 1)
+}
+
+/**
  * How well each tag fits the rest, one model run per known tag: the others go in, and the
  * tag's probability is read among what they leave (themselves and what they imply masked).
  * Checked on real posts: a tag added at random scores far lower than the post's own ones.
@@ -309,17 +319,18 @@ export async function scoreTags(vocab: SceneVocab, logitsOf: SceneLogits, input:
   const cond = conditionTokens(vocab, input.conditions)
   const { ids, implied } = knownIds(vocab, input.tags)
   const scores = new Map<number, number>()
-  for (const t of ids) {
+  await inOrder(ids, async (t) => {
     const others = ids.filter((i) => i !== t)
     const mask = new Uint8Array(vocab.V + 1)
     for (const i of others) {
       mask[i] = 1
       for (const j of vocab.implies[i]) mask[j] = 1
     }
-    if (mask[t]) continue
+    if (mask[t]) return true
     const logits = await logitsOf([vocab.offsets.summary, ...cond, ...others])
     scores.set(t, logProbs(logits, mask, vocab.V)[t])
-  }
+    return true
+  })
   return input.tags.map((tag) => {
     const id = vocab.tagId.get(modelTag(tag))
     return { tag, logProb: id === undefined || implied.has(id) ? null : scores.get(id) ?? null }
