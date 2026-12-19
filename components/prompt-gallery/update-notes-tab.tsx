@@ -31,6 +31,9 @@ const NOTES: UpdateNote[] = [
   { kind: 'new', title: 'Fill a short pack', body: 'When few scenes match what you asked for, Add invented scenes writes new ones that do, so the pack no longer runs short.' },
   { kind: 'new', title: 'Packs for your own character', body: 'Paste your character\'s prompt and turn on Invented scenes: the pack works without a named character or any posts of it.' },
   { kind: 'new', title: 'Scene ideas and tag suggestions', body: 'With the model loaded, Pack Mode suggests scene ideas for your character and tags for Doing, Where and Also, and marks a tag that rarely goes with the rest.' },
+  { kind: 'new', title: 'Choose outfits in Wearing', body: 'After you add an outfit style such as Summer outfits, Choose outfits lets you search its outfits by garment and pick the ones the pack uses. Each prompt then wears one of them.' },
+  { kind: 'fixed', title: 'Outfits fit the shot', body: 'In Pack Mode, outfits no longer add shoes to cowboy shots, or shoes and stockings to close shots. Close shots also keep their framing when the outfit changes.' },
+  { kind: 'fixed', title: 'Framing in Also', body: 'A framing you add in Also, such as cowboy shot, now replaces the scene\'s own, and every prompt still wears an outfit from the style you picked in Wearing, even when the style has fewer outfits than the pack has prompts.' },
 ]
 
 const SORTED_NOTES = [...NOTES].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)
