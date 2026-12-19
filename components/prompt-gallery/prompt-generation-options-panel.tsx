@@ -17,6 +17,7 @@ import { ADULT_OUTFIT_STYLES, OUTFIT_STYLES, type OutfitDetail, type OutfitMode,
 import { Flame, Flower2, Heart, Leaf, PartyPopper, Snowflake, Sun, TriangleAlert, Waves, type LucideIcon } from "lucide-react"
 import { PromptFormatSetting } from "./prompt-format-setting"
 import { ComfyUISettingRow } from "./comfyui-setting-row"
+import { usesSiteSpelling } from "@/lib/prompt/site-spelling-loader"
 
 const OUTFIT_MODES: { value: OutfitMode; label: string }[] = [
   { value: "keep", label: "Keep original" },
@@ -60,6 +61,7 @@ export const MATCH_STRICTNESS_DESCRIPTIONS: Record<MatchStrictness, string> = {
 }
 
 /** What "Fill in missing tags" does; the source is credited on the About page. */
+const DANBOORU_SPELLING_HINT = "Use Danbooru's names for tags this site spells its own way, e.g. blushing → blush"
 const FILL_MISSING_TAGS_HINT = "Add the clothing, scenery and framing a Danbooru image shows but its tags miss, on cards and in packs. Can be wrong"
 
 /** Background modes in Customize prompt (the extension keeps its own labels). */
@@ -94,6 +96,9 @@ interface PromptGenerationOptionsPanelProps {
   /** "Fill in missing tags" (added-tags dataset, Danbooru only). The switch shows only with its setter. */
   fillMissingTags?: boolean
   setFillMissingTags?: (val: boolean) => void
+  /** Rule34 and e621 tags in Danbooru's spelling. The switch shows only with its setter, on those sites. */
+  danbooruSpelling?: boolean
+  setDanbooruSpelling?: (val: boolean) => void
 
   removeLoRaTags: boolean
   setRemoveLoRaTags: (val: boolean) => void
@@ -295,6 +300,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   setAutoAppendSearchTags: _setAutoAppendSearchTags,
   fillMissingTags = true,
   setFillMissingTags: _setFillMissingTags,
+  danbooruSpelling = true,
+  setDanbooruSpelling: _setDanbooruSpelling,
   removeLoRaTags,
   setRemoveLoRaTags: _setRemoveLoRaTags,
   removeQualityTags,
@@ -347,6 +354,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   const setExperimentalPromptRules = (val: boolean) => { trackSetting('experimentalPromptRules', val); _setExperimentalPromptRules?.(val); };
   const setAutoAppendSearchTags = (val: boolean) => { trackSetting('autoAppendSearchTags', val); _setAutoAppendSearchTags?.(val); };
   const setFillMissingTags = (val: boolean) => { trackSetting('fillMissingTags', val); _setFillMissingTags?.(val); };
+  const setDanbooruSpelling = (val: boolean) => { trackSetting('danbooruSpelling', val); _setDanbooruSpelling?.(val); };
   const setRemoveLoRaTags = (val: boolean) => { trackSetting('removeLoRaTags', val); _setRemoveLoRaTags(val); };
   const setRemoveQualityTags = (val: boolean) => { trackSetting('removeQualityTags', val); _setRemoveQualityTags(val); };
   const toggleGlobalWeights = (enabled: boolean) => { trackSetting('globalWeights', enabled); _toggleGlobalWeights?.(enabled); };
@@ -366,6 +374,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
 
   const isCompact = variant === "compact"
   const isAibooru = booruProvider === 'aibooru'
+  const showDanbooruSpelling = !!_setDanbooruSpelling && usesSiteSpelling(booruProvider)
 
   // Real compact sizes: a CSS scale transform would blur the switch.
   const switchClass = isCompact
@@ -537,6 +546,9 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
                 ariaLabel="Prepend the post's artist as @artist"
                 switchClass={switchClass}
               />
+              {showDanbooruSpelling && (
+                <CompactSwitchRow id="danbooru-spelling" label="Danbooru tag names" tooltip={DANBOORU_SPELLING_HINT} checked={danbooruSpelling} onChange={setDanbooruSpelling} ariaLabel="Use Danbooru tag names on Rule34 and e621 posts" switchClass={switchClass} />
+              )}
               {_setFillMissingTags && (
                 <CompactSwitchRow id="fill-missing-tags" label="Fill in missing tags" tooltip={FILL_MISSING_TAGS_HINT} checked={fillMissingTags} onChange={setFillMissingTags} ariaLabel="Fill in missing tags on Danbooru posts" switchClass={switchClass} />
               )}
@@ -666,6 +678,9 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   )
   if (!isAibooru) {
     options.push({ id: "prepend-anima-artist", label: "Start with @artist", hint: "Only for checkpoints that support Anima's @artist syntax", checked: prependAnimaArtist, onChange: setPrependAnimaArtist })
+    if (showDanbooruSpelling) {
+      options.push({ id: "danbooru-spelling", label: "Danbooru tag names", hint: DANBOORU_SPELLING_HINT, checked: danbooruSpelling, onChange: setDanbooruSpelling })
+    }
     if (_setFillMissingTags) {
       options.push({ id: "fill-missing-tags", label: "Fill in missing tags", hint: FILL_MISSING_TAGS_HINT, checked: fillMissingTags, onChange: setFillMissingTags })
     }

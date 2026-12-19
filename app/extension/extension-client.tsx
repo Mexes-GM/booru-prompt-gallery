@@ -427,6 +427,7 @@ export default function ExtensionClient() {
   const cardAutoAppendSearchTags = useDeferredValue(autoAppendSearchTags)
   const cardRemoveLoRaTags = useDeferredValue(search.removeLoRaTags)
   const cardRemoveQualityTags = useDeferredValue(search.removeQualityTags)
+  const cardDanbooruSpelling = useDeferredValue(search.danbooruSpelling)
   const cardBackgroundMode = useDeferredValue(backgroundMode)
   const cardIsGlobalWeightsEnabled = useDeferredValue(isGlobalWeightsEnabled)
   const debouncedSimpleBackgroundReplacementTags = useDebounce(simpleBackgroundReplacementTags, 350)
@@ -453,6 +454,7 @@ export default function ExtensionClient() {
     experimentalPromptRules: cardExperimentalPromptRules,
     removeLoRaTags: cardRemoveLoRaTags,
     removeQualityTags: cardRemoveQualityTags,
+    danbooruSpelling: cardDanbooruSpelling,
     backgroundMode: cardBackgroundMode,
     simpleBackgroundReplacementTags: debouncedSimpleBackgroundReplacementTags,
     randomBackgroundPatterns,
@@ -465,7 +467,7 @@ export default function ExtensionClient() {
     debouncedExcludeInput, debouncedAddInput, search.debouncedSearchTags, cardAutoAppendSearchTags,
     debouncedFindInput, debouncedReplaceInput, tagAppendRules,
     cardIncludeCharacters, cardOptimizeTags, cardSmartTagExclusion, cardPrependAnimaArtist, cardExperimentalPromptRules,
-    cardRemoveLoRaTags, cardRemoveQualityTags,
+    cardRemoveLoRaTags, cardRemoveQualityTags, cardDanbooruSpelling,
     cardBackgroundMode, debouncedSimpleBackgroundReplacementTags,
     randomBackgroundPatterns, randomBackgroundIncludeGradients, detailedBackgroundsList, backgroundMatchStrictness,
     outfitSettings,
@@ -507,6 +509,8 @@ export default function ExtensionClient() {
     },
     {
       realCleanOptions: cardPromptOptions,
+      provider: search.booruProvider,
+      danbooruSpelling: cardDanbooruSpelling,
       syntheticCleanOptions: cardPromptOptions,
       matchResolution,
       maxLongSide,
@@ -880,6 +884,8 @@ export default function ExtensionClient() {
                   setRemoveLoRaTags={search.setRemoveLoRaTags}
                   removeQualityTags={search.removeQualityTags}
                   setRemoveQualityTags={search.setRemoveQualityTags}
+                  danbooruSpelling={search.danbooruSpelling}
+                  setDanbooruSpelling={search.setDanbooruSpelling}
                   isGlobalWeightsEnabled={isGlobalWeightsEnabled}
                   toggleGlobalWeights={toggleGlobalWeights}
                   setIsGlobalWeightsModalOpen={setIsGlobalWeightsModalOpen}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   type BooruPost,
   isAibooruPost,
@@ -15,6 +15,7 @@ import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import { derivePostPrompt, type DerivePostPromptResult } from "@/lib/prompt/derive-post-prompt"
 import { useTagRelations } from "@/hooks/use-tag-relations"
 import { useDatasetTags } from "@/hooks/use-dataset-tags"
+import { getSiteSpelling, loadSiteSpelling, usesSiteSpelling, type SiteSpelling } from "@/lib/prompt/site-spelling-loader"
 
 // Cards in the virtualized grid remount when scrolled back into view. The last result per post
 // object (stable across pages) is reused while every input is unchanged. Random background modes
@@ -67,6 +68,8 @@ export interface UseCardPromptArgs {
   provider?: string
   /** "Fill in missing tags": add the dataset's tags to Danbooru posts. Off unless passed. */
   datasetTagsEnabled?: boolean
+  /** Rewrite Rule34 and e621 tags in Danbooru's spelling. Defaults to true. */
+  danbooruSpelling?: boolean
   /** Called when the displayed prompt changes substantially (new post/filters) so the caller can reset local edits. */
   onBaseContentChange?: () => void
 }
@@ -76,6 +79,18 @@ export type UseCardPromptOptions = Omit<
   UseCardPromptArgs,
   "post" | "tagCounts" | "globalWeights" | "isGlobalWeightsEnabled" | "onBaseContentChange" | "provider"
 >
+
+/** The Danbooru respelling while `wanted`, once its table has loaded (the card re-derives then). */
+function useSiteSpelling(wanted: boolean): SiteSpelling | null {
+  const [spelling, setSpelling] = useState<SiteSpelling | null>(getSiteSpelling)
+  useEffect(() => {
+    if (!wanted || spelling) return
+    let active = true
+    loadSiteSpelling().then((loaded) => { if (active) setSpelling(() => loaded) }).catch(() => {})
+    return () => { active = false }
+  }, [wanted, spelling])
+  return wanted ? spelling ?? getSiteSpelling() : null
+}
 
 /** Derives the full prompt pipeline for a single masonry card (cleanPrompt, background, conflict resolution, global weights, tag classification). */
 export function useCardPrompt({
@@ -107,6 +122,7 @@ export function useCardPrompt({
   isGlobalWeightsEnabled = false,
   provider,
   datasetTagsEnabled = false,
+  danbooruSpelling = true,
   onBaseContentChange,
 }: UseCardPromptArgs) {
   const excludeList = useMemo(() => splitCommaSeparatedTags(excludeInput), [excludeInput])
@@ -117,8 +133,9 @@ export function useCardPrompt({
   const relations = useTagRelations(smartTagExclusion && addInput.trim() !== "", "idle")
   // Requested on mount (the grid only mounts cards near the viewport); re-derives on arrival.
   const datasetTags = useDatasetTags(post, provider, datasetTagsEnabled)
+  const siteSpelling = useSiteSpelling(danbooruSpelling && usesSiteSpelling(post._provider || provider))
   const derivationDeps = [
-    relations, datasetTags,
+    relations, datasetTags, siteSpelling,
     excludeInput, addInput, searchTags, autoAppendSearchTags, findInput, replaceInput, tagAppendRules,
     includeCharacters, optimizeTags, smartTagExclusion, experimentalPromptRules, prependAnimaArtist,
     removeLoRaTags, removeQualityTags,
@@ -142,6 +159,7 @@ export function useCardPrompt({
       backgroundMatchStrictness, outfitSettings,
       tagOverrides, globalWeights, isGlobalWeightsEnabled,
       datasetTags,
+      siteSpelling,
     })
     if (cacheable) derivedByPost.set(post, { deps: derivationDeps, value })
     return value

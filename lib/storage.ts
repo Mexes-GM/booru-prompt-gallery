@@ -67,6 +67,7 @@ export const STORAGE_KEYS = {
   BOORU_PROVIDER: 'booru-provider',
   REMOVE_LORA_TAGS: 'remove-lora-tags',
   REMOVE_QUALITY_TAGS: 'remove-quality-tags',
+  DANBOORU_SPELLING: 'danbooru-spelling',
   RATING_FILTER: 'rating-filter',
   HISTORY: 'prompt-history',
   ADD_TAGS_PRESETS: 'add-tags-presets',
@@ -291,6 +292,12 @@ export const userPreferences = {
 
   setRemoveQualityTags: (enabled: boolean) =>
     storage.set(STORAGE_KEYS.REMOVE_QUALITY_TAGS, enabled),
+
+  getDanbooruSpelling: (): boolean =>
+    storage.get(STORAGE_KEYS.DANBOORU_SPELLING, true),
+
+  setDanbooruSpelling: (enabled: boolean) =>
+    storage.set(STORAGE_KEYS.DANBOORU_SPELLING, enabled),
 
   getRatingFilter: (): string =>
     storage.get(STORAGE_KEYS.RATING_FILTER, 'rating:general'),

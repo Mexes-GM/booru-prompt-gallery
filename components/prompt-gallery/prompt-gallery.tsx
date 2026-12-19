@@ -1722,6 +1722,7 @@ export function PromptGallery() {
   const cardFillMissingTags = useDeferredValue(fillMissingTags)
   const cardRemoveLoRaTags = useDeferredValue(search.removeLoRaTags)
   const cardRemoveQualityTags = useDeferredValue(search.removeQualityTags)
+  const cardDanbooruSpelling = useDeferredValue(search.danbooruSpelling)
   const cardIsGlobalWeightsEnabled = useDeferredValue(isGlobalWeightsEnabled)
 
   const filteredPosts = useFilteredPosts({
@@ -1831,6 +1832,7 @@ export function PromptGallery() {
       searchTags={search.debouncedSearchTags}
       autoAppendSearchTags={cardAutoAppendSearchTags}
       datasetTagsEnabled={cardFillMissingTags}
+      danbooruSpelling={cardDanbooruSpelling}
       findInput={debouncedFindInput}
       replaceInput={debouncedReplaceInput}
       tagAppendRules={tagAppendRules}
@@ -1874,7 +1876,7 @@ export function PromptGallery() {
       showCategoryTagBadges
       comfyMode={comfyMode}
     />
-  }, [comfyMode, effectiveScale, search.booruProvider, search.debouncedSearchTags, cardAutoAppendSearchTags, cardFillMissingTags, favs.favorites, favs.folders, favs.favoriteFolderMap, favs.toggleFavorite, favs.createFolder, stableDownloadImage, stableCopyToClipboard, stableRecordPromptUse, debouncedExcludeInput, debouncedAddInput, debouncedFindInput, debouncedReplaceInput, tagAppendRules, cardIncludeCharacters, cardOptimizeTags, cardSmartTagExclusion, cardPrependAnimaArtist, cardExperimentalPromptRules, cardRemoveLoRaTags, cardRemoveQualityTags, deferredBackgroundMode, debouncedSimpleBackgroundReplacementTags, randomBackgroundPatterns, randomBackgroundIncludeGradients, detailedBackgroundsList, backgroundMatchStrictness, outfitSettings, tagOverrides, copiedId, expandedPostId, handleToggleExpand, mergeModeIsMergeMode, mergeModeSelectedPosts, mergeModeTogglePostPart, globalWeights, cardIsGlobalWeightsEnabled, handleGlobalWeightChange, handleTagSearch, handleImageError, previouslyCopiedPostIds, EMPTY_ARRAY, tagCounts, isAiConvertMode, handleSendToConvert, packModeIsPackMode, packMode.baseCard, packBriefCardId, packBuilderKind, handleSetAsPackBase, handleMakePack])
+  }, [comfyMode, effectiveScale, search.booruProvider, search.debouncedSearchTags, cardAutoAppendSearchTags, cardFillMissingTags, cardDanbooruSpelling, favs.favorites, favs.folders, favs.favoriteFolderMap, favs.toggleFavorite, favs.createFolder, stableDownloadImage, stableCopyToClipboard, stableRecordPromptUse, debouncedExcludeInput, debouncedAddInput, debouncedFindInput, debouncedReplaceInput, tagAppendRules, cardIncludeCharacters, cardOptimizeTags, cardSmartTagExclusion, cardPrependAnimaArtist, cardExperimentalPromptRules, cardRemoveLoRaTags, cardRemoveQualityTags, deferredBackgroundMode, debouncedSimpleBackgroundReplacementTags, randomBackgroundPatterns, randomBackgroundIncludeGradients, detailedBackgroundsList, backgroundMatchStrictness, outfitSettings, tagOverrides, copiedId, expandedPostId, handleToggleExpand, mergeModeIsMergeMode, mergeModeSelectedPosts, mergeModeTogglePostPart, globalWeights, cardIsGlobalWeightsEnabled, handleGlobalWeightChange, handleTagSearch, handleImageError, previouslyCopiedPostIds, EMPTY_ARRAY, tagCounts, isAiConvertMode, handleSendToConvert, packModeIsPackMode, packMode.baseCard, packBriefCardId, packBuilderKind, handleSetAsPackBase, handleMakePack])
 
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
 
@@ -2141,6 +2143,8 @@ export function PromptGallery() {
                                 setRemoveLoRaTags={search.setRemoveLoRaTags}
                                 removeQualityTags={search.removeQualityTags}
                                 setRemoveQualityTags={search.setRemoveQualityTags}
+                                danbooruSpelling={search.danbooruSpelling}
+                                setDanbooruSpelling={search.setDanbooruSpelling}
                                 setIsGlobalWeightsModalOpen={setIsGlobalWeightsModalOpen}
                                 globalWeightCount={globalWeightCount}
                                 isGlobalWeightsPaused={isGlobalWeightsPaused}
