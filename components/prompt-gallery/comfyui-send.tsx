@@ -133,6 +133,8 @@ export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | nu
 
   try {
     const jobIds: string[] = []
+    // One after another on purpose: variations reach ComfyUI's queue in seed order,
+    // and the first failure stops the rest.
     for (let i = 0; i < count; i++) {
       jobIds.push(
         await session.send({
