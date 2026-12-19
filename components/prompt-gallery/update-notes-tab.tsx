@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils"
 import { PANEL_TAB_CLASS } from "@/components/prompt-gallery/panel-tab-styles"
 import { trackExternalLink } from "@/lib/analytics"
 import { SOCIAL_URLS } from "@/lib/constants"
-import { ArrowUpRight, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react"
-import { RELEASES, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
+import { ArrowUpRight, ChevronRight, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react"
+import { earlierReleases, RELEASES, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
 
 // Color only in the kind label, so the grid stays even whatever the mix. `order` puts fixes last.
 const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: string; order: number }> = {
@@ -140,7 +140,9 @@ export function UpdateNotesTab({ version }: { version: string }) {
   const [seenBefore, setSeenBefore] = useState<string | null | undefined>(undefined)
   const shown = useMemo(() => releasesToShow(RELEASES, seenBefore === undefined ? seenVersion : seenBefore), [seenBefore, seenVersion])
   const shownNotes = useMemo(() => shown.flatMap((r) => r.notes), [shown])
-  const grouped = shown.length > 1
+  const earlier = useMemo(() => earlierReleases(RELEASES, shown), [shown])
+  // Version headings whenever more than one release is on the panel.
+  const grouped = shown.length > 1 || earlier.length > 0
 
   const reduceMotion = useReducedMotion()
   // True while the popover that first revealed these notes is open; reopening doesn't bring her back.
@@ -195,7 +197,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
   }
 
   // More than 4 notes get a 3rd column, so the popover grows wider instead of taller.
-  const wide = shownNotes.length > 4
+  const wide = shownNotes.length > 4 || earlier.some((r) => r.highlight && r.notes.length > 4)
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -286,6 +288,26 @@ export function UpdateNotesTab({ version }: { version: string }) {
             </div>
           </section>
         ))}
+        {/* Releases already seen, folded; a highlighted one starts open. */}
+        {earlier.length > 0 && (
+          <section aria-labelledby="update-notes-earlier" className="border-t border-border/60 pb-1.5">
+            <h4 id="update-notes-earlier" className="px-4 pb-1 pt-3 text-xs font-semibold text-muted-foreground">Earlier updates</h4>
+            {earlier.map((release) => (
+              <details key={release.version} open={release.highlight} className="group/release">
+                <summary className="mx-2 flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 group-open/release:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+                  <span className="font-mono text-[11px]">v{release.version}</span>
+                  <span>{kindSummary(release.notes)}</span>
+                </summary>
+                <div className={cn("grid grid-cols-1 gap-2.5 px-3 pb-3 pt-1.5 sm:grid-cols-2", wide && "lg:grid-cols-3")}>
+                  {sortedNotes(release.notes).map((note) => (
+                    <NoteCard key={note.title} note={note} grouped />
+                  ))}
+                </div>
+              </details>
+            ))}
+          </section>
+        )}
       </PopoverContent>
     </Popover>
   )
