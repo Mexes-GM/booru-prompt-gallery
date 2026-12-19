@@ -31,7 +31,7 @@ const load = (name: string): ApiWorkflow => {
   const data = JSON.parse(readFileSync(join(FIXTURES, name), "utf8"))
   return data.api ?? data
 }
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+const clone = <T>(v: T): T => structuredClone(v)
 
 /** Deterministic PRNG so failures repeat. */
 function rng(seed: number) {

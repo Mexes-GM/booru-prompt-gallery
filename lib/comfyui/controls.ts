@@ -465,6 +465,8 @@ export function controlsForNode(controls: Control[], nodeId: string | undefined)
 // --- What ran ---------------------------------------------------------------------
 
 export interface RunLine {
+  /** Stable per line: the control id, or "nodeId/input" for a seed. */
+  key: string
   label: string
   value: string
 }
@@ -480,16 +482,16 @@ export function describeRun(api: ApiWorkflow): RunLine[] {
   const out: RunLine[] = []
   const controls = buildControls(api, null)
   for (const c of controls) {
-    if (c.type === "lora") out.push({ label: c.label, value: c.active ? fmtNumber(c.strength) : "off" })
+    if (c.type === "lora") out.push({ key: c.id, label: c.label, value: c.active ? fmtNumber(c.strength) : "off" })
   }
   for (const c of controls) {
     if (c.type === "lora") continue
-    out.push({ label: c.label, value: c.type === "number" ? fmtNumber(c.value) : c.value })
+    out.push({ key: c.id, label: c.label, value: c.type === "number" ? fmtNumber(c.value) : c.value })
   }
   for (const id of Object.keys(api).sort(compareNodeIds)) {
     for (const input of SEED_INPUTS) {
       const v = api[id].inputs[input]
-      if (typeof v === "number") out.push({ label: "Seed", value: String(v) })
+      if (typeof v === "number") out.push({ key: `${id}/${input}`, label: "Seed", value: String(v) })
     }
   }
   return out

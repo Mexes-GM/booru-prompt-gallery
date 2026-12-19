@@ -45,7 +45,7 @@ const load = (name: string): ApiWorkflow => {
   return data.api ?? data
 }
 const info = JSON.parse(readFileSync(join(FIXTURES, "object-info-subset.json"), "utf8")) as ObjectInfo
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+const clone = <T>(v: T): T => structuredClone(v)
 
 // ── Controls from a loader workflow (SDXL fixture) ──
 {

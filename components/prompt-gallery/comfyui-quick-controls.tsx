@@ -95,11 +95,13 @@ function NumberField({
   const [text, setText] = useState<string | null>(null)
   const shown = draft ?? value
   // The slider's range is set from the value it opened with, so it doesn't move while dragging.
-  const [anchor] = useState(value)
-  const sliderMax = spec.integer
-    ? Math.min(spec.max, Math.max(anchor * 3, 60))
-    : Math.min(spec.max, anchor <= 2 ? 2 : Math.max(anchor * 2, 10))
+  // A value set from outside (Reset, a preset, a sync) that falls out of that range moves it.
+  const [anchor, setAnchor] = useState(value)
+  const rangeOf = (a: number) =>
+    spec.integer ? Math.min(spec.max, Math.max(a * 3, 60)) : Math.min(spec.max, a <= 2 ? 2 : Math.max(a * 2, 10))
   const sliderMin = Math.max(spec.min, spec.integer ? 1 : 0)
+  if (draft === null && value !== anchor && (value > rangeOf(anchor) || value < sliderMin)) setAnchor(value)
+  const sliderMax = rangeOf(anchor)
   const showSlider = sliderMax > sliderMin && (sliderMax - sliderMin) / spec.step <= 2000
   const commit = (n: number) => {
     if (!Number.isFinite(n)) return

@@ -34,7 +34,7 @@ async function waitFor(cond: () => boolean, label: string, ms = 1500) {
   while (!cond() && Date.now() - t0 < ms) await sleep(2)
   assert(cond(), label)
 }
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+const clone = <T>(v: T): T => structuredClone(v)
 const FIXTURES = join(__dirname, "fixtures", "comfyui")
 const BASE_API = JSON.parse(readFileSync(join(FIXTURES, "api-sdxl-lora-txt2img.json"), "utf8")) as ApiWorkflow
 

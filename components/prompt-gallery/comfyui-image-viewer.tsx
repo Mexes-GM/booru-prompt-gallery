@@ -172,8 +172,8 @@ function ViewerBody({ url, onClose }: { url: string; onClose: () => void }) {
           {run.status === "error" && <p>{VIEWER_TEXT.whatRanFailed}</p>}
           {run.status === "ready" && (
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1">
-              {run.lines.map((l, i) => (
-                <div key={i} className="contents">
+              {run.lines.map((l) => (
+                <div key={l.key} className="contents">
                   <dt className="min-w-0 truncate opacity-80" title={l.label}>{l.label}</dt>
                   <dd className="max-w-[14rem] truncate text-right tabular-nums" title={l.value}>{l.value}</dd>
                 </div>
