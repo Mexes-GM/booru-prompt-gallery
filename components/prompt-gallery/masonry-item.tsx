@@ -199,6 +199,8 @@ interface MasonryItemProps {
     outfitSettings?: OutfitSettings
     /** "Fill in missing tags": add the dataset's tags to Danbooru posts. */
     datasetTagsEnabled?: boolean
+    /** Rule34 and e621 tags in Danbooru's spelling. */
+    danbooruSpelling?: boolean
     tagOverrides: Record<string, string>
     copiedId: number | null
     isPreviouslyCopied?: boolean
@@ -264,6 +266,7 @@ export const MasonryItem = memo(function MasonryItem({
     backgroundMatchStrictness,
     outfitSettings,
     datasetTagsEnabled = false,
+    danbooruSpelling = true,
     tagOverrides,
     copiedId,
     isPreviouslyCopied,
@@ -366,6 +369,7 @@ export const MasonryItem = memo(function MasonryItem({
         isGlobalWeightsEnabled,
         provider: itemProvider,
         datasetTagsEnabled,
+        danbooruSpelling,
         onBaseContentChange: () => setModifiedContent(null),
     })
 
@@ -964,7 +968,7 @@ const SHALLOW_COMPARED_PROPS = [
     "prependAnimaArtist", "removeLoRaTags", "removeQualityTags", "backgroundMode",
     "simpleBackgroundReplacementTags", "randomBackgroundPatterns",
     "randomBackgroundIncludeGradients", "detailedBackgroundsList", "backgroundMatchStrictness",
-    "outfitSettings", "datasetTagsEnabled", "isGlobalWeightsEnabled", "isPreviouslyCopied",
+    "outfitSettings", "datasetTagsEnabled", "danbooruSpelling", "isGlobalWeightsEnabled", "isPreviouslyCopied",
     "showCategoryTagBadges", "isExpanded", "comfyMode",
 ] as const satisfies readonly (keyof MasonryItemProps)[]
 

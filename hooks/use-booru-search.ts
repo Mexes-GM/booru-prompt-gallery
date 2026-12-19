@@ -167,6 +167,15 @@ export function useBooruSearch() {
     STORAGE_KEYS.REMOVE_QUALITY_TAGS
   )
 
+  // Rule34 and e621 tags in Danbooru's spelling, on unless turned off.
+  const [danbooruSpelling, setDanbooruSpelling] = usePersistentState(
+    true,
+    userPreferences.getDanbooruSpelling,
+    userPreferences.setDanbooruSpelling,
+    "danbooruSpelling",
+    STORAGE_KEYS.DANBOORU_SPELLING
+  )
+
   const [tagCountFilter, _setTagCountFilter] = usePersistentState(
     DEFAULT_MINIMUM_TAG_COUNT,
     userPreferences.getMinimumTagCount,
@@ -590,6 +599,7 @@ export function useBooruSearch() {
     hasPromptFilter,
     removeLoRaTags, setRemoveLoRaTags,
     removeQualityTags, setRemoveQualityTags,
+    danbooruSpelling, setDanbooruSpelling,
     tagCountFilter, setTagCountFilter,
     appliedTagCountFilter, setAppliedTagCountFilter,
     scoreTier, setScoreTier,

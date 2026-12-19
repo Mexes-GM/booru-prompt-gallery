@@ -25,6 +25,7 @@ import { classifyTag } from "@/lib/tag-classifier"
 import { applyWeights } from "@/lib/weight-utils"
 import { resolveTagConflicts } from "@/lib/tag-conflicts"
 import { relationRatingOf } from "@/lib/tag-relations"
+import type { SiteSpelling } from "@/lib/prompt/site-spelling-loader"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 
 export interface DerivePostPromptOptions {
@@ -63,6 +64,11 @@ export interface DerivePostPromptOptions {
    * on hand-written AI prompts.
    */
   datasetTags?: readonly string[]
+  /**
+   * Rewrites the post's tags in Danbooru's spelling (site-spelling-loader.ts), for sites that
+   * spell them their own way. The searched tags are compared in that spelling too.
+   */
+  siteSpelling?: SiteSpelling | null
 }
 
 export interface DerivePostPromptResult {
@@ -142,6 +148,12 @@ export function extractSearchPromptTags(searchTags?: string): string[] {
   return result
 }
 
+/** The post's character, series and artist names, spaced: never respelled. */
+function postNames(post: BooruPost): Set<string> {
+  const fields = [post.tag_string_character, post.tag_string_copyright, post.tag_string_artist]
+  return new Set(fields.flatMap((field) => (field ?? "").split(/\s+/)).filter(Boolean).map((tag) => tag.toLowerCase().replace(/_/g, " ")))
+}
+
 /** cleanPrompt -> Smart Tag Exclusion (added tags vs. base) -> cleanPrompt with the resolved added tags -> global weights. */
 export function derivePostPrompt(
   post: BooruPost,
@@ -173,14 +185,21 @@ export function derivePostPrompt(
     globalWeights = {},
     isGlobalWeightsEnabled = false,
     datasetTags,
+    siteSpelling,
   } = options
 
   const excludeList = splitCommaSeparatedTags(excludeInput)
   const addList = splitCommaSeparatedTags(addInput)
   const wordReplacements = buildWordReplacements(findInput, replaceInput)
-  const searchPromptTags = autoAppendSearchTags ? extractSearchPromptTags(searchTags) : []
-
   const isAiPost = isAibooruPost(post)
+  const respell = !isAiPost && siteSpelling
+    ? (tags: string) => siteSpelling(tags, tagOverrides ?? {}, postNames(post))
+    : null
+  const searched = autoAppendSearchTags ? extractSearchPromptTags(searchTags) : []
+  const searchPromptTags = respell && searched.length > 0
+    ? [...new Set(searched.map((tag) => respell(tag.replace(/ /g, "_")).replace(/_/g, " ")))]
+    : searched
+
   let aiPrompt = isAiPost ? getPromptFromPost(post) : null
   if (aiPrompt && removeLoRaTags) aiPrompt = removeLoRaTagsUtil(aiPrompt)
   if (aiPrompt && removeQualityTags) aiPrompt = removeQualityTagsUtil(aiPrompt)
@@ -200,7 +219,8 @@ export function derivePostPrompt(
     smartTagExclusion: effectiveSmartTagExclusion,
     experimental: effectiveExperimental,
   })
-  const tagString = datasetExtra.length > 0 ? `${post.tag_string} ${datasetExtra.join(" ")}` : post.tag_string
+  const postTags = respell ? respell(post.tag_string) : post.tag_string
+  const tagString = datasetExtra.length > 0 ? `${postTags} ${datasetExtra.join(" ")}` : postTags
   const datasetSet = new Set(datasetExtra.map((t) => normalize(t)))
 
   // Base pipeline with the background kept and no added tags, to resolve conflicts against.

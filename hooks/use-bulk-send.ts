@@ -15,6 +15,7 @@ import type { BooruPost } from "@/lib/booru/types"
 import { seedPages as seedPagesShared, type SeedPagesSearchSlice } from "@/lib/booru/seed-pages"
 import { computeGenerationResolution } from "@/lib/extension/generation-resolution"
 import { derivePostPrompt, type DerivePostPromptOptions } from "@/lib/prompt/derive-post-prompt"
+import { loadSiteSpelling, usesSiteSpelling } from "@/lib/prompt/site-spelling-loader"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { isAibooruPost } from "@/lib/api-client"
 import { extractLockedTagsFromSearch, buildAxesFromSeedPosts, detectCharacterTags, generateAndFilterPrompts, type BulkSendCleanOptions } from "@/lib/pack/bulk-send"
@@ -46,6 +47,10 @@ export type BulkSendSearchSlice = SeedPagesSearchSlice
 export interface UseBulkSendOptions {
   /** Real-posts mode: pipeline options (same bundle as PocketCard/cardPromptOptions). */
   realCleanOptions: DerivePostPromptOptions
+  /** The searched booru; a post's own `_provider` wins. Rule34 and e621 posts get Danbooru's spelling. */
+  provider?: string
+  /** Rewrite Rule34 and e621 tags in Danbooru's spelling. Defaults to true. */
+  danbooruSpelling?: boolean
   /** Synthetic mode: pipeline options (subset of the above, no per-post fields). */
   syntheticCleanOptions: BulkSendCleanOptions
   /** How many pages to seed for synthetic mode before generating (default 3 pages, ~90 posts). */
@@ -87,6 +92,8 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
   const {
     realCleanOptions,
     syntheticCleanOptions,
+    provider,
+    danbooruSpelling = true,
     syntheticSeedPages = 3,
     perPageTimeoutMs = DEFAULT_PER_PAGE_TIMEOUT_MS,
     totalSeedTimeoutMs = DEFAULT_TOTAL_SEED_TIMEOUT_MS,
@@ -119,12 +126,18 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
       setStatus("generating")
       setProgressLabel("Cleaning prompts…")
 
+      const wantsSpelling = (post: BooruPost) => danbooruSpelling && usesSiteSpelling(post._provider || provider)
+      const siteSpelling = posts.some(wantsSpelling) ? await loadSiteSpelling().catch(() => null) : null
+
       const buildItems = (candidatePosts: BooruPost[]): BulkSendQueueItem[] => {
         const dupFilter = avoidSimilarPrompts ? new NearDuplicateFilter(similarityThreshold) : null
         const built: BulkSendQueueItem[] = []
         for (const post of candidatePosts) {
           if (built.length >= count) break
-          const { displayContent, baseContent, outfitDescription } = derivePostPrompt(post, realCleanOptions)
+          const { displayContent, baseContent, outfitDescription } = derivePostPrompt(post, {
+            ...realCleanOptions,
+            siteSpelling: wantsSpelling(post) ? siteSpelling : null,
+          })
           const prompt = displayContent.trim()
           if (!prompt) continue
           if (dupFilter && !dupFilter.tryAccept(prompt)) continue
@@ -172,7 +185,7 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
 
       return { items, requested: count, produced: items.length }
     },
-    [seedPages, realCleanOptions, matchResolution, maxLongSide, strictResolutionCap, snapToBucket, avoidSimilarPrompts, similarityThreshold]
+    [seedPages, realCleanOptions, matchResolution, maxLongSide, strictResolutionCap, snapToBucket, avoidSimilarPrompts, similarityThreshold, provider, danbooruSpelling]
   )
 
   const runSynthetic = useCallback(

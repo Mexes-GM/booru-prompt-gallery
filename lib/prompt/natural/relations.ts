@@ -3,6 +3,9 @@
  * implies "animal ears", "tits" is spelled "breasts".
  */
 import { TAG_ALIASES, TAG_IMPLICATIONS } from "./tag-relations"
+import { canonicalTag, canonicalWord } from "../tag-spelling"
+
+export { canonicalTag, canonicalWord }
 
 // Same rule as the generator: a phrase with a preposition, a verb or a negation is not a compound noun.
 const NOT_A_COMPOUND_RE = /\b(on|in|into|onto|over|under|behind|between|around|from|with|without|at|to|of|through|against|above|below|near|by|for|own|and|or|x)\b|'s\b|^no |^(?!holding )\S+ing /
@@ -62,20 +65,3 @@ export function impliedAmong(tags: readonly string[], context: Iterable<string> 
   return implied
 }
 
-// One-word aliases ("butt" -> "ass", "cock" -> "penis") also spell the longer tags they appear in.
-const WORD_ALIASES = new Map(Object.entries(TAG_ALIASES).filter(([from, to]) => !from.includes(" ") && !to.includes(" ")))
-
-/** "cock" -> "penis": the Danbooru word for a word another booru uses, for comparing tags. */
-export function canonicalWord(word: string): string {
-  return WORD_ALIASES.get(word) ?? word
-}
-
-/** Danbooru's spelling of a tag: its alias, else its words' aliases when that names a known tag ("butt focus" -> "ass focus"). */
-export function canonicalTag(tag: string, isKnown: (tag: string) => boolean = () => false): string {
-  const alias = TAG_ALIASES[tag]
-  if (alias) return alias
-  if (!tag.includes(" ")) return tag
-  const words = tag.split(" ")
-  const respelled = words.map(canonicalWord).join(" ")
-  return respelled !== tag && isKnown(respelled) ? TAG_ALIASES[respelled] ?? respelled : tag
-}
