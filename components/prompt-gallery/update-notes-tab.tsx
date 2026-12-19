@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useSyncExternalStore } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { PixelMascot, PixelPuff } from "@/components/prompt-gallery/pixel-mascot"
@@ -9,14 +9,7 @@ import { PANEL_TAB_CLASS } from "@/components/prompt-gallery/panel-tab-styles"
 import { trackExternalLink } from "@/lib/analytics"
 import { SOCIAL_URLS } from "@/lib/constants"
 import { ArrowUpRight, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react"
-
-type NoteKind = 'new' | 'improved' | 'fixed'
-
-type UpdateNote = {
-  kind: NoteKind
-  title: string
-  body: string
-}
+import { RELEASES, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
 
 // Color only in the kind label, so the grid stays even whatever the mix. `order` puts fixes last.
 const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: string; order: number }> = {
@@ -25,22 +18,17 @@ const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: strin
   fixed: { label: 'Fixed', icon: Wrench, tone: 'text-info-text', order: 2 },
 }
 
-// This release's notes, in any order (KIND_META sorts them).
-const NOTES: UpdateNote[] = [
-  { kind: 'new', title: 'Danbooru tag names for Rule34 and e621', body: 'Prompts from Rule34 and e621 posts now use Danbooru\'s names for tags those sites spell their own way, such as blush instead of blushing, so models trained on Danbooru tags read them better. To keep each site\'s own tags, turn off Danbooru tag names in Customize prompt.' },
-]
-
-const SORTED_NOTES = [...NOTES].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)
+const sortedNotes = (notes: readonly UpdateNote[]) => [...notes].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)
 
 // "1 improved · 3 fixed" for the popover header.
-const KIND_SUMMARY = (() => {
+function kindSummary(notes: readonly UpdateNote[]): string {
   const parts: string[] = []
   for (const kind of Object.keys(KIND_META) as NoteKind[]) {
-    const count = NOTES.filter((n) => n.kind === kind).length
+    const count = notes.filter((n) => n.kind === kind).length
     if (count > 0) parts.push(`${count} ${KIND_META[kind].label.toLowerCase()}`)
   }
   return parts.join(' · ')
-})()
+}
 
 const SEEN_KEY = 'update_notes_seen_version'
 
@@ -124,15 +112,17 @@ const REDUCED_BODY_VARIANTS: Variants = {
   gone: { opacity: 0, transition: { duration: 0.15 } },
 }
 
-function NoteCard({ note }: { note: UpdateNote }) {
+function NoteCard({ note, grouped }: { note: UpdateNote; grouped: boolean }) {
   const { label, icon: Icon, tone } = KIND_META[note.kind]
+  // Under a version heading, a level below it.
+  const Title = grouped ? "h5" : "h4"
   return (
     <article className="flex h-full flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/30 p-3.5">
       <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide", tone)}>
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         {label}
       </span>
-      <h4 className="text-sm font-semibold leading-snug text-foreground text-balance">{note.title}</h4>
+      <Title className="text-sm font-semibold leading-snug text-foreground text-balance">{note.title}</Title>
       <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{note.body}</p>
     </article>
   )
@@ -144,11 +134,13 @@ function NoteCard({ note }: { note: UpdateNote }) {
  */
 export function UpdateNotesTab({ version }: { version: string }) {
   const [open, setOpen] = useState(false)
-  const seen = useSyncExternalStore(
-    subscribeSeen,
-    () => readSeenVersion() === version,
-    () => true,
-  )
+  const seenVersion = useSyncExternalStore(subscribeSeen, readSeenVersion, () => version)
+  const seen = seenVersion === version
+  // The version seen before this visit's first opening: what the panel lists stays the same when it is reopened.
+  const [seenBefore, setSeenBefore] = useState<string | null | undefined>(undefined)
+  const shown = useMemo(() => releasesToShow(RELEASES, seenBefore === undefined ? seenVersion : seenBefore), [seenBefore, seenVersion])
+  const shownNotes = useMemo(() => shown.flatMap((r) => r.notes), [shown])
+  const grouped = shown.length > 1
 
   const reduceMotion = useReducedMotion()
   // True while the popover that first revealed these notes is open; reopening doesn't bring her back.
@@ -162,6 +154,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
   const applyOpen = (next: boolean) => {
     setOpen(next)
     if (next && !seen) {
+      setSeenBefore(seenVersion)
       setPresenting(true)
       markSeen(version)
     } else if (!next && presenting) {
@@ -202,7 +195,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
   }
 
   // More than 4 notes get a 3rd column, so the popover grows wider instead of taller.
-  const wide = NOTES.length > 4
+  const wide = shownNotes.length > 4
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -266,7 +259,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
             </span>
           </div>
           <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-            <span>{KIND_SUMMARY}</span>
+            <span>{kindSummary(shownNotes)}</span>
             <span className="h-3 w-px bg-border" aria-hidden="true" />
             <a
               href={SOCIAL_URLS.CIVITAI_ARTICLE}
@@ -280,11 +273,19 @@ export function UpdateNotesTab({ version }: { version: string }) {
             </a>
           </div>
         </header>
-        <div className={cn("grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2", wide && "lg:grid-cols-3")}>
-          {SORTED_NOTES.map((note) => (
-            <NoteCard key={note.title} note={note} />
-          ))}
-        </div>
+        {/* Several releases since the last visit: each under its version, newest first. */}
+        {shown.map((release) => (
+          <section key={release.version} aria-label={grouped ? `v${release.version}` : undefined} className={cn(grouped && "border-b border-border/50 last:border-b-0")}>
+            {grouped && (
+              <h4 className="px-4 pt-3 font-mono text-[11px] leading-none text-muted-foreground">v{release.version}</h4>
+            )}
+            <div className={cn("grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2", wide && "lg:grid-cols-3")}>
+              {sortedNotes(release.notes).map((note) => (
+                <NoteCard key={note.title} note={note} grouped={grouped} />
+              ))}
+            </div>
+          </section>
+        ))}
       </PopoverContent>
     </Popover>
   )
