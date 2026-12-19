@@ -2,6 +2,7 @@
 
 // With the mode off nothing here mounts, so no status check runs.
 import { useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { Loader2, RefreshCw, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -12,6 +13,11 @@ import { useComfyJobs } from "@/hooks/use-comfyui-job"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { shortStatusLine, statusCopy, useComfyStatus, type StatusTone } from "@/lib/comfyui/status"
 import { cn } from "@/lib/utils"
+
+const ComfyQuickControls = dynamic(() => import("./comfyui-quick-controls").then((m) => m.ComfyQuickControls), {
+  ssr: false,
+  loading: () => null,
+})
 
 const DOT_TONE: Record<StatusTone, string> = {
   ok: "bg-success",
@@ -43,7 +49,12 @@ type ChipPlacement = "section" | "sticky"
 export function ComfyStatusChip({ placement = "section" }: { placement?: ChipPlacement }) {
   const enabled = useComfyEnabled()
   if (!enabled) return null
-  return <StatusChip placement={placement} />
+  return (
+    <span className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
+      <StatusChip placement={placement} />
+      <ComfyQuickControls />
+    </span>
+  )
 }
 
 function jobsLine(running: number, waiting: number): string | null {

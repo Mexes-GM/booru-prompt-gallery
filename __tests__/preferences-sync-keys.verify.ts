@@ -25,6 +25,8 @@ check(() => {
     STORAGE_KEYS.COMFYUI_URL,
     STORAGE_KEYS.COMFYUI_ENABLED,
     STORAGE_KEYS.COMFYUI_SETUP_DONE,
+    STORAGE_KEYS.COMFYUI_VERSIONS,
+    STORAGE_KEYS.COMFYUI_OVERRIDES,
   ]
   for (const key of mustStayLocal) {
     assert.ok(EXCLUDED_FROM_CLOUD_SYNC.has(key), `${key} must be excluded`)

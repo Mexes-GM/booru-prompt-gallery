@@ -4,7 +4,12 @@
 // new tab use the file fetched in CORS mode as a same-origin blob, released when the viewer closes.
 import { useEffect, useRef, useState, type RefObject } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { AlertCircle, Download, ExternalLink, Loader2, RotateCw, X } from "lucide-react"
+import { AlertCircle, Download, ExternalLink, ListChecks, Loader2, RotateCw, X } from "lucide-react"
+import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
+import { useComfyJobs } from "@/hooks/use-comfyui-job"
+import { createComfyClient } from "@/lib/comfyui/client"
+import { describeRun, type RunLine } from "@/lib/comfyui/controls"
+import type { ApiWorkflow } from "@/lib/comfyui/types"
 import { comfyImageCache, imageFileName } from "@/lib/comfyui/image-view"
 import { cn } from "@/lib/utils"
 import { VIEWER_TEXT } from "./comfyui-image-viewer-text"
@@ -83,6 +88,22 @@ function ViewerBody({ url, onClose }: { url: string; onClose: () => void }) {
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), [])
 
   const retry = () => setAttempt((n) => n + 1)
+
+  // The run behind this image, read back from ComfyUI's history on request.
+  const jobId = useComfyJobs().find((j) => j.imageUrl === url && !j.id.startsWith("local-"))?.id ?? null
+  const [run, setRun] = useState<{ status: "loading" } | { status: "ready"; lines: RunLine[] } | { status: "error" } | null>(null)
+  const toggleRun = () => {
+    if (run) return setRun(null)
+    if (!jobId) return
+    setRun({ status: "loading" })
+    createComfyClient(getComfyUISettings().url)
+      .history(jobId)
+      .then((entry) => {
+        const api = (entry?.prompt as unknown[] | undefined)?.[2] as ApiWorkflow | undefined
+        setRun(api ? { status: "ready", lines: describeRun(api) } : { status: "error" })
+      })
+      .catch(() => setRun({ status: "error" }))
+  }
   const ready = file.status === "ready" ? file.objectUrl : null
   const fileFailed = file.status === "error"
 
@@ -116,6 +137,18 @@ function ViewerBody({ url, onClose }: { url: string; onClose: () => void }) {
             </button>
           </p>
         )}
+        {jobId && (
+          <button
+            type="button"
+            onClick={toggleRun}
+            aria-expanded={run !== null}
+            aria-controls="comfy-what-ran"
+            className={cn(BAR_BUTTON, "mr-auto")}
+          >
+            <ListChecks aria-hidden className="size-4" />
+            {VIEWER_TEXT.whatRan}
+          </button>
+        )}
         <FileAction href={ready} download={name} busy={file.status === "loading"} icon={<Download aria-hidden className="size-4" />}>
           {VIEWER_TEXT.download}
         </FileAction>
@@ -126,6 +159,29 @@ function ViewerBody({ url, onClose }: { url: string; onClose: () => void }) {
           <X aria-hidden className="size-4" />
         </DialogPrimitive.Close>
       </div>
+
+      {run && (
+        <section
+          id="comfy-what-ran"
+          data-viewer-keep
+          aria-label={VIEWER_TEXT.whatRanTitle}
+          aria-live="polite"
+          className="shrink-0 self-start max-h-[40dvh] w-full max-w-md overflow-y-auto rounded-xl bg-overlay/80 p-3 text-sm text-overlay-foreground ring-1 ring-overlay-foreground/15 backdrop-blur-sm"
+        >
+          {run.status === "loading" && <p className="opacity-80">{VIEWER_TEXT.whatRanLoading}</p>}
+          {run.status === "error" && <p>{VIEWER_TEXT.whatRanFailed}</p>}
+          {run.status === "ready" && (
+            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1">
+              {run.lines.map((l, i) => (
+                <div key={i} className="contents">
+                  <dt className="min-w-0 truncate opacity-80" title={l.label}>{l.label}</dt>
+                  <dd className="max-w-[14rem] truncate text-right tabular-nums" title={l.value}>{l.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
 
       <div className="relative grid min-h-0 flex-1 place-items-center">
         {imageFailed ? (

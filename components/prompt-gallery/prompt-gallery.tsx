@@ -60,6 +60,7 @@ const BlacklistManager = dynamic(() => import("@/components/prompt-gallery/black
 import { useMergeMode } from "@/hooks/use-merge-mode"
 const loadMergeStickyFooter = () => import("./merge-sticky-footer")
 const MergeStickyFooter = dynamic(() => loadMergeStickyFooter().then(m => m.MergeStickyFooter), { ssr: false, loading: () => null })
+const ComfyLiveSyncHost = dynamic(() => import("./comfyui-live-sync-host").then(m => m.ComfyLiveSyncHost), { ssr: false, loading: () => null })
 const AiConvertStickyFooter = dynamic(() => import("./ai-convert-sticky-footer").then(m => m.AiConvertStickyFooter), { ssr: false, loading: () => null })
 import type { ConvertMeta } from "./ai-convert-sticky-footer"
 import { usePackMode } from "@/hooks/use-pack-mode"
@@ -2397,6 +2398,7 @@ export function PromptGallery() {
       </div>
       {/* Mounted with the mode off too: the release dialog's "Set up ComfyUI" opens it. */}
       <ComfyUIPanelHost />
+      {comfyMode && <ComfyLiveSyncHost />}
       {mergeFooterMounted && <MergeStickyFooter
         isOpen={mergeMode.isMergeMode}
         selectedPosts={mergeMode.selectedPosts}

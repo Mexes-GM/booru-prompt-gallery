@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import type { SendAllState } from "@/lib/pack/pack-comfy-send"
 import { cn } from "@/lib/utils"
 import { SendGlyph } from "../comfyui-motion"
+import { ComfyQuickControls } from "../comfyui-quick-controls"
 import { ChoiceGroup, type Choice } from "./choice-group"
 import { COPY_FAILED, MAX_PROMPTS, MIN_PROMPTS, SEND_TEXT, SIZE_TEXT, generateLabel, sendAllAnnouncement, sendAllLabel, sendAllNote } from "./pack-text"
 import { useCopyResult } from "./use-copy-result"
@@ -214,6 +215,7 @@ function ResultsToolbarInner<F extends string>({
       <ChoiceGroup size="sm" choices={formats} value={format} onChange={onFormatChange} label="Prompt format" />
       <div className="flex items-center gap-1.5">
         {children}
+        {send && <ComfyQuickControls className="pointer-coarse:h-11" />}
         {send && <SendAllButton count={count} state={send.state} onSendAll={send.onSendAll} />}
         <div className="flex items-center">
           <Button

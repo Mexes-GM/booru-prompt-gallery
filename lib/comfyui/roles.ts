@@ -4,7 +4,8 @@
  *
  * Detection walks the links backwards from the sampler, so it works through
  * LoRA loaders, conditioning wrappers, switches and string helpers. The
- * negative prompt is never read or written.
+ * negative prompt is found the same way from the sampler's `negative` input,
+ * and written only when the user gives one.
  */
 import {
   compareNodeIds,
@@ -25,6 +26,7 @@ export interface Detection {
 
 export interface RoleValues {
   prompt?: string
+  negative?: string
   seed?: number
   width?: number
   height?: number
@@ -166,15 +168,18 @@ class TextTracer {
   }
 
   /** Walk back from a conditioning link until a node with a text input. */
-  conditioning(link: NodeRef) {
+  conditioning(link: NodeRef, side: "positive" | "negative" = "positive") {
     const seen = new Set<string>()
     let id: string | undefined = link[0]
+    const follow = side === "positive" ? /conditioning|positive|cond/i : /conditioning|negative|cond/i
     while (id && this.api[id] && !seen.has(id)) {
       seen.add(id)
       const node: ApiNode = this.api[id]
       const key = findTextInput(node, this.info)
       if (key) return this.slot(id, key, true)
-      const next: [string, NodeRef] | undefined = linkInputs(node).find(([name]) => /conditioning|positive|cond/i.test(name) && !NEGATIVE.test(name))
+      const next: [string, NodeRef] | undefined = linkInputs(node).find(
+        ([name]) => follow.test(name) && (side === "negative" || !NEGATIVE.test(name)),
+      )
       id = next?.[1][0]
     }
   }
@@ -258,8 +263,8 @@ function upstream(api: ApiWorkflow, startId: string): string[] {
 
 export function detectRoles(api: ApiWorkflow, objectInfo?: ObjectInfo): Detection {
   const ids = sortedIds(api)
-  const candidates: RoleCandidates = { prompt: [], seed: [], size: [], output: [] }
-  const roles: Roles = { prompt: null, seed: null, width: null, height: null, output: null }
+  const candidates: RoleCandidates = { prompt: [], negative: [], seed: [], size: [], output: [] }
+  const roles: Roles = { prompt: null, negative: null, seed: null, width: null, height: null, output: null }
 
   // Output
   candidates.output = outputNodes(api, objectInfo)
@@ -306,6 +311,18 @@ export function detectRoles(api: ApiWorkflow, objectInfo?: ObjectInfo): Detectio
       const found = tracer.result()
       roles.prompt = found.primary
       candidates.prompt = found.candidates
+    }
+
+    // Negative: the same walk from the other conditioning input. Never the prompt's own input.
+    let negative = sampler.inputs.negative
+    if (!isLink(negative) && isLink(sampler.inputs.guider)) negative = api[sampler.inputs.guider[0]]?.inputs.negative
+    if (isLink(negative)) {
+      const tracer = new TextTracer(api, objectInfo)
+      tracer.conditioning(negative, "negative")
+      const found = tracer.result()
+      const isPrompt = (ref: InputRef | null) => !!ref && !!roles.prompt && ref.nodeId === roles.prompt.nodeId && ref.input === roles.prompt.input
+      roles.negative = isPrompt(found.primary) ? null : found.primary
+      candidates.negative = found.candidates.filter((c) => !isPrompt(c))
     }
 
     // Seed
@@ -367,10 +384,20 @@ function setLiteral(api: ApiWorkflow, ref: InputRef | null, value: string | numb
 export function applyRoles(api: ApiWorkflow, roles: Roles, values: RoleValues): ApiWorkflow {
   const copy = structuredClone(api)
   setLiteral(copy, roles.prompt, values.prompt, "prompt")
+  setLiteral(copy, roles.negative ?? null, values.negative, "negative")
   setLiteral(copy, roles.seed, values.seed, "seed")
   setLiteral(copy, roles.width, values.width, "width")
   setLiteral(copy, roles.height, values.height, "height")
   return copy
+}
+
+/**
+ * The negative prompt role. Workflows saved before this role existed have none
+ * stored (undefined, not null): it is detected from the graph then.
+ */
+export function negativeRoleOf(workflow: { api: ApiWorkflow; roles: Roles }): InputRef | null {
+  if (workflow.roles.negative !== undefined) return workflow.roles.negative
+  return detectRoles(workflow.api).roles.negative ?? null
 }
 
 /** Random integer in [0, 2^53). */

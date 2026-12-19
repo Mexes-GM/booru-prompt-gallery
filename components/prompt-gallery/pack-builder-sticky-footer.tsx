@@ -56,6 +56,7 @@ import { once, packSendRow, usePackAddResolution, usePromptBody, warnTagsCopied,
 import type { ComfySent } from './comfyui-send'
 import { ComfySideJob, ComfySideJobPresence } from './comfyui-side-job'
 import { SendGlyph } from './comfyui-motion'
+import { ComfyQuickControls } from './comfyui-quick-controls'
 import { SEND_TEXT, sendAllAnnouncement, sendAllLabel, sendAllNote } from './pack/pack-text'
 
 export interface PackBuilderStickyFooterProps {
@@ -476,6 +477,7 @@ const PackResultsList = memo(({
                     <div className="flex flex-shrink-0 items-center gap-1.5">
                     {comfy.enabled && (
                         <>
+                            <ComfyQuickControls className="h-9 pointer-coarse:h-11" />
                             <Button
                                 type="button"
                                 size="sm"
