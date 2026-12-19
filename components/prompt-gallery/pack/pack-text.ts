@@ -21,6 +21,10 @@ export const BLOCKED = {
   roles: "Choose Girl or Boy for each character",
   waiting: "Waiting for scenes",
   noScenes: "No scenes to make prompts from. Try changing what they're doing.",
+  /** Where this site has the scene model, the same with the way out it offers. */
+  noScenesInvent: "No scenes to make prompts from. Add invented scenes, or change what they're doing.",
+  /** No character named, only a look: invented scenes can make the pack. */
+  noCharacterInvent: "Pick a character, or turn on Invented scenes to use your own character",
 } as const
 
 export const BUILDER_TEXT = {
@@ -552,6 +556,8 @@ export const WHO_MANY_TEXT = {
 /** "Invented scenes": scenes the scene model writes, in both builders. */
 export const INVENTED_TEXT = {
   title: "Invented scenes",
+  /** On the fit line of a pack short of scenes: turns the option on. */
+  add: "Add invented scenes",
   hint: "Adds scenes written by a small AI model to the pool, for more variety. They aren't real posts, so some may not make sense.",
 }
 
@@ -574,3 +580,21 @@ export function inventedScenesLine(status: InventedScenesStatus, inPool: number)
       return null
   }
 }
+
+/** The scene model's hints in the brief (use-scene-model-hints): suggestions under a row, scene ideas, a tag that doesn't fit. */
+export const HINT_TEXT = {
+  /** Screen readers: the line of suggestions under a row. */
+  suggestions: (row: string) => `Suggested tags for ${row}`,
+  add: (tag: string, row: string) => `Add ${tag} to ${row}`,
+  /** Tooltip of a suggestion. */
+  suggestionHint: "Often appears with the rest of this pack",
+  /** On a request chip whose tag rarely goes with the others. */
+  unusual: "Rarely appears with the rest of this pack",
+  /** `name` null: an original character, known by its look. */
+  ideasHeading: (name: string | null) => `Scene ideas for ${name ?? "your character"}`,
+  moreIdeas: "More ideas",
+  getIdeas: (name: string | null) => `Get scene ideas for ${name ?? "your character"}`,
+  getIdeasNote: "Downloads a small AI model once (about 9 MB)",
+  loading: "Loading the model…",
+  failed: "Couldn't load the model. Try again.",
+} as const

@@ -75,6 +75,10 @@ import { useCharacterLooks } from "./use-character-looks"
 import { useInventedScenes, type InventedScenesStatus } from "./use-invented-scenes"
 import { SCENE_MODEL_BASE_URL } from "@/lib/scene-model/client"
 import { inventedScenesOn } from "@/lib/scene-model/protocol"
+import type { Scene } from "@/lib/pack/scene/scene"
+import { inventedOnlyPeople, inventedSceneSpec, inventedSceneTags, ratingPlan, scenesMissing, seriesOf } from "@/lib/pack/scene/invented"
+import { sceneRatingsFor } from "@/lib/pack/scene-pack"
+import type { SceneConditions } from "@/lib/scene-model/sampler"
 import { useDebounce } from "./use-debounce"
 import { useOutfitLibrary } from "./use-outfit-settings"
 import type { PackRatingMode } from "./use-pack-seed-search"
@@ -129,6 +133,8 @@ export interface UsePackBriefScenesArgs {
    * that fit wait until it stops, worked out once for the batch instead of once per page.
    */
   deferCandidates?: boolean
+  /** The source found no posts and won't bring any (or there is nothing to search): with invented scenes on, the pool is theirs alone. */
+  noPosts?: boolean
 }
 
 /** How a pack was made, so a correction can make it again the same way. */
@@ -240,7 +246,15 @@ export interface UsePackBriefScenesResult {
   poolBehind: boolean
   generate: () => void
   /** Scenes the model writes for the pack (brief.invented); `available` false where this deployment has no model. */
-  invented: { available: boolean; status: InventedScenesStatus; inPool: number }
+  invented: {
+    available: boolean
+    status: InventedScenesStatus
+    inPool: number
+    /** No real post: the pool is made of invented scenes alone. */
+    only: boolean
+  }
+  /** The scene model's conditions for this pack's hints; null without a model, a named character or the people. */
+  hintConditions: SceneConditions | null
   /** Remakes the pack for the brief as it is now (a correction from the results). */
   recompose: () => Promise<RecomposeOutcome>
   /** Puts a pack back as it was (Undo of a correction). */
@@ -482,6 +496,11 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const { waitingForLookup, tagKinds } = useGelbooruTagKinds(lookupNames, postKinds, false)
 
   const castPeopleMemo = useMemo(() => fromPeopleKey(castKey)!, [castKey])
+  // Invented scenes (lib/pack/scene/invented.ts): written in the background for the pack's make-up,
+  // then added to its pool like real posts. Only where this deployment has a scene model.
+  const inventedOn = inventedScenesOn(coreBrief.invented, SCENE_MODEL_BASE_URL)
+  // No real post at all (a character the site has none of, an original one): the pack is made of invented scenes.
+  const inventedOnly = inventedOn && !!args.noPosts && rated.length === 0
   // One cache of scene work per source: a new page reads only its new posts. Entries are checked
   // before use, so it can outlive any change; another site starts a new one to free the memory.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -489,9 +508,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   // Its scenes are the characters' own make-up (every make-up stays in `allScenes`): a pack never
   // falls back to the pool's most common one, which may have people nobody asked for.
   const basePool = useMemo(() => {
-    if (!permanence || waitingForLookup || rated.length === 0) return null
+    if (!permanence || waitingForLookup) return null
+    if (rated.length === 0) return inventedOnly ? buildScenePool([], { overrides, permanence, subject, cast: castPeopleMemo, people: castPeopleMemo, provider }) : null
     return buildScenePool(rated, { overrides, permanence, subject, cast: castPeopleMemo, tagKind: (tag) => tagKinds.get(tag), people: castPeopleMemo, provider, cache: poolCache })
-  }, [permanence, waitingForLookup, rated, overrides, subject, castPeopleMemo, tagKinds, provider, poolCache])
+  }, [permanence, waitingForLookup, rated, overrides, subject, castPeopleMemo, tagKinds, provider, poolCache, inventedOnly])
 
   const requests = useMemo(() => toSceneRequests(coreBrief), [coreBrief])
   const leftOutKey = brief.leftOut.join(",")
@@ -522,13 +542,16 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const peopleKey = useMemo(() => {
     if (!basePool || !choices || missingRoles.length > 0) return ""
     const declared = isCast ? null : compositionOfIdentity(firstCandidates)
+    // No scene to read the make-up from: the one the brief asks for, else the characters alone.
+    if (inventedOnly) return peopleKeyOf(inventedOnlyPeople({ picked: brief.people, declared, cast: castPeopleMemo }))
     return peopleKeyOf(packComposition({ choices, cast: castPeopleMemo, isCast, subject, picked: brief.people, declared, character: !!base, companyPose }))
-  }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, base, companyPose])
+  }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, base, companyPose, inventedOnly])
   const people = useMemo(() => fromPeopleKey(peopleKey), [peopleKey])
 
-  // Invented scenes (lib/pack/scene/invented.ts): written in the background for the pack's make-up,
-  // then added to its pool like real posts. Only where this deployment has a scene model.
-  const inventedOn = inventedScenesOn(coreBrief.invented, SCENE_MODEL_BASE_URL)
+  // Every invented scene has the brief's poses, garments and places, so it counts as a scene that has them;
+  // when the pack is short of real scenes, the model writes enough to fill it (`inventedMissing`, set below).
+  const inventedRequired = useMemo(() => inventedSceneTags(requests, identity.never), [requests, identity.never])
+  const [inventedMissing, setInventedMissing] = useState(0)
   const invented = useInventedScenes({
     enabled: inventedOn,
     posts: rated,
@@ -538,9 +561,20 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     characters: named,
     fixed: identity.identity,
     never: identity.never,
+    required: inventedRequired,
+    // No real post: the invented scenes are the whole pool, so ask for twice the prompts (variety, and room for the pool's own filters).
+    missing: inventedOnly ? Math.max(inventedMissing, promptCount * 2) : inventedMissing,
     enrichTags: enrichTagSlots,
   })
   const inventedPosts = invented.posts
+  // The scene model's hints (use-scene-model-hints) read the pack as invented scenes do, at its most common rating.
+  const hintConditions = useMemo<SceneConditions | null>(() => {
+    // A named character, or an original one described by its look (the model then writes for no known character).
+    if (SCENE_MODEL_BASE_URL === null || !people || (named.length === 0 && !brief.who.some((c) => c.addedLook.length > 0))) return null
+    const [main] = ratingPlan(rated.map((post) => post.rating), sceneRatingsFor(rating), 1)
+    if (!main) return null
+    return inventedSceneSpec({ rating: main, people, identity: identity.identity, characters: named, series: seriesOf(undefined, rated, named) }).conditions
+  }, [people, named, rated, rating, identity.identity, brief.who])
   const refreshInvented = invented.refresh
   // The source's own posts go first in a pack: invented scenes count as own, or a character with
   // many posts would never get one.
@@ -690,9 +724,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   )
   // The forms of each condition the loaded scenes and the library offer, for the fit line before
   // generating: what condition-variety will count, at most.
-  const supply = useMemo(() => {
-    if (!basePool) return []
-    const scenes = basePool.allScenes ?? basePool.scenes
+  const supplyOf = useCallback((scenes: readonly Scene[] | null): ConditionSupply[] => {
+    if (!scenes) return []
     const wearing = requests.wearing.filter((t) => conditions.includes(t))
     const where = requests.where.filter((t) => conditions.includes(t))
     const styles = (coreBrief.outfitStyles ?? []).filter((style) => allowedStyles.includes(style as OutfitStyle))
@@ -704,7 +737,14 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
       ...(wearing.length > 0 || (styles.length > 0 && !handPicked) ? [conditionSupply({ ...base, role: "wearing", tags: wearing, styles })] : []),
       ...(where.length > 0 ? [conditionSupply({ ...base, role: "where", tags: where })] : []),
     ]
-  }, [basePool, requests, conditions, coreBrief.outfitStyles, coreBrief.outfitPicks, allowedStyles, conditionLibrary, overrides, conditionAliases, permanence])
+  }, [requests, conditions, coreBrief.outfitStyles, coreBrief.outfitPicks, allowedStyles, conditionLibrary, overrides, conditionAliases, permanence])
+  const realSupply = useMemo(() => supplyOf(basePool ? basePool.allScenes ?? basePool.scenes : null), [basePool, supplyOf])
+  // What the fit line counts: the invented scenes in the pool add their forms too.
+  const supply = useMemo(() => {
+    const inventedScenes = (pool?.allScenes ?? pool?.scenes ?? []).filter((scene) => scene.invented)
+    if (!basePool || inventedScenes.length === 0) return realSupply
+    return supplyOf([...(basePool.allScenes ?? basePool.scenes), ...inventedScenes])
+  }, [basePool, pool, realSupply, supplyOf])
 
   const characterTags = useMemo(() => named.map(normalizeTagForPack), [named])
   // The characters a prompt names ("Include characters" puts their names in).
@@ -807,6 +847,20 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     }
   }, [pool, candidateArgs, deferCandidates])
   const candidatesPending = !!pool && !!candidateArgs && (candidateState?.pool !== pool || candidateState?.args !== candidateArgs)
+  // How many scenes the real posts leave the pack short of, for the model to write. Read from the last scenes worked out:
+  // their real ones don't change when invented scenes join, so the number holds still once they arrive.
+  if (!inventedOn) {
+    if (inventedMissing !== 0) setInventedMissing(0)
+  } else if (candidateState && (candidateState.axis ?? null) === (axis ?? null)) {
+    const missingNow = scenesMissing({
+      count: promptCount,
+      candidates: candidateState.list,
+      leftOut: new Set(axis ? brief.leftOutVariants ?? [] : brief.leftOut),
+      poses: requests.select.length > 0 && !axis,
+      conditions: realSupply,
+    })
+    if (missingNow !== inventedMissing) setInventedMissing(missingNow)
+  }
 
   // A pack is a function of (brief, source, seed, locked rows, re-rolls): Generate draws a seed; a
   // correction remakes the free rows with the same seed, pool and scene order; a re-roll is replayed
@@ -1056,8 +1110,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const inventedStatus = invented.status
   const inventedInPool = pool?.stats.invented ?? 0
   const inventedState = useMemo(
-    () => ({ available: SCENE_MODEL_BASE_URL !== null, status: inventedStatus, inPool: inventedInPool }),
-    [inventedStatus, inventedInPool]
+    () => ({ available: SCENE_MODEL_BASE_URL !== null, status: inventedStatus, inPool: inventedInPool, only: inventedOnly }),
+    [inventedStatus, inventedInPool, inventedOnly]
   )
 
   return useMemo(() => ({
@@ -1103,8 +1157,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     naturalSourceOf,
     looksReady,
     invented: inventedState,
+    hintConditions,
   }), [
     plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
     candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, inventedState,
+    hintConditions,
   ])
 }

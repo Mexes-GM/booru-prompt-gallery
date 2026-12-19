@@ -19,7 +19,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { prepareSceneVocab, modelTag, type RawSceneVocab, type SceneVocab } from "../lib/scene-model/vocab"
-import { conditionTokens, generateScene, seededRandom, SCENE_SAMPLER_SETTINGS, type SceneLogits } from "../lib/scene-model/sampler"
+import { conditionTokens, generateScene, scoreTags, suggestTags, seededRandom, SCENE_SAMPLER_SETTINGS, type SceneLogits } from "../lib/scene-model/sampler"
 import { makeAssert } from "./fixtures/pack-scene-data"
 
 const { assert, done } = makeAssert()
@@ -236,6 +236,47 @@ async function main() {
     } else {
       console.log("  (public/scene-model/vocab_web_v2.json not present: real-vocabulary check skipped)")
     }
+  }
+
+  // ── 7. Scoring and suggesting tags ──
+  {
+    const conditions = { rating: "g" as const, people: ["1girl", "solo"] }
+    // A bedroom makes a bed likely and the outdoors unlikely; nothing else is told apart.
+    let runs = 0
+    const bedroomish: SceneLogits = (tokens) => {
+      runs++
+      const out = new Float32Array(V + 1)
+      if (tokens.includes(id("bedroom"))) {
+        out[id("bed")] = 4
+        out[id("outdoors")] = -6
+      }
+      if (tokens.includes(id("bed"))) out[id("bedroom")] = 4
+      return out
+    }
+    const scored = await scoreTags(vocab, bedroomish, { conditions, tags: ["bedroom", "bed", "outdoors", "indoors", "Not A Tag"] })
+    const byTag = new Map(scored.map((s) => [s.tag, s.logProb]))
+    assert(scored.map((s) => s.tag).join() === "bedroom,bed,outdoors,indoors,Not A Tag", "scores come back in the order given")
+    assert(byTag.get("indoors") === null, "a tag another implies isn't scored")
+    assert(byTag.get("Not A Tag") === null, "an unknown tag isn't scored")
+    assert(runs === 3, `one run per scored tag (${runs})`)
+    assert(byTag.get("outdoors")! < byTag.get("bed")! - 5, "a tag that clashes with the rest scores far lower")
+    assert(byTag.get("bed")! < 0 && byTag.get("bed")! > -2, "a likely tag has a high log-probability")
+
+    const flat: SceneLogits = () => {
+      const out = new Float32Array(V + 1)
+      out[id("smile")] = 3
+      out[id("black_shirt")] = 2
+      out[id("holding_cup")] = 2.5
+      out[id("bed")] = 1
+      return out
+    }
+    const suggested = await suggestTags(vocab, flat, { conditions, tags: ["white shirt", "bedroom"], exclude: ["cup"], count: 3 })
+    const names = suggested.map((s) => s.tag)
+    assert(names[0] === "smile", "the most likely tag comes first")
+    assert(!names.includes("black_shirt"), "another colour of a garment in the prompt isn't suggested")
+    assert(!names.includes("holding_cup"), "a tag implying an excluded one isn't suggested")
+    assert(!names.includes("indoors") && !names.includes("bedroom"), "tags in the prompt and what they imply aren't suggested")
+    assert(names.length === 3 && suggested.every((s, i) => s.probability > 0 && (i === 0 || s.probability <= suggested[i - 1].probability)), "count respected, most likely first")
   }
 
   done()

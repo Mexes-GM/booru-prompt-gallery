@@ -8,7 +8,7 @@
  * nor cross-origin isolation.
  */
 import { isBlockedTheme } from '../pack/scene/blocked'
-import { generateScene, type GeneratedScene } from './sampler'
+import { generateScene, scoreTags, suggestTags, type GeneratedScene } from './sampler'
 import { prepareSceneVocab, type SceneVocab } from './vocab'
 import { SCENE_MODEL_FILES, type SceneModelLoadStep, type SceneModelRequest, type SceneModelResponse } from './protocol'
 
@@ -169,6 +169,19 @@ scope.onmessage = (event) => {
         if (!ok || !session) throw new Error('model not loaded')
         const out = await logits(message.tokens)
         post({ type: 'logits', id: message.id, logits: out }, [out.buffer])
+      }).catch((err) => post({ type: 'error', id: message.id, reason: String(err) }))
+      break
+    case 'suggest':
+      void (loading ?? Promise.resolve(false)).then(async (ok) => {
+        if (!ok || !session) throw new Error('model not loaded')
+        const tags = await suggestTags(vocab!, logits, { ...message.input, exclude: [...(message.input.exclude ?? []), ...blocked] })
+        post({ type: 'suggested', id: message.id, tags })
+      }).catch((err) => post({ type: 'error', id: message.id, reason: String(err) }))
+      break
+    case 'score':
+      void (loading ?? Promise.resolve(false)).then(async (ok) => {
+        if (!ok || !session) throw new Error('model not loaded')
+        post({ type: 'scored', id: message.id, tags: await scoreTags(vocab!, logits, message.input) })
       }).catch((err) => post({ type: 'error', id: message.id, reason: String(err) }))
       break
   }

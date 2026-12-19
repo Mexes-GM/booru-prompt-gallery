@@ -7,7 +7,7 @@
  * requested and the option isn't offered. When it is set but the files aren't
  * there, the model reports itself unavailable and every request resolves empty.
  */
-import type { GeneratedScene, GenerateSceneInput } from './sampler'
+import type { GeneratedScene, GenerateSceneInput, ScoredTag, SuggestedTag, SuggestTagsInput, TagsInContext } from './sampler'
 import { sceneModelBaseUrl, type SceneModelLoadStep, type SceneModelRequest, type SceneModelResponse } from './protocol'
 
 /** Where the model's files are, or null when this deployment has none. */
@@ -60,6 +60,11 @@ function onMessage(event: MessageEvent<SceneModelResponse>) {
       break
     case 'scenes':
       pending.get(message.id)?.resolve({ scenes: message.scenes, ms: message.ms })
+      pending.delete(message.id)
+      break
+    case 'suggested':
+    case 'scored':
+      pending.get(message.id)?.resolve(message.tags)
       pending.delete(message.id)
       break
     case 'logits':
@@ -125,6 +130,18 @@ export function generateScenes(scenes: GenerateSceneInput[]): Promise<SceneBatch
   return request<SceneBatch>({ type: 'generate', id, scenes })
 }
 
+/** The tags most likely to come next in a prompt (see sampler.suggestTags). Rejects while the model isn't ready. */
+export function suggestSceneTags(input: SuggestTagsInput): Promise<SuggestedTag[]> {
+  if (state.status !== 'ready') return Promise.reject(new Error('scene model not ready'))
+  return request<SuggestedTag[]>({ type: 'suggest', id: nextId++, input })
+}
+
+/** How well each tag fits the rest of a prompt (see sampler.scoreTags). Rejects while the model isn't ready. */
+export function scoreSceneTags(input: TagsInContext): Promise<ScoredTag[]> {
+  if (state.status !== 'ready') return Promise.reject(new Error('scene model not ready'))
+  return request<ScoredTag[]>({ type: 'score', id: nextId++, input })
+}
+
 /** The model's raw logits for `tokens` (V + 1 values): to check the model against reference outputs. */
 function sceneModelLogits(tokens: number[]): Promise<Float32Array> {
   if (state.status !== 'ready') return Promise.reject(new Error('scene model not ready'))
@@ -139,5 +156,7 @@ if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
     state: sceneModelState,
     logits: sceneModelLogits,
     generate: generateScenes,
+    suggest: suggestSceneTags,
+    score: scoreSceneTags,
   }
 }

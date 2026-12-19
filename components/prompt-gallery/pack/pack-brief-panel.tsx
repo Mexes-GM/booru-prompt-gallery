@@ -20,9 +20,10 @@ import { RequestChip, type RequestChipTone } from "./request-chip"
 import type { EntryOption } from "./tag-entry"
 import { SLOTS, characterName, showTag, slotTags, weightedLabel, type CharacterInfo, type SlotId, type SuggestionStatus, type TagSuggestion } from "./slots"
 import { OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
+import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton, seriesName } from "./cast-picker"
-import { CAST_MODE_TEXT, DEFAULTS_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, outfitSourceLabel } from "./pack-text"
+import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
@@ -96,6 +97,11 @@ interface PackBriefPanelProps {
    */
   others?: { applies: boolean | null } | null
   changes?: { value: ChangesAxis; onChange: (value: ChangesAxis) => void; unavailable?: readonly ChangesAxis[] } | null
+
+  /** The scene model's suggestions under Doing, Where and Also (tags, brief spelling); picking one adds it as typed. */
+  hints?: Partial<Readonly<Record<RequestRole, readonly string[]>>> | null
+  /** Request tags (lower case, spaces) rarely seen with the rest of the card: a quiet mark on their chips. */
+  unusual?: ReadonlySet<string>
 
   /** Suggestions for the field the user is typing in. */
   suggestions?: readonly TagSuggestion[]
@@ -181,6 +187,8 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     suggestions,
     suggestionStatus,
     onQueryChange,
+    hints,
+    unusual,
     routed,
     autoFocus = false,
     castPicker,
@@ -245,6 +253,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     const lastTag = tags[tags.length - 1]
     const last = lastTag ? { label: weightedLabel(brief, lastTag), remove: () => onRemoveTag(lastTag) } : null
     const offered = offersIn(slot)
+    const hinted = slot !== "style" && slot !== "others" ? hints?.[slot] ?? [] : []
     const conflictLines = conflictNotes(tags)
     const notes =
       conflictLines || extra?.notes ? (
@@ -261,6 +270,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
         entry={extra?.trailing ? { ...entryFor(slot, last), trailing: extra.trailing } : entryFor(slot, last)}
         placeholder={extra?.placeholder}
         actions={extra?.actions}
+        after={hinted.length > 0 ? <HintChips tags={hinted} row={SLOTS[slot].label} onAdd={(tag) => onAddTags([tag], slot)} /> : undefined}
         notes={notes}
         flashKey={flashFor(slot)}
       >
@@ -273,6 +283,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
               label={weightedLabel(brief, tag)}
               tone={ROW_TONE[slot]}
               conflict={conflicts[tag]}
+              unusual={unusual?.has(tag.trim().toLowerCase().replace(/_/g, " ")) ? HINT_TEXT.unusual : undefined}
               selected={picked === slot && i === tags.length - 1}
               onRemove={() => onRemoveTag(tag)}
               mode={exact !== undefined && onSetExact

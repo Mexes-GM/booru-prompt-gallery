@@ -323,6 +323,8 @@ check("pickedPeopleNote: says so only when the pool has no scene of those people
   assert.deepEqual(pickedPeopleNote({ picked: { girls: 2, boys: 0 }, available, using: cast, cast }), {
     kind: "people-missing", asked: { girls: 2, boys: 0 }, using: cast, cast,
   })
+  // Invented scenes alone, written for those people: they are what's used, nothing to say.
+  assert.equal(pickedPeopleNote({ picked: { girls: 1, boys: 0 }, available: [], using: { girls: 1, boys: 0 }, cast }), null)
 })
 
 // ── More scenes by hand once the pace limit stopped the fetching ────────────────

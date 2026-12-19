@@ -263,3 +263,114 @@ export async function generateScene(vocab: SceneVocab, logitsOf: SceneLogits, in
     passes,
   }
 }
+
+/** Tags in the model's ids: known names only, without the ones another of them implies. */
+function knownIds(vocab: SceneVocab, tags: readonly string[]): { ids: number[]; implied: Set<number> } {
+  const all = Array.from(new Set(tags.map(modelTag).flatMap((name) => (vocab.tagId.has(name) ? [vocab.tagId.get(name)!] : []))))
+  const implied = new Set<number>()
+  for (const i of all) for (const j of vocab.implies[i]) implied.add(j)
+  return { ids: all.filter((i) => !implied.has(i)), implied }
+}
+
+/** Softmax of `logits` over what `mask` leaves, in place; returns the log-probability of each id asked for. */
+function logProbs(logits: ArrayLike<number>, mask: Uint8Array, V: number): Float64Array {
+  const out = new Float64Array(V + 1).fill(-Infinity)
+  let max = -Infinity
+  for (let i = 0; i <= V; i++) if (!mask[i] && logits[i] > max) max = logits[i]
+  let total = 0
+  for (let i = 0; i <= V; i++) if (!mask[i]) total += Math.exp(logits[i] - max)
+  const log = Math.log(total)
+  for (let i = 0; i <= V; i++) if (!mask[i]) out[i] = logits[i] - max - log
+  return out
+}
+
+export interface TagsInContext {
+  conditions: SceneConditions
+  /** The tags of the prompt so far (spaces or underscores); unknown ones are ignored. */
+  tags: readonly string[]
+}
+
+export interface ScoredTag {
+  /** As given. */
+  tag: string
+  /**
+   * ln P(tag | the conditions and the other tags): how expected the tag is next to the rest.
+   * Null for a tag the model doesn't know, or one another tag implies (it adds nothing).
+   */
+  logProb: number | null
+}
+
+/**
+ * Runs `run` on each item, one after the other (never two at once: the model has one session),
+ * until it returns false.
+ */
+export async function inOrder<T>(items: readonly T[], run: (item: T) => Promise<boolean>, from = 0): Promise<void> {
+  if (from >= items.length) return
+  if (!(await run(items[from]))) return
+  return inOrder(items, run, from + 1)
+}
+
+/**
+ * How well each tag fits the rest, one model run per known tag: the others go in, and the
+ * tag's probability is read among what they leave (themselves and what they imply masked).
+ * Checked on real posts: a tag added at random scores far lower than the post's own ones.
+ */
+export async function scoreTags(vocab: SceneVocab, logitsOf: SceneLogits, input: TagsInContext): Promise<ScoredTag[]> {
+  const cond = conditionTokens(vocab, input.conditions)
+  const { ids, implied } = knownIds(vocab, input.tags)
+  const scores = new Map<number, number>()
+  await inOrder(ids, async (t) => {
+    const others = ids.filter((i) => i !== t)
+    const mask = new Uint8Array(vocab.V + 1)
+    for (const i of others) {
+      mask[i] = 1
+      for (const j of vocab.implies[i]) mask[j] = 1
+    }
+    if (mask[t]) return true
+    const logits = await logitsOf([vocab.offsets.summary, ...cond, ...others])
+    scores.set(t, logProbs(logits, mask, vocab.V)[t])
+    return true
+  })
+  return input.tags.map((tag) => {
+    const id = vocab.tagId.get(modelTag(tag))
+    return { tag, logProb: id === undefined || implied.has(id) ? null : scores.get(id) ?? null }
+  })
+}
+
+export interface SuggestTagsInput extends TagsInContext {
+  /** Tags not to suggest, nor any tag implying them: names, or token ids. */
+  exclude?: Iterable<string | number>
+  /** How many to return, most likely first. */
+  count: number
+}
+
+export interface SuggestedTag {
+  /** Model spelling (underscores). */
+  tag: string
+  probability: number
+}
+
+/** The tags most likely to come next, after the prompt's own, what they imply and their garments' other colours. One model run. */
+export async function suggestTags(vocab: SceneVocab, logitsOf: SceneLogits, input: SuggestTagsInput): Promise<SuggestedTag[]> {
+  const V = vocab.V
+  const cond = conditionTokens(vocab, input.conditions)
+  const { ids } = knownIds(vocab, input.tags)
+  const mask = new Uint8Array(V + 1)
+  mask[V] = 1
+  for (const i of ids) markTag(vocab, mask, i)
+  const excluded = new Uint8Array(V + 1)
+  for (const item of input.exclude ?? []) {
+    const id = typeof item === 'number' ? item : vocab.tagId.get(modelTag(item))
+    if (id !== undefined && id >= 0 && id < V) excluded[id] = 1
+  }
+  for (let i = 0; i < V; i++) if (excluded[i] || vocab.implies[i].some((j) => excluded[j])) mask[i] = 1
+  const logits = await logitsOf([vocab.offsets.summary, ...cond, ...ids])
+  // END stays in the normalisation: a prompt that looks finished makes every suggestion less likely.
+  mask[V] = 0
+  const lp = logProbs(logits, mask, V)
+  const order: number[] = []
+  for (let i = 0; i < V; i++) if (!mask[i]) order.push(i)
+  order.sort((a, b) => lp[b] - lp[a] || a - b)
+  return order.slice(0, Math.max(0, input.count)).map((i) => ({ tag: vocab.names[i], probability: Math.exp(lp[i]) }))
+}
+

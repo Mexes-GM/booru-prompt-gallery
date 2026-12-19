@@ -6,7 +6,7 @@
  * gallery is hidden behind it and does no work, and focus stays inside until it closes.
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
-import { AlertTriangle, ChevronDown, Info, Package, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, Info, Package, RefreshCw, Sparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -20,6 +20,9 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { toast } from "@/hooks/use-toast"
 import { usePackBrief, type UsePackBriefResult } from "@/hooks/use-pack-brief"
 import { usePackBriefScenes } from "@/hooks/use-pack-brief-scenes"
+import { useSceneModelHints } from "@/hooks/use-scene-model-hints"
+import { briefHintClassifier } from "@/lib/scene-model/hints"
+import { SCENE_MODEL_BASE_URL, loadSceneModel } from "@/lib/scene-model/client"
 import { usePackSources, type UsePackSourcesResult } from "@/hooks/use-pack-sources"
 import { useTagSuggestions } from "@/hooks/use-tag-suggestions"
 import { briefShown, summaryLineShown, useBuilderLayout } from "./builder-layout"
@@ -121,7 +124,7 @@ import { scenePostHref } from "./scene-ref"
 import { FitLine } from "./fit-line"
 import { GenerateBar, ResultsToolbar } from "./generate-bar"
 import { PackBriefPanel } from "./pack-brief-panel"
-import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
+import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
 import type { BriefOffer } from "./pack-brief-panel"
 import { ResultRow, type ResultRowProps } from "./result-row"
@@ -731,6 +734,12 @@ function BriefWorkspace({
   const [source, setSource] = useState<UsePackSourcesResult | null>(null)
 
   const posts = source?.allPosts ?? NO_POSTS
+  const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
+  const named = engineBrief.who.some((c) => c.tag)
+  // No character named, only a look (a prompt or card of an original character): invented scenes can make its pack.
+  const original = !named && engineBrief.who.some((c) => c.addedLook.length > 0)
+  // Nothing to search for such a pack (from the last render: it needs the plan).
+  const [nothingToSearch, setNothingToSearch] = useState(false)
   const [ownKey, setOwnKey] = useState("")
   const originOf = source?.originOf
   const preferredPosts = useMemo(
@@ -760,6 +769,7 @@ function BriefWorkspace({
     restored: restored?.result ?? null,
     sourceSettled,
     deferCandidates: collecting,
+    noPosts: noPosts || nothingToSearch,
     provider,
     rating,
     includeSensitive: preferences.includeSensitive,
@@ -785,16 +795,16 @@ function BriefWorkspace({
   const planDonorKey = plan.donors.map((s) => s.id).join("||")
   if (planDonorKey !== donorKey) setDonorKey(planDonorKey)
   const searching = plan.scenes.some((s) => s.tags.length > 0)
+  if ((!searching && !named) !== nothingToSearch) setNothingToSearch(!searching && !named)
 
   // One-part packs leave out variants, a list of their own: back on "Whole scene" the scenes left
   // out before are as they were.
   const axis = oneAxis(brief)
   const leftOutList = axis ? brief.leftOutVariants ?? NO_IDS : brief.leftOut
   const leftOut = useMemo(() => new Set(leftOutList), [leftOutList])
-  const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
   const usable = useMemo(
-    () => (candidates ? candidates.filter((c) => !leftOut.has(String(c.postId))) : noPosts ? [] : null),
-    [candidates, leftOut, noPosts]
+    () => (candidates ? candidates.filter((c) => !leftOut.has(String(c.postId))) : noPosts && !engine.invented.only ? [] : null),
+    [candidates, leftOut, noPosts, engine.invented.only]
   )
   const poses = pack.requests.select
   const have = usable ? (poses.length > 0 && !axis ? usable.filter((c) => c.hasPose).length : usable.length) : 0
@@ -814,6 +824,14 @@ function BriefWorkspace({
   const rolesMissing = identity.missingRoles.length > 0
   const finding = !loadError && !rolesMissing && (loadingPosts || (needMore && canLoad) || (!candidates && searching && !noPosts))
   const settledNow = !!source && !finding && !source.waiting && !loadError
+  // Invented scenes on and the model still writing while the pack is short: more scenes are on their way.
+  const inventedOn = engine.invented.available && !!brief.invented
+  const inventedBusy = inventedOn && (engine.invented.status.phase === "loading" || engine.invented.status.phase === "generating")
+  const findingScenes = finding || (inventedBusy && have < count)
+  // A pack short of scenes (or with none) where the model could write more: the fit line offers it.
+  const { setInvented } = pack
+  const turnOnInvented = useCallback(() => setInvented(true), [setInvented])
+  const offerInvent = engine.invented.available && !brief.invented && (named || original) ? turnOnInvented : undefined
   if (settledNow !== sourceSettled) setSourceSettled(settledNow)
   const canOfferSensitive = rating === "sfw" && plan.sensitive === "excluded" && !finding
   // Nothing stops the loading for good: past the cap "Find more scenes" is on the loaded line.
@@ -888,7 +906,7 @@ function BriefWorkspace({
       nothingNew: manual?.nothingNew ? { exhausted: !!source?.noMoreResults } : null,
     }
     if (loadError) return []
-    const predicted = () => predictFit({ candidates: usable, count, poses, finding, canOfferSensitive, paused, axis: axisNote, conditions: engine.conditionSupply })
+    const predicted = () => predictFit({ candidates: usable, count, poses, finding: findingScenes, canOfferSensitive, paused, axis: axisNote, conditions: engine.conditionSupply })
     if (!result) return mergeFitNotes(withSearchProgress([...lead, ...predicted()], progress))
     // Out of date: the last pack's notes are about another brief.
     if (stale) return mergeFitNotes(withSearchProgress([{ kind: "stale" }, ...lead, ...predicted()], progress))
@@ -903,7 +921,7 @@ function BriefWorkspace({
       axis: oneAxis(result.brief),
     })
     return mergeFitNotes(withSearchProgress([...lead, ...after], progress))
-  }, [result, usable, count, poses, finding, canOfferSensitive, paused, axisNote, peopleNote, brief.people, identity.cast, have, stale, sourceLoading, manual, loadError, source?.noMoreResults, engine.conditionSupply])
+  }, [result, usable, count, poses, findingScenes, canOfferSensitive, paused, axisNote, peopleNote, brief.people, identity.cast, have, stale, sourceLoading, manual, loadError, source?.noMoreResults, engine.conditionSupply])
   // A page waiting for the pace limit is said in place of "Finding scenes…".
   const lineNotes = useMemo(() => withWaiting(notes, waiting), [notes, waiting])
   const { setIncludeSensitive } = pack
@@ -1325,7 +1343,7 @@ function BriefWorkspace({
       .filter((s) => s.outfits.length > 0),
     onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
   }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
-  const { setOutfitDetail, setInvented } = pack
+  const { setOutfitDetail } = pack
   const engineInvented = engine.invented
   const inventedSwitch = useMemo(
     () => (engineInvented.available ? { on: !!brief.invented, status: engineInvented.status, inPool: engineInvented.inPool, onToggle: setInvented } : null),
@@ -1373,6 +1391,39 @@ function BriefWorkspace({
     const label = ex.tags.length > 0 ? `Added ${ex.tags.map((t) => t.tag).join(", ")}` : "Changed what varies"
     changeTo(briefWithExample(brief, ex, overrides), label)
   }, [brief, overrides, changeTo])
+
+  // The scene model's hints (only once it is loaded): suggestions under Doing, Where and Also, scene
+  // ideas for the character in place of the fixed examples, and request tags that don't fit the rest.
+  const hintClassify = useMemo(() => briefHintClassifier(overrides, permanence ?? undefined), [overrides, permanence])
+  const hintTags = useMemo(() => [...identity.identity, ...brief.requests.map((r) => r.tag)], [identity.identity, brief.requests])
+  const hintNever = useMemo(() => [...brief.never, ...identity.never], [brief.never, identity.never])
+  const hintSkip = useMemo(() => [...brief.literal, ...brief.others], [brief.literal, brief.others])
+  const hintScored = useMemo(() => brief.requests.filter((r) => r.role !== "wearing").map((r) => r.tag), [brief.requests])
+  const hints = useSceneModelHints({
+    conditions: engine.hintConditions,
+    tags: hintTags,
+    never: hintNever,
+    skip: hintSkip,
+    scored: hintScored,
+    classify: hintClassify,
+    ideas: showExamples,
+    enrichTags: enrichTagSlots,
+  })
+  const [ideaPage, setIdeaPage] = useState(0)
+  const ideaList = hints.ideas.length > 0 ? hints.ideas[ideaPage % hints.ideas.length] : null
+  const ideaCards = useMemo<ExampleBrief[] | null>(
+    () => ideaList?.map((idea, i) => ({ id: String(i), parts: [`${idea.doing} · ${idea.where}`] })) ?? null,
+    [ideaList]
+  )
+  const pickIdea = useCallback((id: string) => {
+    const idea = ideaList?.[Number(id)]
+    if (!idea) return
+    const tags = [{ tag: idea.doing, role: "doing" as const }, { tag: idea.where, role: "where" as const }]
+    changeTo(briefWithExample(brief, { id: "idea", tags }, overrides), `Added ${idea.doing}, ${idea.where}`)
+  }, [ideaList, brief, overrides, changeTo])
+  const hintRows = hints.ready ? hints.suggestions : null
+  // Ideas need the model: with a named character, the examples offer to load it.
+  const offerIdeas = SCENE_MODEL_BASE_URL !== null && (!!firstName || original) && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
   // The builder no longer lists scenes to leave out one by one, so a saved pack's are offered back at once.
   const leftOutKey = leftOutPosts(brief).join(",")
   const poolScenes = engine.pool?.scenes
@@ -1408,20 +1459,21 @@ function BriefWorkspace({
   }, [resultsTip])
   const closeTip = useCallback((id: string) => setTipsClosed((prev) => new Set(prev).add(id)), [])
 
-  const named = engineBrief.who.some((c) => c.tag)
-  const blockedReason = !named
-    ? BLOCKED.noCharacter
+  const blockedReason = !named && !(original && inventedOn)
+    ? original && engine.invented.available ? BLOCKED.noCharacterInvent : BLOCKED.noCharacter
     : drawing || (drawsCast(brief) && !engine.looksReady)
       ? BLOCKED.waiting
     : identity.missingRoles.length > 0
       ? BLOCKED.roles
-      : noPosts
-        ? BLOCKED.noScenes
+      : noPosts && !engine.invented.only
+        ? offerInvent ? BLOCKED.noScenesInvent : BLOCKED.noScenes
         : !engine.pool
         ? BLOCKED.waiting
-        : usable && usable.length === 0 && !finding
-          ? BLOCKED.noScenes
-          : undefined
+        : usable && usable.length === 0 && !findingScenes
+          ? offerInvent ? BLOCKED.noScenesInvent : BLOCKED.noScenes
+          : usable && usable.length === 0
+            ? BLOCKED.waiting
+            : undefined
 
   const hasPrompts = !!result && result.prompts.length > 0
   // Columns, before the first prompts: what the pack will make heads the prompts' column.
@@ -1459,6 +1511,7 @@ function BriefWorkspace({
               announce={false}
               state={state}
               onIncludeSensitive={includeSensitive}
+              onInvent={offerInvent}
               putBack={i === 0 ? putBack : undefined}
               loaded={i === fitStates.length - 1 && !isGenerating ? loaded ?? undefined : undefined}
               searches={i === fitStates.length - 1 && searchesToggle ? searchesToggle : undefined}
@@ -1466,7 +1519,7 @@ function BriefWorkspace({
           ))}
         </div>
       )}
-      {inventedSwitch && named && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
+      {inventedSwitch && (named || original) && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
       {searchesToggle?.open && (
         <SearchDetails
           id={searchesId}
@@ -1479,7 +1532,40 @@ function BriefWorkspace({
         />
       )}
       {showExamples && (
-        <PackEmptyState heading={EXAMPLES_HEADING} examples={examples} onPick={pickExample} />
+        ideaCards ? (
+          <PackEmptyState
+            heading={HINT_TEXT.ideasHeading(firstName)}
+            examples={ideaCards}
+            onPick={pickIdea}
+            footer={hints.ideas.length > 1 ? (
+              <button type="button" onClick={() => setIdeaPage((p) => p + 1)} className={QUIET_ACTION}>
+                <RefreshCw className="size-3.5" aria-hidden />
+                {HINT_TEXT.moreIdeas}
+              </button>
+            ) : undefined}
+          />
+        ) : (
+          <PackEmptyState
+            heading={EXAMPLES_HEADING}
+            examples={examples}
+            onPick={pickExample}
+            footer={offerIdeas ? (
+              hints.status === "loading" ? (
+                <p role="status" className="text-xs text-muted-foreground">{HINT_TEXT.loading}</p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <button type="button" onClick={loadSceneModel} className={QUIET_ACTION}>
+                    <Sparkles className="size-3.5" aria-hidden />
+                    {HINT_TEXT.getIdeas(firstName)}
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    {hints.status === "failed" ? HINT_TEXT.failed : HINT_TEXT.getIdeasNote}
+                  </span>
+                </div>
+              )
+            ) : undefined}
+          />
+        )
       )}
       {resultsTip && <PackTip text={TIP_TEXT.results} onDismiss={() => closeTip("results")} />}
       {result && hasPrompts && (
@@ -1597,6 +1683,8 @@ function BriefWorkspace({
               offers={offers}
               suggestions={suggestions.suggestions}
               suggestionStatus={suggestions.status}
+              hints={hintRows}
+              unusual={hints.unusual}
               onQueryChange={suggestions.onQueryChange}
             />
           )}
@@ -1621,6 +1709,13 @@ function BriefWorkspace({
     </>
   )
 }
+
+/** A quiet text button under the examples (More ideas, Get scene ideas). */
+const QUIET_ACTION = cn(
+  "-ml-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground pointer-coarse:h-11",
+  "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+)
 
 /** The nearest ancestor of `el` that scrolls. */
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {

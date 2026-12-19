@@ -13,6 +13,7 @@ const SETTLE_MS = 400
 /** How long new scenes wait for their tags' slots before they join the pool anyway. */
 const SLOT_LOOKUP_TIMEOUT_MS = 5000
 const NO_POSTS: BooruPost[] = []
+const NO_TAGS: readonly string[] = []
 const IDLE: SceneModelState = { status: 'idle' }
 
 export type InventedScenesPhase = 'off' | 'loading' | 'generating' | 'ready' | 'unavailable' | 'failed'
@@ -45,6 +46,13 @@ export interface UseInventedScenesArgs {
   fixed: readonly string[]
   /** Tags no invented scene may have. */
   never: readonly string[]
+  /**
+   * The brief's scene requests (inventedSceneTags): fixed for the model, and added to each scene even when the model doesn't know
+   * them, so every invented scene counts as one that has them.
+   */
+  required?: readonly string[]
+  /** Scenes the pack lacks from real posts (scenesMissing): asks for enough to cover them. */
+  missing?: number
   /** Fetches the taxonomy slots of tags the pool hasn't seen (spaces, as normalizeTagForPack writes them). */
   enrichTags?: (tags: string[]) => Promise<unknown>
 }
@@ -66,6 +74,8 @@ const median = (values: readonly number[]): number | null => {
 /** Scenes the scene model writes for the pack (lib/pack/scene/invented.ts) in a background worker: the pool uses the latest batch for the current conditions and never waits. Off, nothing downloads. */
 export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScenesResult {
   const { enabled, posts, contentRating, people, identity, characters, copyrights, fixed, never, enrichTags } = args
+  const required = args.required ?? NO_TAGS
+  const missing = args.missing ?? 0
   const model = useSyncExternalStore(subscribeSceneModel, sceneModelState, () => IDLE)
 
   useEffect(() => {
@@ -75,7 +85,7 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
   // One spec per scene; the key says when the conditions changed.
   const nextPlan = useMemo(() => {
     if (!enabled || !people) return null
-    const count = inventedSceneCount(posts.length)
+    const count = inventedSceneCount(posts.length, missing)
     const ratings = ratingPlan(posts.map((post) => post.rating), sceneRatingsFor(contentRating), count)
     const series = seriesOf(copyrights, posts, characters)
     const specs = new Map<string, InventedSceneSpec>()
@@ -87,16 +97,21 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
       }
       return spec
     })
-    const fixedTags = Array.from(new Set(fixed.map(normalizeTagForPack).filter(Boolean)))
-    const neverTags = Array.from(new Set(never.map(normalizeTagForPack).filter(Boolean)))
+    const neverSet = new Set(never.map(normalizeTagForPack).filter(Boolean))
+    const neverTags = Array.from(neverSet)
+    const requiredTags = Array.from(new Set(required.map(normalizeTagForPack).filter((tag) => tag && !neverSet.has(tag))))
+    const fixedTags = Array.from(new Set([...fixed.map(normalizeTagForPack), ...requiredTags].filter(Boolean)))
     const key = JSON.stringify({ scenes: scenes.map((s) => s.conditions), fixedTags, neverTags })
-    return { key, scenes, fixedTags, neverTags }
-  }, [enabled, people, posts, contentRating, copyrights, characters, identity, fixed, never])
+    // The same kinds of scene asked for: a batch of these still fits while one of another size is written.
+    const kinds = Array.from(new Set(scenes.map((s) => JSON.stringify(s.conditions)))).sort()
+    const sameKind = JSON.stringify({ kinds, fixedTags, neverTags })
+    return { key, sameKind, scenes, fixedTags, neverTags, requiredTags }
+  }, [enabled, people, posts, contentRating, copyrights, characters, identity, fixed, never, required, missing])
   // The same conditions keep the same plan object, so posts arriving don't restart the model.
   const [plan, setPlan] = useState(nextPlan)
   if (nextPlan?.key !== plan?.key) setPlan(nextPlan)
 
-  const [batch, setBatch] = useState<{ key: string; posts: BooruPost[]; ms: number[] } | null>(null)
+  const [batch, setBatch] = useState<{ key: string; sameKind: string; posts: BooruPost[]; ms: number[] } | null>(null)
   const [running, setRunning] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
   const ready = model.status === 'ready'
@@ -114,7 +129,8 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
       })))
         .then(async (result) => {
           if (!active) return
-          const made = result.scenes.map((scene, i) => inventedPost(plan.scenes[i], scene.tags))
+          // Requests the model doesn't know (it ignores them) still go on the scene.
+          const made = result.scenes.map((scene, i) => inventedPost(plan.scenes[i], [...scene.tags, ...plan.requiredTags]))
           // The pool classifies tags by slot: fetch the ones it doesn't know first, as for real posts.
           if (enrichTags) {
             const tags = new Set<string>()
@@ -125,7 +141,7 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
             ])
           }
           if (!active) return
-          setBatch({ key: plan.key, posts: made, ms: result.ms })
+          setBatch({ key: plan.key, sameKind: plan.sameKind, posts: made, ms: result.ms })
           setRunning(null)
         })
         .catch((err: Error) => {
@@ -142,7 +158,8 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
 
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
-  const current = enabled && plan && batch?.key === plan.key ? batch : null
+  // Only the number asked for changed (more posts, a shorter pack): the last batch stays until the new one arrives.
+  const current = enabled && plan && batch && (batch.key === plan.key || batch.sameKind === plan.sameKind) ? batch : null
   const phase: InventedScenesPhase = !enabled
     ? 'off'
     : model.status === 'unavailable'
@@ -151,7 +168,7 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
         ? 'failed'
         : model.status !== 'ready'
           ? 'loading'
-          : !current || running === plan?.key
+          : !current || running === plan?.key || current.key !== plan?.key
             ? 'generating'
             : 'ready'
   const progress = model.status === 'loading' && model.step === 'model' && model.total ? Math.min(1, model.loaded / model.total) : null
