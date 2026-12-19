@@ -24,6 +24,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.14.1',
+    notes: [
+      { kind: 'fixed', title: 'Sending to ComfyUI adds to the queue', body: 'Sending another prompt from the same card, footer or Pack row canceled the earlier one if ComfyUI hadn\'t started it yet. Every send now joins the queue, and the earlier prompts still run.' },
+    ],
+  },
+  {
     version: '10.14.0',
     notes: [
       { kind: 'new', title: 'Outfits from the posts', body: 'In Pack Mode, choose From the posts in Wearing and each prompt wears a different outfit taken from the pack\'s own posts. Use Choose outfits to keep only the ones you want.' },

@@ -29,7 +29,7 @@ const loadSend = () => import("@/components/prompt-gallery/comfyui-send").then((
 
 /**
  * Send to ComfyUI for a pack's list: one job per row, plus Send all, which queues rows one after
- * another. Sending a row again replaces its job (a job still queued in ComfyUI is canceled).
+ * another. Sending a row again shows its new job; the earlier one stays in ComfyUI's queue.
  */
 export function usePackComfySend() {
   const enabled = useComfyEnabled()
