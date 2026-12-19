@@ -111,7 +111,7 @@ import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/pro
 import { cn } from "@/lib/utils"
 import { PROVIDERS, PROVIDER_LABELS } from "../provider-select"
 import { getProviderTagLimit } from "@/lib/booru/tag-limits"
-import { SearchDetails } from "./search-details"
+import { InventedScenesSwitch, SearchDetails } from "./search-details"
 import { savedResultOf, type SavedPack } from "@/lib/pack/saved-pack"
 import { BUILDER_SWITCH_TEXT } from "./builder-switch"
 import type { EntryOption } from "./tag-entry"
@@ -1325,7 +1325,12 @@ function BriefWorkspace({
       .filter((s) => s.outfits.length > 0),
     onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
   }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
-  const { setOutfitDetail } = pack
+  const { setOutfitDetail, setInvented } = pack
+  const engineInvented = engine.invented
+  const inventedSwitch = useMemo(
+    () => (engineInvented.available ? { on: !!brief.invented, status: engineInvented.status, inPool: engineInvented.inPool, onToggle: setInvented } : null),
+    [engineInvented, brief.invented, setInvented]
+  )
   const outfitDetail = useMemo(() => ({ value: brief.outfitDetail ?? "simple", onChange: setOutfitDetail }), [brief.outfitDetail, setOutfitDetail])
   const unusedStyles = chosenStyles.filter((style) => !engine.allowedStyles.includes(style as OutfitStyle))
   const styleNote = unusedStyles.length > 0 ? STYLE_TEXT.unused(unusedStyles) : undefined
@@ -1461,6 +1466,7 @@ function BriefWorkspace({
           ))}
         </div>
       )}
+      {inventedSwitch && named && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
       {searchesToggle?.open && (
         <SearchDetails
           id={searchesId}

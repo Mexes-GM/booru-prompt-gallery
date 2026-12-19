@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  addCast, addCharacter, addLook, addNever, addOther, addTag, addTagExactly, setRequestExact, toggleComposition, addOutfitStyle, removeOutfitStyle, setOutfitDetail, setOutfitPicks, briefFromCard, chooseChanges, leaveOutVariant, restoreVariant, setBaseScene, briefFromPrompt, emptyBrief, leaveOutScene, removeCharacter, removeLook, removeNever,
+  addCast, addCharacter, addLook, addNever, addOther, addTag, addTagExactly, setRequestExact, toggleComposition, addOutfitStyle, removeOutfitStyle, setOutfitDetail, setOutfitPicks, setInvented, briefFromCard, chooseChanges, leaveOutVariant, restoreVariant, setBaseScene, briefFromPrompt, emptyBrief, leaveOutScene, removeCharacter, removeLook, removeNever,
   removeTag, restoreLook, restoreScene, setCastMode, setCharacterRole, setPeople, settleStart, toSceneRequests,
   type CastMember, type CastMode, type RandomCast, type ChangesAxis, type PackBrief, type RequestRole, type SceneRequests,
 } from '@/lib/pack/brief'
@@ -42,6 +42,7 @@ export const BRIEF_LABELS = {
   setBaseScene: 'Changed the scene that repeats',
   restoreScene: 'Put a scene back',
   setOutfitDetail: 'Changed the outfit detail',
+  setInvented: (on: boolean) => (on ? 'Turned on invented scenes' : 'Turned off invented scenes'),
   setOutfitPicks: (label: string) => `Changed the ${label} picked`,
 }
 
@@ -66,6 +67,7 @@ export interface UsePackBriefResult {
   addStyle: (style: string, label: string) => void
   removeStyle: (style: string, label: string) => void
   setOutfitDetail: (detail: 'simple' | 'full') => void
+  setInvented: (on: boolean) => void
   /** Wearing: the outfits of a library style picked by hand; none, every outfit of the style. */
   setOutfitPicks: (style: string, ids: readonly number[], label: string) => void
   /** Replaces the brief with one made from it (an example picked), as one change. */
@@ -228,6 +230,7 @@ export function usePackBrief(
     addStyle: (style: string, label: string) => change(BRIEF_LABELS.add(label), (b) => addOutfitStyle(b, style)),
     removeStyle: (style: string, label: string) => change(BRIEF_LABELS.remove(label), (b) => removeOutfitStyle(b, style)),
     setOutfitDetail: (detail: 'simple' | 'full') => change(BRIEF_LABELS.setOutfitDetail, (b) => setOutfitDetail(b, detail)),
+    setInvented: (on: boolean) => change(BRIEF_LABELS.setInvented(on), (b) => setInvented(b, on)),
     setOutfitPicks: (style: string, ids: readonly number[], label: string) => change(BRIEF_LABELS.setOutfitPicks(label), (b) => setOutfitPicks(b, style, ids)),
     addOther: (tag: string) => change(BRIEF_LABELS.add(tag.trim()), (b) => addOther(b, tag)),
     addTags: (tags: readonly string[], into?: RequestRole) => {

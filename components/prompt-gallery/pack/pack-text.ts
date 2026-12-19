@@ -1,5 +1,6 @@
 /** The words and small rules the pack's components share, so each component file exports only components. */
 import type { ChangesAxis } from "@/lib/pack/brief"
+import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
 import type { FitNote } from "@/lib/pack/brief-pack"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
 import type { SendAllState } from "@/lib/pack/pack-comfy-send"
@@ -547,3 +548,29 @@ export const WHO_MANY_TEXT = {
   fewPrompts: (prompts: number, left: number) =>
     `With ${prompts} ${prompts === 1 ? "prompt" : "prompts"}, ${left} of the characters won't appear. Raise the number of prompts to include everyone.`,
 } as const
+
+/** "Invented scenes": scenes the scene model writes, in both builders. */
+export const INVENTED_TEXT = {
+  title: "Invented scenes",
+  hint: "Adds scenes written by a small AI model to the pool, for more variety. They aren't real posts, so some may not make sense.",
+}
+
+/** Where the invented scenes are; `inPool` counts them after the pool's own filters. */
+export function inventedScenesLine(status: InventedScenesStatus, inPool: number): string | null {
+  switch (status.phase) {
+    case "loading":
+      return status.progress === null
+        ? "Downloading the model (about 9 MB, only the first time)…"
+        : `Downloading the model (about 9 MB, only the first time)… ${Math.round(status.progress * 100)}%`
+    case "generating":
+      return status.count > 0 ? `${plural(inPool, "invented scene")} in the pool. Writing new ones…` : "Writing scenes…"
+    case "ready":
+      return `${plural(inPool, "invented scene")} in the pool.`
+    case "unavailable":
+      return "Invented scenes aren't available on this site."
+    case "failed":
+      return "Couldn't load the model. Turn this off and on again to retry."
+    default:
+      return null
+  }
+}

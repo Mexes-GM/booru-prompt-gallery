@@ -49,6 +49,8 @@ export interface PackBrief {
   outfitPicks?: Record<string, number[]>
   /** How much of a library outfit goes in a prompt: main pieces ('simple', default) or all ('full'). */
   outfitDetail?: 'simple' | 'full'
+  /** Scenes the scene model writes join the pool (where this deployment has a model). */
+  invented?: true
   peopleMix?: PackPeople[]
   /** With 2+ named characters: 'together' (default) puts all in every prompt; 'turns' gives each prompt one, in turn. */
   castMode?: CastMode
@@ -753,6 +755,14 @@ function withPicks(next: PackBrief, style: string, ids: readonly number[]): Pack
 export function setOutfitDetail(brief: PackBrief, detail: 'simple' | 'full'): PackBrief {
   if (brief.outfitDetail === detail) return brief
   return { ...cloneBrief(brief), outfitDetail: detail }
+}
+
+export function setInvented(brief: PackBrief, on: boolean): PackBrief {
+  if (!!brief.invented === on) return brief
+  const next = cloneBrief(brief)
+  if (on) next.invented = true
+  else delete next.invented
+  return next
 }
 
 /** addTag, and a garment or place it adds is exact: this tag in every prompt, not any form of it. */

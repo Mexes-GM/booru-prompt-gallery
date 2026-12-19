@@ -2,6 +2,10 @@
 
 /** What the pack searches, opened from the fit line. */
 import { memo } from "react"
+import { Loader2 } from "lucide-react"
+import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
+import { SwitchRow } from "../prompt-generation-options-panel"
+import { INVENTED_TEXT, inventedScenesLine } from "./pack-text"
 import type { PackSourceProgress } from "@/hooks/use-pack-sources"
 import type { SourcePlan } from "@/lib/pack/source-plan"
 import { cn } from "@/lib/utils"
@@ -78,6 +82,30 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
       <p className="text-muted-foreground">{ratingsSentence(plan.ratings)}</p>
       {leftOut && <p className="text-warning-text">{leftOut}</p>}
       <p className="text-muted-foreground">{SEARCH_RULE}</p>
+    </div>
+  )
+})
+
+export interface InventedSwitchProps {
+  on: boolean
+  status: InventedScenesStatus
+  inPool: number
+  onToggle: (on: boolean) => void
+}
+
+/** Scenes the scene model writes join the pool; the line under it says how far the model got. Shown under the fit line. */
+export const InventedScenesSwitch = memo(function InventedScenesSwitch({ id, on, status, inPool, onToggle }: InventedSwitchProps & { id: string }) {
+  const line = on ? inventedScenesLine(status, inPool) : null
+  const warn = status.phase === "failed" || status.phase === "unavailable"
+  return (
+    <div className="rounded-xl border border-border/60 bg-muted/20 px-3.5 text-xs">
+      <SwitchRow id={id} label={INVENTED_TEXT.title} hint={INVENTED_TEXT.hint} checked={on} onChange={onToggle} />
+      {line && (
+        <p className={cn("flex items-center gap-1.5 pb-2.5", warn ? "text-warning-text" : "text-muted-foreground")} role="status">
+          {(status.phase === "loading" || status.phase === "generating") && <Loader2 className="size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}
+          {line}
+        </p>
+      )}
     </div>
   )
 })
