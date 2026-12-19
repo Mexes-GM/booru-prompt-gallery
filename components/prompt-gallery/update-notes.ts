@@ -27,6 +27,7 @@ export const RELEASES: Release[] = [
     version: '10.13.0',
     notes: [
       { kind: 'new', title: 'Danbooru tag names for Rule34 and e621', body: 'Prompts from Rule34 and e621 posts now use Danbooru\'s names for tags those sites spell their own way, such as blush instead of blushing, so models trained on Danbooru tags read them better. To keep each site\'s own tags, turn off Danbooru tag names in Customize prompt.' },
+      { kind: 'improved', title: 'Notes from every update you missed', body: 'If you come back after a few updates, this panel now lists what changed in each of them, not only in the latest.' },
     ],
   },
   {
