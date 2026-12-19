@@ -24,6 +24,13 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.14.0',
+    notes: [
+      { kind: 'new', title: 'Outfits from the posts', body: 'In Pack Mode, choose From the posts in Wearing and each prompt wears a different outfit taken from the pack\'s own posts. Use Choose outfits to keep only the ones you want.' },
+      { kind: 'fixed', title: 'Outfit styles replace the usual outfit', body: 'With a named character, choosing an outfit style in Wearing, such as Summer, kept the character\'s usual outfit in every prompt. Each prompt now wears an outfit of that style.' },
+    ],
+  },
+  {
     version: '10.13.0',
     notes: [
       { kind: 'new', title: 'Danbooru tag names for Rule34 and e621', body: 'Prompts from Rule34 and e621 posts now use Danbooru\'s names for tags those sites spell their own way, such as blush instead of blushing, so models trained on Danbooru tags read them better. To keep each site\'s own tags, turn off Danbooru tag names in Customize prompt.' },
