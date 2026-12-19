@@ -156,5 +156,36 @@ const LOL_RULE = [{ find: "league", replace: "league of legends" }]
   assert(!has(t, "long hair"), "plain tag + optimizeTags: old value not left behind")
 }
 
+// ── 13) Partial rules ("*girl*") replace the text wherever it appears inside a tag ──
+{
+  const rule = [{ find: "*girl*", replace: "woman" }]
+  const t = cleanTags("1girl, solo, girl on top, long hair", "", "", rule, { optimizeTags: false })
+  assert(has(t, "1woman"), "partial: '1girl' -> '1woman'")
+  assert(has(t, "woman on top"), "partial: 'girl on top' -> 'woman on top'")
+  assert(!t.some((tag) => tag.includes("girl")), "partial: no 'girl' left in any tag")
+  assert(has(t, "long hair") && has(t, "solo"), "partial: tags without the text untouched")
+}
+{
+  // The same find without asterisks still matches whole tags only.
+  const t = cleanTags("1girl, solo", "", "", [{ find: "girl", replace: "woman" }], { optimizeTags: false })
+  assert(has(t, "1girl") && !has(t, "1woman"), "exact: 'girl' does not touch '1girl'")
+}
+{
+  // Underscores and case in the rule mean the same as in tags; character tags are covered too.
+  const t = cleanTags("1girl, long_hair", "jinx (league)", "", [{ find: "*Long_Hair*", replace: "short hair" }, { find: "*league*", replace: "league of legends" }], { optimizeTags: false })
+  assert(has(t, "short hair"), "partial: underscores/case in the rule normalized")
+  assert(has(t, "jinx (league of legends)"), "partial: applies to character tags")
+}
+{
+  // First matching rule wins and rules never chain.
+  const t = cleanTags("1girl", "", "", [{ find: "*girl*", replace: "woman" }, { find: "*woman*", replace: "lady" }], { optimizeTags: false })
+  assert(has(t, "1woman") && !has(t, "1lady"), "partial: rules never chain")
+}
+{
+  // A lone or empty asterisk pair is not a partial rule and matches nothing odd.
+  const t = cleanTags("1girl, solo", "", "", [{ find: "**", replace: "x" }], { optimizeTags: false })
+  assert(has(t, "1girl") && has(t, "solo"), "partial: '**' does not rewrite every tag")
+}
+
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
