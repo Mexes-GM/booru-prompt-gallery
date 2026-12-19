@@ -46,6 +46,8 @@ import {
   tagKindsFromPosts,
   type ScenePackArgs,
 } from "../lib/pack/scene-pack"
+import { pickedLibrary } from "../lib/pack/brief-pack"
+import type { PackPrompt } from "../lib/pack/pack-generator"
 import { makeAssert, makePost } from "./fixtures/pack-scene-data"
 
 const { assert, done } = makeAssert()
@@ -211,6 +213,66 @@ const args = (over: Partial<ScenePackArgs> = {}): ScenePackArgs => ({
   ]
   const { prompts } = generateScenePack(pool, args({ count: 4, library, settings: { ...DEFAULT_SCENE_SETTINGS, clothing: "library" } }))
   assert(prompts.length > 0 && prompts.every((p) => p.outfitId === 41 || p.outfitId === 42), "each prompt carries the library outfit it wears")
+}
+
+// ── Clothes the framing can't show ──
+{
+  const framed = [
+    scene(301, "1girl solo standing smile looking_at_viewer cowboy_shot bedroom indoors bed white_shirt skirt boots"),
+    scene(302, "1girl solo sitting blush upper_body cafe indoors table sweater"),
+    scene(303, "1girl solo standing closed_eyes full_body street outdoors night jacket jeans"),
+  ]
+  const small = buildScenePool(framed, { overrides, permanence, subject: "girl" })
+  const tagsOf = (p: { prompt: string }) => p.prompt.split(",").map((t) => t.trim())
+  const shoes = /\b(boots|high heels|sneakers)\b/
+  const legs = /\b(thighhighs|pantyhose)\b/
+  const library = [
+    { outfitId: 51, tags: ["black dress", "black thighhighs", "high heels"], style: "sexy" },
+    { outfitId: 52, tags: ["white shirt", "denim shorts", "white pantyhose", "sneakers"], style: "sexy" },
+    { outfitId: 53, tags: ["red dress", "black thighhighs", "black boots"], style: "sexy" },
+  ]
+  // Each prompt keeps its scene's framing, and nothing the framing can't show.
+  const FRAMING: Record<number, string> = { 301: "cowboy shot", 302: "upper body", 303: "full body" }
+  const check = (prompts: PackPrompt[], label: string) => {
+    assert(prompts.length === 3, `${label}: three prompts`)
+    for (const p of prompts) {
+      const tags = tagsOf(p)
+      const shot = FRAMING[p.scene!.postId]
+      assert(tags.includes(shot), `${label}: the scene's ${shot} stays (${p.prompt})`)
+      if (shot === "cowboy shot") assert(!tags.some((t) => shoes.test(t)), `${label}: no shoes in a cowboy shot (${p.prompt})`)
+      if (shot === "upper body") assert(!tags.some((t) => shoes.test(t) || legs.test(t)), `${label}: no shoes or legwear in a close shot (${p.prompt})`)
+    }
+    return prompts.find((p) => p.scene!.postId === 303)
+  }
+
+  const own = check(generateScenePack(small, args({ count: 3 })).prompts, "the scene's own clothes")
+  assert(!!own, "the full-body scene is in the pack")
+  const lib = check(generateScenePack(small, args({ count: 3, library, settings: { ...DEFAULT_SCENE_SETTINGS, clothing: "library" } })).prompts, "library clothing")
+  assert(!!lib && tagsOf(lib).some((t) => shoes.test(t)), `a full-body shot keeps the outfit's shoes (${lib?.prompt})`)
+  const styled = check(
+    generateScenePack(small, args({ count: 3, outfitLibrary: library, requests: { select: [], wearing: [], where: [], also: [], literal: [], outfitStyles: ["sexy"] } })).prompts,
+    "library styles"
+  )
+  assert(!!styled && tagsOf(styled).some((t) => shoes.test(t)), `with a style too, a full-body shot keeps the shoes (${styled?.prompt})`)
+
+  // Outfits picked by hand: every prompt wears one of them, and only them.
+  const only = generateScenePack(small, args({ count: 3, outfitLibrary: [...pickedLibrary(library, { sexy: [52, 53] })], requests: { select: [], wearing: [], where: [], also: [], literal: [], outfitStyles: ["sexy"] } })).prompts
+  assert(only.length === 3 && only.every((p) => p.outfitId === 52 || p.outfitId === 53), `only the picked outfits (${only.map((p) => p.outfitId)})`)
+
+  // A framing asked for in Also: every library outfit has shoes, and none may be left out for them.
+  const cowboy = generateScenePack(small, args({ count: 3, outfitLibrary: library, requests: { select: [], wearing: [], where: [], also: ["cowboy shot"], literal: [], outfitStyles: ["sexy"] } })).prompts
+  assert(cowboy.length === 3, `a cowboy-shot pack in library outfits (${cowboy.length} prompts)`)
+  for (const p of cowboy) {
+    const tags = tagsOf(p)
+    assert(p.outfitId !== undefined && tags.some((t) => t.endsWith("dress") || t === "denim shorts"), `each prompt wears a library outfit (${p.prompt})`)
+    assert(!tags.some((t) => shoes.test(t)), `without its shoes (${p.prompt})`)
+  }
+
+  // What the user asks for stays, in any of its forms.
+  const asked = generateScenePack(small, args({ count: 3, requests: { select: [], wearing: ["high heels"], where: [], also: [], literal: [] } })).prompts
+  assert(asked.length === 3 && asked.every((p) => tagsOf(p).some((t) => t.endsWith("high heels"))), `requested shoes stay in every framing (${asked.map((p) => p.prompt).join(" | ")})`)
+  const always = generateScenePack(small, args({ count: 3, alwaysAdd: ["masterpiece", "upper body"] })).prompts
+  assert(always.every((p) => !tagsOf(p).some((t) => shoes.test(t))), "an \"Always add\" framing counts too")
 }
 
 // ── What the character owns ──

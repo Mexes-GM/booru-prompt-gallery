@@ -98,6 +98,7 @@ export const WEARING_TEXT = {
   anyKind: "Each prompt gets its own kind of it, in place of the usual outfit",
   exact: "Replaces the usual outfit",
   styles: "Each prompt wears a different outfit from the library",
+  picked: "Each prompt wears one of the outfits you picked",
   /** A one-part pack where only the outfit changes. */
   changes: "Each prompt takes its outfit from another scene",
 } as const
@@ -107,6 +108,8 @@ export const STYLE_TEXT = {
   name: (style: string) => style.charAt(0).toUpperCase() + style.slice(1),
   count: (n: number) => `${n} ${n === 1 ? "outfit" : "outfits"}`,
   chip: (style: string) => `${style.charAt(0).toUpperCase() + style.slice(1)} outfits`,
+  /** The chip with some outfits picked by hand: "3 summer outfits". */
+  picked: (style: string, n: number) => `${n} ${style} ${n === 1 ? "outfit" : "outfits"}`,
   notAtRating: "Not used at the Safe rating",
   unused: (styles: readonly string[]) =>
     `${styles.map((s) => `${s.charAt(0).toUpperCase() + s.slice(1)} outfits`).join(" and ")} ${styles.length === 1 ? "isn't" : "aren't"} used at the Safe rating.`,
@@ -282,6 +285,19 @@ export const OUTFIT_MENU_TEXT = {
 } as const
 
 /** How much of each library outfit goes in a prompt, set in Wearing while it has a style chip. */
+/** Choosing outfits of a library style by hand, beside Wearing. */
+export const OUTFIT_PICK_TEXT = {
+  open: "Choose outfits",
+  openSpoken: "Choose which library outfits the pack uses",
+  hint: "Each prompt wears one of the outfits you pick. With none picked, it can wear any of them.",
+  search: "Search by garment",
+  searchSpoken: (style: string) => `Search ${style} outfits by garment`,
+  all: (n: number) => `Use all ${n}`,
+  count: (picked: number, total: number) => (picked === 0 ? `All ${total} outfits` : `${picked} of ${total} picked`),
+  none: (query: string) => `No outfits with "${query}".`,
+  more: (shown: number, total: number) => `Showing ${shown} of ${total}. Search to find the rest.`,
+} as const
+
 export const OUTFIT_DETAIL_TEXT = {
   heading: "From each library outfit",
   button: (current: string) => `Library outfit detail: ${current}`,

@@ -12,6 +12,7 @@ import { coherentPromptTags, dropRedundantTags, isCompanyAct, loneCompanyTags } 
 import { COUNT_TAG_RE, isCompositionPattern, type Permanence } from './scene/permanence'
 import { UNIT_ORDER, normalizeRating, sceneTags, unitOfSlot, type Scene, type SceneRating, type TagKind, type UnitName } from './scene/scene'
 import { isQualifiedVariant } from './character-identity'
+import { withoutUnseenClothes } from '../outfit-swap'
 import { compositionsOf, groupSituations, type PackPeople, type ScenePool } from './scene/scene-pool'
 import { holdsCast } from './scene/cast'
 import { genderedTrait } from './scene/people'
@@ -683,6 +684,11 @@ const wearsOwnOutfits = (args: ScenePackArgs) =>
 
 /** Slots where a requested tag displaces the scene's tags it can't go with: a posture, an expression, a camera. */
 const DISPLACING_SLOTS = new Set(['pose:posture', 'pose:expression', 'pose:camera'])
+/**
+ * How much of the body a picture shows: one per prompt. Posts are sometimes tagged with two of them
+ * ("cowboy shot" and "upper body"), so the relations don't set them apart; a requested one replaces the scene's.
+ */
+const SHOT_SIZES = new Set(['portrait', 'close-up', 'upper body', 'cowboy shot', 'lower body', 'full body', 'wide shot', 'very wide shot'])
 /** Slots whose items the permanence data may mark as the character's own (signature) when `permanence` is missing. */
 const SIGNATURE_SLOTS = new Set(['clothing:headwear', 'clothing:eyewear'])
 
@@ -798,7 +804,7 @@ export function displaceRequestedSlots(
     if (kept.has(raw)) return true
     const tag = normalizeTagForPack(raw)
     const rivals = owners.get(getTagSlotFromOverrides(tag, overrides)?.slot ?? '')
-    return !rivals || !rivals.some((owner) => cannotGoWith(owner, tag, people, relations))
+    return !rivals || !rivals.some((owner) => (SHOT_SIZES.has(owner) && SHOT_SIZES.has(tag) && owner !== tag) || cannotGoWith(owner, tag, people, relations))
   })
 }
 
@@ -1104,6 +1110,15 @@ function packIssues(f: Finisher, made: number, count: number): ScenePackIssue[] 
   return issues
 }
 
+/** True for a tag the user asked for, in any of its forms ("red high heels" for "high heels"). */
+function askedFor(args: ScenePackArgs): (tag: string) => boolean {
+  const asked = requestPlan(args).imposed.map(normalizeTagForPack)
+  return (tag) => {
+    const name = normalizeTagForPack(tag)
+    return asked.some((request) => isQualifiedVariant(name, request))
+  }
+}
+
 /** One composed scene as a finished pack prompt, or null when dropped: ownership and "Never include" come out, the cleaner runs with header and identity locked, then redundancy, "Always add" and the duplicate filters. */
 function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const { args } = f
@@ -1122,7 +1137,14 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   const imposed = args.requests ? imposedOn(f.sceneById.get(composed.sources.pose ?? composed.sources.skeleton), poseSelection(args)) : []
   const displaced = displaceImposedPoses(requested, imposed, composed.locked, args.overrides, people)
   const company = withOthers(f, composed, displaced)
-  const cleaned = args.clean(company.tags, company.locked)
+  // Clothes the scene's framing can't show go before the cleaner sees them, wherever they came from
+  // (a library outfit keeps its shoes, a donor's outfit, the character's own): shoes in a cowboy
+  // shot, shoes and legwear in a close shot. Left in, the cleaner settles the clash by dropping the
+  // framing instead. What the user asked for stays, in any of its forms ("red high heels").
+  const framed = withoutUnseenClothes(company.tags, args.overrides, { frame: [...company.tags, ...plan.literal, ...args.alwaysAdd], keep: askedFor(args) })
+  const shown = new Set(framed)
+  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag)))
+  const cleaned = args.clean(framed, unseen.size > 0 ? company.locked.filter((tag) => !unseen.has(tag)) : company.locked)
   if (!cleaned) return null
   // The last pass shared with Classic: a generic tag next to a qualified form gives way (a request never does). A cast's
   // blocks are different people, so one's "long hair" isn't redundant with another's "very long hair".
@@ -1403,7 +1425,8 @@ function conditionRun(pool: ScenePool, args: ScenePackArgs): ConditionRun | null
       const kind = isLibraryDonor(scene) ? 2 : group(scene)
       return [{ scene, value, group: (wearing.length - met) * 10 + kind }]
     })
-    outfits = new ConditionQueue(candidates, rng)
+    // A style dresses every prompt: its outfits come round again once all are worn.
+    outfits = new ConditionQueue(candidates, rng, styles.length > 0)
   }
   let places: ConditionQueue | null = null
   if (where.length > 0) {
@@ -1489,9 +1512,19 @@ function* conditionScenes(f: Finisher, base: Scene): Generator<{ scene: Scene; o
   const relations = loadedTagRelations()
   const fixed = fixedTags(args)
   const fixedSet = new Set(fixed)
+  // A lent outfit comes without what the base's framing can't show (its shoes in a cowboy shot).
+  // Checked with them, every outfit that has shoes clashes with the framing and the prompt goes without one.
+  const frame = [...fixed, ...sceneTags(base), ...requestPlan(args).literal, ...args.alwaysAdd]
+  const keep = askedFor(args)
+  const seen = (tags: readonly string[]) => withoutUnseenClothes(tags, args.overrides, { frame, keep })
   for (const outfit of outfitOptions(run, base, args)) {
-    const dressed = outfit.donor && run.region
-      ? lendOutfitPart(base, outfit.donor, run.region, args.overrides)
+    const value = outfit.donor ? seen(outfit.value) : outfit.value
+    if (outfit.donor && value.length === 0) continue
+    const donor = outfit.donor && value.length < outfit.value.length
+      ? { ...outfit.donor, units: { ...outfit.donor.units, outfit: seen(outfit.donor.units.outfit) } }
+      : outfit.donor
+    const dressed = donor && run.region
+      ? lendOutfitPart(base, donor, run.region, args.overrides)
       : outfit.source === 'imposed' && run.region ? withoutOutfitPart(base, run.region, args.overrides) : base
     // With an outfit condition too, a few places per outfit; with a place condition alone, as many as outfits.
     const placeTries = run.outfits ? MAX_PLACE_TRIES : MAX_CONDITION_TRIES
@@ -1500,7 +1533,7 @@ function* conditionScenes(f: Finisher, base: Scene): Generator<{ scene: Scene; o
       if (place.donor && ++places > placeTries) continue
       const scene = place.donor ? lentScene(dressed, place.donor, ['place']) : dressed
       // What the identity already says (the requested tag itself) is not lent: it is checked as what stays.
-      const lent = [...(outfit.donor ? outfit.value : []), ...(place.donor ? place.value : [])].filter((tag) => !fixedSet.has(tag))
+      const lent = [...(outfit.donor ? value : []), ...(place.donor ? place.value : [])].filter((tag) => !fixedSet.has(tag))
       if (lent.length > 0) {
         const lentSet = new Set(lent)
         const rest = [...fixed, ...sceneTags(scene).filter((tag) => !lentSet.has(tag))]

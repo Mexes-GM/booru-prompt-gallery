@@ -20,6 +20,7 @@ import { RequestChip, type RequestChipTone } from "./request-chip"
 import type { EntryOption } from "./tag-entry"
 import { SLOTS, characterName, showTag, slotTags, weightedLabel, type CharacterInfo, type SlotId, type SuggestionStatus, type TagSuggestion } from "./slots"
 import { OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
+import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton, seriesName } from "./cast-picker"
 import { CAST_MODE_TEXT, DEFAULTS_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
@@ -79,6 +80,8 @@ interface PackBriefPanelProps {
   /** Wearing: the outfit library's styles, offered in the field, and the ones chosen as chips. */
   styleOptions?: readonly EntryOption[]
   styleChips?: readonly { style: string; label: string; inactive?: string; onRemove: () => void }[]
+  /** Wearing's library styles with their outfits, to pick some by hand (OutfitPicker). */
+  outfitPicker?: { styles: readonly OutfitPickerStyle[]; onChange: (style: string, ids: readonly number[]) => void } | null
   /** Its menu shows beside Wearing while a style chip applies. */
   outfitDetail?: { value: OutfitDetail; onChange: (detail: OutfitDetail) => void }
   /** Under Wearing when a chosen style doesn't apply at the pack's rating. */
@@ -171,6 +174,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     onSetExact,
     styleOptions,
     styleChips = NO_STYLE_CHIPS,
+    outfitPicker = null,
     styleNote,
     outfitDetail,
     rowDefaults,
@@ -295,7 +299,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     : wearing.length > 0 && hasNamed
       ? (anyKind ? WEARING_TEXT.anyKind : WEARING_TEXT.exact)
       : wearing.length === 0 && styleChips.some((c) => !c.inactive)
-        ? WEARING_TEXT.styles
+        ? (outfitPicker?.styles.length && outfitPicker.styles.every((s) => s.picked.length > 0) ? WEARING_TEXT.picked : WEARING_TEXT.styles)
         : null
 
   return (
@@ -328,7 +332,10 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
             <RequestChip key={`style:${c.style}`} label={c.label} inactive={c.inactive} onRemove={c.onRemove} />
           )),
           actions: outfitDetail && styleChips.some((c) => !c.inactive) ? (
-            <OutfitDetailMenu value={outfitDetail.value} onChange={outfitDetail.onChange} />
+            <>
+              {outfitPicker && outfitPicker.styles.length > 0 && <OutfitPicker styles={outfitPicker.styles} onChange={outfitPicker.onChange} />}
+              <OutfitDetailMenu value={outfitDetail.value} onChange={outfitDetail.onChange} />
+            </>
           ) : undefined,
           // Empty, the field reads what the pack wears, with its menu; any chip replaces it.
           ...(sourceShown

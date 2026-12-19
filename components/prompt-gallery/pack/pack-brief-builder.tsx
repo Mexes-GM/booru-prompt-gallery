@@ -672,6 +672,7 @@ function BriefSource({
 const FORMATS: Choice<PromptFormat>[] = PROMPT_FORMATS.map((f) => ({ value: f, label: PROMPT_FORMAT_INFO[f].label }))
 const NO_POSTS: never[] = []
 const NO_IDS: string[] = []
+const NO_PICKS: readonly number[] = []
 const NO_PROGRESS: never[] = []
 const NO_DONORS: number[] = []
 const UNDO_MS = 6000
@@ -1306,15 +1307,24 @@ function BriefWorkspace({
       })),
     [engine.allowedStyles, engine.styleCounts, chosenStyles, addStyle]
   )
+  const picks = brief.outfitPicks
   const styleChips = useMemo(
     () => chosenStyles.map((style) => ({
       style,
-      label: STYLE_TEXT.chip(style),
+      label: picks?.[style]?.length ? STYLE_TEXT.picked(style, picks[style].length) : STYLE_TEXT.chip(style),
       inactive: engine.allowedStyles.includes(style as OutfitStyle) ? undefined : STYLE_TEXT.notAtRating,
       onRemove: () => removeStyle(style, STYLE_TEXT.chip(style)),
     })),
-    [chosenStyles, engine.allowedStyles, removeStyle]
+    [chosenStyles, engine.allowedStyles, removeStyle, picks]
   )
+  const { setOutfitPicks } = pack
+  const outfitPicker = useMemo(() => ({
+    styles: chosenStyles
+      .filter((style) => engine.allowedStyles.includes(style as OutfitStyle))
+      .map((style) => ({ style, outfits: engine.styleOutfits[style as OutfitStyle] ?? [], picked: picks?.[style] ?? NO_PICKS }))
+      .filter((s) => s.outfits.length > 0),
+    onChange: (style: string, ids: readonly number[]) => setOutfitPicks(style, ids, STYLE_TEXT.chip(style).toLowerCase()),
+  }), [chosenStyles, engine.allowedStyles, engine.styleOutfits, picks, setOutfitPicks])
   const { setOutfitDetail } = pack
   const outfitDetail = useMemo(() => ({ value: brief.outfitDetail ?? "simple", onChange: setOutfitDetail }), [brief.outfitDetail, setOutfitDetail])
   const unusedStyles = chosenStyles.filter((style) => !engine.allowedStyles.includes(style as OutfitStyle))
@@ -1574,6 +1584,7 @@ function BriefWorkspace({
               onSetExact={pack.setExact}
               styleOptions={styleOptions}
               styleChips={styleChips}
+              outfitPicker={outfitPicker}
               styleNote={styleNote}
               outfitDetail={outfitDetail}
               rowDefaults={rowDefaultsProps}

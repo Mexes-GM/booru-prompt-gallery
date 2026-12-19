@@ -6,7 +6,7 @@
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/pack-outfit-detail.verify.ts
  */
 import assert from "node:assert/strict"
-import { addOutfitStyle, emptyBrief, removeOutfitStyle, setOutfitDetail, type PackBrief } from "../lib/pack/brief"
+import { addOutfitStyle, emptyBrief, removeOutfitStyle, setOutfitDetail, setOutfitPicks, type PackBrief } from "../lib/pack/brief"
 import { briefFromCharacters } from "../lib/pack/brief-history"
 import {
   briefIdentity,
@@ -16,6 +16,7 @@ import {
   packLibraryOutfits,
   packOutfitDetail,
   packOutfitStyles,
+  pickedLibrary,
   type BriefOutfit,
   type ResolvedLook,
 } from "../lib/pack/brief-pack"
@@ -199,6 +200,41 @@ check("a broken detail drops the saved value, like any broken field", () => {
   const good = stored(savedPackToStore(input(briefFromCharacters(["tifa lockhart"])), 1)) as Record<string, unknown>
   assert.ok(readSavedPack(good))
   assert.equal(readSavedPack({ ...good, brief: { ...(good.brief as object), outfitDetail: "everything" } }), null)
+})
+
+// ── Outfits picked by hand ───────────────────────────────────────────────────────
+
+check("picks: set by style, the same again changes nothing, none means all", () => {
+  const styled = addOutfitStyle(addOutfitStyle(briefFromCharacters(["tifa lockhart"]), "summer"), "winter")
+  const picked = setOutfitPicks(styled, "summer", [0, 0])
+  assert.deepEqual(picked.outfitPicks, { summer: [0] }, "kept once")
+  assert.equal(setOutfitPicks(picked, "summer", [0]), picked, "no new history entry")
+  assert.equal(styled.outfitPicks, undefined, "the input brief is never changed")
+  assert.notEqual(coreKeyOf(picked), coreKeyOf(styled), "a pick is a change of the pack")
+  assert.equal(setOutfitPicks(picked, "summer", []).outfitPicks, undefined, "none picked: the field goes")
+  const both = setOutfitPicks(picked, "winter", [2])
+  assert.deepEqual(removeOutfitStyle(both, "summer").outfitPicks, { winter: [2] }, "removing a style drops its picks")
+})
+
+check("pickedLibrary: a style with picks keeps only those, the others stay whole", () => {
+  const library = [
+    { outfitId: 0, tags: ["a"], style: "summer" },
+    { outfitId: 3, tags: ["b"], style: "summer" },
+    { outfitId: 2, tags: ["c"], style: "winter" },
+  ]
+  assert.equal(pickedLibrary(library, undefined), library)
+  assert.equal(pickedLibrary(library, { summer: [] }), library)
+  assert.deepEqual(pickedLibrary(library, { summer: [3] }).map((o) => o.outfitId), [3, 2])
+  assert.deepEqual(pickedLibrary(library, { summer: [3], winter: [9] }).map((o) => o.outfitId), [3], "a pick that no longer exists leaves the style empty")
+})
+
+check("a saved pack keeps its picks; broken picks drop the saved value", () => {
+  const brief = setOutfitPicks(addOutfitStyle(briefFromCharacters(["tifa lockhart"]), "summer"), "summer", [0])
+  const back = readSavedPack(stored(savedPackToStore(input(brief), 1)))
+  assert.ok(back)
+  assert.deepEqual(back.brief.outfitPicks, { summer: [0] })
+  const good = stored(savedPackToStore(input(brief), 1)) as Record<string, unknown>
+  assert.equal(readSavedPack({ ...good, brief: { ...(good.brief as object), outfitPicks: { summer: ["x"] } } }), null)
 })
 
 console.log(`pack-outfit-detail: ${passed} checks passed`)

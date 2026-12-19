@@ -156,6 +156,8 @@ const args = (over: Partial<ScenePackArgs> = {}): ScenePackArgs => ({
   assert(kept.includes("wariza") && !kept.includes("standing") && !kept.includes("squatting") && !kept.includes("crying"), "a compatible posture stays, an incompatible one goes: " + kept.join())
   assert(kept.includes("blush") && kept.includes("cowboy shot"), "a compatible expression and framing stay: " + kept.join())
   assert(displaceRequestedSlots(["standing"], ["sitting"], [], overrides, 1, null).includes("standing"), "without the relations nothing is displaced here")
+  const shot = displaceRequestedSlots(["upper body", "from side", "looking at viewer", "smile"], ["cowboy shot"], [], overrides)
+  assert(shot.join() === "from side,looking at viewer,smile", `a requested shot size replaces the scene's, and only that (${shot})`)
 }
 
 // ── 5. literal ──
