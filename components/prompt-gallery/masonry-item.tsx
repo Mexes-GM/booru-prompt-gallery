@@ -436,7 +436,7 @@ export const MasonryItem = memo(function MasonryItem({
         if (text) await copyPrompt(text, format)
     }
 
-    // Sending again replaces the card's job (see sendToComfy).
+    // Sending again adds to ComfyUI's queue; the card shows the newest job (see sendToComfy).
     const sendToComfyUI = async (text: string, format: PromptFormat) => {
         if (comfySending || !text) return
         setComfySending(true)

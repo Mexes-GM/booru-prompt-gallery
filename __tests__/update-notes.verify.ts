@@ -8,7 +8,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { compareVersions, KEPT_RELEASES, RELEASES, releasesToShow, type Release } from "../components/prompt-gallery/update-notes"
+import { compareVersions, earlierReleases, KEPT_RELEASES, RELEASES, releasesToShow, type Release } from "../components/prompt-gallery/update-notes"
 
 let passed = 0
 const check = (name: string, fn: () => void) => {
@@ -62,6 +62,16 @@ check("nothing new, a first visit or an unreadable value: the latest release", (
   assert.equal(versions(releasesToShow(LIST, null)), "10.14.0")
   assert.equal(versions(releasesToShow(LIST, "")), "10.14.0")
   assert.equal(versions(releasesToShow([], "10.0.0")), "")
+})
+
+check("earlier releases: every kept one not shown, newest first", () => {
+  assert.equal(versions(earlierReleases(LIST, releasesToShow(LIST, "10.12.0"))), "10.12.0 10.9.1")
+  assert.equal(versions(earlierReleases(LIST, releasesToShow(LIST, null))), "10.13.0 10.12.0 10.9.1")
+  assert.equal(versions(earlierReleases(LIST, releasesToShow(LIST, "10.8.4"))), "")
+})
+
+check("the release with the scene model stays open under Earlier updates", () => {
+  assert.ok(RELEASES.some((r) => r.version === "10.12.0" && r.highlight))
 })
 
 console.log(`update-notes: ${passed} checks passed`)

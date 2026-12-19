@@ -13,6 +13,8 @@ export type UpdateNote = {
 export type Release = {
   version: string
   notes: UpdateNote[]
+  /** A big release: under Earlier updates it stays open, so its notes don't hide behind a smaller one. */
+  highlight?: boolean
 }
 
 /** How many releases RELEASES keeps: someone away for longer sees these and the Full changelog link. */
@@ -30,6 +32,18 @@ export const RELEASES: Release[] = [
     ],
   },
   {
+    version: '10.14.2',
+    notes: [
+      { kind: 'improved', title: 'Earlier updates stay in this panel', body: 'Below the newest notes, Earlier updates keeps the last few releases, so you can look back at what changed after you\'ve read them.' },
+    ],
+  },
+  {
+    version: '10.14.1',
+    notes: [
+      { kind: 'fixed', title: 'Sending to ComfyUI adds to the queue', body: 'Sending another prompt from the same card, footer or Pack row canceled the earlier one if ComfyUI hadn\'t started it yet. Every send now joins the queue, and the earlier prompts still run.' },
+    ],
+  },
+  {
     version: '10.14.0',
     notes: [
       { kind: 'new', title: 'Outfits from the posts', body: 'In Pack Mode, choose From the posts in Wearing and each prompt wears a different outfit taken from the pack\'s own posts. Use Choose outfits to keep only the ones you want.' },
@@ -37,14 +51,8 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '10.13.0',
-    notes: [
-      { kind: 'new', title: 'Danbooru tag names for Rule34 and e621', body: 'Prompts from Rule34 and e621 posts now use Danbooru\'s names for tags those sites spell their own way, such as blush instead of blushing, so models trained on Danbooru tags read them better. To keep each site\'s own tags, turn off Danbooru tag names in Customize prompt.' },
-      { kind: 'improved', title: 'Notes from every update you missed', body: 'If you come back after a few updates, this panel now lists what changed in each of them, not only in the latest.' },
-    ],
-  },
-  {
     version: '10.12.0',
+    highlight: true,
     notes: [
       { kind: 'new', title: 'Invented scenes', body: 'In Pack Mode, turn on Invented scenes, under the scene count, to mix scenes written by a small AI model in with the real posts. The model runs in your browser and downloads once, about 9 MB. The classic builder has the same switch.' },
       { kind: 'new', title: 'Fill a short pack', body: 'When few scenes match what you asked for, Add invented scenes writes new ones that do, so the pack no longer runs short.' },
@@ -53,12 +61,6 @@ export const RELEASES: Release[] = [
       { kind: 'new', title: 'Choose outfits in Wearing', body: 'After you add an outfit style such as Summer outfits, Choose outfits lets you search its outfits by garment and pick the ones the pack uses. Each prompt then wears one of them.' },
       { kind: 'fixed', title: 'Outfits fit the shot', body: 'In Pack Mode, outfits no longer add shoes to cowboy shots, or shoes and stockings to close shots. Close shots also keep their framing when the outfit changes.' },
       { kind: 'fixed', title: 'Framing in Also', body: 'A framing you add in Also, such as cowboy shot, now replaces the scene\'s own, and every prompt still wears an outfit from the style you picked in Wearing, even when the style has fewer outfits than the pack has prompts.' },
-    ],
-  },
-  {
-    version: '10.9.1',
-    notes: [
-      { kind: 'fixed', title: 'Characters added in Who stay in Who', body: 'In Pack Mode, a character you pick from Who\'s suggestions, or type there in full, now goes to Who. Some of them used to end up in Style.' },
     ],
   },
 ]
@@ -83,4 +85,9 @@ export function releasesToShow(releases: readonly Release[], seen: string | null
   if (!seen) return [releases[0]]
   const unseen = releases.filter((r) => compareVersions(r.version, seen) > 0)
   return unseen.length > 0 ? unseen : [releases[0]]
+}
+
+/** The kept releases releasesToShow left out, newest first: the panel lists them under Earlier updates. */
+export function earlierReleases(releases: readonly Release[], shown: readonly Release[]): Release[] {
+  return releases.filter((r) => !shown.includes(r))
 }

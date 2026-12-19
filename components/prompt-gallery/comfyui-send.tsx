@@ -7,7 +7,7 @@ import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { BRIDGE_INSTALL_STEP, BRIDGE_NAME } from "@/lib/comfyui/bridge"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { randomSeed } from "@/lib/comfyui/roles"
-import { getComfyJobSnapshot, getComfySession, type ComfySession } from "@/lib/comfyui/session"
+import { getComfySession } from "@/lib/comfyui/session"
 import { getComfyStatus, refreshComfyStatus } from "@/lib/comfyui/status"
 import { ComfyError, type ApiWorkflow, type Diagnosis } from "@/lib/comfyui/types"
 import { chooseSendSize, type SendSizePrefs } from "@/lib/comfyui/send-size"
@@ -22,7 +22,7 @@ interface ComfySendRequest {
   /** A final size (as Pack shows it): sent as is, still only when matching the size is on and the workflow has size roles. */
   exactWidth?: number
   exactHeight?: number
-  /** Replaced by this send (see replacePrevious). */
+  /** The job shown where this was sent from; this one takes its place there, not in ComfyUI's queue. */
   previousJobId?: string | null
   onCopyInstead?: () => void
 }
@@ -73,19 +73,6 @@ function showFailure(description: string, onCopyInstead?: () => void) {
   })
 }
 
-/** Sending again: a queued job is canceled, a running one finishes in ComfyUI untracked. */
-function replacePrevious(session: ComfySession, jobId: string) {
-  const previous = getComfyJobSnapshot(jobId)
-  if (previous?.status === "queued") {
-    void session
-      .cancel(jobId)
-      .catch(() => {})
-      .finally(() => session.forget(jobId))
-  } else {
-    session.forget(jobId)
-  }
-}
-
 function sizePrefs(): SendSizePrefs {
   let prefs: SendSizePrefs = { maxLongSide: 1536, strictCap: false, snapToBucket: false }
   try {
@@ -126,7 +113,8 @@ export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | nu
       height: size.height,
       preview: options.livePreview,
     })
-    if (req.previousJobId && req.previousJobId !== jobId) replacePrevious(session, req.previousJobId)
+    // Sending again adds to ComfyUI's queue: the earlier job still runs there, only no longer shown here.
+    if (req.previousJobId && req.previousJobId !== jobId) session.forget(req.previousJobId)
     // A send that went through proves the connection; refresh a status that says otherwise.
     const known = getComfyStatus()
     if (known.url !== url || known.diagnosis?.state !== "ok") void refreshComfyStatus(url)
