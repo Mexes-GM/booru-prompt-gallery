@@ -30,6 +30,7 @@ const COMFY_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.COMFYUI_ACTIVE_WORKFLOW,
   STORAGE_KEYS.COMFYUI_OPTIONS,
   STORAGE_KEYS.COMFYUI_SETUP_DONE,
+  STORAGE_KEYS.COMFYUI_OVERRIDES,
 ])
 
 /** Same-tab writes, other tabs, and the extension's settings bridge. */

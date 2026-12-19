@@ -59,7 +59,7 @@ const refKey = (r: InputRef | null) => (r ? `${r.nodeId}.${r.input}` : null)
 const zImage = load("bridge-image-z-image-turbo-f8c31de2.json")
 {
   const { roles, candidates } = detectRoles(zImage)
-  same(roles, { prompt: ref("57:27", "text"), seed: ref("57:3", "seed"), width: ref("57:13", "width"), height: ref("57:13", "height"), output: "9" }, "z-image roles")
+  same(roles, { prompt: ref("57:27", "text"), negative: null, seed: ref("57:3", "seed"), width: ref("57:13", "width"), height: ref("57:13", "height"), output: "9" }, "z-image roles")
   same(candidates.output, ["9"], "z-image output candidates")
   assert(candidates.size.length === 1, "z-image has one size pair")
   assert(!candidates.prompt.some((r) => r.nodeId === "57:33"), "z-image: the negative node is never a candidate")
@@ -73,7 +73,7 @@ const zImage = load("bridge-image-z-image-turbo-f8c31de2.json")
 const krea = load("bridge-image-krea2-turbo-t2i-7b32be7a.json")
 {
   const { roles, candidates } = detectRoles(krea)
-  same(roles, { prompt: ref("30:19", "value"), seed: ref("30:3", "seed"), width: null, height: null, output: "29" }, "krea roles")
+  same(roles, { prompt: ref("30:19", "value"), negative: null, seed: ref("30:3", "seed"), width: null, height: null, output: "29" }, "krea roles")
   assert(refKey(candidates.prompt[0]) === "30:19.value", "krea: chosen prompt is the first candidate")
   assert(candidates.prompt.some((r) => refKey(r) === "30:18.value"), "krea: system prompt is listed as a candidate")
   assert(candidates.prompt.some((r) => refKey(r) === "30:27.string_b"), "krea: the other switch branch is listed as a candidate")
@@ -90,7 +90,7 @@ const krea = load("bridge-image-krea2-turbo-t2i-7b32be7a.json")
 const qwen = load("bridge-image-qwen-image-2-1-t2i-1fbfd730.json")
 {
   const { roles, candidates } = detectRoles(qwen)
-  same(roles, { prompt: ref("459:474", "on_false"), seed: ref("459:458", "seed"), width: null, height: null, output: "461" }, "qwen roles")
+  same(roles, { prompt: ref("459:474", "on_false"), negative: null, seed: ref("459:458", "seed"), width: null, height: null, output: "461" }, "qwen roles")
   assert(candidates.prompt.some((r) => refKey(r) === "459:471.prompt"), "qwen: TextGenerate prompt is a candidate")
   assert(!candidates.prompt.some((r) => r.input === "negative_prompt"), "qwen: negative_prompt is never a candidate")
 }
@@ -101,7 +101,7 @@ const qwen = load("bridge-image-qwen-image-2-1-t2i-1fbfd730.json")
 const banana = load("bridge-api-nano-banana-2-1-t2i-8bd7ab1e.json")
 {
   const { roles } = detectRoles(banana)
-  same(roles, { prompt: ref("1", "prompt"), seed: ref("1", "seed"), width: null, height: null, output: "3" }, "nano banana roles")
+  same(roles, { prompt: ref("1", "prompt"), negative: null, seed: ref("1", "seed"), width: null, height: null, output: "3" }, "nano banana roles")
 }
 
 // ── 5) SDXL with two chained LoRA loaders ──
@@ -109,7 +109,7 @@ const banana = load("bridge-api-nano-banana-2-1-t2i-8bd7ab1e.json")
 const sdxl = load("api-sdxl-lora-txt2img.json")
 {
   const { roles } = detectRoles(sdxl)
-  same(roles, { prompt: ref("6", "text"), seed: ref("3", "seed"), width: ref("5", "width"), height: ref("5", "height"), output: "9" }, "sdxl roles")
+  same(roles, { prompt: ref("6", "text"), negative: ref("7", "text"), seed: ref("3", "seed"), width: ref("5", "width"), height: ref("5", "height"), output: "9" }, "sdxl roles")
 }
 
 // ── 6) Hires fix: second sampler has a LOWER id ──
@@ -119,7 +119,7 @@ const sdxl = load("api-sdxl-lora-txt2img.json")
 const hires = load("api-sdxl-hires-fix.json")
 {
   const { roles, candidates } = detectRoles(hires)
-  same(roles, { prompt: ref("6", "text"), seed: ref("3", "seed"), width: ref("5", "width"), height: ref("5", "height"), output: "9" }, "hires roles")
+  same(roles, { prompt: ref("6", "text"), negative: ref("7", "text"), seed: ref("3", "seed"), width: ref("5", "width"), height: ref("5", "height"), output: "9" }, "hires roles")
   assert(candidates.seed.some((r) => refKey(r) === "2.seed"), "hires: the second sampler's seed is a candidate")
   assert(refKey(candidates.seed[0]) === "3.seed", "hires: the chosen seed is the first candidate")
 }
@@ -130,7 +130,7 @@ const hires = load("api-sdxl-hires-fix.json")
 const advanced = load("api-ksampler-advanced-linked.json")
 {
   const { roles } = detectRoles(advanced)
-  same(roles, { prompt: ref("20", "value"), seed: ref("21", "value"), width: ref("22", "value"), height: ref("23", "value"), output: "10" }, "advanced linked roles")
+  same(roles, { prompt: ref("20", "value"), negative: null, seed: ref("21", "value"), width: ref("22", "value"), height: ref("23", "value"), output: "10" }, "advanced linked roles")
   // Same graph with literal values: the roles move onto the sampler and the latent node.
   const literal = structuredClone(advanced)
   literal["8"].inputs.noise_seed = 7
@@ -138,7 +138,7 @@ const advanced = load("api-ksampler-advanced-linked.json")
   literal["7"].inputs.height = 960
   literal["4"].inputs.text = "a dog"
   const r = detectRoles(literal).roles
-  same(r, { prompt: ref("4", "text"), seed: ref("8", "noise_seed"), width: ref("7", "width"), height: ref("7", "height"), output: "10" }, "advanced literal roles (noise_seed)")
+  same(r, { prompt: ref("4", "text"), negative: null, seed: ref("8", "noise_seed"), width: ref("7", "width"), height: ref("7", "height"), output: "10" }, "advanced literal roles (noise_seed)")
 }
 
 // ── 8) SamplerCustomAdvanced: guider and noise nodes ──
@@ -156,7 +156,7 @@ const advanced = load("api-ksampler-advanced-linked.json")
     "10": { class_type: "BasicScheduler", inputs: { model: ["8", 0], scheduler: "simple", steps: 20, denoise: 1 } },
     "11": { class_type: "SaveImage", inputs: { images: ["6", 0], filename_prefix: "x" } },
   }
-  same(detectRoles(wf).roles, { prompt: ref("1", "text"), seed: ref("4", "noise_seed"), width: ref("5", "width"), height: ref("5", "height"), output: "11" }, "custom advanced roles")
+  same(detectRoles(wf).roles, { prompt: ref("1", "text"), negative: ref("2", "text"), seed: ref("4", "noise_seed"), width: ref("5", "width"), height: ref("5", "height"), output: "11" }, "custom advanced roles")
 }
 
 // ── 9) Output choice and empty graphs ──
@@ -170,7 +170,7 @@ const advanced = load("api-ksampler-advanced-linked.json")
   const { roles, candidates } = detectRoles(wf)
   assert(roles.output === "10", "output: last by numeric id order (10 after 9)")
   same(candidates.output, ["2", "9", "10"], "output candidates are in numeric id order")
-  same(detectRoles({}).roles, { prompt: null, seed: null, width: null, height: null, output: null }, "empty graph gives no roles")
+  same(detectRoles({}).roles, { prompt: null, negative: null, seed: null, width: null, height: null, output: null }, "empty graph gives no roles")
 }
 
 // ── 9b) Output after a hires fix ──

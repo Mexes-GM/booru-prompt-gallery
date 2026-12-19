@@ -12,6 +12,7 @@ import { canonicalProvider, migrateRetiredArtist } from '@/lib/booru/retired-pro
 import { readSavedPack, savedPackToStore, type SavedPack, type SavedPackInput } from '@/lib/pack/saved-pack'
 import { normalizeComfyUrl } from '@/lib/comfyui/url'
 import type { ComfyOptions, Roles, SavedComfyWorkflow } from '@/lib/comfyui/types'
+import type { Override, OverrideSet } from '@/lib/comfyui/controls'
 
 export const STORAGE_EVENT_NAME = 'booru-storage-update'
 
@@ -153,6 +154,10 @@ export const STORAGE_KEYS = {
   COMFYUI_OPTIONS: 'comfyui-options',
   // Set once a test passes, so changing roles later doesn't send the user back to setup.
   COMFYUI_SETUP_DONE: 'comfyui-setup-done',
+  // Earlier copies of each workflow, for undo after an update from ComfyUI. Can be dropped when space runs out.
+  COMFYUI_VERSIONS: 'comfyui-workflow-versions',
+  // Quick-bar values and presets per workflow, applied at send time on top of the workflow.
+  COMFYUI_OVERRIDES: 'comfyui-overrides',
 } as const
 
 export interface HistoryItem {
@@ -859,6 +864,7 @@ function isRoles(value: unknown): value is Roles {
   return (
     isRecord(value) &&
     isInputRefOrNull(value.prompt) &&
+    (value.negative === undefined || isInputRefOrNull(value.negative)) &&
     isInputRefOrNull(value.seed) &&
     isInputRefOrNull(value.width) &&
     isInputRefOrNull(value.height) &&
@@ -881,6 +887,9 @@ function isSavedComfyWorkflow(value: unknown): value is SavedComfyWorkflow {
     typeof value.name === 'string' &&
     (value.source === 'png' || value.source === 'api-json' || value.source === 'bridge') &&
     (value.bridgeId === undefined || typeof value.bridgeId === 'string') &&
+    (value.bridgeHash === undefined || typeof value.bridgeHash === 'string') &&
+    (value.heldHash === undefined || typeof value.heldHash === 'string') &&
+    (value.bridgeUpdated === undefined || (typeof value.bridgeUpdated === 'number' && Number.isFinite(value.bridgeUpdated))) &&
     isApiWorkflow(value.api) &&
     (value.ui === null || isRecord(value.ui)) &&
     isRoles(value.roles) &&
@@ -1016,4 +1025,158 @@ export function markComfyWorkflowTested(id: string, at: number = Date.now()): bo
     STORAGE_KEYS.COMFYUI_WORKFLOWS,
     current.map((w) => (w.id === id ? { ...w, testedAt: at } : w)),
   )
+}
+
+// --- Workflow versions and quick-bar overrides ---------------------------------
+
+/** An earlier copy of a workflow, kept so an update from ComfyUI can be undone. */
+export interface ComfyWorkflowVersion {
+  api: SavedComfyWorkflow['api']
+  ui: SavedComfyWorkflow['ui']
+  roles: Roles
+  bridgeHash?: string
+  bridgeUpdated?: number
+  /** When this copy stopped being the current one. */
+  at: number
+  /** What the update that replaced it changed, for the list. */
+  summary: string[]
+}
+
+export const MAX_COMFYUI_VERSIONS = 5
+
+const readComfyVersions = cachedRead(STORAGE_KEYS.COMFYUI_VERSIONS, (raw): Record<string, ComfyWorkflowVersion[]> => {
+  const stored = parseJson(raw)
+  if (!isRecord(stored)) return {}
+  const out: Record<string, ComfyWorkflowVersion[]> = {}
+  for (const [id, list] of Object.entries(stored)) {
+    if (!Array.isArray(list)) continue
+    const valid = list.filter(
+      (v): v is ComfyWorkflowVersion =>
+        isRecord(v) && isApiWorkflow(v.api) && isRoles(v.roles) && typeof v.at === 'number' && Array.isArray(v.summary),
+    )
+    if (valid.length) out[id] = valid.slice(0, MAX_COMFYUI_VERSIONS)
+  }
+  return out
+})
+
+/** Newest first. */
+export const getComfyVersions = (workflowId: string): ComfyWorkflowVersion[] => readComfyVersions()[workflowId] ?? []
+
+/**
+ * Adds a version in front. The history is expendable: when the browser refuses
+ * the write, older versions (of every workflow) are dropped until it fits, and
+ * false comes back only when not even this one fits.
+ */
+export function pushComfyVersion(workflowId: string, version: ComfyWorkflowVersion): boolean {
+  const all = { ...readComfyVersions() }
+  all[workflowId] = [version, ...(all[workflowId] ?? [])].slice(0, MAX_COMFYUI_VERSIONS)
+  for (let keep = MAX_COMFYUI_VERSIONS; keep >= 1; keep--) {
+    const trimmed: Record<string, ComfyWorkflowVersion[]> = {}
+    for (const [id, list] of Object.entries(all)) {
+      const n = id === workflowId ? keep : Math.min(keep - 1, list.length)
+      if (n > 0) trimmed[id] = list.slice(0, n)
+    }
+    if (storage.set(STORAGE_KEYS.COMFYUI_VERSIONS, trimmed)) return true
+  }
+  return false
+}
+
+/** Takes out the newest version (after restoring it). */
+export function dropComfyVersion(workflowId: string, at: number): boolean {
+  const all = { ...readComfyVersions() }
+  const list = (all[workflowId] ?? []).filter((v) => v.at !== at)
+  if (list.length) all[workflowId] = list
+  else delete all[workflowId]
+  return storage.set(STORAGE_KEYS.COMFYUI_VERSIONS, all)
+}
+
+/** Frees the version history, the first thing to go when a workflow update doesn't fit. */
+export function clearComfyVersions(): void {
+  storage.remove(STORAGE_KEYS.COMFYUI_VERSIONS)
+}
+
+/**
+ * Saves a workflow that replaces an existing one. When the browser refuses
+ * the write, the version history is dropped and the write tried again, since
+ * the current workflow matters more than its history.
+ */
+export function saveComfyWorkflowMakingRoom(workflow: SavedComfyWorkflow): boolean {
+  if (saveComfyWorkflow(workflow)) return true
+  clearComfyVersions()
+  return saveComfyWorkflow(workflow)
+}
+
+export interface ComfyOverridePreset {
+  name: string
+  set: OverrideSet
+}
+
+export interface ComfyWorkflowOverrides {
+  current: OverrideSet
+  presets: ComfyOverridePreset[]
+}
+
+export const MAX_COMFYUI_PRESETS = 12
+
+function isOverride(value: unknown): value is Override {
+  if (!isRecord(value) || typeof value.nodeId !== 'string') return false
+  if (value.kind === 'input') {
+    return typeof value.input === 'string' && (typeof value.value === 'number' || typeof value.value === 'string')
+  }
+  if (value.kind === 'lora') {
+    return (
+      (value.source === 'loader' || value.source === 'list') &&
+      typeof value.file === 'string' &&
+      (value.strength === undefined || typeof value.strength === 'number') &&
+      (value.active === undefined || typeof value.active === 'boolean') &&
+      isRecord(value.base)
+    )
+  }
+  return false
+}
+
+function readOverrideSet(value: unknown): OverrideSet {
+  if (!isRecord(value)) return { values: [] }
+  const set: OverrideSet = { values: Array.isArray(value.values) ? value.values.filter(isOverride) : [] }
+  if (typeof value.seed === 'number' && Number.isFinite(value.seed)) set.seed = value.seed
+  if (typeof value.negative === 'string') set.negative = value.negative
+  if (typeof value.variations === 'number' && Number.isInteger(value.variations) && value.variations > 1) set.variations = value.variations
+  return set
+}
+
+const readComfyOverrides = cachedRead(STORAGE_KEYS.COMFYUI_OVERRIDES, (raw): Record<string, ComfyWorkflowOverrides> => {
+  const stored = parseJson(raw)
+  if (!isRecord(stored)) return {}
+  const out: Record<string, ComfyWorkflowOverrides> = {}
+  for (const [id, entry] of Object.entries(stored)) {
+    if (!isRecord(entry)) continue
+    const presets = Array.isArray(entry.presets)
+      ? entry.presets
+          .filter((p): p is Record<string, unknown> => isRecord(p) && typeof p.name === 'string' && p.name.trim() !== '')
+          .map((p) => ({ name: String(p.name), set: readOverrideSet(p.set) }))
+          .slice(0, MAX_COMFYUI_PRESETS)
+      : []
+    out[id] = { current: readOverrideSet(entry.current), presets }
+  }
+  return out
+})
+
+const NO_OVERRIDES: ComfyWorkflowOverrides = { current: { values: [] }, presets: [] }
+
+export const getAllComfyOverrides = (): Record<string, ComfyWorkflowOverrides> => readComfyOverrides()
+
+export const getComfyOverrides = (workflowId: string): ComfyWorkflowOverrides => readComfyOverrides()[workflowId] ?? NO_OVERRIDES
+
+/** Replaces one workflow's overrides and presets. An empty entry is removed. */
+export function setComfyOverrides(workflowId: string, entry: ComfyWorkflowOverrides): boolean {
+  const all = { ...readComfyOverrides() }
+  const empty =
+    entry.current.values.length === 0 &&
+    entry.current.seed === undefined &&
+    entry.current.negative === undefined &&
+    entry.current.variations === undefined &&
+    entry.presets.length === 0
+  if (empty) delete all[workflowId]
+  else all[workflowId] = { current: entry.current, presets: entry.presets.slice(0, MAX_COMFYUI_PRESETS) }
+  return storage.set(STORAGE_KEYS.COMFYUI_OVERRIDES, all)
 }

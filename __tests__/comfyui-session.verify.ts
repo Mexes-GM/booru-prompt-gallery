@@ -370,6 +370,32 @@ async function main() {
     session.dispose()
   }
 
+  // Quick-bar values and the negative prompt reach the graph that is sent, on a copy.
+  {
+    const { session, calls } = make()
+    const api: ApiWorkflow = {
+      ...API,
+      "3": { class_type: "KSampler", inputs: { seed: 1, steps: 20, cfg: 7 } },
+      "7": { class_type: "CLIPTextEncode", inputs: { text: "bad" } },
+    }
+    await session.send({
+      api,
+      roles: { ...ROLES, negative: { nodeId: "7", input: "text" } },
+      prompt: "1girl",
+      negative: "lowres",
+      overrides: { values: [{ kind: "input", nodeId: "3", input: "steps", value: 8, base: 20 }] },
+      preview: false,
+    })
+    const sent = calls.filter((c) => c.name === "queuePrompt").at(-1)?.args[0] as ApiWorkflow
+    same([sent["3"].inputs.steps, sent["3"].inputs.cfg, sent["7"].inputs.text, sent["6"].inputs.text], [8, 7, "lowres", "1girl"], "override and negative applied")
+    same([api["3"].inputs.steps, api["7"].inputs.text], [20, "bad"], "source workflow untouched")
+    // Without a negative role the negative text is ignored, not an error.
+    await session.send({ api, roles: ROLES, prompt: "x", negative: "lowres", preview: false })
+    const again = calls.filter((c) => c.name === "queuePrompt").at(-1)?.args[0] as ApiWorkflow
+    same(again["7"].inputs.text, "bad", "no negative role, negative left alone")
+    session.dispose()
+  }
+
   assert(created === revoked, `no blob URLs leaked overall (${created} vs ${revoked})`)
   console.log(`\n${passed} passed, ${failed} failed`)
   if (failed > 0) process.exit(1)

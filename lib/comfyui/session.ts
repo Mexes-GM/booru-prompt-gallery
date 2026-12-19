@@ -4,9 +4,10 @@
  * socket's messages into immutable job snapshots that React can read with
  * `useSyncExternalStore`. Everything lives in memory.
  */
-import { applyRoles } from "./roles"
+import { applyRoles, type RoleValues } from "./roles"
+import { applyOverrides, type OverrideSet } from "./controls"
 import { createComfyClient, type ComfyClient } from "./client"
-import { ComfyError, type ApiWorkflow, type HistoryEntry, type HistoryImage, type Roles } from "./types"
+import { ComfyError, isLink, type ApiWorkflow, type HistoryEntry, type HistoryImage, type Roles } from "./types"
 
 export type ComfyJobStatus = "queued" | "running" | "done" | "error" | "cancelled"
 
@@ -31,6 +32,10 @@ export interface SendInput {
   seed?: number
   width?: number
   height?: number
+  /** Sent only when the workflow has a negative prompt role. */
+  negative?: string
+  /** Quick-bar values, applied on a copy before the roles. */
+  overrides?: OverrideSet | null
   preview: boolean
 }
 
@@ -548,11 +553,17 @@ export function createComfySession(options: SessionOptions) {
     ensureSocket()
     await waitOpen(2000)
 
-    const values: { prompt: string; seed?: number; width?: number; height?: number } = { prompt: input.prompt }
+    const values: RoleValues = { prompt: input.prompt }
     if (input.seed !== undefined) values.seed = input.seed
     if (input.width !== undefined) values.width = input.width
     if (input.height !== undefined) values.height = input.height
-    const workflow = applyRoles(input.api, input.roles, values)
+    // A negative role that no longer fits the graph is skipped: it must not block sending.
+    const neg = input.roles.negative
+    const negNode = neg ? input.api[neg.nodeId] : undefined
+    if (input.negative !== undefined && neg && negNode && neg.input in negNode.inputs && !isLink(negNode.inputs[neg.input])) {
+      values.negative = input.negative
+    }
+    const workflow = applyRoles(applyOverrides(input.api, input.overrides), input.roles, values)
 
     sending++
     let id: string

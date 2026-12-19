@@ -47,11 +47,15 @@ export interface BridgeInfo {
   version: string
   origins: string[]
   middleware: "ok" | "missing" | "already"
+  /** Since 0.2.0. "sync": records carry a hash and changes are announced over the websocket. */
+  features?: string[]
 }
 export interface BridgeWorkflowSummary {
   id: string
   name: string
   updated: number | string
+  /** Hash of the API graph (add-on 0.2.0 and later). */
+  hash?: string
 }
 export interface BridgeWorkflowRecord extends BridgeWorkflowSummary {
   ui: Record<string, unknown> | null
@@ -88,6 +92,8 @@ export interface InputRef {
 
 export interface Roles {
   prompt: InputRef | null
+  /** The negative prompt. Optional: workflows saved before it existed read as null. */
+  negative?: InputRef | null
   seed: InputRef | null
   width: InputRef | null
   height: InputRef | null
@@ -97,6 +103,7 @@ export interface Roles {
 
 export interface RoleCandidates {
   prompt: InputRef[]
+  negative?: InputRef[]
   seed: InputRef[]
   size: { width: InputRef; height: InputRef }[]
   output: string[]
@@ -143,6 +150,12 @@ export interface SavedComfyWorkflow {
   source: SavedComfyWorkflowSource
   /** Id of the workflow inside the bridge node, when it was imported from there. */
   bridgeId?: string
+  /** Hash of the bridge record this copy came from (add-on 0.2.0 and later). */
+  bridgeHash?: string
+  /** The bridge record's `updated` when this copy was taken, to notice changes with older add-ons. */
+  bridgeUpdated?: number
+  /** An update from ComfyUI the user undid: not applied on its own until ComfyUI changes again. */
+  heldHash?: string
   api: ApiWorkflow
   /** The editor (UI) format, when known. */
   ui: object | null

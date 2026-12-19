@@ -1,0 +1,274 @@
+{
+ "2": {
+  "inputs": {
+   "clip_name": "qwen_3_06b_base.safetensors",
+   "type": "stable_diffusion",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "Load CLIP"
+  }
+ },
+ "3": {
+  "inputs": {
+   "vae_name": "qwen_image_vae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "Load VAE"
+  }
+ },
+ "5": {
+  "inputs": {
+   "shift": 3,
+   "sampling": "flow",
+   "model": [
+    "36",
+    0
+   ]
+  },
+  "class_type": "ModelSamplingAuraFlow",
+  "_meta": {
+   "title": "ModelSamplingAuraFlow"
+  }
+ },
+ "9": {
+  "inputs": {
+   "seed": 574234645529918,
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "er_sde",
+   "scheduler": "sgm_uniform",
+   "denoise": 1,
+   "model": [
+    "32",
+    0
+   ],
+   "positive": [
+    "40",
+    0
+   ],
+   "negative": [
+    "41",
+    0
+   ],
+   "latent_image": [
+    "44",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "KSampler"
+  }
+ },
+ "11": {
+  "inputs": {
+   "model_name": "2x_AnimeJaNai_HD_V3_SuperUltraCompact.pth"
+  },
+  "class_type": "UpscaleModelLoader",
+  "_meta": {
+   "title": "Load Upscale Model"
+  }
+ },
+ "28": {
+  "inputs": {
+   "tile_size": 512,
+   "overlap": 64,
+   "temporal_size": 64,
+   "temporal_overlap": 8,
+   "samples": [
+    "9",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  },
+  "class_type": "VAEDecodeTiled",
+  "_meta": {
+   "title": "VAE Decode (Tiled)"
+  }
+ },
+ "32": {
+  "inputs": {
+   "dtype": "bf16",
+   "model": [
+    "5",
+    0
+   ]
+  },
+  "class_type": "ModelComputeDtype",
+  "_meta": {
+   "title": "bf16"
+  }
+ },
+ "36": {
+  "inputs": {
+   "__lm_autocomplete_meta_text": {
+    "version": 1,
+    "textWidgetName": "text"
+   },
+   "text": "<lora:styles/style_a:0.50> <lora:styles/style_b:0.80> <lora:styles/style_c:0.60>",
+   "loras": {
+    "__value__": [
+     {
+      "name": "styles/style_a",
+      "strength": 0.5,
+      "active": true,
+      "expanded": false,
+      "clipStrength": 0.5,
+      "selected": false,
+      "locked": false
+     },
+     {
+      "name": "styles/style_b",
+      "strength": 0.8,
+      "active": true,
+      "expanded": false,
+      "clipStrength": 0.8,
+      "selected": false,
+      "locked": false
+     },
+     {
+      "name": "styles/style_c",
+      "strength": 0.6,
+      "active": true,
+      "expanded": false,
+      "clipStrength": 0.6,
+      "selected": false,
+      "locked": false
+     }
+    ]
+   },
+   "model": [
+    "39",
+    0
+   ],
+   "clip": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "Lora Loader (LoraManager)",
+  "_meta": {
+   "title": "Lora Loader (LoraManager)"
+  }
+ },
+ "39": {
+  "inputs": {
+   "unet_name": "model-v1.safetensors",
+   "weight_dtype": "default",
+   "base_model": "Any"
+  },
+  "class_type": "Unet Loader (LoraManager)",
+  "_meta": {
+   "title": "Unet Loader (LoraManager)"
+  }
+ },
+ "40": {
+  "inputs": {
+   "__lm_autocomplete_meta_text": {
+    "version": 1,
+    "textWidgetName": "text"
+   },
+   "text": "1girl, solo, smile",
+   "clip": [
+    "36",
+    1
+   ]
+  },
+  "class_type": "Prompt (LoraManager)",
+  "_meta": {
+   "title": "Positive prompt"
+  }
+ },
+ "41": {
+  "inputs": {
+   "__lm_autocomplete_meta_text": {
+    "version": 1,
+    "textWidgetName": "text"
+   },
+   "text": "signature, watermark",
+   "clip": [
+    "36",
+    1
+   ]
+  },
+  "class_type": "Prompt (LoraManager)",
+  "_meta": {
+   "title": "Negative prompt"
+  }
+ },
+ "43": {
+  "inputs": {
+   "aspect_ratio": "2:3 (Portrait Photo)",
+   "megapixels": 1.5,
+   "multiple": 16
+  },
+  "class_type": "ResolutionSelector",
+  "_meta": {
+   "title": "Aspect ratio"
+  }
+ },
+ "44": {
+  "inputs": {
+   "width": [
+    "43",
+    0
+   ],
+   "height": [
+    "43",
+    1
+   ],
+   "batch_size": 1
+  },
+  "class_type": "EmptySD3LatentImage",
+  "_meta": {
+   "title": "Empty latent"
+  }
+ },
+ "45": {
+  "inputs": {
+   "upscale_by": 2,
+   "rescale_method": "lanczos",
+   "upscale_model": [
+    "11",
+    0
+   ],
+   "image": [
+    "28",
+    0
+   ]
+  },
+  "class_type": "UpscaleImageByUsingModel",
+  "_meta": {
+   "title": "Upscale x2"
+  }
+ },
+ "46": {
+  "inputs": {
+   "filename_prefix": "ComfyUI",
+   "file_format": "png",
+   "lossless_webp": false,
+   "quality": 100,
+   "webp_method": 6,
+   "jpeg_subsampling": 0,
+   "embed_workflow": true,
+   "save_with_metadata": true,
+   "add_loras_to_prompt": false,
+   "add_counter_to_filename": true,
+   "save_as_recipe": false,
+   "images": [
+    "45",
+    0
+   ]
+  },
+  "class_type": "Save Image (LoraManager)",
+  "_meta": {
+   "title": "Save"
+  }
+ }
+}
