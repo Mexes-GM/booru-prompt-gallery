@@ -149,9 +149,26 @@ function stripWrappingParens(s: string): string {
 }
 
 /**
- * Applies "Find & Replace" rules to one normalized tag, by exact match only (a substring match
- * would corrupt unrelated tags): a "character (series)" tag matches on the parenthesized content
- * ("league" turns "jinx (league)" into "jinx (league of legends)"), any other tag as a whole.
+ * A Find field wrapped in asterisks ("*girl*") matches that text anywhere inside a tag
+ * ("1girl" -> "1woman"); without them the rule matches whole tags only.
+ */
+export function parseReplaceFind(find: string): { text: string; partial: boolean } {
+  const trimmed = find.trim()
+  const match = trimmed.match(/^\*+(.*?)\*+$/)
+  return match && match[1].trim() ? { text: match[1].trim(), partial: true } : { text: trimmed, partial: false }
+}
+
+/** The Find field for `text`, partial (wrapped in asterisks) or exact. */
+export function formatReplaceFind(text: string, partial: boolean): string {
+  const trimmed = text.trim()
+  return partial && trimmed ? `*${trimmed}*` : trimmed
+}
+
+/**
+ * Applies "Find & Replace" rules to one normalized tag; the first rule that matches wins. An exact
+ * rule matches a "character (series)" tag on the parenthesized content ("league" turns
+ * "jinx (league)" into "jinx (league of legends)") and any other tag as a whole, so it never
+ * corrupts unrelated tags. A partial rule ("*girl*") replaces its text wherever it appears.
  */
 function applyWordReplacements(
   tag: string,
@@ -160,36 +177,37 @@ function applyWordReplacements(
   if (!rules.length) return { result: tag, applied: null }
 
   const parenMatch = tag.match(PARENTHESIZED_TAG_RE)
-
-  if (parenMatch) {
-    const prefix = parenMatch[1]
-    const content = normalize(parenMatch[2])
-
-    for (const rule of rules) {
-      const find = normalize(stripWrappingParens(rule.find))
-      if (!find) continue
-      if (content === find) {
-        const replace = normalize(stripWrappingParens(rule.replace))
-        const result = `${prefix}(${replace})`.trim()
-        if (result === tag) return { result: tag, applied: null }
-        return { result, applied: { from: tag, to: result } }
-      }
-    }
-    return { result: tag, applied: null }
-  }
-
   const whole = normalize(tag)
+  const unchanged = { result: tag, applied: null }
+
   for (const rule of rules) {
-    const find = normalize(rule.find)
-    if (!find) continue
-    if (whole === find) {
-      const replace = normalize(rule.replace)
-      if (replace === whole) return { result: tag, applied: null }
-      return { result: replace, applied: { from: tag, to: replace } }
+    const { text, partial } = parseReplaceFind(rule.find)
+
+    if (partial) {
+      const find = normalize(text)
+      if (!find || !whole.includes(find)) continue
+      const result = normalize(whole.split(find).join(normalize(rule.replace)))
+      if (!result || result === whole) return unchanged
+      return { result, applied: { from: tag, to: result } }
     }
+
+    if (parenMatch) {
+      const find = normalize(stripWrappingParens(text))
+      if (!find || normalize(parenMatch[2]) !== find) continue
+      const replace = normalize(stripWrappingParens(rule.replace))
+      const result = `${parenMatch[1]}(${replace})`.trim()
+      if (result === tag) return unchanged
+      return { result, applied: { from: tag, to: result } }
+    }
+
+    const find = normalize(text)
+    if (!find || whole !== find) continue
+    const replace = normalize(rule.replace)
+    if (replace === whole) return unchanged
+    return { result: replace, applied: { from: tag, to: replace } }
   }
 
-  return { result: tag, applied: null }
+  return unchanged
 }
 
 /** applyWordReplacements over a list, reporting every replacement made to `onApplied`. */
@@ -1114,7 +1132,14 @@ export function cleanPrompt(
   const addedTagsSet = new Set(addedTagsProcessed)
 
   if (wordReplacementsApplied.length > 0) {
-    options?.onWordReplacementsApplied?.(wordReplacementsApplied)
+    // One tag can be replaced twice (post tag and added search tag): report it once.
+    const seen = new Set<string>()
+    options?.onWordReplacementsApplied?.(wordReplacementsApplied.filter(({ from, to }) => {
+      const key = `${normalize(from)}\u0000${to}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    }))
   }
   if (tagAppendsApplied.length > 0) {
     options?.onTagAppendsApplied?.(tagAppendsApplied)

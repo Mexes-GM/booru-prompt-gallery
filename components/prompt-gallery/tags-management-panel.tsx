@@ -30,7 +30,7 @@ import { Check, ChevronDown, ListPlus, Plus, Save, Trash2, X, Replace, RotateCcw
 import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { createTagAppendRule, DEFAULT_MINIMUM_TAG_COUNT, type TagPreset } from "@/lib/storage"
-import type { TagAppendRule } from "@/lib/cleanPrompt"
+import { formatReplaceFind, parseReplaceFind, type TagAppendRule } from "@/lib/cleanPrompt"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import type { ScoreTier } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
@@ -216,8 +216,11 @@ const TAG_RULES_VISUAL = (
 /** Dialog-only row; the persisted format stays the index-paired findInput/replaceInput strings. */
 interface ReplaceRow {
   id: string
+  /** Without the asterisks a partial rule is stored with. */
   find: string
   replace: string
+  /** Match the text anywhere inside a tag, stored as "*find*". */
+  partial: boolean
 }
 
 let replaceRowSeq = 0
@@ -227,11 +230,10 @@ const nextReplaceRowId = () => `replace-${++replaceRowSeq}`
 function parseReplaceRows(findInput: string, replaceInput: string): ReplaceRow[] {
   const finds = splitCommaSeparatedTags(findInput)
   const replaces = splitCommaSeparatedTags(replaceInput)
-  return Array.from({ length: Math.max(finds.length, replaces.length) }, (_, i) => ({
-    id: nextReplaceRowId(),
-    find: finds[i] ?? "",
-    replace: replaces[i] ?? "",
-  }))
+  return Array.from({ length: Math.max(finds.length, replaces.length) }, (_, i) => {
+    const { text, partial } = parseReplaceFind(finds[i] ?? "")
+    return { id: nextReplaceRowId(), find: text, replace: replaces[i] ?? "", partial }
+  })
 }
 
 /** Commas are the pair-list separator, so a comma inside one side would shift every later pair. */
@@ -285,13 +287,13 @@ function TagRulesEditor({
   const commitReplaceRows = (rows: ReplaceRow[]) => {
     setReplaceRows(rows)
     const valid = rows.filter((row) => !getReplaceRowIssue(row))
-    setFindInput(valid.map((row) => row.find.trim()).join(", "))
+    setFindInput(valid.map((row) => formatReplaceFind(row.find, row.partial)).join(", "))
     setReplaceInput(valid.map((row) => row.replace.trim()).join(", "))
   }
 
   const updateReplaceRow = (id: string, update: Partial<ReplaceRow>) =>
     commitReplaceRows(replaceRows.map((row) => row.id === id ? { ...row, ...update } : row))
-  const addReplaceRow = () => setReplaceRows([...replaceRows, { id: nextReplaceRowId(), find: "", replace: "" }])
+  const addReplaceRow = () => setReplaceRows([...replaceRows, { id: nextReplaceRowId(), find: "", replace: "", partial: false }])
   const removeReplaceRow = (id: string) => commitReplaceRows(replaceRows.filter((row) => row.id !== id))
 
   const updateAppendRule = (id: string, update: Partial<TagAppendRule>) =>
@@ -326,7 +328,7 @@ function TagRulesEditor({
         <span className="text-xs font-medium text-muted-foreground flex items-center gap-2">
           <InfoTooltip
             title="Tag rules"
-            description="Rewrite specific tags in every prompt. Replace swaps a tag for another — handy for outdated booru renames (Danbooru changed 'jinx (league of legends)' to 'jinx (league)', but models were trained on the old tag) or swaps like 'long hair' → 'short hair'. Append keeps a tag and adds extra tags right after it. Matching is always EXACT — the full plain tag or the full content inside parentheses, never a partial substring — so 'league of champions' or 'very long hair' are never touched. Parentheses are optional: 'league' and '(league)' both work. Replace rules run first; rules never chain."
+            description="Rewrite specific tags in every prompt. Replace swaps a tag for another — handy for outdated booru renames (Danbooru changed 'jinx (league of legends)' to 'jinx (league)', but models were trained on the old tag) or swaps like 'long hair' → 'short hair'. Append keeps a tag and adds extra tags right after it. Matching is EXACT by default — the full plain tag or the full content inside parentheses — so 'league of champions' or 'very long hair' are never touched. Parentheses are optional: 'league' and '(league)' both work. Turn on 'Match part of a tag' on a replace rule to change the text wherever it appears: 'girl' → 'woman' then turns '1girl' into '1woman'. Replace rules run first; rules never chain."
             visual={TAG_RULES_VISUAL}
           >
             Tag rules
@@ -357,8 +359,8 @@ function TagRulesEditor({
             <DialogTitle className="text-base font-semibold">Tag rules</DialogTitle>
             <DialogDescription className="text-xs">
               {withAppend
-                ? "Exact-tag matches only. Replace rules run first, then append rules; rules never chain."
-                : "Exact-tag matches only; rules never chain."}
+                ? "Rules match whole tags unless you turn on Match part of a tag. Replace rules run first, then append rules; rules never chain."
+                : "Rules match whole tags unless you turn on Match part of a tag. Rules never chain."}
             </DialogDescription>
           </DialogHeader>
 
@@ -399,6 +401,23 @@ function TagRulesEditor({
                           placeholder="league of legends"
                           ariaLabel={`Replacement tag for replace rule ${index + 1}`}
                         />
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <Switch
+                          id={`replace-partial-${row.id}`}
+                          checked={row.partial}
+                          onCheckedChange={(partial) => updateReplaceRow(row.id, { partial })}
+                          aria-describedby={`replace-partial-hint-${row.id}`}
+                          className="scale-75 origin-left"
+                        />
+                        <Label htmlFor={`replace-partial-${row.id}`} className="-ml-2 cursor-pointer text-[11px] font-medium">
+                          Match part of a tag
+                        </Label>
+                        <span id={`replace-partial-hint-${row.id}`} className="min-w-0 truncate text-[10px] text-muted-foreground">
+                          {row.partial
+                            ? `Changes "${row.find.trim() || "text"}" inside any tag`
+                            : "Off: whole tags only"}
+                        </span>
                       </div>
                     </TagRuleRow>
                   )
