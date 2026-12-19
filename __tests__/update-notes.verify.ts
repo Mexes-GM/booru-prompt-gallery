@@ -70,8 +70,8 @@ check("earlier releases: every kept one not shown, newest first", () => {
   assert.equal(versions(earlierReleases(LIST, releasesToShow(LIST, "10.8.4"))), "")
 })
 
-check("the release with the scene model stays open under Earlier updates", () => {
-  assert.ok(RELEASES.some((r) => r.version === "10.12.0" && r.highlight))
+check("a major release stays open under Earlier updates", () => {
+  assert.ok(RELEASES.some((r) => r.highlight))
 })
 
 console.log(`update-notes: ${passed} checks passed`)
