@@ -39,7 +39,7 @@ interface RequestChipProps {
   /** For `offered`: the tags it would add, shown after the label. */
   detail?: string
   conflict?: string
-  /** A quieter mark than `conflict`: the tag is rarely seen with the rest of the card (said as its tooltip). Never blocks anything. */
+  /** A quieter mark than `conflict`: the tag rarely appears with the rest of the card (said as its tooltip). Never blocks anything. */
   unusual?: string
   /** Picked by a first Backspace in the field; a second one removes it. */
   selected?: boolean
