@@ -132,24 +132,24 @@ export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | nu
   }
 
   try {
-    const jobIds: string[] = []
     // One after another on purpose: variations reach ComfyUI's queue in seed order,
     // and the first failure stops the rest.
-    for (let i = 0; i < count; i++) {
-      jobIds.push(
-        await session.send({
-          api: workflow.api,
-          roles,
-          prompt: req.prompt,
-          seed: seedFor(i),
-          width: size.width,
-          height: size.height,
-          negative: overrides.negative,
-          overrides,
-          preview: options.livePreview,
-        }),
-      )
+    const sendFrom = async (i: number): Promise<string[]> => {
+      if (i >= count) return []
+      const id = await session.send({
+        api: workflow.api,
+        roles,
+        prompt: req.prompt,
+        seed: seedFor(i),
+        width: size.width,
+        height: size.height,
+        negative: overrides.negative,
+        overrides,
+        preview: options.livePreview,
+      })
+      return [id, ...(await sendFrom(i + 1))]
     }
+    const jobIds = await sendFrom(0)
     const jobId = jobIds[0]
     // Sending again adds to ComfyUI's queue: the earlier job still runs there, only no longer shown here.
     if (req.previousJobId && req.previousJobId !== jobId) session.forget(req.previousJobId)
