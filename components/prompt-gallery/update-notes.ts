@@ -24,6 +24,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.15.0',
+    notes: [
+      { kind: 'new', title: 'Replace part of a tag', body: 'Tag rules can now change a word inside other tags. In Customize prompt, open Tag rules and turn on Match part of a tag on a replace rule: girl to woman then turns 1girl into 1woman and dragon girl into dragon woman. Without it, a rule still changes whole tags only.' },
+    ],
+  },
+  {
     version: '10.14.0',
     notes: [
       { kind: 'new', title: 'Outfits from the posts', body: 'In Pack Mode, choose From the posts in Wearing and each prompt wears a different outfit taken from the pack\'s own posts. Use Choose outfits to keep only the ones you want.' },
