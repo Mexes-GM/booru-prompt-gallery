@@ -51,12 +51,12 @@ export function scenesMissing({ count, candidates, leftOut, poses, conditions }:
 /** The brief's scene requests every invented scene must have (Doing, Wearing, Where), so it counts as a scene that has them; none of `never`. */
 export function inventedSceneTags(requests: { select: readonly string[]; wearing: readonly string[]; where: readonly string[] }, never: readonly string[] = []): string[] {
   const banned = new Set(never.map(normalizeTagForPack))
-  const out: string[] = []
+  const out = new Set<string>()
   for (const tag of [...requests.select, ...requests.wearing, ...requests.where]) {
     const name = normalizeTagForPack(tag)
-    if (name && !banned.has(name) && !out.includes(name)) out.push(name)
+    if (name && !banned.has(name)) out.add(name)
   }
-  return out
+  return [...out]
 }
 
 /**

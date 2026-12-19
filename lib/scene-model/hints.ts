@@ -131,13 +131,13 @@ export function pairIdeas(
 /** The `candidates` (request tags) whose score is below the threshold; unknown and implied tags (null) never are. */
 export function unusualTags(scores: readonly ScoredTag[], candidates: Iterable<string>, threshold = UNUSUAL_TAG_LOG_PROB): string[] {
   const wanted = new Set(Array.from(candidates, key))
-  const out: string[] = []
+  const out = new Set<string>()
   for (const { tag, logProb } of scores) {
     if (logProb === null || logProb >= threshold) continue
     const k = key(tag)
-    if (wanted.has(k) && !out.includes(k)) out.push(k)
+    if (wanted.has(k)) out.add(k)
   }
-  return out
+  return [...out]
 }
 
 /** The brief's own classifier (routeTag, as typing a tag does): its request row, and whether a Where tag is an ambience. */

@@ -69,7 +69,6 @@ export function useSceneModelHints(args: UseSceneModelHintsArgs): SceneModelHint
 
   const [suggested, setSuggested] = useState<{ key: string; cond: string; tags: string[] } | null>(null)
   const [scores, setScores] = useState<{ cond: string; unusual: string[] } | null>(null)
-  const [ideaPages, setIdeaPages] = useState<{ key: string; cond: string; pages: SceneIdea[][] } | null>(null)
 
   // Suggestions: one run for all rows (and the ideas' first step).
   useEffect(() => {
@@ -111,11 +110,46 @@ export function useSceneModelHints(args: UseSceneModelHintsArgs): SceneModelHint
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoreKey])
 
-  // Scene ideas: the likeliest activities, each with the place the model expects next to it.
   const current = suggested && suggested.key === suggestKey ? suggested : null
+  const ideaPages = useSceneIdeas({ wanted: ideasWanted, current, suggestKey, conditions, condKey, classify, tagList, neverList })
+
+  // While a newer answer is on its way the last one stays (no flicker), as long as the pack's conditions are the same.
+  const shownSuggestions = ready && suggested && suggested.cond === condKey ? suggested : null
+  const suggestions = useMemo(
+    () => (shownSuggestions ? hintsByRow(shownSuggestions.tags, classify, [...tagList, ...neverList, ...(skip ?? [])]) : null),
+    [shownSuggestions, classify, tagList, neverList, skip]
+  )
+  const unusual = useMemo(() => {
+    if (!scoreKey || !scores || scores.cond !== condKey) return NO_SET
+    // An older answer for the same pack still marks the tags that are still there.
+    const present = new Set(scoredList)
+    const marked = scores.unusual.filter((t) => present.has(t))
+    return marked.length > 0 ? new Set(marked) : NO_SET
+  }, [scoreKey, scores, scoredList, condKey])
+  // The same: ideas for these conditions stay until the next ones are worked out.
+  const ideas = ready && ideasWanted && ideaPages && ideaPages.cond === condKey ? ideaPages.pages : NO_PAGES
+
+  return useMemo(() => ({ ready, status: model.status, suggestions, ideas, unusual }), [ready, model.status, suggestions, ideas, unusual])
+}
+
+interface UseSceneIdeasArgs {
+  wanted: boolean
+  /** The current suggestions for this brief; null while they are on their way. */
+  current: { tags: string[] } | null
+  suggestKey: string
+  conditions: SceneConditions | null
+  condKey: string
+  classify: HintClassifier
+  tagList: string[]
+  neverList: string[]
+}
+
+/** Scene ideas: the likeliest activities, each with the place the model expects next to it. */
+function useSceneIdeas({ wanted, current, suggestKey, conditions, condKey, classify, tagList, neverList }: UseSceneIdeasArgs) {
+  const [ideaPages, setIdeaPages] = useState<{ key: string; cond: string; pages: SceneIdea[][] } | null>(null)
   const candidates = useMemo(
-    () => (ideasWanted && current ? ideaCandidates(current.tags, classify, [...tagList, ...neverList]) : null),
-    [ideasWanted, current, classify, tagList, neverList]
+    () => (wanted && current ? ideaCandidates(current.tags, classify, [...tagList, ...neverList]) : null),
+    [wanted, current, classify, tagList, neverList]
   )
   const ideasKey = candidates && candidates.doing.length > 0 ? JSON.stringify([suggestKey, candidates.doing.slice(0, IDEA_ACTIVITIES), candidates.places]) : ''
   useEffect(() => {
@@ -137,22 +171,5 @@ export function useSceneModelHints(args: UseSceneModelHintsArgs): SceneModelHint
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ideasKey])
-
-  // While a newer answer is on its way the last one stays (no flicker), as long as the pack's conditions are the same.
-  const shownSuggestions = ready && suggested && suggested.cond === condKey ? suggested : null
-  const suggestions = useMemo(
-    () => (shownSuggestions ? hintsByRow(shownSuggestions.tags, classify, [...tagList, ...neverList, ...(skip ?? [])]) : null),
-    [shownSuggestions, classify, tagList, neverList, skip]
-  )
-  const unusual = useMemo(() => {
-    if (!scoreKey || !scores || scores.cond !== condKey) return NO_SET
-    // An older answer for the same pack still marks the tags that are still there.
-    const present = new Set(scoredList)
-    const marked = scores.unusual.filter((t) => present.has(t))
-    return marked.length > 0 ? new Set(marked) : NO_SET
-  }, [scoreKey, scores, scoredList, condKey])
-  // The same: ideas for these conditions stay until the next ones are worked out.
-  const ideas = ready && ideasWanted && ideaPages && ideaPages.cond === condKey ? ideaPages.pages : NO_PAGES
-
-  return useMemo(() => ({ ready, status: model.status, suggestions, ideas, unusual }), [ready, model.status, suggestions, ideas, unusual])
+  return ideaPages
 }

@@ -97,8 +97,9 @@ export function useInventedScenes(args: UseInventedScenesArgs): UseInventedScene
       }
       return spec
     })
-    const neverTags = Array.from(new Set(never.map(normalizeTagForPack).filter(Boolean)))
-    const requiredTags = Array.from(new Set(required.map(normalizeTagForPack).filter((tag) => tag && !neverTags.includes(tag))))
+    const neverSet = new Set(never.map(normalizeTagForPack).filter(Boolean))
+    const neverTags = Array.from(neverSet)
+    const requiredTags = Array.from(new Set(required.map(normalizeTagForPack).filter((tag) => tag && !neverSet.has(tag))))
     const fixedTags = Array.from(new Set([...fixed.map(normalizeTagForPack), ...requiredTags].filter(Boolean)))
     const key = JSON.stringify({ scenes: scenes.map((s) => s.conditions), fixedTags, neverTags })
     // The same kinds of scene asked for: a batch of these still fits while one of another size is written.
