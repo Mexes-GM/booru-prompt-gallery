@@ -7,7 +7,7 @@ import type { ComfySent } from "@/components/prompt-gallery/comfyui-send"
 
 /**
  * Send for one place that shows one job at a time (a footer). Holds the job in
- * memory; sending again replaces it.
+ * memory; sending again shows the new job, and the earlier one stays in ComfyUI's queue.
  */
 export function useComfySend() {
   const enabled = useComfyEnabled()
