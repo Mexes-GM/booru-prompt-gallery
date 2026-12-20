@@ -7,6 +7,7 @@ import {
   type RichnessAxis,
   type TagCategory,
 } from './tag-taxonomy'
+import { asBooruPeopleWords, booruCountTag } from './people-words'
 
 // Re-exported for existing importers; lib/tag-taxonomy.ts is the source of truth.
 export type { TagCategory, ClassifiedTags, RichnessAxis }
@@ -69,6 +70,12 @@ const APPEARANCE_REGEXES = APPEARANCE_KEYWORDS.map(k => new RegExp(`\\b${k}\\b`)
 
 export function classifyTag(tag: string, overrides?: Record<string, string>): TagCategory {
   const lowerWithSpaces = tag.toLowerCase().replace(/_/g, " ");
+
+  // "1woman" and "dragon woman" (replaced tags) go where "1girl" and "dragon girl" do.
+  if (!overrides?.[lowerWithSpaces]) {
+    const booruTag = asBooruPeopleWords(lowerWithSpaces);
+    if (booruTag !== lowerWithSpaces && (booruCountTag(lowerWithSpaces) === booruTag || overrides?.[booruTag])) return classifyTag(booruTag, overrides);
+  }
 
   if (overrides) {
     const overrideValue = resolveOverrideValue(tag, overrides);

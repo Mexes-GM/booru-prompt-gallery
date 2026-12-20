@@ -5,6 +5,7 @@
 
 import { classifyTags } from "./tag-classifier"
 import { TAG_CATEGORY_IDS } from "./tag-taxonomy"
+import { booruPersonTag } from "./people-words"
 import { processBackgroundTags, BackgroundMode } from "./background-detector"
 import { type BackgroundContext, type MatchStrictness } from "./background-context"
 import { COSTUME_TAG_RE, swapOutfit } from "./outfit-swap"
@@ -753,7 +754,7 @@ function optimizeTags(tags: string[]): string[] {
   let working = [...tags]
 
   // With several people, garments of one noun may be different people's: no merging.
-  const subjectTagsInPrompt = working.filter((t) => SUBJECT_TAGS_SET.has(t))
+  const subjectTagsInPrompt = working.map(booruPersonTag).filter((t) => SUBJECT_TAGS_SET.has(t))
   const subjectSet = new Set(subjectTagsInPrompt)
   const hasPluralSubject =
     subjectSet.has("2girls") ||

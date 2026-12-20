@@ -1,3 +1,4 @@
+import { booruCountTag } from "./people-words";
 import { flattenHyphens, normalize } from "./cleanPrompt"
 import { excludes, loadedTagRelations, needsCompany, parseTagRelations, type RelationRating, type TagRelations, type TagRelationsFile } from "./tag-relations"
 // The hand rules the co-occurrence data confirms, bundled so they hold before the full data loads.
@@ -2113,6 +2114,9 @@ interface ConflictResolution {
         this.active.push(...rules);
         this.active.sort((a, b) => a.order - b.order);
       }
+      // "1woman" (a replaced "1girl") still says who is there.
+      const count = booruCountTag(t);
+      if (count !== t) this.add(count);
     }
 
     /** Why `raw` can't join the base, or null when it can. */

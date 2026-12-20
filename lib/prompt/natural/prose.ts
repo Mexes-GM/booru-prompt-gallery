@@ -124,7 +124,7 @@ const BODY_VISIBLE = new Set([
   "navel", "midriff", "collarbone", "stomach", "armpits", "cleavage", "nipples", "thighs", "ass",
   "back", "shoulders", "abs", "ribs", "feet", "toes", "groin", "pussy", "penis", "anus", "testicles",
 ])
-const SPECIES_RE = / (girl|boy)$/
+const SPECIES_RE = / (girl|boy|woman|man)$/
 // Demographic tags without a phrase; other unphrased ones (except person nouns) stay raw.
 const DEMOGRAPHIC_WORDING: Record<string, string> = { "aged up": "drawn older than usual", manly: "manly", mature: "mature" }
 const PERSON_NOUN_RE = /\b(girl|boy|woman|man|adult|priest|nun|femboy|twink|bishounen|anthro|erune|draph|harvin|elf|draconequus)$/
@@ -507,7 +507,7 @@ export function describeScene(scene: Scene, givenPhrases: PhraseDictionary = {},
   const identityTraits = open ? [] : traits
   const identity = subject
     ? `${subject}${identityTraits.length ? `, with ${joinList(identityTraits)}` : ""}`
-    : identityTraits.length ? `A figure with ${joinList(identityTraits)}` : ""
+    : identityTraits.length ? `a figure with ${joinList(identityTraits)}` : ""
 
   // One sentence per person given traits; what is visible goes with the body, at its lower priority.
   const described = scene.assigned.map(({ character, slots }) => {

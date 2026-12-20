@@ -8,6 +8,7 @@
  *   2. swapOutfit() runs in each pipeline, dropping the post's own clothing
  *      and putting the picked tags where it was.
  */
+import { booruCountTag } from "./people-words"
 import { seededRandom } from "./color-theory"
 import { NUDITY_TAGS, SEXUAL_ACT_TAGS } from "./background-context"
 import { classifyTag } from "./tag-classifier"
@@ -95,12 +96,12 @@ const isExposed = (tag: string) => EXPOSED_RE.test(tag) && !COVERED_RE.test(tag)
  * since dressing them changes what the post is.
  */
 export function isOutfitEligible(tags: readonly string[]): boolean {
-  const set = new Set(tags.map(norm))
+  const set = new Set(tags.map((t) => booruCountTag(norm(t))))
   if ([...set].some((t) => SEXUAL_ACT_TAGS.has(t) || NUDITY_TAGS.has(t) || isExposed(t))) return false
   if ([...set].some((t) => E621_COUNT.has(t))) return false
   const counts = [...set].filter((t) => COUNT_TAG.test(t))
   if (counts.length > 0) return counts.every((t) => ONE_GIRL.has(t))
-  return set.has("solo") && set.has("female")
+  return set.has("solo") && (set.has("female") || (set.has("woman") && !set.has("man")))
 }
 
 // ─── Picking ────────────────────────────────────────────────────────────────

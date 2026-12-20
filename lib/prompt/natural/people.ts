@@ -51,9 +51,12 @@ const NOUNS: Record<"female" | "male", { young: [string, string]; adult: [string
   male: { young: ["boy", "boys"], adult: ["man", "men"] },
 }
 
-/** "girl" / "boy", but "woman" / "man" in questionable and explicit posts, where "girl" would read as a minor. */
-export function personNoun(scene: Pick<Scene, "rating">, gender: "female" | "male", plural: boolean): string {
-  const nouns = NOUNS[gender][scene.rating === "q" || scene.rating === "e" ? "adult" : "young"]
+/**
+ * "girl" / "boy", but "woman" / "man" in questionable and explicit posts, where "girl" would read as
+ * a minor, and when the prompt's own count tag says so ("1woman").
+ */
+export function personNoun(scene: Pick<Scene, "rating" | "adultNouns">, gender: "female" | "male", plural: boolean): string {
+  const nouns = NOUNS[gender][scene.adultNouns[gender] || scene.rating === "q" || scene.rating === "e" ? "adult" : "young"]
   return nouns[plural ? 1 : 0]
 }
 
