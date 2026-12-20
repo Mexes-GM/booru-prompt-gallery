@@ -10,6 +10,7 @@ import { GENDER_AFFINITY } from "./gender-affinity"
 import { CROSSDRESSING_RE, FUTA_RE, genderedTraits, personNoun, ruleGender, type Gender } from "./people"
 import type { PhraseDictionary, PhraseEntry, PhraseKind } from "./prose"
 import { canonicalTag, impliedBy } from "./relations"
+import { booruPersonTag } from "@/lib/people-words"
 
 export interface NaturalPromptInput {
   /** General tags, as on the post (underscores or spaces). */
@@ -55,6 +56,8 @@ export interface Scene {
   girls: number
   boys: number
   others: number
+  /** Who the count tags call "woman" or "man" whatever the rating ("1woman"). */
+  adultNouns: Partial<Record<"female" | "male", boolean>>
   /** Count and costume tags (1girl, solo, cosplay...), kept verbatim for tag renderers. */
   subjectTags: string[]
   /** Quality and score tags from AI-generated prompts (masterpiece, score_9...). */
@@ -198,7 +201,7 @@ export function peopleCount(general: string[]): number {
   const total: PeopleCount = { girls: 0, boys: 0, others: 0 }
   const tags = general.map(normalizeTag)
   for (const tag of tags) {
-    const counts = countsIn(tag)
+    const counts = countsIn(booruPersonTag(tag))
     if (counts) for (const key of ["girls", "boys", "others"] as const) total[key] = Math.max(total[key], counts[key])
   }
   return total.girls + total.boys + total.others + unnamedByGroup(total, tags)
@@ -369,6 +372,7 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
     girls: 0,
     boys: 0,
     others: 0,
+    adultNouns: {},
     subjectTags: [],
     quality: [],
     characters,
@@ -436,8 +440,13 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
     if (characterSet.has(tag) || copyrightTags.has(tag) || artistTags.has(tag)) continue
 
     // Max, not sum: some posts carry both "1girl" and "1girls".
-    const counts = countsIn(tag)
+    const countTag = booruPersonTag(tag)
+    const counts = countsIn(countTag)
     if (counts) {
+      if (countTag !== tag) {
+        if (/wom[ae]n/.test(tag)) scene.adultNouns.female = true
+        if (/(^|[^o])m[ae]n/.test(tag)) scene.adultNouns.male = true
+      }
       scene.girls = Math.max(scene.girls, counts.girls)
       scene.boys = Math.max(scene.boys, counts.boys)
       scene.others = Math.max(scene.others, counts.others)
@@ -449,7 +458,8 @@ export function buildScene(input: NaturalPromptInput, overrides: Record<string, 
       scene.subjectTags.push(tag)
       continue
     }
-    if (COUNT_WORDS.has(tag)) {
+    if (COUNT_WORDS.has(countTag)) {
+      if (countTag !== tag) scene.adultNouns[countTag === "multiple girls" ? "female" : "male"] = true
       scene.subjectTags.push(tag)
       continue
     }

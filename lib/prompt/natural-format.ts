@@ -16,6 +16,7 @@ import {
   type PhraseDictionary,
 } from "@/lib/prompt/natural"
 import type { NaturalPromptFormat } from "@/lib/prompt/prompt-format"
+import { asBooruPeopleWords } from "@/lib/people-words"
 
 export interface NaturalPromptSource {
   /** The card's cleaned prompt: comma-separated tags, weights and escapes allowed. */
@@ -62,10 +63,29 @@ function uniqueTags(tags: string[]): string[] {
   })
 }
 
+/**
+ * Entries for tags a replace rule renamed ("dragon woman"), taken from the booru's tag ("dragon girl"),
+ * which the taxonomy and the dictionary know. `adapt` rewords an entry for the new tag.
+ */
+function withRenamedPeople<T>(tags: string[], entries: Record<string, T>, adapt: (entry: T) => T = (entry) => entry): Record<string, T> {
+  const added: Record<string, T> = {}
+  for (const raw of tags) {
+    const tag = normalizeTag(raw)
+    const booruTag = asBooruPeopleWords(tag)
+    const entry = booruTag === tag || entries[tag] ? undefined : entries[booruTag] ?? entries[booruTag.replace(/ /g, "_")]
+    if (entry) added[tag] = adapt(entry)
+  }
+  return Object.keys(added).length ? { ...entries, ...added } : entries
+}
+
+const ADULT_WORDS: Record<string, string> = { girl: "woman", girls: "women", boy: "man", boys: "men" }
+const withAdultWords = (text: string) => text.replace(/\b(girls?|boys?)\b/g, (word) => ADULT_WORDS[word])
+
 // Boorus whose posts carry their own character and copyright fields.
 const TYPED_PROVIDERS = new Set(["danbooru", "aibooru", "e621", "floofgens"])
 
-export function naturalPromptInput(source: NaturalPromptSource, overrides: Record<string, string>): NaturalPromptInput {
+export function naturalPromptInput(source: NaturalPromptSource, knownTags: Record<string, string>): NaturalPromptInput {
+  const overrides = withRenamedPeople(source.prompt.split(","), knownTags)
   const split = splitPromptTags(source.prompt, overrides, { guessNames: !!source.handWritten })
   // Their fields are complete: a series found in the prompt is a misfiled tag, and no general tag is a name.
   const trusted = TYPED_PROVIDERS.has(source.provider ?? "") && !source.handWritten
@@ -127,10 +147,11 @@ export interface FormatPromptOptions {
 export function formatPrompt(
   format: NaturalPromptFormat,
   input: NaturalPromptInput,
-  overrides: Record<string, string>,
+  knownTags: Record<string, string>,
   options: FormatPromptOptions = {},
 ): FormattedPrompt {
-  const { phrases } = options
+  const overrides = withRenamedPeople(input.general, knownTags)
+  const phrases = options.phrases && withRenamedPeople(input.general, options.phrases, (entry) => ({ ...entry, text: withAdultWords(entry.text) }))
   const scene = buildScene(input, overrides, { traits: options.traits, characterAliases: options.characterAliases, phrases })
   const maxWords = options.fullDetail ? null : undefined
   const outfitDescription = input.outfitDescription
