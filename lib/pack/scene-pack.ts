@@ -874,12 +874,14 @@ function fixedTags(args: ScenePackArgs): string[] {
 }
 
 /**
- * The exposure of `scene` that stays with an act the user asked for, whatever clothes the prompt wears
- * (ComposeOptions.actBody); only for acts between people (poseNeedsScene). Exposure the clothes rule out
- * goes ("nude" with a "bikini"), judged on one person: the resolver lets anyone be nude next to a bikini.
+ * The exposure of `scene` that stays whatever clothes the prompt wears (ComposeOptions.actBody): in a questionable or
+ * explicit scene, what it shows of the bodies is the scene ("nipples", "pussy" next to its act), and in any scene, the
+ * body an act the user asked for shows (only for acts between people, poseNeedsScene). Exposure the clothes rule out goes
+ * ("nude" with a "bikini"), judged on one person: the resolver lets anyone be nude next to a bikini.
  */
-function actBody(scene: Scene, clothes: readonly string[], selection: PoseSelection, overrides: Record<string, string>): string[] {
-  if (!posesOf(scene, selection).some((pose) => selection.needed.has(pose))) return []
+function actBody(scene: Scene, clothes: readonly string[], selection: PoseSelection | null, overrides: Record<string, string>): string[] {
+  const adult = scene.rating === 'q' || scene.rating === 'e'
+  if (!adult && !(selection && posesOf(scene, selection).some((pose) => selection.needed.has(pose)))) return []
   const worn = clothes.map(normalizeTagForPack).filter((tag) => getTagSlotFromOverrides(tag, overrides)?.category === 'clothing')
   if (worn.length === 0) return scene.units.exposure.slice()
   const relations = loadedTagRelations()
@@ -911,9 +913,7 @@ function composeOptions(args: ScenePackArgs, count: number, seed: number, disabl
     ...(plan.wearing.length > 0 ? { wearing: plan.wearing } : {}),
     ...(plan.where.length > 0 ? { where: plan.where } : {}),
     ...(hasConditions(args) ? { conditions: true } : {}),
-    ...(selection && selection.needed.size > 0
-      ? { actBody: (scene: Scene, clothes: readonly string[]) => actBody(scene, clothes, selection, args.overrides) }
-      : {}),
+    actBody: (scene: Scene, clothes: readonly string[]) => actBody(scene, clothes, selection && selection.needed.size > 0 ? selection : null, args.overrides),
   }
 }
 

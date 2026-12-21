@@ -26,6 +26,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.16.2',
+    notes: [
+      { kind: 'fixed', title: 'Questionable and explicit packs', body: 'With your character in their usual outfit or one you picked, each prompt now keeps what its scene shows, so the pose and the clothes no longer contradict each other. Scenes where the site leaves a partner uncounted now go under the right People choice, instead of showing up as Alone with the partner\'s tags left in.' },
+    ],
+  },
+  {
     version: '10.16.1',
     notes: [
       { kind: 'fixed', title: 'Tag rules in sentence prompts', body: 'With a rule such as girl to woman, prompts written as sentences now describe "a woman". They used to say "a figure" and list 1woman at the end as an extra detail. Random outfit also works again on those prompts.' },
@@ -50,12 +56,6 @@ export const RELEASES: Release[] = [
     version: '10.14.2',
     notes: [
       { kind: 'improved', title: 'Earlier updates stay in this panel', body: 'Below the newest notes, Earlier updates keeps the last few releases, so you can look back at what changed after you\'ve read them.' },
-    ],
-  },
-  {
-    version: '10.14.1',
-    notes: [
-      { kind: 'fixed', title: 'Sending to ComfyUI adds to the queue', body: 'Sending another prompt from the same card, footer or Pack row canceled the earlier one if ComfyUI hadn\'t started it yet. Every send now joins the queue, and the earlier prompts still run.' },
     ],
   },
 ]
