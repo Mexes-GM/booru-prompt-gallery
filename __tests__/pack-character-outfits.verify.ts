@@ -174,9 +174,12 @@ async function main() {
     const asuna = JSON.parse(readFileSync(join(dir, traitShardFile(traitShard("asuna (blue archive)"))), "utf8"))["asuna (blue archive)"]
     const names = (asuna?.o ?? []).map(([n]: [string]) => n)
     assert(names[0] === "Bunny" && names.includes("School uniform"), "asuna (blue archive): Bunny (most drawn) and School uniform, by readable name")
-    assert(asuna?.d === undefined, "asuna (blue archive): no usual outfit (the one computed from leftover posts isn't used)")
+    // The usual outfit is what her own solo posts wear, alternate costumes left out: her school uniform, not the bunny suit.
+    assert(asuna?.d?.includes("school uniform") && !asuna.d.includes("playboy bunny"), "asuna (blue archive): her usual outfit is her school uniform")
     const yor = JSON.parse(readFileSync(join(dir, traitShardFile(traitShard("yor briar"))), "utf8"))["yor briar"]
     assert(yor?.d?.includes("black dress") && yor?.o === undefined, "yor briar: her usual outfit, no official ones")
+    const youmu = JSON.parse(readFileSync(join(dir, traitShardFile(traitShard("konpaku youmu"))), "utf8"))["konpaku youmu"]
+    assert(youmu?.d?.includes("green vest") && youmu.d.includes("green skirt"), "konpaku youmu: a usual outfit counted from her posts where the wiki gives too little")
   }
 }
 

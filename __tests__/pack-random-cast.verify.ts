@@ -123,6 +123,10 @@ check("the shipped index: known characters only, and Rule34 names where Rule34 d
   assert.ok(girls.length >= 100 && girls.every((c) => c.role === "girl"))
   const drawn = drawRandomCast(index, { source: { kind: "popular" }, gender: "girls", count: 50, seed: 3, provider: "rule34" })
   assert.equal(new Set(drawn.map((m) => m.tag)).size, 50)
+  // A form of another character of the same series ("x (ghost)", "x (1st costume)") is never drawn as someone else.
+  const tags = new Set(castCandidates(index, { source: { kind: "popular" }, gender: "any" }).map((c) => c.tag))
+  assert.ok(!tags.has("konpaku youmu (ghost)") && !tags.has("houshou marine (1st costume)"))
+  assert.ok(tags.has("konpaku youmu") && tags.has("houshou marine") && tags.has("artoria pendragon (fate)"))
 })
 
 check("a redraw is usable only when it adds a character beyond the kept ones", () => {

@@ -327,7 +327,15 @@ export function useCharacterOutfitData(namesKey: string, normalize = false) {
           return next
         })
       })
-      .catch(() => {})
+      .catch(() => {
+        // Looked for, found nothing: whoever waits for the outfits goes on without them.
+        if (!active) return
+        setOutfitData((prev) => {
+          const next = new Map(prev)
+          names.forEach((name) => { if (!next.has(name)) next.set(name, null) })
+          return next
+        })
+      })
     return () => {
       active = false
     }

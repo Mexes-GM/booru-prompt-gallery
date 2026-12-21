@@ -265,7 +265,7 @@ export interface UsePackBriefScenesResult {
   /** Replaces one prompt with another scene. False when there is none left. */
   reroll: (index: number) => boolean
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
-  /** Every named character's trait profile has been looked for: their look won't change while it loads. */
+  /** Every named character's trait profile, and with their own outfit their outfits, have been looked for: their look won't change while it loads. */
   looksReady: boolean
 }
 
@@ -678,6 +678,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const firstOutfits = base ? outfitData.get(normalizeTagForPack(base)) ?? null : null
   const officialOutfits = useMemo(() => firstOutfits?.official.map((o) => o.name) ?? NO_NAMES, [firstOutfits])
   const usualOutfitKnown = !!firstOutfits
+  // With their own outfit, a prompt made before a character's outfits are read would wear the scene's clothes.
+  const outfitsLooked = (outfit.kind !== "usual" && outfit.kind !== "official") || named.every((n) => outfitData.has(normalizeTagForPack(n)))
   const characterOutfits = useMemo(() => {
     if (outfit.kind !== "usual" && outfit.kind !== "official") return undefined
     const map = new Map<string, string[]>()
@@ -1174,12 +1176,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     toggleLock,
     reroll,
     naturalSourceOf,
-    looksReady,
+    looksReady: looksReady && outfitsLooked,
     invented: inventedState,
     hintConditions,
   }), [
     plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
-    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, inventedState,
+    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, outfitsLooked, inventedState,
     hintConditions,
   ])
 }

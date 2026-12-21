@@ -26,6 +26,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.17.1',
+    notes: [
+      { kind: 'fixed', title: 'Characters in their own outfit', body: 'With the usual outfit chosen, many popular characters used to keep the clothes of each scene because the site didn\'t know their outfit. Many more characters now have one, and packs of random characters wait for each new character\'s outfit before making the prompts. Random draws also no longer pick a costume or companion of a character as if it were someone else.' },
+    ],
+  },
+  {
     version: '10.17.0',
     notes: [
       { kind: 'new', title: 'Detailed settings in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep the original backgrounds, choose Scene backgrounds next to Where.' },
@@ -50,12 +56,6 @@ export const RELEASES: Release[] = [
       { kind: 'new', title: 'Workflows stay in sync with ComfyUI', body: 'Save a workflow in ComfyUI and the gallery picks up the change on its own, with Undo and a short list of what changed. Your node choices carry over. Update the Booru Prompt Gallery node in ComfyUI to get this; with an older node, Quick settings shows Changed in ComfyUI and one click brings it in.' },
       { kind: 'new', title: 'Quick settings next to Send', body: 'The sliders button beside the ComfyUI chip changes LoRA strength, model, steps, CFG, sampler, scheduler, seed and the negative prompt for your next sends, without touching the workflow. Images per Send makes up to 8 images, each with its own seed. Your values stay when the workflow updates, and you can save them as presets.' },
       { kind: 'improved', title: 'Faster ComfyUI checks', body: 'Ctrl+Shift+Enter sends the last prompt again. The full-size image shows What ran, the settings ComfyUI used. Quick settings warns when your ComfyUI is missing a model or LoRA from the workflow, and points at the setting where ComfyUI stopped with an error.' },
-    ],
-  },
-  {
-    version: '10.15.0',
-    notes: [
-      { kind: 'new', title: 'Replace part of a tag', body: 'Tag rules can now change a word inside other tags. In Customize prompt, open Tag rules and turn on Match part of a tag on a replace rule: girl to woman then turns 1girl into 1woman and dragon girl into dragon woman. Without it, a rule still changes whole tags only.' },
     ],
   },
 ]
