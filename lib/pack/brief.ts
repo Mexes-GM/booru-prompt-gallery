@@ -56,6 +56,8 @@ export interface PackBrief {
   castMode?: CastMode
   /** No named character: each prompt gets a different known character (most posted or a series). Ends when one is named. */
   randomCast?: RandomCast
+  /** Keep each scene's own background; absent: prompts get a detailed setting matched to their scene (brief-pack detailedSettings). */
+  sceneBackgrounds?: true
   /** Weights typed with a tag ("(excessive cum:2)"), by normalized tag; written in every prompt over the global one. Never 1, never on a Never tag. */
   weights?: Record<string, number>
 }
@@ -755,6 +757,15 @@ function withPicks(next: PackBrief, style: string, ids: readonly number[]): Pack
 export function setOutfitDetail(brief: PackBrief, detail: 'simple' | 'full'): PackBrief {
   if (brief.outfitDetail === detail) return brief
   return { ...cloneBrief(brief), outfitDetail: detail }
+}
+
+/** Keep each scene's own background (`keep`), or give every prompt a detailed setting matched to its scene. */
+export function setSceneBackgrounds(brief: PackBrief, keep: boolean): PackBrief {
+  if (!!brief.sceneBackgrounds === keep) return brief
+  const next = cloneBrief(brief)
+  if (keep) next.sceneBackgrounds = true
+  else delete next.sceneBackgrounds
+  return next
 }
 
 export function setInvented(brief: PackBrief, on: boolean): PackBrief {

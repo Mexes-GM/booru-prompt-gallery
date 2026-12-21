@@ -286,7 +286,7 @@ export function outfitSetting(
 
 // ── The engine's arguments ────────────────────────────────────────────────────
 
-type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases'> & {
+type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases' | 'settingPresets'> & {
   permanence: (tag: string) => Permanence
   people: PackPeople | null
   outfit: BriefOutfit
@@ -315,6 +315,15 @@ export type OneAxis = Exclude<ChangesAxis, 'scene'>
 export function axisRequests(brief: PackBrief, axis: OneAxis): string[] {
   const r = toSceneRequests(brief)
   return axis === 'outfit' ? r.wearing : axis === 'place' ? r.where : axis === 'pose' ? r.select : []
+}
+
+/**
+ * Whether the brief's prompts get detailed settings (scene-setting.ts): on unless the user keeps each scene's own
+ * background, in packs where the whole scene changes (a one-part pack keeps its base scene's place), once the presets
+ * have loaded.
+ */
+export function detailedSettings(brief: Pick<PackBrief, 'sceneBackgrounds' | 'changes'>, env: Pick<BriefPackEnv, 'settingPresets'>): boolean {
+  return !brief.sceneBackgrounds && brief.changes === 'scene' && (env.settingPresets?.length ?? 0) > 0
 }
 
 /** Everything generateScenePack needs for a brief. The settings the brief doesn't show keep their defaults. */
@@ -348,7 +357,8 @@ export function briefPackArgs(brief: PackBrief, who: BriefIdentity, env: BriefPa
     never: who.never,
     characterOutfit: worn ? worn.flatMap((w) => w.outfit) : undefined,
     subject: who.subject,
-    settings: { ...DEFAULT_SCENE_SETTINGS, clothing },
+    settings: { ...DEFAULT_SCENE_SETTINGS, clothing, scenery: detailedSettings(brief, env) ? 'detailed' : DEFAULT_SCENE_SETTINGS.scenery },
+    ...(detailedSettings(brief, env) ? { settingPresets: env.settingPresets } : {}),
     count: env.count,
     seed: env.seed,
     overrides: env.overrides,

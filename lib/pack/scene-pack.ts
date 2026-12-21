@@ -32,7 +32,7 @@ export interface ScenePackSettings {
   /** For 'character': the official outfit picked per character name ('' or missing: the usual one). */
   characterOutfits?: Readonly<Record<string, string>>
   /** 'picked': the place comes from the scenes the user picked (Scene ideas); with none, as 'scene'. */
-  scenery: 'scene' | 'vary' | 'plain' | 'picked'
+  scenery: 'scene' | 'vary' | 'plain' | 'picked' | 'detailed'
   extras: boolean
   /** Adds scenes written by the scene model to the pool (scene/invented.ts). Off or missing: nothing is downloaded. */
   inventedScenes?: boolean
@@ -577,6 +577,8 @@ export interface ScenePackArgs {
   castSize?: number
   subject: 'girl' | 'boy'
   settings: ScenePackSettings
+  /** The "Detailed Random" presets (scenery only), for `settings.scenery === 'detailed'`; without them the scenes keep their own place. */
+  settingPresets?: readonly (readonly string[])[]
   count: number
   seed: number
   disabledSituations?: readonly string[]
@@ -904,6 +906,7 @@ function composeOptions(args: ScenePackArgs, count: number, seed: number, disabl
     clothing: wearsBaseClothing(args) || wearsOwnOutfits(args) ? 'own' : library ? { library: args.library!.map((o) => o.tags) } : 'scene',
     // "Pick a scene" with no scene picked keeps each scene's place, like the default.
     scenery: settings.scenery === 'picked' ? 'scene' : settings.scenery,
+    ...(settings.scenery === 'detailed' && args.settingPresets ? { settingPresets: args.settingPresets } : {}),
     extras: settings.extras,
     count,
     seed,

@@ -46,6 +46,7 @@ import {
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
 import { chosenOutfit, outfitTags } from "@/lib/pack/character-outfits"
+import { useDetailedBackgrounds } from "@/hooks/use-detailed-backgrounds"
 import { poolSoloShare, profileIdentity, subjectForPool, typicalLook, typicalSubject } from "@/lib/pack/character-identity"
 import { normalizeTagForPack, type PackPrompt } from "@/lib/pack/pack-generator"
 import { packNaturalSource } from "@/lib/pack/pack-natural"
@@ -768,6 +769,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     [cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled]
   )
   const clean = useMemo(() => cleanFor(characterTags), [cleanFor, characterTags])
+  // Detailed settings for each prompt (brief-pack detailedSettings): the presets load unless the user keeps the scenes' backgrounds.
+  const settingPresets = useDetailedBackgrounds(!brief.sceneBackgrounds)
   const envFor = useCallback(
     (forBrief: PackBrief, seed: number, count: number, baseScene: number | undefined, forPeople: PackPeople | null, preferred: readonly number[], cast: PackPeople, forClean: ScenePackArgs["clean"]) => {
       const prefs = sizePrefs()
@@ -789,9 +792,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         outfitLibrary: [...pickedLibrary(libraries[packOutfitDetail(forBrief)], forBrief.outfitPicks)],
         conditionAliases,
         compositions: oneAxis(forBrief) ? [] : briefCompositions(forBrief).filter((p) => holdsCast(p, cast)),
+        settingPresets,
       }
     },
-    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases]
+    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases, settingPresets]
   )
   /** The engine's arguments; one character per prompt: those of a pack of only `character` (the first by default). */
   const argsFor = useCallback(

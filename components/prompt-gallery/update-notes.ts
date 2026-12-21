@@ -26,6 +26,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.17.0',
+    notes: [
+      { kind: 'new', title: 'Detailed settings in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep the original backgrounds, choose Scene backgrounds next to Where.' },
+    ],
+  },
+  {
     version: '10.16.2',
     notes: [
       { kind: 'fixed', title: 'Questionable and explicit packs', body: 'With your character in their usual outfit or one you picked, each prompt now keeps what its scene shows, so the pose and the clothes no longer contradict each other. Scenes where the site leaves a partner uncounted now go under the right People choice, instead of showing up as Alone with the partner\'s tags left in.' },
@@ -50,12 +56,6 @@ export const RELEASES: Release[] = [
     version: '10.15.0',
     notes: [
       { kind: 'new', title: 'Replace part of a tag', body: 'Tag rules can now change a word inside other tags. In Customize prompt, open Tag rules and turn on Match part of a tag on a replace rule: girl to woman then turns 1girl into 1woman and dragon girl into dragon woman. Without it, a rule still changes whole tags only.' },
-    ],
-  },
-  {
-    version: '10.14.2',
-    notes: [
-      { kind: 'improved', title: 'Earlier updates stay in this panel', body: 'Below the newest notes, Earlier updates keeps the last few releases, so you can look back at what changed after you\'ve read them.' },
     ],
   },
 ]

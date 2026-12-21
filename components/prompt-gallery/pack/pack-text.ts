@@ -322,6 +322,15 @@ export const OUTFIT_DETAIL_TEXT = {
   ],
 } as const
 
+export const BACKGROUND_TEXT = {
+  heading: "Background",
+  button: (current: string) => `Background: ${current}`,
+  options: [
+    { value: "detailed", label: "Detailed settings", hint: "A place, light and mood that fit each scene" },
+    { value: "scene", label: "Scene backgrounds", hint: "Each scene's background as it is, plain ones too" },
+  ],
+} as const
+
 /** One sentence of the fit line; the offer of sensitive pictures carries what accepting it does. */
 export type FitState =
   | Exclude<FitNote, { kind: "few-rated" | "paused" }>
