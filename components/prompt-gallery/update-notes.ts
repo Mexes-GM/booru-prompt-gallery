@@ -40,6 +40,7 @@ export const RELEASES: Release[] = [
   },
   {
     version: '10.17.0',
+    highlight: true,
     notes: [
       { kind: 'new', title: 'Detailed settings in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep the original backgrounds, choose Scene backgrounds next to Where.' },
     ],
