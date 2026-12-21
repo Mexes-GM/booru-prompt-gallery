@@ -42,7 +42,7 @@ export const BRIEF_LABELS = {
   setBaseScene: 'Changed the scene that repeats',
   restoreScene: 'Put a scene back',
   setOutfitDetail: 'Changed the outfit detail',
-  setSceneBackgrounds: 'Changed the background',
+  setSceneBackgrounds: 'Changed the backgrounds',
   setInvented: (on: boolean) => (on ? 'Turned on invented scenes' : 'Turned off invented scenes'),
   setOutfitPicks: (label: string) => `Changed the ${label} picked`,
 }

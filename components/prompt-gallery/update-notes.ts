@@ -29,7 +29,7 @@ export const RELEASES: Release[] = [
     version: '10.18.0',
     notes: [
       { kind: 'improved', title: 'Cleaner pack prompts', body: 'Scene prompts leave out what image models tend to draw badly: tiny props like cups or phones, hands pressed together, earrings and rings in full-body shots, and two-person adult content in prompts of one person unless you ask for it. A standing full-body shot on a tall picture becomes a cowboy shot so the figure isn\'t squashed.' },
-      { kind: 'new', title: 'Repeat general tags', body: 'A new switch in Customize prompt adds the general tag before specific clothing and hair tags (skirt, black skirt). Some models, like Anima, follow these denser prompts more closely.' },
+      { kind: 'new', title: 'Repeat general tags', body: 'A new switch in Customize prompt puts the general tag before specific clothing and hair tags, like skirt, black skirt. Some models, such as Anima, follow denser prompts better.' },
     ],
   },
   {
@@ -42,7 +42,7 @@ export const RELEASES: Release[] = [
     version: '10.17.0',
     highlight: true,
     notes: [
-      { kind: 'new', title: 'Detailed settings in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep the original backgrounds, choose Scene backgrounds next to Where.' },
+      { kind: 'new', title: 'Detailed backgrounds in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep each scene\'s own background, choose Original backgrounds next to Where.' },
     ],
   },
   {

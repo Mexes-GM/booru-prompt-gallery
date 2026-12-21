@@ -134,7 +134,7 @@ interface BackgroundMenuProps {
   className?: string
 }
 
-/** "Detailed settings ▾" beside Where: a setting matched to each scene, or the scenes' own backgrounds. */
+/** "Detailed backgrounds ▾" beside Where: a setting matched to each scene, or the scenes' own backgrounds. */
 export const BackgroundMenu = memo(function BackgroundMenu({ keepScene, onChange, className }: BackgroundMenuProps) {
   const current = BACKGROUND_TEXT.options.find((o) => o.value === (keepScene ? "scene" : "detailed")) ?? BACKGROUND_TEXT.options[0]
   return (

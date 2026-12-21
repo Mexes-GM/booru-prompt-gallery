@@ -326,8 +326,8 @@ export const BACKGROUND_TEXT = {
   heading: "Background",
   button: (current: string) => `Background: ${current}`,
   options: [
-    { value: "detailed", label: "Detailed settings", hint: "A place, light and mood that fit each scene" },
-    { value: "scene", label: "Scene backgrounds", hint: "Each scene's background as it is, plain ones too" },
+    { value: "detailed", label: "Detailed backgrounds", hint: "A place, light and mood that fit each scene" },
+    { value: "scene", label: "Original backgrounds", hint: "Each scene's own background, plain ones too" },
   ],
 } as const
 
@@ -461,7 +461,7 @@ export const PROMPT_OPTIONS_TEXT = {
   sizeHint: "Suggested sizes fit within this, from 512 to 1536 px",
   reinforce: {
     label: "Repeat general tags",
-    hint: "Packs only. Adds the general tag before specific clothing and hair tags (skirt, black skirt). Some models, like Anima, follow these denser prompts more closely",
+    hint: "Packs only. Puts the general tag before specific clothing and hair tags, like skirt, black skirt. Some models, such as Anima, follow denser prompts better",
   },
 } as const
 
