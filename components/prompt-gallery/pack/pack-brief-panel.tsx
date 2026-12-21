@@ -19,7 +19,7 @@ import { PeopleLine, type PeopleLineProps } from "./people-line"
 import { RequestChip, type RequestChipTone } from "./request-chip"
 import type { EntryOption } from "./tag-entry"
 import { SLOTS, characterName, showTag, slotTags, weightedLabel, type CharacterInfo, type SlotId, type SuggestionStatus, type TagSuggestion } from "./slots"
-import { OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
+import { BackgroundMenu, OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
 import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton, seriesName } from "./cast-picker"
@@ -85,6 +85,8 @@ interface PackBriefPanelProps {
   outfitPicker?: { styles: readonly OutfitPickerStyle[]; onChange: (style: string, ids: readonly number[]) => void } | null
   /** Its menu shows beside Wearing while a style chip applies. */
   outfitDetail?: { value: OutfitDetail; onChange: (detail: OutfitDetail) => void }
+  /** Where's background menu (whole-scene packs only): detailed settings, or each scene's own background. */
+  background?: { keepScene: boolean; onChange: (keepScene: boolean) => void }
   /** Under Wearing when a chosen style doesn't apply at the pack's rating. */
   styleNote?: string
   /** Never and Style: the tags new packs start with. */
@@ -183,6 +185,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     outfitPicker = null,
     styleNote,
     outfitDetail,
+    background,
     rowDefaults,
     suggestions,
     suggestionStatus,
@@ -376,11 +379,16 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
         })}
         {requestRow("doing")}
         {requestRow("where", {
-          actions: onOpenScenePicker ? (
-            <button type="button" onClick={onOpenScenePicker} className={ROW_ACTION}>
-              <MapPin className="size-3.5" aria-hidden />
-              Browse places
-            </button>
+          actions: onOpenScenePicker || background ? (
+            <>
+              {onOpenScenePicker && (
+                <button type="button" onClick={onOpenScenePicker} className={ROW_ACTION}>
+                  <MapPin className="size-3.5" aria-hidden />
+                  Browse places
+                </button>
+              )}
+              {background && <BackgroundMenu keepScene={background.keepScene} onChange={background.onChange} />}
+            </>
           ) : undefined,
         })}
         {requestRow("also")}

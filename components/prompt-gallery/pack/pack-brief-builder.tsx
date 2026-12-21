@@ -759,7 +759,7 @@ function BriefWorkspace({
   const promptFormat = packPromptFormat({ promptFormat: ownFormat }, galleryFormat)
   const copy = useCallback((text: string, format: PromptFormat) => copyPackText(text, format, provider), [provider])
   // The app's prompt settings, the same ones the gallery uses: read and edited here.
-  const { settings: promptSettings, cleanOptions, globalWeights, isGlobalWeightsEnabled } = usePackPromptSettings()
+  const { settings: promptSettings, cleanOptions, globalWeights, isGlobalWeightsEnabled, reinforceTags } = usePackPromptSettings()
 
   const engine = usePackBriefScenes({
     brief: engineBrief,
@@ -779,6 +779,7 @@ function BriefWorkspace({
     overrides,
     enrichTagSlots,
     cleanOptions,
+    reinforceTags,
     globalWeights,
     isGlobalWeightsEnabled,
   })
@@ -1350,6 +1351,12 @@ function BriefWorkspace({
     [engineInvented, brief.invented, setInvented]
   )
   const outfitDetail = useMemo(() => ({ value: brief.outfitDetail ?? "simple", onChange: setOutfitDetail }), [brief.outfitDetail, setOutfitDetail])
+  const { setSceneBackgrounds } = pack
+  // Only whole-scene packs vary the place; a one-part pack keeps its base scene's.
+  const background = useMemo(
+    () => (brief.changes === "scene" ? { keepScene: !!brief.sceneBackgrounds, onChange: setSceneBackgrounds } : undefined),
+    [brief.changes, brief.sceneBackgrounds, setSceneBackgrounds]
+  )
   const unusedStyles = chosenStyles.filter((style) => style !== POSTS_OUTFIT_STYLE && !engine.allowedStyles.includes(style))
   const styleNote = unusedStyles.length > 0 ? STYLE_TEXT.unused(unusedStyles) : undefined
 
@@ -1679,6 +1686,7 @@ function BriefWorkspace({
               outfitPicker={outfitPicker}
               styleNote={styleNote}
               outfitDetail={outfitDetail}
+              background={background}
               rowDefaults={rowDefaultsProps}
               offers={offers}
               suggestions={suggestions.suggestions}

@@ -47,6 +47,7 @@ export const PackPromptOptions = memo(function PackPromptOptions({ settings }: {
     includeCharacters: settings.includeCharacters,
     smartTagExclusion: settings.smartTagExclusion,
     experimentalPromptRules: settings.experimentalPromptRules,
+    reinforceTags: settings.reinforceTags,
     maxLongSide: settings.maxLongSide,
     defaultMaxLongSide: MAX_MAX_LONG_SIDE,
   })
@@ -133,6 +134,12 @@ function PromptOptionsBody({ settings }: { settings: PackPromptSettings }) {
           {...PROMPT_OPTION_TEXT.experimentalRules}
           checked={settings.experimentalPromptRules}
           onChange={settings.setExperimentalPromptRules}
+        />
+        <SwitchRow
+          id={`${idPrefix}-reinforce`}
+          {...PROMPT_OPTIONS_TEXT.reinforce}
+          checked={settings.reinforceTags}
+          onChange={settings.setReinforceTags}
         />
         <div className="flex min-h-[52px] items-center justify-between gap-3 py-2">
           <div className="flex min-w-0 flex-col gap-0.5">

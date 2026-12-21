@@ -26,6 +26,17 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.17.0',
+    highlight: true,
+    notes: [
+      { kind: 'new', title: 'Detailed backgrounds in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep each scene\'s own background, choose Original backgrounds next to Where.' },
+      { kind: 'new', title: 'Repeat general tags', body: 'A new switch in Customize prompt puts the general tag before specific clothing and hair tags, like skirt, black skirt. Some models, such as Anima, follow denser prompts better.' },
+      { kind: 'improved', title: 'Cleaner pack prompts', body: 'Scene prompts leave out what image models tend to draw badly: tiny props like cups or phones, hands pressed together, earrings and rings in full-body shots, and two-person adult content in prompts of one person unless you ask for it. A standing full-body shot on a tall picture becomes a cowboy shot so the figure isn\'t squashed.' },
+      { kind: 'fixed', title: 'Characters in their own outfit', body: 'With the usual outfit chosen, many popular characters used to keep the clothes of each scene because the site didn\'t know their outfit. Many more characters now have one, and packs of random characters wait for each new character\'s outfit before making the prompts. Random draws also no longer pick a costume or companion of a character as if it were someone else.' },
+      { kind: 'fixed', title: 'Questionable and explicit packs', body: 'With your character in their usual outfit or one you picked, each prompt now keeps what its scene shows, so the pose and the clothes no longer contradict each other. Scenes where the site leaves a partner uncounted now go under the right People choice, instead of showing up as Alone with the partner\'s tags left in.' },
+    ],
+  },
+  {
     version: '10.16.1',
     notes: [
       { kind: 'fixed', title: 'Tag rules in sentence prompts', body: 'With a rule such as girl to woman, prompts written as sentences now describe "a woman". They used to say "a figure" and list 1woman at the end as an extra detail. Random outfit also works again on those prompts.' },
@@ -50,12 +61,6 @@ export const RELEASES: Release[] = [
     version: '10.14.2',
     notes: [
       { kind: 'improved', title: 'Earlier updates stay in this panel', body: 'Below the newest notes, Earlier updates keeps the last few releases, so you can look back at what changed after you\'ve read them.' },
-    ],
-  },
-  {
-    version: '10.14.1',
-    notes: [
-      { kind: 'fixed', title: 'Sending to ComfyUI adds to the queue', body: 'Sending another prompt from the same card, footer or Pack row canceled the earlier one if ComfyUI hadn\'t started it yet. Every send now joins the queue, and the earlier prompts still run.' },
     ],
   },
 ]

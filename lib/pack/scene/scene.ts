@@ -3,7 +3,7 @@
  * character. The donor's identity (name, permanent traits, people count kept as `pairing`) is stripped.
  */
 import type { BooruPost, BooruProvider } from '../../booru/types'
-import { genderedTrait, peopleVocabulary, postPeople, sitePeopleRole } from './people'
+import { genderedTrait, peopleVocabulary, postPeople, sitePeopleRole, withImpliedPartner } from './people'
 import { classifyPostForPack, normalizeTagForPack, postAspectLog } from '../pack-generator'
 import { postCharacters } from '../character-focus'
 import { splitTags } from '../../utils/tag-utils'
@@ -14,6 +14,7 @@ import { COUNT_TAG_RE, OPEN_COUNT_RE, isKinshipTag, type Permanence } from './pe
 import { hasGarmentQualifier, isFranchiseGarment, isQualifiedName } from './franchise'
 import { isEnvironmentTag } from '../background-coherence'
 import { canonicalSpelling } from './spelling'
+import { loadedTagRelations, needsCompany } from '../../tag-relations'
 
 /** 'deprecated': retired by the booru; 'unlisted': missing from a complete tag list (new or very rare). */
 export type TagKind = 'general' | 'artist' | 'copyright' | 'character' | 'meta' | 'deprecated' | 'unlisted'
@@ -291,6 +292,14 @@ export function extractScene(post: BooruPost, ctx: SceneContext): Scene | null {
   }
   const isTheme = (tag: string) => (ctx.poolShare?.(tag) ?? 0) >= THEME_SHARE
   let people = openCount || girls + boys === 0 ? null : { girls, boys }
+  // Danbooru-style counts: one person counted, but the tags show someone else (an offscreen or faceless partner).
+  if (vocabulary === 'danbooru') {
+    // A sexual act the measured relations say needs someone else ("sex", "paizuri"), unlike a gesture toward them.
+    const relations = loadedTagRelations()
+    const isPartnerAct = (tag: string) =>
+      !!relations && needsCompany(relations, tag) && getTagSlotFromOverrides(tag, ctx.overrides)?.slot === 'pose:physiological'
+    people = withImpliedPartner(people, ordered, isPartnerAct)
+  }
   // Rule34: its vocabulary decides, and once the people are known its open counts say nothing more.
   if (vocabulary === 'rule34') {
     people = postPeople(ordered, ctx.provider).people

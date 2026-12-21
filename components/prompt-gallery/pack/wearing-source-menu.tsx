@@ -16,6 +16,7 @@ import type { OutfitDetail } from "@/lib/outfit-swap"
 import { cn } from "@/lib/utils"
 import {
   OUTFIT_DETAIL_TEXT,
+  BACKGROUND_TEXT,
   OUTFIT_KIND_LABEL as KIND_LABEL,
   OUTFIT_MENU_TEXT,
   outfitFromKey as fromKey,
@@ -113,6 +114,48 @@ export const OutfitDetailMenu = memo(function OutfitDetailMenu({ value, onChange
         <DropdownMenuLabel className={MENU_LABEL}>{OUTFIT_DETAIL_TEXT.heading}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={current.value} onValueChange={(v) => onChange(v === "full" ? "full" : "simple")}>
           {OUTFIT_DETAIL_TEXT.options.map((o) => (
+            <DropdownMenuRadioItem key={o.value} value={o.value} className={ITEM}>
+              <span className="flex flex-col gap-0.5">
+                <span>{o.label}</span>
+                <span className="text-xs text-muted-foreground">{o.hint}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+})
+
+interface BackgroundMenuProps {
+  /** Each scene keeps its own background; off: every prompt gets a detailed setting. */
+  keepScene: boolean
+  onChange: (keepScene: boolean) => void
+  className?: string
+}
+
+/** "Detailed backgrounds ▾" beside Where: a setting matched to each scene, or the scenes' own backgrounds. */
+export const BackgroundMenu = memo(function BackgroundMenu({ keepScene, onChange, className }: BackgroundMenuProps) {
+  const current = BACKGROUND_TEXT.options.find((o) => o.value === (keepScene ? "scene" : "detailed")) ?? BACKGROUND_TEXT.options[0]
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        aria-label={BACKGROUND_TEXT.button(current.label)}
+        className={cn(
+          "inline-flex h-7 max-w-full items-center gap-1 rounded-md px-2 text-xs text-foreground pointer-coarse:h-11",
+          "transition-[background-color] duration-150 ease-out-strong",
+          "hover:bg-muted data-[state=open]:bg-muted",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
+      >
+        <span className="truncate font-medium">{current.label}</span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className={MENU_LABEL}>{BACKGROUND_TEXT.heading}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={current.value} onValueChange={(v) => onChange(v === "scene")}>
+          {BACKGROUND_TEXT.options.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value} className={ITEM}>
               <span className="flex flex-col gap-0.5">
                 <span>{o.label}</span>

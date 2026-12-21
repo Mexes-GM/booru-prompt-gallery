@@ -38,6 +38,9 @@ export interface PackPromptSettings {
   setSmartTagExclusion: (value: boolean) => void
   experimentalPromptRules: boolean
   setExperimentalPromptRules: (value: boolean) => void
+  /** Pack only: the general form next to specific clothing and hair tags (scene-pack ScenePackArgs.reinforce). */
+  reinforceTags: boolean
+  setReinforceTags: (value: boolean) => void
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
   setIsGlobalWeightsEnabled: (value: boolean) => void
@@ -57,6 +60,7 @@ export interface UsePackPromptSettingsResult {
   cleanOptions: PackCleanOptions
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
+  reinforceTags: boolean
 }
 
 /** The gallery's prompt settings as the pack builder edits them: the same stored settings through the same hooks, so each copy hears the other's writes. */
@@ -74,11 +78,13 @@ export function usePackPromptSettings(): UsePackPromptSettingsResult {
   const { includeCharacters, optimizeTags } = promptOptions
   const smartTagExclusion = promptOptions.smartTagExclusion ?? true
   const experimentalPromptRules = promptOptions.experimentalPromptRules ?? false
+  const reinforceTags = promptOptions.reinforceTags ?? false
   const weights = useGlobalWeights(toast)
 
   const setIncludeCharacters = useCallback((value: boolean) => setPromptOptions((prev) => ({ ...prev, includeCharacters: value })), [setPromptOptions])
   const setSmartTagExclusion = useCallback((value: boolean) => setPromptOptions((prev) => ({ ...prev, smartTagExclusion: value })), [setPromptOptions])
   const setExperimentalPromptRules = useCallback((value: boolean) => setPromptOptions((prev) => ({ ...prev, experimentalPromptRules: value })), [setPromptOptions])
+  const setReinforceTags = useCallback((value: boolean) => setPromptOptions((prev) => ({ ...prev, reinforceTags: value })), [setPromptOptions])
   const setMaxLongSide = useCallback((value: number) => setStoredMaxLongSide(clampMaxLongSide(value)), [setStoredMaxLongSide])
   // Values saved before the 512–1536 limit (e.g. 2048) read as the nearest allowed one.
   const maxLongSide = clampMaxLongSide(storedMaxLongSide)
@@ -87,6 +93,7 @@ export function usePackPromptSettings(): UsePackPromptSettingsResult {
     addInput, setAddInput, excludeInput, setExcludeInput, findInput, setFindInput, replaceInput, setReplaceInput,
     tagAppendRules, setTagAppendRules,
     includeCharacters, setIncludeCharacters, smartTagExclusion, setSmartTagExclusion, experimentalPromptRules, setExperimentalPromptRules,
+    reinforceTags, setReinforceTags,
     globalWeights: weights.globalWeights,
     isGlobalWeightsEnabled: weights.isGlobalWeightsEnabled,
     setIsGlobalWeightsEnabled: weights.setIsGlobalWeightsEnabled,
@@ -99,6 +106,7 @@ export function usePackPromptSettings(): UsePackPromptSettingsResult {
   }), [
     addInput, setAddInput, excludeInput, setExcludeInput, findInput, setFindInput, replaceInput, setReplaceInput, tagAppendRules, setTagAppendRules,
     includeCharacters, setIncludeCharacters, smartTagExclusion, setSmartTagExclusion, experimentalPromptRules, setExperimentalPromptRules,
+    reinforceTags, setReinforceTags,
     weights.globalWeights, weights.isGlobalWeightsEnabled, weights.setIsGlobalWeightsEnabled, weights.globalWeightCount, weights.isGlobalWeightsPaused,
     weights.handleGlobalWeightChange, weights.handleRemoveGlobalWeight, weights.handleClearGlobalWeights,
     maxLongSide, setMaxLongSide,
@@ -118,5 +126,5 @@ export function usePackPromptSettings(): UsePackPromptSettingsResult {
     smartTagExclusion,
     experimentalPromptRules,
   }), [debouncedExclude, debouncedAdd, debouncedFind, debouncedReplace, includeCharacters, optimizeTags, smartTagExclusion, experimentalPromptRules])
-  return { settings, cleanOptions, globalWeights: weights.globalWeights, isGlobalWeightsEnabled: weights.isGlobalWeightsEnabled }
+  return { settings, cleanOptions, globalWeights: weights.globalWeights, isGlobalWeightsEnabled: weights.isGlobalWeightsEnabled, reinforceTags }
 }

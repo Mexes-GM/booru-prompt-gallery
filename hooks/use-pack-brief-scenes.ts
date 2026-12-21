@@ -46,6 +46,7 @@ import {
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
 import { chosenOutfit, outfitTags } from "@/lib/pack/character-outfits"
+import { useDetailedBackgrounds } from "@/hooks/use-detailed-backgrounds"
 import { poolSoloShare, profileIdentity, subjectForPool, typicalLook, typicalSubject } from "@/lib/pack/character-identity"
 import { normalizeTagForPack, type PackPrompt } from "@/lib/pack/pack-generator"
 import { packNaturalSource } from "@/lib/pack/pack-natural"
@@ -121,6 +122,8 @@ export interface UsePackBriefScenesArgs {
   overrides: Record<string, string>
   enrichTagSlots: (tags: string[]) => Promise<boolean>
   cleanOptions: UsePackScenesArgs["cleanOptions"]
+  /** "Repeat general tags" in Customize prompt (ScenePackArgs.reinforce). */
+  reinforceTags?: boolean
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
   /** Posts only the donor searches brought (they lend clothes or a place, never a scene of their own). */
@@ -264,7 +267,7 @@ export interface UsePackBriefScenesResult {
   /** Replaces one prompt with another scene. False when there is none left. */
   reroll: (index: number) => boolean
   naturalSourceOf: (prompt: PackPrompt) => NaturalPromptSource
-  /** Every named character's trait profile has been looked for: their look won't change while it loads. */
+  /** Every named character's trait profile, and with their own outfit their outfits, have been looked for: their look won't change while it loads. */
   looksReady: boolean
 }
 
@@ -324,7 +327,7 @@ function withKept(issues: ScenePackIssue[], kept: number): ScenePackIssue[] {
 export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefScenesResult {
   const {
     brief, posts: livePosts, preferredPosts: livePreferred, provider, rating, includeSensitive, gallerySearch, promptCount, outfit, overrides,
-    enrichTagSlots, cleanOptions, globalWeights, isGlobalWeightsEnabled, donorPosts: liveDonors,
+    enrichTagSlots, cleanOptions, reinforceTags = false, globalWeights, isGlobalWeightsEnabled, donorPosts: liveDonors,
   } = args
   const restoredArgs = args.restored
   const sourceSettled = args.sourceSettled ?? true
@@ -677,6 +680,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const firstOutfits = base ? outfitData.get(normalizeTagForPack(base)) ?? null : null
   const officialOutfits = useMemo(() => firstOutfits?.official.map((o) => o.name) ?? NO_NAMES, [firstOutfits])
   const usualOutfitKnown = !!firstOutfits
+  // With their own outfit, a prompt made before a character's outfits are read would wear the scene's clothes.
+  const outfitsLooked = (outfit.kind !== "usual" && outfit.kind !== "official") || named.every((n) => outfitData.has(normalizeTagForPack(n)))
   const characterOutfits = useMemo(() => {
     if (outfit.kind !== "usual" && outfit.kind !== "official") return undefined
     const map = new Map<string, string[]>()
@@ -768,6 +773,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     [cleanOptions, overrides, globalWeights, isGlobalWeightsEnabled]
   )
   const clean = useMemo(() => cleanFor(characterTags), [cleanFor, characterTags])
+  // Detailed settings for each prompt (brief-pack detailedSettings): the presets load unless the user keeps the scenes' backgrounds.
+  const settingPresets = useDetailedBackgrounds(!brief.sceneBackgrounds)
   const envFor = useCallback(
     (forBrief: PackBrief, seed: number, count: number, baseScene: number | undefined, forPeople: PackPeople | null, preferred: readonly number[], cast: PackPeople, forClean: ScenePackArgs["clean"]) => {
       const prefs = sizePrefs()
@@ -789,9 +796,11 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         outfitLibrary: [...pickedLibrary(libraries[packOutfitDetail(forBrief)], forBrief.outfitPicks)],
         conditionAliases,
         compositions: oneAxis(forBrief) ? [] : briefCompositions(forBrief).filter((p) => holdsCast(p, cast)),
+        settingPresets,
+        reinforce: reinforceTags,
       }
     },
-    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases]
+    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases, settingPresets, reinforceTags]
   )
   /** The engine's arguments; one character per prompt: those of a pack of only `character` (the first by default). */
   const argsFor = useCallback(
@@ -1170,12 +1179,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     toggleLock,
     reroll,
     naturalSourceOf,
-    looksReady,
+    looksReady: looksReady && outfitsLooked,
     invented: inventedState,
     hintConditions,
   }), [
     plan, looks, identity, replacedLook, othersTag, supply, styleCounts, styleOutfits, allowedStyles, officialOutfits, usualOutfitKnown, permanence, loadFailed, retryLoad, pool, poses, people, available, peopleLine, peopleSelected, peopleBlocked, candidateState, axis, candidateArgs,
-    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, inventedState,
+    candidatesPending, result, op, sourceKey, sceneEstimate, poolBehind, generate, recompose, restore, toggleLock, reroll, naturalSourceOf, looksReady, outfitsLooked, inventedState,
     hintConditions,
   ])
 }

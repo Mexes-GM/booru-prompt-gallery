@@ -1,4 +1,5 @@
 /** Pack Mode's scenes engine as the builder uses it: the scene modules (lib/pack/scene/) plus the steps every pack prompt goes through (see finishOne). Pure. */
+import { applyPromptRules, reinforceTags } from './scene/prompt-rules'
 import type { BooruPost } from '../booru/types'
 import { getTagSlotFromOverrides } from '../tag-taxonomy'
 import { splitTags } from '../utils/tag-utils'
@@ -32,7 +33,7 @@ export interface ScenePackSettings {
   /** For 'character': the official outfit picked per character name ('' or missing: the usual one). */
   characterOutfits?: Readonly<Record<string, string>>
   /** 'picked': the place comes from the scenes the user picked (Scene ideas); with none, as 'scene'. */
-  scenery: 'scene' | 'vary' | 'plain' | 'picked'
+  scenery: 'scene' | 'vary' | 'plain' | 'picked' | 'detailed'
   extras: boolean
   /** Adds scenes written by the scene model to the pool (scene/invented.ts). Off or missing: nothing is downloaded. */
   inventedScenes?: boolean
@@ -577,6 +578,10 @@ export interface ScenePackArgs {
   castSize?: number
   subject: 'girl' | 'boy'
   settings: ScenePackSettings
+  /** Write a generic form next to each specific garment and hair tag ("skirt, black skirt"): denser prompts some models follow better. */
+  reinforce?: boolean
+  /** The "Detailed Random" presets (scenery only), for `settings.scenery === 'detailed'`; without them the scenes keep their own place. */
+  settingPresets?: readonly (readonly string[])[]
   count: number
   seed: number
   disabledSituations?: readonly string[]
@@ -874,12 +879,14 @@ function fixedTags(args: ScenePackArgs): string[] {
 }
 
 /**
- * The exposure of `scene` that stays with an act the user asked for, whatever clothes the prompt wears
- * (ComposeOptions.actBody); only for acts between people (poseNeedsScene). Exposure the clothes rule out
- * goes ("nude" with a "bikini"), judged on one person: the resolver lets anyone be nude next to a bikini.
+ * The exposure of `scene` that stays whatever clothes the prompt wears (ComposeOptions.actBody): in a questionable or
+ * explicit scene, what it shows of the bodies is the scene ("nipples", "pussy" next to its act), and in any scene, the
+ * body an act the user asked for shows (only for acts between people, poseNeedsScene). Exposure the clothes rule out goes
+ * ("nude" with a "bikini"), judged on one person: the resolver lets anyone be nude next to a bikini.
  */
-function actBody(scene: Scene, clothes: readonly string[], selection: PoseSelection, overrides: Record<string, string>): string[] {
-  if (!posesOf(scene, selection).some((pose) => selection.needed.has(pose))) return []
+function actBody(scene: Scene, clothes: readonly string[], selection: PoseSelection | null, overrides: Record<string, string>): string[] {
+  const adult = scene.rating === 'q' || scene.rating === 'e'
+  if (!adult && !(selection && posesOf(scene, selection).some((pose) => selection.needed.has(pose)))) return []
   const worn = clothes.map(normalizeTagForPack).filter((tag) => getTagSlotFromOverrides(tag, overrides)?.category === 'clothing')
   if (worn.length === 0) return scene.units.exposure.slice()
   const relations = loadedTagRelations()
@@ -902,6 +909,7 @@ function composeOptions(args: ScenePackArgs, count: number, seed: number, disabl
     clothing: wearsBaseClothing(args) || wearsOwnOutfits(args) ? 'own' : library ? { library: args.library!.map((o) => o.tags) } : 'scene',
     // "Pick a scene" with no scene picked keeps each scene's place, like the default.
     scenery: settings.scenery === 'picked' ? 'scene' : settings.scenery,
+    ...(settings.scenery === 'detailed' && args.settingPresets ? { settingPresets: args.settingPresets } : {}),
     extras: settings.extras,
     count,
     seed,
@@ -911,9 +919,7 @@ function composeOptions(args: ScenePackArgs, count: number, seed: number, disabl
     ...(plan.wearing.length > 0 ? { wearing: plan.wearing } : {}),
     ...(plan.where.length > 0 ? { where: plan.where } : {}),
     ...(hasConditions(args) ? { conditions: true } : {}),
-    ...(selection && selection.needed.size > 0
-      ? { actBody: (scene: Scene, clothes: readonly string[]) => actBody(scene, clothes, selection, args.overrides) }
-      : {}),
+    actBody: (scene: Scene, clothes: readonly string[]) => actBody(scene, clothes, selection && selection.needed.size > 0 ? selection : null, args.overrides),
   }
 }
 
@@ -1141,10 +1147,15 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   // (a library outfit keeps its shoes, a donor's outfit, the character's own): shoes in a cowboy
   // shot, shoes and legwear in a close shot. Left in, the cleaner settles the clash by dropping the
   // framing instead. What the user asked for stays, in any of its forms ("red high heels").
-  const framed = withoutUnseenClothes(company.tags, args.overrides, { frame: [...company.tags, ...plan.literal, ...args.alwaysAdd], keep: askedFor(args) })
+  // What models draw badly goes first (prompt-rules.ts): tiny objects, touching hands, specks of jewelry in a wide
+  // shot, a squashed standing full body, partner acts in a prompt of one. What the user asked for stays.
+  const asked = askedFor(args)
+  const ruled = applyPromptRules({ tags: company.tags, headcount: people, aspect: composed.aspect, asked })
+  const framed = withoutUnseenClothes(ruled.tags, args.overrides, { frame: [...ruled.tags, ...plan.literal, ...args.alwaysAdd], keep: asked })
   const shown = new Set(framed)
-  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag)))
-  const cleaned = args.clean(framed, unseen.size > 0 ? company.locked.filter((tag) => !unseen.has(tag)) : company.locked)
+  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag) && !ruled.replaced.has(tag)))
+  const lockedNow = company.locked.flatMap((tag) => (unseen.has(tag) ? [] : [ruled.replaced.get(tag) ?? tag]))
+  const cleaned = args.clean(framed, lockedNow)
   if (!cleaned) return null
   // The last pass shared with Classic: a generic tag next to a qualified form gives way (a request never does). A cast's
   // blocks are different people, so one's "long hair" isn't redundant with another's "very long hair".
@@ -1155,7 +1166,9 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
     people: true,
   })
   const front = Array.from(new Set([...plan.literal, ...args.alwaysAdd]))
-  const prompt = finalizePackPrompt(kept.join(', '), alwaysAddFor(front, composed.locked, peopleFor(args, baseScene)))
+  // Optional, after the pass that drops generic forms: a generic form next to each specific garment and hair tag.
+  const body = args.reinforce ? reinforceTags(kept, args.overrides) : kept
+  const prompt = finalizePackPrompt(body.join(', '), alwaysAddFor(front, composed.locked, peopleFor(args, baseScene)))
   if (!prompt || f.seen.has(prompt) || !f.filter.tryAccept(prompt)) return null
   f.seen.add(prompt)
   if (args.requests) {

@@ -322,6 +322,15 @@ export const OUTFIT_DETAIL_TEXT = {
   ],
 } as const
 
+export const BACKGROUND_TEXT = {
+  heading: "Background",
+  button: (current: string) => `Background: ${current}`,
+  options: [
+    { value: "detailed", label: "Detailed backgrounds", hint: "A place, light and mood that fit each scene" },
+    { value: "scene", label: "Original backgrounds", hint: "Each scene's own background, plain ones too" },
+  ],
+} as const
+
 /** One sentence of the fit line; the offer of sensitive pictures carries what accepting it does. */
 export type FitState =
   | Exclude<FitNote, { kind: "few-rated" | "paused" }>
@@ -450,6 +459,10 @@ export const PROMPT_OPTIONS_TEXT = {
   defaults: "Defaults",
   sizeLabel: "Longest side of sizes",
   sizeHint: "Suggested sizes fit within this, from 512 to 1536 px",
+  reinforce: {
+    label: "Repeat general tags",
+    hint: "Packs only. Puts the general tag before specific clothing and hair tags, like skirt, black skirt. Some models, such as Anima, follow denser prompts better",
+  },
 } as const
 
 /** What differs from the defaults, for the folded line: "+3 tags · 2 weights · no character names". */
@@ -462,6 +475,7 @@ export function promptOptionsSummary(s: {
   includeCharacters: boolean
   smartTagExclusion: boolean
   experimentalPromptRules: boolean
+  reinforceTags?: boolean
   maxLongSide: number
   defaultMaxLongSide: number
 }): string {
@@ -473,6 +487,7 @@ export function promptOptionsSummary(s: {
     !s.includeCharacters ? "no character names" : null,
     s.added > 0 && !s.smartTagExclusion ? "keeps every added tag" : null,
     s.experimentalPromptRules ? "experimental rules" : null,
+    s.reinforceTags ? "general tags repeated" : null,
     s.maxLongSide !== s.defaultMaxLongSide ? `sizes up to ${s.maxLongSide} px` : null,
   ].filter(Boolean)
   return parts.join(" · ") || PROMPT_OPTIONS_TEXT.defaults

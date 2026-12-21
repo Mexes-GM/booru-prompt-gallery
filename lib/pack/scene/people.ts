@@ -314,3 +314,30 @@ function rule34People(tags: readonly string[]): PostPeople {
 export function postPeople(tags: readonly string[], provider?: BooruProvider): PostPeople {
   return peopleVocabulary(provider) === 'rule34' ? rule34People(tags) : danbooruPeople(tags)
 }
+
+/** Tags that show a man is in the picture even when no count says so: Danbooru-style sites leave out "1boy" for an offscreen, faceless or POV partner. */
+const MALE_PRESENCE = new Set(['hetero', 'penis', 'testicles', 'erection', 'male hand', 'faceless male', 'disembodied penis', 'male pubic hair'])
+const FUTA_RE = /\bfuta(nari)?s?\b|^\d+futas?$/
+
+/** Acts of a group: more than one other person, whatever the counts say. */
+const GROUP_ACTS = new Set(['group sex', 'threesome', 'foursome', 'fivesome', 'gangbang', 'orgy'])
+
+/**
+ * The people of a post counted as one person, checked against the rest of its tags (Danbooru-style counts). A lone girl
+ * with a man's body parts or "hetero" has a partner the counts leave out, one more boy; "hetero" next to a lone boy means
+ * a girl. A futa (a third kind the counts don't hold), a group act, or a sexual act that needs a partner (`isPartnerAct`:
+ * "sex", "fellatio") with nothing to tell their gender leaves the people unknown (null). Other counts come back unchanged:
+ * a gesture toward someone else ("looking at another") is the composer's to drop, not a person.
+ */
+export function withImpliedPartner(
+  people: { girls: number; boys: number } | null,
+  tags: readonly string[],
+  isPartnerAct: (tag: string) => boolean = () => false,
+): { girls: number; boys: number } | null {
+  if (!people || people.girls + people.boys !== 1) return people
+  if (tags.some((tag) => FUTA_RE.test(tag))) return null
+  if (people.girls === 1 && tags.some((tag) => MALE_PRESENCE.has(tag))) return { girls: 1, boys: 1 }
+  if (people.boys === 1 && tags.includes('hetero')) return { girls: 1, boys: 1 }
+  if (tags.some((tag) => GROUP_ACTS.has(tag) || isPartnerAct(tag))) return null
+  return people
+}

@@ -162,13 +162,36 @@ interface CastQuery {
 }
 
 /** The characters a query can pick from, most posted first. "Any" keeps those of unknown gender too; Girls and Boys only those known to be one. */
+/** "name (qualifier)" -> "name"; null without a qualifier. */
+const QUALIFIER_RE = / \([^()]*\)$/
+
+/** Tags of the index that are a form of another character of theirs ("x (1st costume)", "x (ghost)"): never drawn as someone else. */
+const variantsOf = new WeakMap<readonly IndexedCharacter[], Set<string>>()
+function variantTags(characters: readonly IndexedCharacter[]): Set<string> {
+  let set = variantsOf.get(characters)
+  if (!set) {
+    const seriesOf = new Map(characters.map((c) => [c.tag, c.series]))
+    set = new Set(
+      characters.flatMap((c) => {
+        if (!QUALIFIER_RE.test(c.tag)) return []
+        const base = c.tag.replace(QUALIFIER_RE, '')
+        return seriesOf.has(base) && seriesOf.get(base) === c.series ? [c.tag] : []
+      })
+    )
+    variantsOf.set(characters, set)
+  }
+  return set
+}
+
 export function castCandidates(index: Pick<CharacterIndex, 'characters'>, query: CastQuery): IndexedCharacter[] {
+  const variants = variantTags(index.characters)
   const excluded = new Set((query.exclude ?? []).map(normalizeTagForPack))
   const series = query.source.kind === 'series' ? normalizeTagForPack(query.source.series) : null
   const role: CastRole | null = query.gender === 'girls' ? 'girl' : query.gender === 'boys' ? 'boy' : null
   return index.characters.filter((c) =>
     (series === null || c.series === series)
     && (role === null || c.role === role)
+    && !variants.has(c.tag)
     && !excluded.has(c.tag) && !(c.rule34 && excluded.has(c.rule34)))
 }
 

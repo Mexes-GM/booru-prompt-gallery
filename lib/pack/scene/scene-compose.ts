@@ -11,6 +11,7 @@ import { loadedTagRelations, needsCompany, relationKey, requiredBy, requiredSlot
 import { isQualifiedVariant } from '../character-identity'
 import { conflictsWithBackground, isEnvironmentTag, isPlainBackgroundTag, isSceneTag } from '../background-coherence'
 import { selectScenes } from './scene-select'
+import { SettingRotation, sceneSetting } from './scene-setting'
 import { garmentRegion, inRegion } from './scene-conditions'
 import type { ScenePool } from './scene-pool'
 import { COUNT_TAG_RE, OPEN_COUNT_RE, isCompositionPattern, stem } from './permanence'
@@ -31,7 +32,10 @@ export interface ComposeOptions {
   mix: 'faithful' | 'remix'
   /** 'own': the identity brings the clothing, so the scene's outfit is left out. */
   clothing: 'scene' | 'own' | { library: string[][] }
-  scenery: 'scene' | 'vary' | 'plain'
+  /** 'detailed': each scene's place gets light and mood from `settingPresets`, and a plain or missing one a whole setting (scene-setting.ts). */
+  scenery: 'scene' | 'vary' | 'plain' | 'detailed'
+  /** The "Detailed Random" presets (public/detailed-backgrounds.json, scenery only), for `scenery: 'detailed'`. */
+  settingPresets?: readonly (readonly string[])[]
   extras: boolean
   count: number
   seed: number
@@ -345,6 +349,8 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
   const overrides = options.overrides ?? {}
   const rng = createSeededRng(options.seed)
   const base = selectScenes(pool, options.count, { rng, disabledSituations: options.disabledSituations })
+  // Detailed settings draw from a generator of their own: the pack's other draws stay what they are without them.
+  const settingRotation = new SettingRotation()
   if (base.length === 0) return
 
   const situationOf = new Map<number, string>()
@@ -441,6 +447,19 @@ export function* composePackPrompts(pool: ScenePool, options: ComposeOptions): G
     swap('camera', false)
     if (options.scenery !== 'plain' && ideaTags.length === 0 && where.length === 0) swap('place', options.scenery === 'vary')
     if (options.clothing === 'scene') swap('outfit', false)
+
+    if (options.scenery === 'detailed' && options.settingPresets && options.settingPresets.length > 0) {
+      const settingRng = createSeededRng((Math.imul(options.seed, 7919) + scene.postId) >>> 0)
+      const setting = sceneSetting(
+        options.settingPresets,
+        { tags: [...fixed, ...unitTags(units)], place: units.place, rating: scene.rating, placeImposed: where.length > 0 || ideaTags.length > 0, overrides },
+        settingRng,
+        settingRotation
+      )
+      // A detailed setting leaves no plain background behind, whatever else the place kept.
+      if (setting.tags.length > 0) units.place = units.place.filter((tag) => !isPlainBackgroundTag(tag))
+      units.place = [...units.place, ...setting.tags]
+    }
 
     // Imposed garments: the scene's clothes stay only when they already are what was asked for.
     const wearing = options.wearing ?? []
