@@ -194,6 +194,8 @@ export interface PromptOptions {
    * shots, drop tags of posts made of several pictures. Off by default.
    */
   experimentalPromptRules?: boolean
+  /** Pack Mode: write the general form next to specific clothing and hair tags ("skirt, black skirt"). Off by default. */
+  reinforceTags?: boolean
   /**
    * "Fill in missing tags" on Danbooru cards from the added-tags dataset. On by
    * default; off means the dataset is never requested.

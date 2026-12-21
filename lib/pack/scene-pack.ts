@@ -1,4 +1,5 @@
 /** Pack Mode's scenes engine as the builder uses it: the scene modules (lib/pack/scene/) plus the steps every pack prompt goes through (see finishOne). Pure. */
+import { applyPromptRules, reinforceTags } from './scene/prompt-rules'
 import type { BooruPost } from '../booru/types'
 import { getTagSlotFromOverrides } from '../tag-taxonomy'
 import { splitTags } from '../utils/tag-utils'
@@ -577,6 +578,8 @@ export interface ScenePackArgs {
   castSize?: number
   subject: 'girl' | 'boy'
   settings: ScenePackSettings
+  /** Write a generic form next to each specific garment and hair tag ("skirt, black skirt"): denser prompts some models follow better. */
+  reinforce?: boolean
   /** The "Detailed Random" presets (scenery only), for `settings.scenery === 'detailed'`; without them the scenes keep their own place. */
   settingPresets?: readonly (readonly string[])[]
   count: number
@@ -1144,10 +1147,15 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
   // (a library outfit keeps its shoes, a donor's outfit, the character's own): shoes in a cowboy
   // shot, shoes and legwear in a close shot. Left in, the cleaner settles the clash by dropping the
   // framing instead. What the user asked for stays, in any of its forms ("red high heels").
-  const framed = withoutUnseenClothes(company.tags, args.overrides, { frame: [...company.tags, ...plan.literal, ...args.alwaysAdd], keep: askedFor(args) })
+  // What models draw badly goes first (prompt-rules.ts): tiny objects, touching hands, specks of jewelry in a wide
+  // shot, a squashed standing full body, partner acts in a prompt of one. What the user asked for stays.
+  const asked = askedFor(args)
+  const ruled = applyPromptRules({ tags: company.tags, headcount: people, aspect: composed.aspect, asked })
+  const framed = withoutUnseenClothes(ruled.tags, args.overrides, { frame: [...ruled.tags, ...plan.literal, ...args.alwaysAdd], keep: asked })
   const shown = new Set(framed)
-  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag)))
-  const cleaned = args.clean(framed, unseen.size > 0 ? company.locked.filter((tag) => !unseen.has(tag)) : company.locked)
+  const unseen = new Set(company.tags.filter((tag) => !shown.has(tag) && !ruled.replaced.has(tag)))
+  const lockedNow = company.locked.flatMap((tag) => (unseen.has(tag) ? [] : [ruled.replaced.get(tag) ?? tag]))
+  const cleaned = args.clean(framed, lockedNow)
   if (!cleaned) return null
   // The last pass shared with Classic: a generic tag next to a qualified form gives way (a request never does). A cast's
   // blocks are different people, so one's "long hair" isn't redundant with another's "very long hair".
@@ -1158,7 +1166,9 @@ function finishOne(f: Finisher, composed: ScenePrompt): PackPrompt | null {
     people: true,
   })
   const front = Array.from(new Set([...plan.literal, ...args.alwaysAdd]))
-  const prompt = finalizePackPrompt(kept.join(', '), alwaysAddFor(front, composed.locked, peopleFor(args, baseScene)))
+  // Optional, after the pass that drops generic forms: a generic form next to each specific garment and hair tag.
+  const body = args.reinforce ? reinforceTags(kept, args.overrides) : kept
+  const prompt = finalizePackPrompt(body.join(', '), alwaysAddFor(front, composed.locked, peopleFor(args, baseScene)))
   if (!prompt || f.seen.has(prompt) || !f.filter.tryAccept(prompt)) return null
   f.seen.add(prompt)
   if (args.requests) {

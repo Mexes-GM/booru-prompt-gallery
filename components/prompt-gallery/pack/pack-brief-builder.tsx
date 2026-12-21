@@ -759,7 +759,7 @@ function BriefWorkspace({
   const promptFormat = packPromptFormat({ promptFormat: ownFormat }, galleryFormat)
   const copy = useCallback((text: string, format: PromptFormat) => copyPackText(text, format, provider), [provider])
   // The app's prompt settings, the same ones the gallery uses: read and edited here.
-  const { settings: promptSettings, cleanOptions, globalWeights, isGlobalWeightsEnabled } = usePackPromptSettings()
+  const { settings: promptSettings, cleanOptions, globalWeights, isGlobalWeightsEnabled, reinforceTags } = usePackPromptSettings()
 
   const engine = usePackBriefScenes({
     brief: engineBrief,
@@ -779,6 +779,7 @@ function BriefWorkspace({
     overrides,
     enrichTagSlots,
     cleanOptions,
+    reinforceTags,
     globalWeights,
     isGlobalWeightsEnabled,
   })

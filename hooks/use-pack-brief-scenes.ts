@@ -122,6 +122,8 @@ export interface UsePackBriefScenesArgs {
   overrides: Record<string, string>
   enrichTagSlots: (tags: string[]) => Promise<boolean>
   cleanOptions: UsePackScenesArgs["cleanOptions"]
+  /** "Repeat general tags" in Customize prompt (ScenePackArgs.reinforce). */
+  reinforceTags?: boolean
   globalWeights: Record<string, number>
   isGlobalWeightsEnabled: boolean
   /** Posts only the donor searches brought (they lend clothes or a place, never a scene of their own). */
@@ -325,7 +327,7 @@ function withKept(issues: ScenePackIssue[], kept: number): ScenePackIssue[] {
 export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefScenesResult {
   const {
     brief, posts: livePosts, preferredPosts: livePreferred, provider, rating, includeSensitive, gallerySearch, promptCount, outfit, overrides,
-    enrichTagSlots, cleanOptions, globalWeights, isGlobalWeightsEnabled, donorPosts: liveDonors,
+    enrichTagSlots, cleanOptions, reinforceTags = false, globalWeights, isGlobalWeightsEnabled, donorPosts: liveDonors,
   } = args
   const restoredArgs = args.restored
   const sourceSettled = args.sourceSettled ?? true
@@ -795,9 +797,10 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         conditionAliases,
         compositions: oneAxis(forBrief) ? [] : briefCompositions(forBrief).filter((p) => holdsCast(p, cast)),
         settingPresets,
+        reinforce: reinforceTags,
       }
     },
-    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases, settingPresets]
+    [overrides, permanence, outfit, characterOutfits, allowedStyles, donorPosts, libraries, conditionAliases, settingPresets, reinforceTags]
   )
   /** The engine's arguments; one character per prompt: those of a pack of only `character` (the first by default). */
   const argsFor = useCallback(

@@ -26,6 +26,13 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.18.0',
+    notes: [
+      { kind: 'improved', title: 'Cleaner pack prompts', body: 'Scene prompts leave out what image models tend to draw badly: tiny props like cups or phones, hands pressed together, earrings and rings in full-body shots, and two-person adult content in prompts of one person unless you ask for it. A standing full-body shot on a tall picture becomes a cowboy shot so the figure isn\'t squashed.' },
+      { kind: 'new', title: 'Repeat general tags', body: 'A new switch in Customize prompt adds the general tag before specific clothing and hair tags (skirt, black skirt). Some models, like Anima, follow these denser prompts more closely.' },
+    ],
+  },
+  {
     version: '10.17.1',
     notes: [
       { kind: 'fixed', title: 'Characters in their own outfit', body: 'With the usual outfit chosen, many popular characters used to keep the clothes of each scene because the site didn\'t know their outfit. Many more characters now have one, and packs of random characters wait for each new character\'s outfit before making the prompts. Random draws also no longer pick a costume or companion of a character as if it were someone else.' },
@@ -47,15 +54,6 @@ export const RELEASES: Release[] = [
     version: '10.16.1',
     notes: [
       { kind: 'fixed', title: 'Tag rules in sentence prompts', body: 'With a rule such as girl to woman, prompts written as sentences now describe "a woman". They used to say "a figure" and list 1woman at the end as an extra detail. Random outfit also works again on those prompts.' },
-    ],
-  },
-  {
-    version: '10.16.0',
-    highlight: true,
-    notes: [
-      { kind: 'new', title: 'Workflows stay in sync with ComfyUI', body: 'Save a workflow in ComfyUI and the gallery picks up the change on its own, with Undo and a short list of what changed. Your node choices carry over. Update the Booru Prompt Gallery node in ComfyUI to get this; with an older node, Quick settings shows Changed in ComfyUI and one click brings it in.' },
-      { kind: 'new', title: 'Quick settings next to Send', body: 'The sliders button beside the ComfyUI chip changes LoRA strength, model, steps, CFG, sampler, scheduler, seed and the negative prompt for your next sends, without touching the workflow. Images per Send makes up to 8 images, each with its own seed. Your values stay when the workflow updates, and you can save them as presets.' },
-      { kind: 'improved', title: 'Faster ComfyUI checks', body: 'Ctrl+Shift+Enter sends the last prompt again. The full-size image shows What ran, the settings ComfyUI used. Quick settings warns when your ComfyUI is missing a model or LoRA from the workflow, and points at the setting where ComfyUI stopped with an error.' },
     ],
   },
 ]

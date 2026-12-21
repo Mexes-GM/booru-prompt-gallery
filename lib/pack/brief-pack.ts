@@ -286,7 +286,7 @@ export function outfitSetting(
 
 // ── The engine's arguments ────────────────────────────────────────────────────
 
-type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases' | 'settingPresets'> & {
+type BriefPackEnv = Pick<ScenePackArgs, 'overrides' | 'count' | 'seed' | 'preferredPosts' | 'library' | 'clean' | 'resolution' | 'outfitLibrary' | 'conditionAliases' | 'settingPresets' | 'reinforce'> & {
   permanence: (tag: string) => Permanence
   people: PackPeople | null
   outfit: BriefOutfit
@@ -359,6 +359,7 @@ export function briefPackArgs(brief: PackBrief, who: BriefIdentity, env: BriefPa
     subject: who.subject,
     settings: { ...DEFAULT_SCENE_SETTINGS, clothing, scenery: detailedSettings(brief, env) ? 'detailed' : DEFAULT_SCENE_SETTINGS.scenery },
     ...(detailedSettings(brief, env) ? { settingPresets: env.settingPresets } : {}),
+    ...(env.reinforce ? { reinforce: true } : {}),
     count: env.count,
     seed: env.seed,
     overrides: env.overrides,

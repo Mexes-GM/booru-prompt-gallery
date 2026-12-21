@@ -220,7 +220,7 @@ const args = (over: Partial<ScenePackArgs> = {}): ScenePackArgs => ({
   const framed = [
     scene(301, "1girl solo standing smile looking_at_viewer cowboy_shot bedroom indoors bed white_shirt skirt boots"),
     scene(302, "1girl solo sitting blush upper_body cafe indoors table sweater"),
-    scene(303, "1girl solo standing closed_eyes full_body street outdoors night jacket jeans"),
+    scene(303, "1girl solo sitting closed_eyes full_body street outdoors night jacket jeans"),
   ]
   const small = buildScenePool(framed, { overrides, permanence, subject: "girl" })
   const tagsOf = (p: { prompt: string }) => p.prompt.split(",").map((t) => t.trim())
