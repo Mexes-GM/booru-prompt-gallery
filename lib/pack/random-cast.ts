@@ -1,6 +1,6 @@
 /**
  * Random known characters, one per prompt (PackBrief.randomCast): Who names nobody, and each prompt gets a different
- * character of a known series, drawn from the most posted ones or from one series, of the gender the pack's people leave room for.
+ * character of a known series, drawn from the most posted ones, from one series or from a list of the visitor's, of the gender the pack's people leave room for.
  * The draw comes from the character index (cast-picker.ts): every character in it has a trait profile, so no request
  * is needed, and none is an original character, a player's stand-in or marked young. The engine works from castBrief
  * (drawn characters in Who, as a hand-picked cast would be). Pure: no React, no requests.
@@ -37,7 +37,9 @@ export function drawRandomCast(index: Pick<CharacterIndex, 'characters'>, args: 
   const keep = (args.keep ?? []).map((m) => ({ ...m }))
   const want = Math.max(0, Math.min(MAX_RANDOM_CAST, Math.floor(args.count)) - keep.length)
   const candidates = castCandidates(index, { source: args.source, gender: args.gender, exclude: keep.map((m) => m.tag) })
-  return [...keep, ...castMembers(drawCast(candidates, want, 'random', args.seed), args.provider)]
+  // Everyone in a list is as likely, however popular.
+  const reach = args.source.kind === 'list' ? candidates.length : undefined
+  return [...keep, ...castMembers(drawCast(candidates, want, 'random', args.seed, reach), args.provider)]
 }
 
 export function setRandomCast(brief: PackBrief, randomCast: RandomCast | null): PackBrief {

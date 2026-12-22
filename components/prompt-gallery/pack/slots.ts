@@ -121,6 +121,12 @@ export function characterName(tag: string, info?: Pick<CharacterInfo, "name">): 
   return bare.replace(/(^|[\s-])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase())
 }
 
+/** "genshin impact" -> "Genshin Impact"; a qualifier stays as written: "Fate (series)". */
+export function seriesName(name: string): string {
+  return name.replace(/(^|[\s:/-])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/\(([^)]*)\)/g, (_m, inner: string) => `(${inner.toLowerCase()})`)
+}
+
 /** A tag as the card shows it: spaces, not underscores. */
 export const showTag = (tag: string) => tag.replace(/_/g, " ")
 

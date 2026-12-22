@@ -87,8 +87,8 @@ export interface UsePackBriefResult {
   addCast: (members: readonly CastMember[]) => void
   /** Random known characters, one per prompt (lib/pack/random-cast.ts), or none with null. */
   setRandomCast: (randomCast: RandomCast | null) => void
-  /** A new draw of the random characters (Generate again): no Undo entry, and the briefs Undo goes back to get the same draw. */
-  redrawCast: (drawn: readonly CastMember[]) => void
+  /** A new draw of the random characters (Generate again): no Undo entry, and the briefs Undo goes back to get the same draw. `source` is where it came from, when a list changed since. */
+  redrawCast: (drawn: readonly CastMember[], source: RandomCast['source']) => void
   /** `character` null picks the unnamed character. */
   addLook: (character: string | null, tag: string) => void
   removeLook: (character: string | null, tag: string) => void
@@ -257,9 +257,14 @@ export function usePackBrief(
     },
     setRandomCast: (randomCast: RandomCast | null) =>
       change(randomCast ? BRIEF_LABELS.randomCast : BRIEF_LABELS.noRandomCast, (b) => setRandomCast(b, randomCast)),
-    redrawCast: (drawn: readonly CastMember[]) => {
+    redrawCast: (drawn: readonly CastMember[], source: RandomCast['source']) => {
       const current = historyRef.current
-      const redraw = (brief: PackBrief) => (brief.randomCast ? setRandomCast(brief, { ...brief.randomCast, drawn: [...drawn] }) : brief)
+      const redraw = (brief: PackBrief) => {
+        if (!brief.randomCast) return brief
+        const from = brief.randomCast.source
+        const sameList = from.kind === 'list' && source.kind === 'list' && from.id === source.id
+        return setRandomCast(brief, { ...brief.randomCast, source: sameList ? source : from, drawn: [...drawn] })
+      }
       setHistoryNow({ ...current, present: redraw(current.present), past: current.past.map((c) => ({ ...c, brief: redraw(c.brief) })) })
     },
     addLook: (character: string | null, tag: string) => change(BRIEF_LABELS.addLook(tag.trim()), (b) => addLook(b, character, tag)),

@@ -10,6 +10,7 @@ import type { ScenePackSettings } from '@/lib/pack/scene-pack'
 import { isPromptFormat, type PromptFormat } from '@/lib/prompt/prompt-format'
 import { canonicalProvider, migrateRetiredArtist } from '@/lib/booru/retired-providers'
 import { readSavedPack, savedPackToStore, type SavedPack, type SavedPackInput } from '@/lib/pack/saved-pack'
+import { readCharacterLists, type CharacterList } from '@/lib/pack/character-lists'
 import { normalizeComfyUrl } from '@/lib/comfyui/url'
 import type { ComfyOptions, Roles, SavedComfyWorkflow } from '@/lib/comfyui/types'
 import type { Override, OverrideSet } from '@/lib/comfyui/controls'
@@ -132,6 +133,8 @@ export const STORAGE_KEYS = {
   // Prefix copied prompts with their suggested [WIDTHxHEIGHT].
   PACK_ADD_RESOLUTION: 'pack-add-resolution',
   PACK_LAST_BASE_PROMPT: 'pack-last-base-prompt',
+  // The visitor's own lists of characters, a source of random characters.
+  PACK_CHARACTER_LISTS: 'pack-character-lists',
 
   // Local to this browser, never synced elsewhere; pruned on its own budget (pruneModel).
   PACK_LEARNING_MODEL: 'pack-learning-model',
@@ -646,6 +649,12 @@ export const userPreferences = {
     const seen = userPreferences.getPackTipsSeen()
     if (!seen.includes(id)) storage.set(STORAGE_KEYS.PACK_TIPS_SEEN, [...seen, id])
   },
+
+  getCharacterLists: (): CharacterList[] =>
+    readCharacterLists(storage.get<unknown>(STORAGE_KEYS.PACK_CHARACTER_LISTS, [])),
+
+  setCharacterLists: (lists: readonly CharacterList[]): boolean =>
+    storage.set(STORAGE_KEYS.PACK_CHARACTER_LISTS, lists),
 
   getPackAddResolution: (): boolean =>
     storage.get(STORAGE_KEYS.PACK_ADD_RESOLUTION, false),

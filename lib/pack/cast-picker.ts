@@ -150,7 +150,11 @@ export function findSeries(index: Pick<CharacterIndex, 'series'>, query: string,
     .map((x) => x.entry)
 }
 
-export type CastSource = { kind: 'popular' } | { kind: 'series'; series: string }
+export type CastSource =
+  | { kind: 'popular' }
+  | { kind: 'series'; series: string }
+  /** One of the visitor's own lists (character-lists.ts), with a copy of its characters. */
+  | { kind: 'list'; id: string; name: string; tags: string[] }
 export type CastGender = 'girls' | 'boys' | 'any'
 export type CastOrder = 'random' | 'popular'
 
@@ -187,11 +191,13 @@ export function castCandidates(index: Pick<CharacterIndex, 'characters'>, query:
   const variants = variantTags(index.characters)
   const excluded = new Set((query.exclude ?? []).map(normalizeTagForPack))
   const series = query.source.kind === 'series' ? normalizeTagForPack(query.source.series) : null
+  const listed = query.source.kind === 'list' ? new Set(query.source.tags.map(normalizeTagForPack)) : null
   const role: CastRole | null = query.gender === 'girls' ? 'girl' : query.gender === 'boys' ? 'boy' : null
   return index.characters.filter((c) =>
     (series === null || c.series === series)
     && (role === null || c.role === role)
-    && !variants.has(c.tag)
+    // A list's characters were chosen one by one: a costume or form is there on purpose.
+    && (listed ? listed.has(c.tag) : !variants.has(c.tag))
     && !excluded.has(c.tag) && !(c.rule34 && excluded.has(c.rule34)))
 }
 
@@ -200,12 +206,12 @@ export const drawReach = (count: number): number => Math.max(24, count * 3)
 
 /**
  * `count` of the candidates (most posted first): the first ones ('popular') or a seeded random draw from the top
- * drawReach(count) ('random'). Either way they come back most posted first: a pack's first characters get their look read from their posts.
+ * `reach` ('random'; drawReach(count) by default). Either way they come back most posted first: a pack's first characters get their look read from their posts.
  */
-export function drawCast(candidates: readonly IndexedCharacter[], count: number, order: CastOrder, seed: number): IndexedCharacter[] {
+export function drawCast(candidates: readonly IndexedCharacter[], count: number, order: CastOrder, seed: number, reach?: number): IndexedCharacter[] {
   const n = Math.max(0, Math.min(Math.floor(count), candidates.length))
   if (order === 'popular' || n === candidates.length) return candidates.slice(0, n)
-  const top = candidates.slice(0, Math.min(candidates.length, drawReach(n)))
+  const top = candidates.slice(0, Math.min(candidates.length, reach ?? drawReach(n)))
   const rng = createSeededRng(seed)
   const picked: number[] = []
   const left = top.map((_, i) => i)

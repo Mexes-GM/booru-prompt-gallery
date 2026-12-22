@@ -18,11 +18,11 @@ import { ChoiceGroup, type Choice } from "./choice-group"
 import { PeopleLine, type PeopleLineProps } from "./people-line"
 import { RequestChip, type RequestChipTone } from "./request-chip"
 import type { EntryOption } from "./tag-entry"
-import { SLOTS, characterName, showTag, slotTags, weightedLabel, type CharacterInfo, type SlotId, type SuggestionStatus, type TagSuggestion } from "./slots"
+import { SLOTS, characterName, seriesName, showTag, slotTags, weightedLabel, type CharacterInfo, type SlotId, type SuggestionStatus, type TagSuggestion } from "./slots"
 import { BackgroundMenu, OutfitDetailMenu, WearingSourceMenu } from "./wearing-source-menu"
 import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
-import { CastPickerButton, RandomCastButton, seriesName } from "./cast-picker"
+import { CastPickerButton, RandomCastButton } from "./cast-picker"
 import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
@@ -690,10 +690,12 @@ function WhoRow({
         <div className="flex basis-full flex-wrap items-center gap-1.5">
           <RequestChip strong label={RANDOM_CAST_TEXT.chip} onRemove={() => random.onChange(null)} />
           <span className="min-w-0 text-xs text-muted-foreground">
-            {RANDOM_CAST_TEXT.detail(
-              random.value.source.kind === "series" ? seriesName(random.value.source.series) : RANDOM_CAST_TEXT.popular,
-              random.value.gender === "auto" ? GENDER_WORD[random.autoGender] : GENDER_WORD[random.value.gender],
-            )}
+            {random.value.source.kind === "list"
+              ? RANDOM_CAST_TEXT.listDetail(random.value.source.name, random.value.source.tags.length)
+              : RANDOM_CAST_TEXT.detail(
+                random.value.source.kind === "series" ? seriesName(random.value.source.series) : RANDOM_CAST_TEXT.popular,
+                random.value.gender === "auto" ? GENDER_WORD[random.autoGender] : GENDER_WORD[random.value.gender],
+              )}
           </span>
           <RandomCastButton
             label={RANDOM_CAST_TEXT.change}
@@ -703,7 +705,7 @@ function WhoRow({
             promptCount={promptCount ?? 10}
             onSubmit={random.onChange}
           />
-          <p className="basis-full text-xs text-muted-foreground text-pretty">{RANDOM_CAST_TEXT.note}</p>
+          <p className="basis-full text-xs text-muted-foreground text-pretty">{random.value.source.kind === "list" ? RANDOM_CAST_TEXT.listIntro : RANDOM_CAST_TEXT.note}</p>
         </div>
       )}
       {offers}

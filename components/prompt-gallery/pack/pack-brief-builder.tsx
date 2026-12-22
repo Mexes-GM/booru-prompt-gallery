@@ -132,6 +132,7 @@ import { ResultRow, type ResultRowProps } from "./result-row"
 import { SLOTS, briefSummaryParts, characterName, companionsLabel, showTag, type CharacterInfo, type SlotId, type TagSuggestion } from "./slots"
 import { UndoNotice } from "./undo-notice"
 import { useCharacterIndex } from "./cast-picker"
+import { currentSource } from "@/lib/pack/character-lists"
 import { castBrief, drawKey, drawRandomCast, drawsCast, needsRedraw, randomCastGender, redrawUsable } from "@/lib/pack/random-cast"
 import { PackEmptyState, type ExampleBrief } from "./pack-empty-state"
 import { PackTip } from "./pack-tip"
@@ -1192,8 +1193,9 @@ function BriefWorkspace({
     if (castIndex && brief.randomCast && needsRedraw(brief, count, !!result?.prompts.length)) {
       const lockedCharacters = new Set((result?.locked ?? []).flatMap((i) => (result?.prompts[i]?.character ? [result.prompts[i].character!] : [])))
       const keep = brief.randomCast.drawn.filter((m) => lockedCharacters.has(normalizeTagForPack(m.tag)))
+      const source = currentSource(brief.randomCast.source, userPreferences.getCharacterLists())
       const drawn = drawRandomCast(castIndex, {
-        source: brief.randomCast.source,
+        source,
         gender: randomCastGender(brief.randomCast.gender, brief),
         count,
         seed: Math.floor(Math.random() * 0x7fffffff),
@@ -1202,7 +1204,7 @@ function BriefWorkspace({
       })
       // A draw with nobody new would leave Who unnamed: generate with the current one instead.
       if (redrawUsable(drawn, keep)) {
-        redrawCast(drawn)
+        redrawCast(drawn, source)
         setPendingDraw(drawKey(drawn))
         return
       }

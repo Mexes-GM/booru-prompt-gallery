@@ -54,7 +54,7 @@ export interface PackBrief {
   peopleMix?: PackPeople[]
   /** With 2+ named characters: 'together' (default) puts all in every prompt; 'turns' gives each prompt one, in turn. */
   castMode?: CastMode
-  /** No named character: each prompt gets a different known character (most posted or a series). Ends when one is named. */
+  /** No named character: each prompt gets a different known character (most posted, a series or a list). Ends when one is named. */
   randomCast?: RandomCast
   /** Keep each scene's own background; absent: prompts get a detailed setting matched to their scene (brief-pack detailedSettings). */
   sceneBackgrounds?: true
