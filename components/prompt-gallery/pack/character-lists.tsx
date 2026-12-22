@@ -87,6 +87,7 @@ interface CharacterListEditorProps {
   index: CharacterIndex
   /** The list as it opens; a new one has no characters and isn't stored until it gets one. */
   initial: CharacterList
+  /** Whether the browser has it now. */
   stored: boolean
   /** False when the browser couldn't store it. */
   onSave: (list: CharacterList) => boolean
@@ -94,10 +95,9 @@ interface CharacterListEditorProps {
   onDone: () => void
 }
 
-export function CharacterListEditor({ index, initial, stored: storedAtFirst, onSave, onDelete, onDone }: CharacterListEditorProps) {
+export function CharacterListEditor({ index, initial, stored, onSave, onDelete, onDone }: CharacterListEditorProps) {
   const [list, setList] = useState(initial)
   const [name, setName] = useState(initial.name)
-  const [stored, setStored] = useState(storedAtFirst)
   const [failed, setFailed] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -110,9 +110,7 @@ export function CharacterListEditor({ index, initial, stored: storedAtFirst, onS
     setList(next)
     // A new list exists once it has a character: opening the editor leaves nothing behind.
     if (!stored && next.tags.length === 0) return
-    const saved = onSave(next)
-    setFailed(!saved)
-    if (saved) setStored(true)
+    setFailed(!onSave(next))
   }
   const rename = (typed: string) => {
     setName(typed)

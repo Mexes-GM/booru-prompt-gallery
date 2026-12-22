@@ -264,7 +264,7 @@ check("saved pack: the draw and each prompt's character come back", () => {
   assert.equal(back.result?.brief, undefined, "the result's brief is the reloaded draw's, not stored twice")
   // A draw from a list of the visitor's keeps its copy of the list.
   const listed = { source: { kind: "list" as const, id: "a", name: "Mine", tags: turns }, gender: "any" as const, drawn }
-  const withSource = (source: unknown) => ({ ...JSON.parse(JSON.stringify(stored)), brief: { ...brief, randomCast: { ...listed, source } } })
+  const withSource = (source: unknown) => ({ ...stored, brief: { ...brief, randomCast: { ...listed, source } } })
   assert.deepEqual(readSavedPack(withSource(listed.source))?.brief.randomCast, listed)
   assert.equal(readSavedPack(withSource({ kind: "list", id: "a", name: "Mine" })), null)
   // A broken draw doesn't load.

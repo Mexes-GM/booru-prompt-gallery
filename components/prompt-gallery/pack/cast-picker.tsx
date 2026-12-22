@@ -433,7 +433,7 @@ const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGende
   const { lists, save, remove } = useCharacterLists()
   const [listId, setListId] = useState<string | null>(value?.source.kind === "list" ? value.source.id : null)
   const list = lists.find((l) => l.id === listId) ?? lists[0] ?? null
-  const [editing, setEditing] = useState<{ list: CharacterList; stored: boolean } | null>(null)
+  const [editing, setEditing] = useState<CharacterList | null>(null)
   const fromList = source === "list"
   const resolved: CastGender = fromList ? "any" : gender === "auto" ? autoGender : gender
   const seriesKey = source === "series" ? shownSeries?.name ?? null : null
@@ -459,8 +459,8 @@ const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGende
     return (
       <CharacterListEditor
         index={index}
-        initial={editing.list}
-        stored={editing.stored}
+        initial={editing}
+        stored={lists.some((l) => l.id === editing.id)}
         onSave={(next) => {
           setListId(next.id)
           return save(next)
@@ -484,10 +484,10 @@ const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGende
           value={list?.id ?? null}
           onChange={setListId}
           onEdit={(id) => {
-            const stored = lists.find((l) => l.id === id)
-            if (stored) setEditing({ list: stored, stored: true })
+            const chosen = lists.find((l) => l.id === id)
+            if (chosen) setEditing(chosen)
           }}
-          onNew={() => setEditing({ list: { id: generateId(), name: nextListName(lists, CHARACTER_LIST_TEXT.defaultName), tags: [] }, stored: false })}
+          onNew={() => setEditing({ id: generateId(), name: nextListName(lists, CHARACTER_LIST_TEXT.defaultName), tags: [] })}
         />
       ) : (
         <div className={ROW}>
