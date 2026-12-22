@@ -26,6 +26,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.18.0',
+    notes: [
+      { kind: 'new', title: 'Your own character lists', body: 'Random characters in a pack can now come from a list you make. In Who, open Random characters, choose My lists and add characters by name, or paste several separated by commas. Each prompt gets one of them at random. You can keep several lists and edit them whenever you like.' },
+    ],
+  },
+  {
     version: '10.17.0',
     highlight: true,
     notes: [
@@ -55,12 +61,6 @@ export const RELEASES: Release[] = [
     version: '10.15.0',
     notes: [
       { kind: 'new', title: 'Replace part of a tag', body: 'Tag rules can now change a word inside other tags. In Customize prompt, open Tag rules and turn on Match part of a tag on a replace rule: girl to woman then turns 1girl into 1woman and dragon girl into dragon woman. Without it, a rule still changes whole tags only.' },
-    ],
-  },
-  {
-    version: '10.14.2',
-    notes: [
-      { kind: 'improved', title: 'Earlier updates stay in this panel', body: 'Below the newest notes, Earlier updates keeps the last few releases, so you can look back at what changed after you\'ve read them.' },
     ],
   },
 ]

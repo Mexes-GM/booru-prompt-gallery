@@ -158,7 +158,8 @@ const GENDERS: readonly string[] = ['girls', 'boys', 'any', 'auto']
 function isRandomCast(v: unknown): boolean {
   if (!isObj(v) || !GENDERS.includes(v.gender as string) || !Array.isArray(v.drawn)) return false
   const source = v.source
-  const sourceOk = isObj(source) && (source.kind === 'popular' || (source.kind === 'series' && typeof source.series === 'string'))
+  const sourceOk = isObj(source) && (source.kind === 'popular' || (source.kind === 'series' && typeof source.series === 'string')
+    || (source.kind === 'list' && typeof source.id === 'string' && typeof source.name === 'string' && isStrings(source.tags)))
   return sourceOk && v.drawn.every((m) => isObj(m) && typeof m.tag === 'string' && optional(m.role, (r) => r === null || r === 'girl' || r === 'boy'))
 }
 

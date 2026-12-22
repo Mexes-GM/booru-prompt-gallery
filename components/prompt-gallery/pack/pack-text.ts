@@ -571,6 +571,41 @@ export const RANDOM_CAST_TEXT = {
   change: "Change",
   note: "Each prompt gets a different known character. Generate again draws new ones.",
   few: (n: number) => `Only ${n} ${n === 1 ? "character fits" : "characters fit"} these choices, so some prompts repeat them.`,
+  /** The source: the visitor's own lists. */
+  lists: "My lists",
+  listIntro: "Each prompt gets a random character from your list.",
+  listDetail: (name: string, count: number) => `${name}, ${CHARACTER_LIST_TEXT.count(count)}`,
+  listFew: (n: number) => (n === 1 ? "This list has 1 character, so every prompt uses it." : `This list has ${n} characters, so some prompts repeat them.`),
+  listEmpty: "This list is empty. Edit it to add characters.",
+} as const
+
+/** The visitor's own lists of characters: choosing one, and the editor. */
+export const CHARACTER_LIST_TEXT = {
+  choose: "List to use",
+  empty: "Make a list of characters, and each prompt gets one of them at random.",
+  create: "New list",
+  tooMany: (max: number) => `You can keep up to ${max} lists. Delete one to make another.`,
+  edit: "Edit list",
+  editSpoken: (name: string) => `Edit ${name}`,
+  count: (n: number) => (n === 1 ? "1 character" : `${n} characters`),
+  /** What a new list is called, with a number after it. */
+  defaultName: "List",
+  back: "All lists",
+  nameLabel: "List name",
+  addLabel: "Add characters",
+  addPlaceholder: "Type a name, like Tifa",
+  addHint: "Or paste several names separated by commas.",
+  severalHint: "Press Enter to add them all.",
+  noMatch: "No character by that name here. Lists use the same characters as Popular and From a series, so a few are missing.",
+  /** Pasted names that match no character. */
+  unknown: (names: readonly string[]) =>
+    `Couldn't find ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}.`,
+  listFull: (max: number) => `A list holds up to ${max} characters.`,
+  saveFailed: "Couldn't save the list. Your browser's storage may be full or blocked.",
+  done: "Done",
+  remove: "Delete list",
+  confirm: (name: string) => `Delete "${name}"? This can't be undone.`,
+  keep: "Keep list",
 } as const
 
 /** Who with more characters than fit on a line each. */

@@ -14,12 +14,16 @@ import {
   castCandidates, castMembers, drawCast, findSeries, loadCharacterIndex,
   type CastGender, type CastOrder, type CastSource, type CharacterIndex, type SeriesEntry,
 } from "@/lib/pack/cast-picker"
+import { listSource, nextListName, type CharacterList } from "@/lib/pack/character-lists"
 import { drawRandomCast } from "@/lib/pack/random-cast"
 import { MAX_TURNS_CAST } from "@/lib/pack/scene/cast"
 import { cn } from "@/lib/utils"
+import { generateId } from "@/lib/utils/id-generator"
+import { useCharacterLists } from "@/hooks/use-character-lists"
+import { CharacterListChoice, CharacterListEditor } from "./character-lists"
 import { ChoiceGroup, type Choice } from "./choice-group"
-import { CAST_PICKER_TEXT as T, RANDOM_CAST_TEXT as R } from "./pack-text"
-import { characterName } from "./slots"
+import { CAST_PICKER_TEXT as T, CHARACTER_LIST_TEXT, RANDOM_CAST_TEXT as R } from "./pack-text"
+import { characterName, seriesName } from "./slots"
 
 /** The character index, loaded once `enabled` (null until then, or when it can't be read). */
 export function useCharacterIndex(enabled = true): CharacterIndex | null {
@@ -51,12 +55,6 @@ const ORDER_CHOICES: Choice<CastOrder>[] = [
   { value: "random", label: T.random },
   { value: "popular", label: T.mostPopular },
 ]
-
-/** "genshin impact" -> "Genshin Impact"; a qualifier stays as written: "Fate (series)". */
-export function seriesName(name: string): string {
-  return name.replace(/(^|[\s:/-])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase())
-    .replace(/\(([^)]*)\)/g, (_m, inner: string) => `(${inner.toLowerCase()})`)
-}
 
 const newSeed = () => Math.floor(Math.random() * 0x7fffffff)
 
@@ -398,6 +396,9 @@ export const CastPickerButton = memo(function CastPickerButton({ onAdd, ...form 
 })
 
 type RandomGender = RandomCast["gender"]
+type RandomSourceKind = CastSource["kind"]
+
+const RANDOM_SOURCE_CHOICES: Choice<RandomSourceKind>[] = [...SOURCE_CHOICES, { value: "list", label: R.lists }]
 
 const RANDOM_GENDER_CHOICES: Choice<RandomGender>[] = [
   { value: "auto", label: R.auto },
@@ -417,23 +418,32 @@ interface RandomCastFormProps {
   onSubmit: (randomCast: RandomCast) => void
 }
 
-/** Random characters: where they come from and their gender; Use draws one per prompt. */
+/** Random characters: where they come from and their gender (a list is used as it is, whoever is in it); Use draws one per prompt. */
 const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit }: RandomCastFormProps) {
   const index = useCharacterIndex(true)
-  const [source, setSource] = useState<SourceKind>(value?.source.kind ?? "popular")
+  const [source, setSource] = useState<RandomSourceKind>(value?.source.kind ?? "popular")
   const [series, setSeries] = useState<SeriesEntry | null>(() => {
     const name = value?.source.kind === "series" ? value.source.series : null
     return name ? { name, characters: 0, posts: 0 } : null
   })
   // A series kept from before gets its count once the index is here.
   const shownSeries = useMemo(() => (series && index ? index.series.find((x) => x.name === series.name) ?? series : series), [series, index])
-  const [gender, setGender] = useState<RandomGender>(value?.gender ?? "auto")
+  const [gender, setGender] = useState<RandomGender>(value && value.source.kind !== "list" ? value.gender : "auto")
   const genderId = useId()
-  const resolved: CastGender = gender === "auto" ? autoGender : gender
+  const { lists, save, remove } = useCharacterLists()
+  const [listId, setListId] = useState<string | null>(value?.source.kind === "list" ? value.source.id : null)
+  const list = lists.find((l) => l.id === listId) ?? lists[0] ?? null
+  const [editing, setEditing] = useState<CharacterList | null>(null)
+  const fromList = source === "list"
+  const resolved: CastGender = fromList ? "any" : gender === "auto" ? autoGender : gender
   const seriesKey = source === "series" ? shownSeries?.name ?? null : null
   const castSource = useMemo<CastSource | null>(
-    () => (source === "popular" ? { kind: "popular" } : seriesKey ? { kind: "series", series: seriesKey } : null),
-    [source, seriesKey]
+    () => {
+      if (source === "popular") return { kind: "popular" }
+      if (source === "list") return list && listSource(list)
+      return seriesKey ? { kind: "series", series: seriesKey } : null
+    },
+    [source, seriesKey, list]
   )
   const available = useMemo(() => (index && castSource ? castCandidates(index, { source: castSource, gender: resolved }).length : 0), [index, castSource, resolved])
 
@@ -441,27 +451,58 @@ const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGende
     if (!index || !castSource) return
     const drawn = drawRandomCast(index, { source: castSource, gender: resolved, count: promptCount, seed: newSeed(), provider })
     if (drawn.length === 0) return
-    onSubmit({ source: castSource, gender, drawn })
+    onSubmit({ source: castSource, gender: fromList ? "any" : gender, drawn })
   }
 
   if (!index) return <p className="text-sm text-muted-foreground" role="status">{T.loading}</p>
+  if (editing) {
+    return (
+      <CharacterListEditor
+        index={index}
+        initial={editing}
+        stored={lists.some((l) => l.id === editing.id)}
+        onSave={(next) => {
+          setListId(next.id)
+          return save(next)
+        }}
+        onDelete={(id) => {
+          remove(id)
+          setEditing(null)
+        }}
+        onDone={() => setEditing(null)}
+      />
+    )
+  }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground text-pretty">{R.intro}</p>
-      <ChoiceGroup choices={SOURCE_CHOICES} value={source} onChange={setSource} label={T.sourceLabel} className="w-full [&>button]:flex-1" />
+      <p className="text-xs text-muted-foreground text-pretty">{fromList ? R.listIntro : R.intro}</p>
+      <ChoiceGroup choices={RANDOM_SOURCE_CHOICES} value={source} onChange={setSource} label={T.sourceLabel} className="w-full [&>button]:flex-1" />
       {source === "series" && <SeriesField index={index} value={shownSeries} onChange={setSeries} />}
-      <div className={ROW}>
-        <span className={LABEL} id={genderId}>{T.genderLabel}</span>
-        <ChoiceGroup size="sm" choices={RANDOM_GENDER_CHOICES} value={gender} onChange={setGender} labelledBy={genderId} describedBy={`${genderId}-hint`} className="justify-self-start" />
-        <p id={`${genderId}-hint`} className="col-start-2 text-xs text-muted-foreground text-pretty">
-          {gender === "auto" ? R.autoHint(autoGender) : " "}
-        </p>
-      </div>
+      {fromList ? (
+        <CharacterListChoice
+          lists={lists}
+          value={list?.id ?? null}
+          onChange={setListId}
+          onEdit={(id) => {
+            const chosen = lists.find((l) => l.id === id)
+            if (chosen) setEditing(chosen)
+          }}
+          onNew={() => setEditing({ id: generateId(), name: nextListName(lists, CHARACTER_LIST_TEXT.defaultName), tags: [] })}
+        />
+      ) : (
+        <div className={ROW}>
+          <span className={LABEL} id={genderId}>{T.genderLabel}</span>
+          <ChoiceGroup size="sm" choices={RANDOM_GENDER_CHOICES} value={gender} onChange={setGender} labelledBy={genderId} describedBy={`${genderId}-hint`} className="justify-self-start" />
+          <p id={`${genderId}-hint`} className="col-start-2 text-xs text-muted-foreground text-pretty">
+            {gender === "auto" ? R.autoHint(autoGender) : " "}
+          </p>
+        </div>
+      )}
       {castSource && available === 0 && (
-        <p className="text-xs text-muted-foreground">{T.none(resolved, shownSeries ? seriesName(shownSeries.name) : null)}</p>
+        <p className="text-xs text-muted-foreground">{fromList ? R.listEmpty : T.none(resolved, shownSeries ? seriesName(shownSeries.name) : null)}</p>
       )}
       {castSource && available > 0 && available < promptCount && (
-        <p className="text-xs text-muted-foreground text-pretty">{R.few(available)}</p>
+        <p className="text-xs text-muted-foreground text-pretty">{fromList ? R.listFew(available) : R.few(available)}</p>
       )}
       <Button type="button" onClick={submit} disabled={!castSource || available === 0} className="w-full pointer-coarse:h-11">
         {value ? R.update : R.use}
