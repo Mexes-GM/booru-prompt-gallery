@@ -9,9 +9,11 @@ import { Lock, AlertCircle, ArrowRight, Loader2, Mail } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { cn } from "@/lib/utils"
 import { createClient } from '@/lib/supabase/client'
+import { tCurrent, useI18n } from '@/lib/i18n/use-i18n'
 import { Label } from '@/components/ui/label'
 
 export default function AdminLoginPage() {
+  useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -35,7 +37,7 @@ export default function AdminLoginPage() {
 
     const isRateLimited = rateLimitResetRef.current !== null && Date.now() < rateLimitResetRef.current
     if (isRateLimited) {
-      setError('Too many attempts. Please wait before trying again.')
+      setError(tCurrent('admin.login.tooMany'))
       return
     }
     
@@ -51,10 +53,10 @@ export default function AdminLoginPage() {
 
         if (signInError) {
           if (signInError.message.includes('Invalid login credentials')) {
-            throw new Error('Invalid email or password')
+            throw new Error(tCurrent('admin.login.invalidCredentials'))
           }
           if (signInError.message.includes('rate limit')) {
-            throw new Error('Too many attempts. Please wait before trying again.')
+            throw new Error(tCurrent('admin.login.tooMany'))
           }
           throw signInError
         }
@@ -72,7 +74,7 @@ export default function AdminLoginPage() {
         
         if (magicLinkError) {
           if (magicLinkError.message.includes('rate limit')) {
-            throw new Error('Too many magic link requests. Please wait before trying again.')
+            throw new Error(tCurrent('admin.login.tooManyMagic'))
           }
           throw magicLinkError
         }
@@ -81,7 +83,13 @@ export default function AdminLoginPage() {
       }
 
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed')
+      const message = err instanceof Error ? err.message : ''
+      const known = [
+        tCurrent('admin.login.invalidCredentials'),
+        tCurrent('admin.login.tooMany'),
+        tCurrent('admin.login.tooManyMagic'),
+      ].includes(message)
+      setError(known ? message : tCurrent('admin.login.authFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -102,15 +110,15 @@ export default function AdminLoginPage() {
 
       if (verifyError) {
         if (verifyError.message.includes('rate limit')) {
-          throw new Error('Too many attempts. Please wait before trying again.')
+          throw new Error(tCurrent('admin.login.tooMany'))
         }
-        throw new Error('Invalid or expired code')
+        throw new Error(tCurrent('admin.login.invalidCode'))
       }
 
       router.refresh()
       router.push('/admin')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed')
+      setError(tCurrent('admin.login.verificationFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -121,9 +129,9 @@ export default function AdminLoginPage() {
       <div className="flex min-h-screen w-full items-center justify-center bg-background px-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle>Admin panel unavailable</CardTitle>
+            <CardTitle>{tCurrent('admin.login.unavailable')}</CardTitle>
             <CardDescription>
-              Supabase isn&apos;t set up on this server, so admin sign-in is off.
+              {tCurrent('admin.login.unavailableDesc')}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -136,14 +144,14 @@ export default function AdminLoginPage() {
       <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle>Check your email</CardTitle>
+            <CardTitle>{tCurrent('admin.login.checkEmail')}</CardTitle>
             <CardDescription>
-              We sent a sign-in link and a one-time code to {email}. Click the link, or enter the code below.
+              {tCurrent('admin.login.sent', { email })}
             </CardDescription>
           </CardHeader>
           <form onSubmit={handleVerifyCode}>
             <CardContent className="space-y-2">
-              <Label htmlFor="otp">One-time code</Label>
+              <Label htmlFor="otp">{tCurrent('admin.login.otp')}</Label>
               <Input
                 id="otp"
                 inputMode="numeric"
@@ -169,7 +177,7 @@ export default function AdminLoginPage() {
             </CardContent>
             <CardFooter className="flex flex-col gap-2 pt-4">
               <Button type="submit" className="w-full h-11" disabled={isLoading || otpCode.length < 6}>
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify code'}
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : tCurrent('admin.login.verifyCode')}
               </Button>
               <Button
                 type="button"
@@ -181,7 +189,7 @@ export default function AdminLoginPage() {
                   setError('')
                 }}
               >
-                Back to Login
+                {tCurrent('admin.login.backToLogin')}
               </Button>
             </CardFooter>
           </form>
@@ -209,16 +217,16 @@ export default function AdminLoginPage() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
               <Lock className="h-6 w-6 text-primary-text" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight">Admin Access</CardTitle>
+            <CardTitle className="text-2xl font-bold tracking-tight">{tCurrent('admin.login.title')}</CardTitle>
             <CardDescription>
-              Sign in with your admin account
+              {tCurrent('admin.login.subtitle')}
             </CardDescription>
           </CardHeader>
           <form onSubmit={handleLogin}>
             <CardContent className="space-y-4">
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">{tCurrent('admin.login.email')}</Label>
                 <div className="relative group">
                   <Input
                     id="email"
@@ -236,13 +244,13 @@ export default function AdminLoginPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password (Optional)</Label>
+                  <Label htmlFor="password">{tCurrent('admin.login.password')}</Label>
                 </div>
                 <div className="relative group">
                   <Input
                     id="password"
                     type="password"
-                    placeholder="Leave blank for Magic Link"
+                    placeholder={tCurrent('admin.login.magicPlaceholder')}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value)
@@ -279,7 +287,7 @@ export default function AdminLoginPage() {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <span className="flex items-center gap-2">
-                    {password ? 'Sign In' : 'Send Magic Link'}
+                    {tCurrent(password ? 'admin.login.signIn' : 'admin.login.sendMagic')}
                     <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </span>
                 )}

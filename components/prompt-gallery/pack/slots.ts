@@ -4,6 +4,7 @@ import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
 import { tagWeight, type PackBrief, type RequestRole } from "@/lib/pack/brief"
 import { writeWeight } from "@/lib/weight-utils"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export type SlotId = "who" | RequestRole | "style" | "never" | "others"
 
@@ -24,72 +25,72 @@ interface SlotMeta {
 export const SLOTS: Record<SlotId, SlotMeta> = {
   who: {
     id: "who",
-    label: "Who",
+    get label() { return tCurrent("pack.slot.who.label") },
     icon: UserRound,
     iconClass: "text-cat-appearance-text",
-    emptyText: "Anything",
-    moreText: "Add a character or look",
+    get emptyText() { return tCurrent("pack.preview.anything") },
+    get moreText() { return tCurrent("pack.slot.who.more") },
   },
   wearing: {
     id: "wearing",
-    label: "Wearing",
+    get label() { return tCurrent("pack.slot.wearing.label") },
     icon: TAG_CATEGORY_ICONS.clothing,
     iconClass: "text-cat-clothing-text",
-    emptyText: "Anything",
-    moreText: "Add clothing",
+    get emptyText() { return tCurrent("pack.preview.anything") },
+    get moreText() { return tCurrent("pack.slot.wearing.more") },
   },
   doing: {
     id: "doing",
-    label: "Doing",
+    get label() { return tCurrent("pack.slot.doing.label") },
     icon: TAG_CATEGORY_ICONS.pose,
     iconClass: "text-cat-pose-text",
-    emptyText: "Anything",
-    moreText: "Add a pose or action",
-    help: "Poses and actions, like sitting or shirt lift",
+    get emptyText() { return tCurrent("pack.preview.anything") },
+    get moreText() { return tCurrent("pack.slot.doing.more") },
+    get help() { return tCurrent("pack.slot.doing.help") },
   },
   where: {
     id: "where",
-    label: "Where",
+    get label() { return tCurrent("pack.slot.where.label") },
     icon: TAG_CATEGORY_ICONS.scenery,
     iconClass: "text-cat-scenery-text",
-    emptyText: "Anything",
-    moreText: "Add a place",
-    help: "A place, or the time of day, weather and light. Any finds places that have it; Exactly adds it to each scene",
+    get emptyText() { return tCurrent("pack.preview.anything") },
+    get moreText() { return tCurrent("pack.slot.where.more") },
+    get help() { return tCurrent("pack.slot.where.help") },
   },
   also: {
     id: "also",
-    label: "Also",
+    get label() { return tCurrent("pack.slot.also.label") },
     icon: Plus,
     iconClass: "text-muted-foreground",
-    emptyText: "Add tags",
-    moreText: "Add more",
-    help: "Expression, camera, objects, and what shows in this picture",
+    get emptyText() { return tCurrent("pack.slot.also.empty") },
+    get moreText() { return tCurrent("pack.slot.also.more") },
+    get help() { return tCurrent("pack.slot.also.help") },
   },
   style: {
     id: "style",
-    label: "Style",
+    get label() { return tCurrent("pack.slot.style.label") },
     icon: Palette,
     iconClass: "text-muted-foreground",
-    emptyText: "Add style tags",
-    moreText: "Add more",
-    help: "Artists, quality tags, LoRA triggers. Every prompt starts with these, as typed.",
+    get emptyText() { return tCurrent("pack.slot.style.empty") },
+    get moreText() { return tCurrent("pack.slot.style.more") },
+    get help() { return tCurrent("pack.slot.style.help") },
   },
   never: {
     id: "never",
-    label: "Never",
+    get label() { return tCurrent("pack.slot.never.label") },
     icon: Ban,
     iconClass: "text-destructive-text",
-    emptyText: "Tags no prompt should have",
-    moreText: "Add a tag",
+    get emptyText() { return tCurrent("pack.slot.never.empty") },
+    get moreText() { return tCurrent("pack.slot.never.more") },
   },
   others: {
     id: "others",
-    label: "Others",
+    get label() { return tCurrent("pack.slot.others.label") },
     icon: UsersRound,
     iconClass: "text-cat-appearance-text",
-    emptyText: "Anything",
-    moreText: "Add a look tag",
-    help: "How the other people look, like dark-skinned male, faceless male or muscular male",
+    get emptyText() { return tCurrent("pack.preview.anything") },
+    get moreText() { return tCurrent("pack.slot.others.more") },
+    get help() { return tCurrent("pack.slot.others.help") },
   },
 }
 
@@ -142,7 +143,25 @@ export function splitTyped(text: string): string[] {
     .filter(Boolean)
 }
 
-export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const UNIT: Record<string, string> = {
+  prompt: "prompt",
+  scene: "scene",
+  post: "post",
+  outfit: "outfit",
+  girl: "girl",
+  boy: "boy",
+  character: "character",
+}
+
+export const plural = (n: number, one: string, many: string) => {
+  const unit = UNIT[one]
+  if (unit) {
+    return tCurrent(`pack.unit.${unit}.${n === 1 ? "one" : "many"}` as "pack.unit.prompt.one", {
+      count: n,
+    })
+  }
+  return `${n} ${n === 1 ? one : many}`
+}
 
 /** "2 girls and 1 boy". */
 export function peopleWords(people: PackPeople): string {
@@ -150,13 +169,13 @@ export function peopleWords(people: PackPeople): string {
     people.girls > 0 ? plural(people.girls, "girl", "girls") : null,
     people.boys > 0 ? plural(people.boys, "boy", "boys") : null,
   ].filter(Boolean)
-  return parts.join(" and ")
+  return parts.join(tCurrent("pack.people.and"))
 }
 
 /** "With 1 girl and 1 boy", or "Alone": who else is in the picture besides the characters. */
 export function companionsLabel(people: PackPeople, cast: PackPeople): string {
   const others = peopleWords({ girls: Math.max(0, people.girls - cast.girls), boys: Math.max(0, people.boys - cast.boys) })
-  return others ? `With ${others}` : "Alone"
+  return others ? tCurrent("pack.people.with", { people: others }) : tCurrent("pack.people.alone")
 }
 
 /** The tags the card asks for in one slot, in the order they were added. Style is `literal`. */

@@ -3,6 +3,7 @@
 /** Before there is a character: a few example cards that fill the pack in one tap. */
 import { memo, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export interface ExampleBrief {
   id: string
@@ -24,7 +25,7 @@ interface PackEmptyStateProps {
 
 export const PackEmptyState = memo(function PackEmptyState({
   examples,
-  heading = "Pick a character to start, or try one of these",
+  heading = tCurrent("pack.empty.heading"),
   onPick,
   children,
   footer,

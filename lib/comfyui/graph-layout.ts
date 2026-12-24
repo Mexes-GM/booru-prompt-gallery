@@ -12,6 +12,7 @@
  * pushed apart afterwards.
  */
 import { compareNodeIds, isLink, type ApiWorkflow, type InputValue } from "./types"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 const NODE_WIDTH = 240
 export const NODE_HEADER = 34
@@ -265,7 +266,10 @@ export function buildWorkflowGraph(api: ApiWorkflow, ui?: object | null): Workfl
     const pos = asPoint(uiNode?.pos)
     const group: GraphNode = {
       id: parentId,
-      title: (typeof uiNode?.title === "string" && uiNode.title) || def?.name || `Subgraph ${parentId}`,
+      title:
+        (typeof uiNode?.title === "string" && uiNode.title) ||
+        def?.name ||
+        tCurrent("comfy.graph.subgraph", { id: parentId }),
       classType: "subgraph",
       x: pos?.[0] ?? 0,
       y: pos?.[1] ?? 0,

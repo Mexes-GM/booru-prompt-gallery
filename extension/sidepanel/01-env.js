@@ -11,6 +11,33 @@ const appFrame = document.getElementById("app-frame");
 const configBar = document.getElementById("config-bar");
 
 const LOCAL_STORAGE_KEY = "booru_sidebar_env";
+const HOST_LOCALE_KEY = "booru_sidebar_locale";
+let hostLocale = (() => {
+  try {
+    const saved = localStorage.getItem(HOST_LOCALE_KEY);
+    if (saved === "en" || saved === "zh-CN") return saved;
+  } catch (_) {}
+  return String(navigator.language || "").toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+})();
+const HOST_COPY = {
+  en: {
+    loading: "Loading Booru Prompt Gallery…",
+    switching: "Switching to the backup server…",
+    errorTitle: "Couldn't reach Booru Prompt Gallery",
+    errorBody: "Check your connection. The app may also be temporarily down.",
+    retry: "Retry",
+  },
+  "zh-CN": {
+    loading: "正在加载 Booru Prompt Gallery…",
+    switching: "正在切换到备用服务器…",
+    errorTitle: "无法连接 Booru Prompt Gallery",
+    errorBody: "请检查网络连接，应用也可能暂时不可用。",
+    retry: "重试",
+  },
+};
+function hostCopy(key) {
+  return (HOST_COPY[hostLocale] || HOST_COPY.en)[key] || HOST_COPY.en[key];
+}
 
 /**
  * True when the URL's host equals `host` or is a subdomain of it. A substring
@@ -73,6 +100,8 @@ function setEnvironment(requestedUrl) {
 // the fallback host and remember that for a while.
 const bootEl = document.getElementById("boot");
 const bootLabel = document.getElementById("boot-label");
+const bootTitle = document.getElementById("boot-title");
+const bootDetail = document.getElementById("boot-detail");
 const bootRetry = document.getElementById("boot-retry");
 const READY_AFTER_LOAD_MS = 8000;   // hydration budget once the document loaded
 const READY_TOTAL_MS = 20000;       // hard ceiling (network never answers)
@@ -81,6 +110,20 @@ const FAILOVER_STICKY_MS = 60 * 60 * 1000;
 let bootTimer = null;
 let bootReady = false;
 let bootUrl = null;
+
+function applyHostLocale(locale) {
+  if (locale === "en" || locale === "zh-CN") {
+    hostLocale = locale;
+    try { localStorage.setItem(HOST_LOCALE_KEY, locale); } catch (_) {}
+  }
+  document.documentElement.lang = hostLocale;
+  if (bootTitle) bootTitle.textContent = hostCopy("errorTitle");
+  if (bootDetail) bootDetail.textContent = hostCopy("errorBody");
+  if (bootRetry) bootRetry.textContent = hostCopy("retry");
+  if (bootLabel && !bootReady) {
+    bootLabel.textContent = bootUrl === FALLBACK_PROD_URL ? hostCopy("switching") : hostCopy("loading");
+  }
+}
 
 function setBootState(state, label) {
   if (!bootEl) return;
@@ -91,7 +134,7 @@ function setBootState(state, label) {
 function bootWatch(url) {
   bootReady = false;
   bootUrl = url;
-  setBootState("loading", "Loading Booru Prompt Gallery…");
+  setBootState("loading", hostCopy("loading"));
   clearTimeout(bootTimer);
   bootTimer = setTimeout(() => bootTimeout("total"), READY_TOTAL_MS);
 }
@@ -110,7 +153,7 @@ function bootTimeout(reason) {
     console.warn(`[Boot] Primary host did not respond (${reason}); failing over.`);
     try { localStorage.setItem(FAILOVER_STORAGE_KEY, String(Date.now() + FAILOVER_STICKY_MS)); } catch (_) {}
     setEnvironment(FALLBACK_PROD_URL);
-    setBootState("loading", "Switching to the backup server…");
+    setBootState("loading", hostCopy("switching"));
     return;
   }
   if (reason === "after-load") {
@@ -120,6 +163,8 @@ function bootTimeout(reason) {
   }
   setBootState("error");
 }
+
+applyHostLocale(hostLocale);
 
 appFrame.addEventListener("load", () => {
   if (bootReady) return;

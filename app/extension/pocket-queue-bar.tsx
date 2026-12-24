@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { SiteTargetStatusBadge } from "@/components/prompt-gallery/target-setup-wizard"
 import { useToast } from "@/hooks/use-toast"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { sendQueueAction, useHostMessage } from "./pocket-bridge"
 
 export interface BatchTally {
@@ -59,15 +60,21 @@ const DOT_CLASS: Record<Tone, string> = {
 }
 
 function describeStatus(s: QueueStatus): { label: string; tone: Tone; busy: boolean } {
-  if (s.isPausedManually) return { label: "Paused", tone: "muted", busy: false }
-  if (s.isPausedForError) return { label: "Paused · error", tone: "destructive", busy: false }
-  if (s.isPausedForVisibility) return { label: "Paused · tab hidden", tone: "destructive", busy: false }
+  if (s.isPausedManually) return { label: tCurrent("ext.queue.paused"), tone: "muted", busy: false }
+  if (s.isPausedForError) return { label: tCurrent("ext.queue.pausedError"), tone: "destructive", busy: false }
+  if (s.isPausedForVisibility) return { label: tCurrent("ext.queue.pausedHidden"), tone: "destructive", busy: false }
   if (s.isWaitingForSlot) {
-    return { label: `Waiting ${s.limit ? `${s.activeTasks}/${s.limit}` : `${s.activeTasks} active`}`, tone: "warning", busy: true }
+    return {
+      label: s.limit
+        ? tCurrent("ext.queue.waitingLimit", { active: s.activeTasks, limit: s.limit })
+        : tCurrent("ext.queue.waitingActive", { active: s.activeTasks }),
+      tone: "warning",
+      busy: true,
+    }
   }
-  if (s.isProcessing) return { label: "Generating", tone: "info", busy: true }
-  if (s.length > 0) return { label: "Queued", tone: "warning", busy: true }
-  return { label: "Ready", tone: "success", busy: false }
+  if (s.isProcessing) return { label: tCurrent("ext.queue.generating"), tone: "info", busy: true }
+  if (s.length > 0) return { label: tCurrent("ext.queue.queued"), tone: "warning", busy: true }
+  return { label: tCurrent("ext.queue.ready"), tone: "success", busy: false }
 }
 
 interface PocketQueueBarProps {
@@ -78,6 +85,7 @@ interface PocketQueueBarProps {
 
 /** Owns the high-frequency QUEUE_STATUS state so a running batch re-renders only this bar, not the grid. */
 export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQueueBarProps) {
+  useI18n()
   const { toast } = useToast()
   const lowMotion = useLowMotion()
   const [status, setStatus] = useState<QueueStatus>(INITIAL_STATUS)
@@ -119,10 +127,16 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
     }
     const t = d.tally
     toast({
-      title: "Batch report exported",
+      title: tCurrent("ext.queue.reportExported"),
       description: t
-        ? `${t.completed} completed · ${t.failed} failed · ${t.rejected} rejected · ${t.stalled} stalled · ${t.unconfirmed} retrying`
-        : "Downloaded the batch report JSON.",
+        ? tCurrent("ext.queue.tally", {
+            completed: t.completed,
+            failed: t.failed,
+            rejected: t.rejected,
+            stalled: t.stalled,
+            unconfirmed: t.unconfirmed,
+          })
+        : tCurrent("ext.queue.reportExportedBody"),
     })
   })
 
@@ -134,8 +148,14 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
     setIsRequeuing(false)
     const count = typeof d.count === "number" ? d.count : 0
     toast(count > 0
-      ? { title: "Retrying lost prompts", description: `${count} prompt${count === 1 ? "" : "s"} sent back to the generation queue.` }
-      : { title: "Nothing to retry", description: "No failed or stalled prompts were found." })
+      ? {
+          title: tCurrent("ext.queue.retrying"),
+          description: tCurrent(
+            count === 1 ? "ext.queue.retryBodyOne" : "ext.queue.retryBodyMany",
+            { count },
+          ),
+        }
+      : { title: tCurrent("ext.queue.retryNone"), description: tCurrent("ext.queue.retryNoneBody") })
   })
 
   const requeueLost = () => {
@@ -149,8 +169,8 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
       requeueTimeoutRef.current = null
       toast({
         variant: "destructive",
-        title: "Extension needs a reload",
-        description: "The sidebar script is out of date. Reload the extension from your browser's extensions page, then try again.",
+        title: tCurrent("ext.queue.reloadTitle"),
+        description: tCurrent("ext.queue.reloadBody"),
         duration: 8000,
       })
     }, 1500)
@@ -179,7 +199,7 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
               transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
               className="bg-secondary/90 border border-border backdrop-blur-md px-2.5 py-0.5 rounded-full text-[11px] font-medium text-secondary-foreground shadow-sm"
             >
-              Target: <span className="font-semibold">{status.platform}</span>
+              {tCurrent("ext.queue.target")} <span className="font-semibold">{status.platform}</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -209,18 +229,26 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
               size="sm"
               className="h-6 rounded-full px-2 text-[10px] font-semibold gap-1"
               disabled={isRequeuing}
-              title={`${tally.completed} completed, ${tally.failed} failed, ${tally.rejected} rejected, ${tally.stalled} stalled. Click to retry the ${lostCount} lost.`}
+              title={tCurrent("ext.queue.lostTitle", {
+                completed: tally.completed,
+                failed: tally.failed,
+                rejected: tally.rejected,
+                stalled: tally.stalled,
+                lost: lostCount,
+              })}
               onClick={requeueLost}
             >
               <RotateCcw className={`w-3 h-3 ${isRequeuing ? (lowMotion ? "animate-spin-reduced" : "animate-spin") : ""}`} />
-              {isRequeuing ? "Retrying…" : `${lostCount} lost · Retry`}
+              {isRequeuing
+                ? tCurrent("ext.queue.retryingLabel")
+                : tCurrent("ext.queue.lostRetry", { count: lostCount })}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0 rounded-full text-muted-foreground hover:text-foreground"
-              title="Download batch report (JSON)"
-              aria-label="Download batch report"
+              title={tCurrent("ext.queue.report")}
+              aria-label={tCurrent("ext.queue.reportAria")}
               onClick={() => sendQueueAction({ action: "export_job_ledger" })}
             >
               <Download className="w-3 h-3" />
@@ -229,8 +257,8 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0 rounded-full text-muted-foreground hover:text-destructive-text"
-              title="Dismiss report"
-              aria-label="Dismiss batch report"
+              title={tCurrent("ext.queue.dismiss")}
+              aria-label={tCurrent("ext.queue.dismissAria")}
               onClick={dismissReport}
             >
               <X className="w-3 h-3" />
@@ -243,8 +271,8 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
             id="extension-target-btn"
             variant="outline"
             size="sm"
-            title="Pick the prompt field on the generator page"
-            aria-label="Select the target prompt field on the generator page"
+            title={tCurrent("ext.queue.pickTarget")}
+            aria-label={tCurrent("ext.queue.pickTargetAria")}
             onClick={onTarget}
             disabled={isTargeting}
             className={`h-6 px-2 rounded-full text-[11px] gap-1 transition-colors ${
@@ -256,21 +284,21 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
             }`}
           >
             {targetState === "arming" ? (
-              <><Loader2 className={`w-3 h-3 ${lowMotion ? "animate-spin-reduced" : "animate-spin"}`} /> Detecting…</>
+              <><Loader2 className={`w-3 h-3 ${lowMotion ? "animate-spin-reduced" : "animate-spin"}`} /> {tCurrent("ext.queue.detecting")}</>
             ) : targetState === "waiting" ? (
-              <><MousePointerClick className={`w-3 h-3 ${lowMotion ? "" : "animate-nudge"}`} /> Click field…</>
+              <><MousePointerClick className={`w-3 h-3 ${lowMotion ? "" : "animate-nudge"}`} /> {tCurrent("ext.queue.clickField")}</>
             ) : targetState === "selected" ? (
-              <><Check className="w-3 h-3" /> Target set</>
+              <><Check className="w-3 h-3" /> {tCurrent("ext.queue.targetSet")}</>
             ) : (
-              <><Crosshair className="w-3 h-3" /> Target</>
+              <><Crosshair className="w-3 h-3" /> {tCurrent("ext.queue.targetLabel")}</>
             )}
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            title="Full setup: prompt, generate button, and queue"
-            aria-label="Open the site setup wizard"
+            title={tCurrent("ext.queue.setupTitle")}
+            aria-label={tCurrent("ext.queue.setupAria")}
             onClick={onOpenWizard}
             className="h-6 w-6 p-0 rounded-full bg-transparent hover:bg-primary/10 hover:text-primary-text hover:border-primary/50"
           >
@@ -280,8 +308,8 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
           <Button
             variant="outline"
             size="sm"
-            title={status.isPausedManually ? "Resume sending prompts" : "Pause sending prompts"}
-            aria-label={status.isPausedManually ? "Resume the prompt queue" : "Pause the prompt queue"}
+            title={tCurrent(status.isPausedManually ? "ext.queue.resumeTitle" : "ext.queue.pauseTitle")}
+            aria-label={tCurrent(status.isPausedManually ? "ext.queue.resumeAria" : "ext.queue.pauseAria")}
             aria-pressed={status.isPausedManually}
             onClick={() => sendQueueAction({ action: status.isPausedManually ? "resume" : "pause" })}
             className={`h-6 w-6 p-0 rounded-full transition-colors ${
@@ -297,8 +325,8 @@ export function PocketQueueBar({ targetState, onTarget, onOpenWizard }: PocketQu
             <Button
               variant="outline"
               size="sm"
-              title="Clear prompt queue"
-              aria-label="Clear the prompt queue"
+              title={tCurrent("ext.queue.clearTitle")}
+              aria-label={tCurrent("ext.queue.clearAria")}
               onClick={() => sendQueueAction({ action: "clear" })}
               className="h-6 w-6 p-0 rounded-full bg-transparent hover:bg-destructive/10 hover:text-destructive-text hover:border-destructive/50"
             >

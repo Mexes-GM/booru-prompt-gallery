@@ -12,6 +12,8 @@ import { toast } from "@/hooks/use-toast"
 import type { useComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useComfyJob } from "@/hooks/use-comfyui-job"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import type { MessageKey } from "@/lib/i18n"
+import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { BRIDGE_INSTALL_URL, BRIDGE_PUBLISH_STEP } from "@/lib/comfyui/bridge"
 import { createComfyClient, normalizeComfyUrl } from "@/lib/comfyui/client"
 import { importBridgeRecord, importWorkflowFile, type ImportError, type ImportedWorkflow } from "@/lib/comfyui/import"
@@ -29,33 +31,38 @@ import type {
   SavedComfyWorkflow,
 } from "@/lib/comfyui/types"
 import { cn } from "@/lib/utils"
-import { ROLE_STYLE } from "./comfyui-role-style"
+import { ROLE_STYLE, roleLabel } from "./comfyui-role-style"
 
 export const loadViewer = () => import("./comfyui-workflow-viewer")
+function GraphLoading() {
+  useI18n()
+  return (
+    <div className="flex h-72 items-center justify-center rounded-xl sm:h-[min(28rem,60dvh)] border border-border bg-muted/20 text-xs text-muted-foreground">
+      {tCurrent("comfy.parts.loadingGraph")}
+    </div>
+  )
+}
+
 export const ComfyUIWorkflowViewer = dynamic(loadViewer, {
   ssr: false,
-  loading: () => (
-    <div className="flex h-72 items-center justify-center rounded-xl sm:h-[min(28rem,60dvh)] border border-border bg-muted/20 text-xs text-muted-foreground">
-      Loading the graph…
-    </div>
-  ),
+  loading: () => <GraphLoading />,
 })
 
 const TEST_PROMPT = "a red apple on a wooden table, soft daylight"
 
 function testDescription(workflow: SavedComfyWorkflow | null): string {
   if (!workflow) return ""
-  const small = workflow.roles.width && workflow.roles.height ? " at a small size" : ""
+  const small = workflow.roles.width && workflow.roles.height ? tCurrent("comfy.parts.smallSize") : ""
   return workflow.roles.prompt
-    ? `Sends “${TEST_PROMPT}” with this workflow${small}.`
-    : `Runs this workflow as it is${small}, since it has no prompt input.`
+    ? tCurrent("comfy.parts.testWithPrompt", { prompt: TEST_PROMPT, size: small })
+    : tCurrent("comfy.parts.testWithoutPrompt", { size: small })
 }
 
-const IMPORT_ERRORS: Record<ImportError, string> = {
-  "ui-format": `This file has an editor workflow, which can't be sent as is. ${BRIDGE_PUBLISH_STEP} Or save it with Export (API) and add the .json here.`,
-  "no-workflow": "No workflow found in this file. Use a .png saved by ComfyUI or a .json from Export (API).",
-  "invalid-json": "This file couldn't be read as a workflow. Save it again from ComfyUI and retry.",
-  "unsupported-file": "Only .png and .json files work here.",
+const IMPORT_ERRORS: Record<ImportError, MessageKey> = {
+  "ui-format": "comfy.import.uiFormat",
+  "no-workflow": "comfy.import.noWorkflow",
+  "invalid-json": "comfy.import.invalidJson",
+  "unsupported-file": "comfy.import.unsupportedFile",
 }
 
 /** Ends ComfyUI's messages with a period, so they read as sentences. */
@@ -68,17 +75,20 @@ function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `w${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
 }
 
-const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { numeric: "auto" })
-
 function updatedLabel(updated: number | string): string | null {
   const ms = typeof updated === "number" ? (updated < 1e12 ? updated * 1000 : updated) : Date.parse(updated)
   if (!Number.isFinite(ms)) return null
   const seconds = Math.round((ms - Date.now()) / 1000)
   const abs = Math.abs(seconds)
-  if (abs < 60) return "Updated just now"
-  if (abs < 3600) return `Updated ${RELATIVE_TIME.format(Math.round(seconds / 60), "minute")}`
-  if (abs < 86400) return `Updated ${RELATIVE_TIME.format(Math.round(seconds / 3600), "hour")}`
-  return `Updated ${RELATIVE_TIME.format(Math.round(seconds / 86400), "day")}`
+  if (abs < 60) return tCurrent("comfy.time.updatedJustNow")
+  const relative = new Intl.RelativeTimeFormat(getLocaleSnapshot(), { numeric: "auto" })
+  const time =
+    abs < 3600
+      ? relative.format(Math.round(seconds / 60), "minute")
+      : abs < 86400
+        ? relative.format(Math.round(seconds / 3600), "hour")
+        : relative.format(Math.round(seconds / 86400), "day")
+  return tCurrent("comfy.time.updated", { time })
 }
 
 function refText(workflow: SavedComfyWorkflow, ref: InputRef | null): string | null {
@@ -158,7 +168,7 @@ export function AddressField({ url, setUrl }: { url: string; setUrl: (url: strin
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">ComfyUI address</label>
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">{tCurrent("comfy.address.label")}</label>
       <Input
         id={id}
         value={draft}
@@ -183,11 +193,11 @@ export function AddressField({ url, setUrl }: { url: string; setUrl: (url: strin
       />
       {error ? (
         <p id={`${id}-error`} className="text-xs text-destructive-text">
-          Use a local address, like http://127.0.0.1:8188.
+          {tCurrent("comfy.address.invalid")}
         </p>
       ) : (
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          Only this computer: localhost or 127.0.0.1, with ComfyUI&apos;s port.
+          {tCurrent("comfy.address.hint")}
         </p>
       )}
     </div>
@@ -203,7 +213,7 @@ export function StatusLine({ diagnosis, checking, onCheck }: { diagnosis: Diagno
         {!copy ? (
           <>
             <Loader2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground motion-safe:animate-spin" />
-            <span className="text-muted-foreground">Checking the connection…</span>
+            <span className="text-muted-foreground">{tCurrent("comfy.status.checkingConnection")}</span>
           </>
         ) : (
           <>
@@ -218,7 +228,7 @@ export function StatusLine({ diagnosis, checking, onCheck }: { diagnosis: Diagno
                 <>
                   {" "}
                   <a href={BRIDGE_INSTALL_URL ?? undefined} target="_blank" rel="noreferrer" className="font-medium text-primary-text underline underline-offset-2">
-                    How to install it
+                    {tCurrent("comfy.parts.howToInstall")}
                   </a>
                 </>
               )}
@@ -229,7 +239,7 @@ export function StatusLine({ diagnosis, checking, onCheck }: { diagnosis: Diagno
       {diagnosis?.state !== "unsupported-browser" && (
         <Button type="button" variant="ghost" size="sm" onClick={onCheck} disabled={checking} className="-my-1 h-8 shrink-0 gap-1.5 px-2 text-xs">
           <RefreshCw aria-hidden className={cn("h-3.5 w-3.5", checking && copy && "motion-safe:animate-spin")} />
-          Check again
+          {tCurrent("comfy.parts.checkAgain")}
         </Button>
       )}
     </div>
@@ -256,20 +266,22 @@ export function BridgeList({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium text-muted-foreground">From your ComfyUI</span>
+        <span className="text-xs font-medium text-muted-foreground">{tCurrent("comfy.bridge.fromYour")}</span>
         <Button type="button" variant="ghost" size="sm" onClick={onRefresh} disabled={loading} className="-my-1 h-7 gap-1.5 px-2 text-xs">
           <RefreshCw aria-hidden className={cn("h-3.5 w-3.5", loading && "motion-safe:animate-spin")} />
-          Refresh
+          {tCurrent("comfy.bridge.refresh")}
         </Button>
       </div>
       {failed ? (
-        <p className="text-xs text-muted-foreground">Couldn&apos;t load the list from ComfyUI. Refresh to try again.</p>
+        <p className="text-xs text-muted-foreground">{tCurrent("comfy.bridge.loadFailed")}</p>
       ) : items === null ? (
-        <p className="text-xs text-muted-foreground">Loading…</p>
+        <p className="text-xs text-muted-foreground">{tCurrent("comfy.bridge.loading")}</p>
       ) : items.length === 0 ? (
-        <p className="text-xs leading-relaxed text-muted-foreground">No workflows yet. {BRIDGE_PUBLISH_STEP}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {tCurrent("comfy.bridge.empty", { step: BRIDGE_PUBLISH_STEP })}
+        </p>
       ) : (
-        <ul className="flex flex-col" aria-label="Workflows from your ComfyUI">
+        <ul className="flex flex-col" aria-label={tCurrent("comfy.bridge.aria")}>
           {items.map((item) => {
             const existing = saved.find((w) => w.bridgeId === item.id)
             const when = updatedLabel(item.updated)
@@ -285,10 +297,20 @@ export function BridgeList({
                   size="sm"
                   onClick={() => onUse(item)}
                   disabled={busyId !== null}
-                  aria-label={existing ? `Update ${item.name} from ComfyUI` : `Use ${item.name}`}
+                  aria-label={
+                    existing
+                      ? tCurrent("comfy.bridge.updateAria", { name: item.name })
+                      : tCurrent("comfy.bridge.useAria", { name: item.name })
+                  }
                   className="h-8 shrink-0 px-3 text-xs"
                 >
-                  {busyId === item.id ? <Loader2 aria-hidden className="h-3.5 w-3.5 motion-safe:animate-spin" /> : existing ? "Update" : "Use"}
+                  {busyId === item.id ? (
+                    <Loader2 aria-hidden className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                  ) : existing ? (
+                    tCurrent("comfy.bridge.update")
+                  ) : (
+                    tCurrent("comfy.bridge.use")
+                  )}
                 </Button>
               </li>
             )
@@ -325,7 +347,7 @@ export function DropZone({ onFile, error }: { onFile: (file: File) => void; erro
       >
         <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
           <FileUp aria-hidden className="hidden h-4 w-4 shrink-0 sm:block" />
-          <span>Drop a .png made by ComfyUI or an Export (API) .json</span>
+          <span>{tCurrent("comfy.drop.text")}</span>
         </div>
         <Button
           type="button"
@@ -335,7 +357,7 @@ export function DropZone({ onFile, error }: { onFile: (file: File) => void; erro
           aria-describedby={error ? errorId : undefined}
           className="h-8 shrink-0 px-3 text-xs"
         >
-          Choose a file
+          {tCurrent("comfy.drop.choose")}
         </Button>
         <input
           ref={inputRef}
@@ -373,11 +395,11 @@ export function SavedList({
 }) {
   const name = useId()
   if (workflows.length === 0) {
-    return <p className="text-xs text-muted-foreground">No workflow saved yet. Use one from ComfyUI or add a file.</p>
+    return <p className="text-xs text-muted-foreground">{tCurrent("comfy.saved.empty")}</p>
   }
   return (
     <div className="flex flex-col gap-2">
-      <span id={`${name}-label`} className="text-xs font-medium text-muted-foreground">Saved in this browser</span>
+      <span id={`${name}-label`} className="text-xs font-medium text-muted-foreground">{tCurrent("comfy.saved.title")}</span>
       <ul role="radiogroup" aria-labelledby={`${name}-label`} className="flex flex-col">
         {[...workflows].reverse().map((w) => (
           <li key={w.id} className="flex min-h-11 items-center gap-3 border-b border-border/50 py-1 last:border-b-0">
@@ -390,14 +412,14 @@ export function SavedList({
                 className="h-4 w-4 shrink-0 accent-primary"
               />
               <span className="min-w-0 truncate text-sm text-foreground">{w.name}</span>
-              {w.id === activeId && <span className="shrink-0 text-xs text-muted-foreground">In use</span>}
+              {w.id === activeId && <span className="shrink-0 text-xs text-muted-foreground">{tCurrent("comfy.saved.inUse")}</span>}
             </label>
             <Button
               type="button"
               variant="ghost"
               size="icon"
               onClick={() => onRemove(w)}
-              aria-label={`Remove ${w.name}`}
+              aria-label={tCurrent("comfy.saved.removeAria", { name: w.name })}
               className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive-text"
             >
               <Trash2 aria-hidden className="h-4 w-4" />
@@ -412,13 +434,21 @@ export function SavedList({
 export function RoleSummary({ workflow, missingNodes }: { workflow: SavedComfyWorkflow; missingNodes: string[] }) {
   const { roles } = workflow
   const rows: { role: keyof typeof ROLE_STYLE; value: string }[] = [
-    { role: "prompt", value: refText(workflow, roles.prompt) ?? "None. The workflow runs without the card's prompt" },
-    { role: "seed", value: refText(workflow, roles.seed) ?? "Kept from the workflow" },
+    { role: "prompt", value: refText(workflow, roles.prompt) ?? tCurrent("comfy.role.nonePrompt") },
+    { role: "seed", value: refText(workflow, roles.seed) ?? tCurrent("comfy.role.keptSeed") },
     {
       role: "size",
-      value: roles.width && roles.height ? `${nodeTitle(workflow.api, roles.width.nodeId)} · width and height` : "Set by the workflow",
+      value:
+        roles.width && roles.height
+          ? tCurrent("comfy.role.widthHeight", { node: nodeTitle(workflow.api, roles.width.nodeId) })
+          : tCurrent("comfy.role.setByWorkflow"),
     },
-    { role: "output", value: roles.output ? nodeTitle(workflow.api, roles.output) : "None found. Choose it in the graph" },
+    {
+      role: "output",
+      value: roles.output
+        ? nodeTitle(workflow.api, roles.output)
+        : tCurrent("comfy.role.noneOutput"),
+    },
   ]
   return (
     <div className="flex flex-col gap-3">
@@ -427,7 +457,7 @@ export function RoleSummary({ workflow, missingNodes }: { workflow: SavedComfyWo
           <div key={r.role} className="contents">
             <dt className="flex items-center gap-2 text-muted-foreground">
               <span aria-hidden className={cn("h-2.5 w-2.5 rounded-[3px]", ROLE_STYLE[r.role].swatch)} />
-              {ROLE_STYLE[r.role].label}
+              {roleLabel(r.role)}
             </dt>
             <dd className="min-w-0 truncate text-foreground" title={r.value}>{r.value}</dd>
           </div>
@@ -437,8 +467,9 @@ export function RoleSummary({ workflow, missingNodes }: { workflow: SavedComfyWo
         <p role="note" className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-xs leading-relaxed text-foreground">
           <AlertCircle aria-hidden className="mt-px h-3.5 w-3.5 shrink-0 text-warning-text" />
           <span>
-            This ComfyUI doesn&apos;t have {missingNodes.length === 1 ? "this node" : "these nodes"}: {missingNodes.join(", ")}. Install{" "}
-            {missingNodes.length === 1 ? "it" : "them"} in ComfyUI, or it will reject the workflow.
+            {tCurrent(missingNodes.length === 1 ? "comfy.role.missingOne" : "comfy.role.missingMany", {
+              nodes: missingNodes.join(", "),
+            })}
           </span>
         </p>
       )}
@@ -446,10 +477,18 @@ export function RoleSummary({ workflow, missingNodes }: { workflow: SavedComfyWo
   )
 }
 
-const OPTION_ROWS: { key: keyof ComfyOptions; label: string; hint: string }[] = [
-  { key: "randomSeed", label: "New seed each time", hint: "Use a random seed instead of the workflow's" },
-  { key: "matchPostResolution", label: "Match the post's aspect ratio", hint: "Width and height follow the post, at a size models handle well" },
-  { key: "livePreview", label: "Live preview", hint: "Show the image on the card while it generates" },
+const OPTION_ROWS: { key: keyof ComfyOptions; label: MessageKey; hint: MessageKey }[] = [
+  { key: "randomSeed", label: "comfy.option.randomSeed", hint: "comfy.option.randomSeedHint" },
+  {
+    key: "matchPostResolution",
+    label: "comfy.option.matchResolution",
+    hint: "comfy.option.matchResolutionHint",
+  },
+  {
+    key: "livePreview",
+    label: "comfy.option.livePreview",
+    hint: "comfy.option.livePreviewHint",
+  },
 ]
 
 export function OptionList({ options, onChange }: { options: ComfyOptions; onChange: (patch: Partial<ComfyOptions>) => void }) {
@@ -458,8 +497,8 @@ export function OptionList({ options, onChange }: { options: ComfyOptions; onCha
       {OPTION_ROWS.map((row) => (
         <div key={row.key} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-border/50 py-2 last:border-b-0">
           <label htmlFor={`comfy-${row.key}`} className="flex min-w-0 cursor-pointer flex-col gap-0.5">
-            <span className="text-sm text-foreground">{row.label}</span>
-            <span className="text-xs text-muted-foreground">{row.hint}</span>
+            <span className="text-sm text-foreground">{tCurrent(row.label)}</span>
+            <span className="text-xs text-muted-foreground">{tCurrent(row.hint)}</span>
           </label>
           <Switch id={`comfy-${row.key}`} checked={options[row.key]} onCheckedChange={(v) => onChange({ [row.key]: v })} className="shrink-0" />
         </div>
@@ -552,8 +591,8 @@ function testLine(
   sendError: boolean,
   workflow: SavedComfyWorkflow | null,
 ): { text: ReactNode; isError: boolean } | null {
-  if (starting) return { text: "Sending the test…", isError: false }
-  if (sendError) return { text: "Couldn't send the test to ComfyUI. Check that it's running and try again.", isError: true }
+  if (starting) return { text: tCurrent("comfy.test.sending"), isError: false }
+  if (sendError) return { text: tCurrent("comfy.test.sendFailed"), isError: true }
   if (!job) return null
   switch (job.status) {
     case "queued":
@@ -561,11 +600,16 @@ function testLine(
     case "running":
       return { text: stepLabel(job), isError: false }
     case "done":
-      return { text: "Test passed. This is the image ComfyUI made.", isError: false }
+      return { text: tCurrent("comfy.test.passed"), isError: false }
     case "cancelled":
-      return { text: "Test canceled.", isError: false }
+      return { text: tCurrent("comfy.test.cancelled"), isError: false }
     case "error":
-      return { text: `ComfyUI couldn't run the test. ${sentence(errorLine(job, workflow?.api ?? null))}`, isError: true }
+      return {
+        text: tCurrent("comfy.test.failed", {
+          error: sentence(errorLine(job, workflow?.api ?? null)),
+        }),
+        isError: true,
+      }
   }
 }
 
@@ -583,7 +627,7 @@ function TestStatus({ line, job, lowMotion }: { line: { text: ReactNode; isError
       {progress !== null && (
         <div
           role="progressbar"
-          aria-label="Test progress"
+          aria-label={tCurrent("comfy.test.progressAria")}
           aria-valuemin={0}
           aria-valuemax={job?.totalSteps}
           aria-valuenow={job?.step ?? 0}
@@ -605,9 +649,14 @@ function TestImage({ image, done }: { image: string | undefined; done: boolean }
       {image ? (
         // crossOrigin: ComfyUI only serves the image to an allowed Origin, and a plain <img> sends none.
         // eslint-disable-next-line @next/next/no-img-element -- a local ComfyUI image (blob or loopback URL), not optimizable
-        <img crossOrigin="anonymous" src={image} alt={done ? "Test result from ComfyUI" : "Live preview from ComfyUI"} className="h-full w-full object-contain" />
+        <img
+          crossOrigin="anonymous"
+          src={image}
+          alt={done ? tCurrent("comfy.test.resultAlt") : tCurrent("comfy.test.previewAlt")}
+          className="h-full w-full object-contain"
+        />
       ) : (
-        <span className="text-xs text-muted-foreground">The image shows here once ComfyUI starts.</span>
+        <span className="text-xs text-muted-foreground">{tCurrent("comfy.test.imagePlaceholder")}</span>
       )}
     </div>
   )
@@ -640,11 +689,11 @@ export function TestRun({
         <p className="text-xs leading-relaxed text-muted-foreground">{ready ? testDescription(workflow) : notReadyReason}</p>
         {running ? (
           <Button type="button" variant="outline" onClick={cancel} disabled={starting || !jobId} className="h-9 shrink-0 px-4 text-sm">
-            Cancel test
+            {tCurrent("comfy.test.cancel")}
           </Button>
         ) : (
           <Button type="button" variant={showFinish ? "outline" : "default"} onClick={() => void start()} disabled={!ready} className="h-9 shrink-0 px-4 text-sm">
-            {job || sendError ? "Run again" : "Run a test"}
+            {job || sendError ? tCurrent("comfy.test.runAgain") : tCurrent("comfy.test.run")}
           </Button>
         )}
       </div>
@@ -655,7 +704,7 @@ export function TestRun({
           <p className="flex items-start gap-2 text-sm text-foreground">
             <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-success-text" />
             <span className="text-pretty">
-              <span className="font-medium">You&apos;re all set.</span> {finish.message}
+              <span className="font-medium">{tCurrent("comfy.test.allSet")}</span> {finish.message}
             </span>
           </p>
           <Button type="button" onClick={finish.onClick} className="h-9 shrink-0 px-4 text-sm">
@@ -769,14 +818,18 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
   const [notice, setNotice] = useState<string | null>(null)
 
   /** Returns whether the workflow was saved and is now in use. */
-  const adopt = (saved: SavedComfyWorkflow, verb: string): boolean => {
+  const adopt = (saved: SavedComfyWorkflow, updated: boolean): boolean => {
     if (!settings.saveWorkflow(saved)) {
-      setError("Couldn't save the workflow. The browser's storage for this site is full.")
+      setError(tCurrent("comfy.test.saveFailed"))
       return false
     }
     settings.setActiveWorkflow(saved.id)
     setError(null)
-    setNotice(`${verb} ${saved.name}.`)
+    setNotice(
+      updated
+        ? tCurrent("comfy.test.updatedNotice", { name: saved.name })
+        : tCurrent("comfy.test.usingNotice", { name: saved.name }),
+    )
     return true
   }
 
@@ -787,13 +840,13 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
       const record = await createComfyClient(settings.url).getBridgeWorkflow(item.id)
       const result = importBridgeRecord(record)
       if (!result.ok) {
-        setError(IMPORT_ERRORS[result.error])
+        setError(tCurrent(IMPORT_ERRORS[result.error]))
         return false
       }
       const previous = settings.workflows.find((w) => w.bridgeId === item.id)
-      return adopt(toSaved(result.workflow, objectInfo, previous, item.id), previous ? "Updated" : "Now using")
+      return adopt(toSaved(result.workflow, objectInfo, previous, item.id), !!previous)
     } catch {
-      setError("Couldn't load this workflow from ComfyUI. Check the connection and try again.")
+      setError(tCurrent("comfy.test.loadFailed"))
       return false
     } finally {
       setBusyId(null)
@@ -804,10 +857,10 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
     setNotice(null)
     const result = await importWorkflowFile({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
     if (!result.ok) {
-      setError(IMPORT_ERRORS[result.error])
+      setError(tCurrent(IMPORT_ERRORS[result.error]))
       return false
     }
-    return adopt(toSaved(result.workflow, objectInfo), "Now using")
+    return adopt(toSaved(result.workflow, objectInfo), false)
   }
 
   const select = (id: string) => {
@@ -822,16 +875,16 @@ export function removeWithUndo(settings: Settings, w: SavedComfyWorkflow) {
   const wasActive = settings.activeWorkflow?.id === w.id
   if (!settings.removeWorkflow(w.id)) return
   toast({
-    title: `Removed ${w.name}`,
+    title: tCurrent("comfy.test.removed", { name: w.name }),
     action: (
       <ToastAction
-        altText={`Undo removing ${w.name}`}
+        altText={tCurrent("comfy.test.undoRemoveAria", { name: w.name })}
         onClick={() => {
           settings.saveWorkflow(w)
           if (wasActive) settings.setActiveWorkflow(w.id)
         }}
       >
-        Undo
+        {tCurrent("comfy.test.undo")}
       </ToastAction>
     ),
   })

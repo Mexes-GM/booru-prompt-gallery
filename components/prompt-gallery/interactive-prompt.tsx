@@ -12,6 +12,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { parseTagString } from "@/lib/weight-utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import { conflictReasonLabel } from "@/lib/i18n/conflict-labels"
 
 interface TagData {
   id: string
@@ -31,8 +33,6 @@ interface InteractivePromptProps {
   /** Tags added from the image (the added-tags dataset), normalized; shown as added. */
   imageTags?: readonly string[]
 }
-
-const IMAGE_TAG_HINT = "Added from the image, not on the original post"
 
 const matchKey = (text: string) => text.replace(/\\/g, "").replace(/_/g, " ").toLowerCase().trim()
 
@@ -62,6 +62,7 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
 }: InteractivePromptProps) {
   const [tags, setTags] = useState<TagData[]>([])
   const imageTagSet = useMemo(() => new Set((imageTags ?? []).map(matchKey)), [imageTags])
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!initialPrompt) {
@@ -119,13 +120,13 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
     items[next]?.focus()
   }
 
-  if (!tags.length && !conflictingTags.length) return <p className="text-foreground leading-relaxed italic">No prompt content</p>
+  if (!tags.length && !conflictingTags.length) return <p className="text-foreground leading-relaxed italic">{t('promptTag.empty')}</p>
 
   return (
     <div
       ref={containerRef}
       role={tags.length ? "toolbar" : undefined}
-      aria-label={tags.length ? "Prompt tags" : undefined}
+      aria-label={tags.length ? t('promptTag.toolbarAria') : undefined}
       onKeyDown={tags.length ? handleKeyDown : undefined}
       className="text-sm text-foreground leading-relaxed wrap-anywhere text-left"
     >
@@ -167,7 +168,7 @@ export const InteractivePrompt = React.memo(function InteractivePrompt({
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" className="text-xs font-medium">
-                {conflict.reason}
+                {conflictReasonLabel(conflict.reason)}
               </TooltipContent>
             </Tooltip>
             {i < conflictingTags.length - 1 && <span>, </span>}
@@ -193,6 +194,7 @@ interface PromptTagProps {
 }
 
 const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocusTag, onCommit, isEditable, isGlobal, fromImage = false, onPromoteTag, canPromote, onSearchTag }: PromptTagProps) {
+  const { t } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const [draftWeight, setDraftWeight] = useState(tag.weight)
   const [justCopied, setJustCopied] = useState(false)
@@ -256,7 +258,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
   // Display-only unescape of booru parens/brackets; copied values keep the escapes.
   const displayText = currentText.replace(/\\([()[\]])/g, "$1")
   const spokenText = tag.text.replace(/\\([()[\]])/g, "$1")
-  const copyHint = finePointer ? "Right-click to copy" : undefined
+  const copyHint = finePointer ? t('promptTag.rightClickCopy') : undefined
 
   let textClass = "text-foreground"
   if (isGlobal) {
@@ -310,9 +312,9 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
               handleOpenChange(!isOpen)
             }
           }}
-          title={[isGlobal ? "Global weight applied" : null, fromImage ? IMAGE_TAG_HINT : null, copyHint].filter(Boolean).join(" · ") || undefined}
-          aria-label={`${spokenText}${isGlobal ? ", global weight" : ""}, edit weight`}
-          aria-description={[fromImage ? IMAGE_TAG_HINT : null, copyHint].filter(Boolean).join(". ") || undefined}
+          title={[isGlobal ? t('promptTag.globalApplied') : null, fromImage ? t('promptTag.imageHint') : null, copyHint].filter(Boolean).join(" · ") || undefined}
+          aria-label={t(isGlobal ? 'promptTag.editAriaGlobal' : 'promptTag.editAria', { tag: spokenText })}
+          aria-description={[fromImage ? t('promptTag.imageHint') : null, copyHint].filter(Boolean).join(". ") || undefined}
         >
           {displayText}
           {isGlobal && (
@@ -341,7 +343,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 aria-hidden="true"
               >
                 <Check className="h-2.5 w-2.5" />
-                Copied
+                {t('common.copied')}
               </motion.span>
             )}
           </AnimatePresence>,
@@ -360,13 +362,13 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
             {isGlobal && (
               <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] text-primary-text bg-primary/10 rounded-sm mb-0.5">
                 <Globe className="h-3 w-3" />
-                <span className="font-medium">Global weight</span>
+                <span className="font-medium">{t('promptTag.globalWeight')}</span>
               </div>
             )}
             {fromImage && (
               <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] text-info-text bg-info-soft rounded-sm mb-0.5">
                 <ImagePlus className="h-3 w-3" aria-hidden="true" />
-                <span>{IMAGE_TAG_HINT}</span>
+                <span>{t('promptTag.imageHint')}</span>
               </div>
             )}
 
@@ -376,7 +378,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 size="icon"
                 className="h-7 w-7 hover:bg-muted"
                 onClick={() => handleWeightChange(-0.1)}
-                aria-label="Decrease weight"
+                aria-label={t('promptTag.decreaseWeight')}
               >
                 <Minus className="h-3.5 w-3.5" />
               </Button>
@@ -390,7 +392,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 size="icon"
                 className="h-7 w-7 hover:bg-muted"
                 onClick={() => handleWeightChange(0.1)}
-                aria-label="Increase weight"
+                aria-label={t('promptTag.increaseWeight')}
               >
                 <Plus className="h-3.5 w-3.5" />
               </Button>
@@ -403,8 +405,8 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 className="h-7 w-7 hover:text-info-text hover:bg-info-soft"
                 onClick={() => setDraftWeight(1.0)}
                 disabled={draftWeight === 1.0}
-                aria-label="Reset weight"
-                title="Reset weight"
+                aria-label={t('promptTag.resetWeight')}
+                title={t('promptTag.resetWeight')}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </Button>
@@ -427,8 +429,8 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                       onPromoteTag?.(tag.text, targetWeight)
                       setIsOpen(false)
                     }}
-                    aria-label={isGlobal ? "Remove global weight" : "Set as global weight"}
-                    title={isGlobal ? "Remove global weight" : "Set as global weight"}
+                    aria-label={isGlobal ? t('promptTag.removeGlobal') : t('promptTag.setGlobal')}
+                    title={isGlobal ? t('promptTag.removeGlobal') : t('promptTag.setGlobal')}
                   >
                     <Globe className="h-3.5 w-3.5" />
                   </Button>
@@ -447,7 +449,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                 }}
               >
                 <Copy className="h-3 w-3 mr-2" />
-                Copy tag
+                {t('promptTag.copyTag')}
               </Button>
 
               {onSearchTag && (
@@ -461,7 +463,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
                   }}
                 >
                   <Search className="h-3 w-3 mr-2" />
-                  Search for this tag
+                  {t('promptTag.searchTag')}
                 </Button>
               )}
             </div>

@@ -19,6 +19,7 @@ import { useRandomPageOrder } from "./use-random-page-order"
 import { sitePacer } from "@/lib/booru/request-pacer"
 import type { PackRequestBudget } from "@/lib/pack/request-budget"
 import { useToast } from "./use-toast"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export type PackRatingMode = "sfw" | "questionable" | "explicit" | "both"
 
@@ -214,15 +215,15 @@ export function usePackSeedSearch(args: UsePackSeedSearchArgs): UsePackSeedSearc
   // PackSeedFetcher's effect).
   const onSessionCapReached = useCallback(() => {
     toast({
-      title: "Page limit reached",
-      description: "You've loaded a lot of pages for this pack. Try adjusting the pack's search or rating to keep sampling.",
+      title: tCurrent("errors.sessionLimitTitle"),
+      description: tCurrent("pack.seed.pageLimitBody"),
       variant: "default",
     })
   }, [toast])
   const onScrollLimited = useCallback(() => {
     toast({
-      title: "Loading paused",
-      description: "More posts will load in 5 seconds, to stay within the source's request limit.",
+      title: tCurrent("errors.loadingPausedTitle"),
+      description: tCurrent("errors.loadingPausedBody"),
       variant: "default",
     })
   }, [toast])

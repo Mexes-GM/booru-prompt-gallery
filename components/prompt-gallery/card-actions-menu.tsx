@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useSavedArtists } from "@/hooks/use-saved-artists"
 import type { BooruPost } from "@/lib/booru/types"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface CardActionsMenuProps {
     post: BooruPost
@@ -37,6 +38,7 @@ export function CardActionsMenu({
     onOpenOriginal,
     onMakePack,
 }: CardActionsMenuProps) {
+    const { t } = useI18n()
     const { isSaved, saveArtist, removeArtist } = useSavedArtists()
 
     const artistTag = post.tag_string_artist?.trim().split(" ").filter(Boolean)[0]
@@ -65,7 +67,7 @@ export function CardActionsMenu({
                     size="icon"
                     variant="secondary"
                     className={`touch-hit touch-hit-up relative rounded-full bg-background/80 hover:bg-background/95 text-muted-foreground hover:text-foreground shadow-sm ${isSmall ? "h-7 w-7" : "h-8 w-8"}`}
-                    aria-label="More actions"
+                    aria-label={t('card.moreActions')}
                 >
                     <MoreHorizontal className={isSmall ? "w-3.5 h-3.5" : "w-4 h-4"} aria-hidden="true" />
                 </Button>
@@ -75,29 +77,29 @@ export function CardActionsMenu({
                     <DropdownMenuItem onSelect={toggleArtist}>
                         <Palette className={`mr-2 h-4 w-4 ${artistSaved ? "text-primary-text" : ""}`} />
                         <span className="flex-1 truncate">
-                            {artistSaved ? "Remove artist" : "Save artist"}
+                            {artistSaved ? t('card.removeArtist') : t('card.saveArtist')}
                         </span>
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onSelect={onConvert}>
                     <Sparkles className="mr-2 h-4 w-4 text-primary-text" />
-                    Rewrite with AI
+                    {t('card.rewriteWithAi')}
                 </DropdownMenuItem>
                 {onMakePack && (
                     <DropdownMenuItem onSelect={onMakePack}>
                         <Package className="mr-2 h-4 w-4 text-mode-pack-text" />
-                        Make pack
+                        {t('card.makePack')}
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onSelect={onDownload}>
                     <Download className="mr-2 h-4 w-4" />
-                    Download image
+                    {t('card.downloadImage')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                     <a href={postUrl} target="_blank" rel="noopener noreferrer" onClick={onOpenOriginal}>
                         <ExternalLink className="mr-2 h-4 w-4" />
-                        View original post
+                        {t('card.viewOriginal')}
                     </a>
                 </DropdownMenuItem>
             </DropdownMenuContent>

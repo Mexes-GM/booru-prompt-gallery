@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { getProviderSearchUrl } from "@/lib/constants"
 import type { SavedArtist } from "@/hooks/use-saved-artists"
 import { getDanbooruProxyUrl } from "@/lib/proxy-url"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface ArtistCardProps {
     artist: SavedArtist
@@ -30,6 +31,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 
 function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
     const [imageError, setImageError] = useState(false)
+    const { t } = useI18n()
 
     const displayName = artist.artistTag.replace(/_/g, " ")
     const providerLabel = PROVIDER_LABELS[artist.provider.toLowerCase()] || artist.provider
@@ -64,7 +66,7 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                 onClick={handleSearch}
                 role="button"
                 tabIndex={0}
-                aria-label={`Search for artist ${displayName}`}
+                aria-label={t('artist.searchAria', { name: displayName })}
                 onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault()
@@ -76,7 +78,7 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                     {thumbnailUrl && !imageError ? (
                         <Image
                             src={thumbnailUrl}
-                            alt={`Reference artwork by ${displayName}`}
+                            alt={t('artist.artworkAlt', { name: displayName })}
                             fill
                             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
@@ -90,7 +92,7 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                             {imageError ? (
                                 <>
                                     <ImageOff className="w-8 h-8 opacity-40" />
-                                    <span className="text-xs opacity-60">Image unavailable</span>
+                                    <span className="text-xs opacity-60">{t('card.imageUnavailable')}</span>
                                 </>
                             ) : (
                                 <Palette className="w-12 h-12 opacity-30" />
@@ -118,13 +120,13 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                                     size="icon"
                                     variant="secondary"
                                     onClick={handleRemoveClick}
-                                    aria-label={`Remove saved artist ${displayName}`}
+                                    aria-label={t('artist.removeAria', { name: displayName })}
                                     className="glass-effect h-7 w-7 transition-all text-muted-foreground hover:text-destructive-text"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" />
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent side="left">Remove</TooltipContent>
+                            <TooltipContent side="left">{t('artist.remove')}</TooltipContent>
                         </Tooltip>
                     </div>
 
@@ -143,13 +145,13 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                                 variant="secondary"
                                 onClick={handleSearch}
                                 className="flex-1 h-8 gap-1.5 text-xs"
-                                aria-label={`Search posts by ${displayName}`}
+                                aria-label={t('artist.searchPostsAria', { name: displayName })}
                             >
                                 <Search className="w-3.5 h-3.5" />
-                                Search
+                                {t('artist.search')}
                             </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Send to search bar</TooltipContent>
+                        <TooltipContent side="top">{t('artist.sendToSearchBar')}</TooltipContent>
                     </Tooltip>
                     <Tooltip>
                         <TooltipTrigger asChild>
@@ -158,12 +160,12 @@ function ArtistCard({ artist, onSearch, onRemove }: ArtistCardProps) {
                                 variant="ghost"
                                 onClick={handleOpenProvider}
                                 className="h-8 w-8 focus-ring"
-                                aria-label={`Open ${displayName} on ${providerLabel}`}
+                                aria-label={t('artist.openOnAria', { name: displayName, provider: providerLabel })}
                             >
                                 <ExternalLink className="w-3.5 h-3.5" />
                             </Button>
                         </TooltipTrigger>
-                        <TooltipContent side="top">Open on {providerLabel}</TooltipContent>
+                        <TooltipContent side="top">{t('artist.openOn', { provider: providerLabel })}</TooltipContent>
                     </Tooltip>
                 </div>
             </Card>
@@ -178,6 +180,7 @@ interface ArtistGridProps {
 }
 
 export function ArtistGrid({ artists, onSearch, onRemove }: ArtistGridProps) {
+    const { t } = useI18n()
     if (artists.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
@@ -185,10 +188,9 @@ export function ArtistGrid({ artists, onSearch, onRemove }: ArtistGridProps) {
                     <div className="absolute inset-0 blur-2xl bg-primary/20 rounded-full" />
                     <Palette className="relative w-16 h-16 text-primary-text/60" strokeWidth={1.5} />
                 </div>
-                <h3 className="text-lg font-semibold mb-2">No artists saved yet</h3>
+                <h3 className="text-lg font-semibold mb-2">{t('artist.emptyTitle')}</h3>
                 <p className="text-sm text-muted-foreground max-w-md">
-                    Use the palette icon on any post to save its artist. You&apos;ll find them all here, ready
-                    to search when you forget their name.
+                    {t('artist.emptyBody')}
                 </p>
             </div>
         )

@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 const QuickTeachModal = dynamic(() => loadQuickTeachModal().then(m => m.QuickTeachModal), { ssr: false, loading: () => null })
 const ReversePromptParserModal = dynamic(() => loadReversePromptParserModal().then(m => m.ReversePromptParserModal), { ssr: false, loading: () => null })
@@ -74,6 +75,7 @@ export function GalleryModals({
   setFolderToDelete,
   onConfirmDeleteFolder,
 }: GalleryModalsProps) {
+  const { t } = useI18n()
   const quickTeachOpened = useOpenedOnce(isQuickTeachOpen)
   const globalWeightsOpened = useOpenedOnce(isGlobalWeightsModalOpen)
   const reverseParserOpened = useOpenedOnce(isReverseParserModalOpen)
@@ -109,18 +111,18 @@ export function GalleryModals({
       <AlertDialog open={!!folderToDelete} onOpenChange={(open) => !open && setFolderToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogTitle>{t('favorite.deleteDialog.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the folder &quot;{folderToDelete?.name}&quot;. Any favorited post within this folder will be moved back to the &quot;Uncategorized&quot; section if they are not part of any other folder.
+              {t('favorite.deleteDialog.body', { name: folderToDelete?.name ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={onConfirmDeleteFolder}
             >
-              Delete Folder
+              {t('favorite.deleteDialog.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

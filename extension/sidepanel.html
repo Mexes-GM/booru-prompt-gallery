@@ -192,10 +192,10 @@
            secondary host; if neither loads, it shows the error + Retry. -->
       <div id="boot" class="boot" role="status" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
-        <span id="boot-label">Loading Booru Prompt Gallery…</span>
+      <span id="boot-label">Loading Booru Prompt Gallery…</span>
         <div class="boot-error">
-          <span class="boot-title">Couldn't reach Booru Prompt Gallery</span>
-          <span>Check your connection. The app may also be temporarily down.</span>
+          <span id="boot-title" class="boot-title">Couldn't reach Booru Prompt Gallery</span>
+          <span id="boot-detail">Check your connection. The app may also be temporarily down.</span>
           <button id="boot-retry" class="boot-retry" type="button">Retry</button>
         </div>
       </div>

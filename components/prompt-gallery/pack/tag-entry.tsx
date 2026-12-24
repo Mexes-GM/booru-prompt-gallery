@@ -7,6 +7,7 @@
  */
 import { memo, useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react"
 import { Plus } from "lucide-react"
+import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 import { showTag, splitTyped, type SuggestionStatus, type TagSuggestion } from "./slots"
 
@@ -46,7 +47,6 @@ export interface EntryOption {
   onPick: () => void
 }
 
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 const NO_OPTIONS: readonly EntryOption[] = []
 
 export const TagEntry = memo(function TagEntry({
@@ -67,6 +67,11 @@ export const TagEntry = memo(function TagEntry({
   trailing,
   className,
 }: TagEntryProps) {
+  useI18n()
+  const compact = new Intl.NumberFormat(getLocaleSnapshot(), {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
   const listId = useId()
   const [draft, setDraft] = useState("")
   const [open, setOpen] = useState(false)
@@ -270,23 +275,23 @@ export const TagEntry = memo(function TagEntry({
         ))}
         {!hasList && suggestionStatus === "loading" && (
           <li role="presentation" className="px-2 py-1.5 text-xs text-muted-foreground">
-            Looking up tags…
+            {tCurrent("pack.tag.lookup")}
           </li>
         )}
         {!hasList && suggestionStatus === "empty" && (
           <li role="presentation" className="px-2 py-1.5 text-xs text-muted-foreground">
-            No matching tags. Press Enter to add it as typed.
+            {tCurrent("pack.tag.noMatch")}
           </li>
         )}
         {!hasList && suggestionStatus === "error" && (
           <li role="presentation" className="px-2 py-1.5 text-xs text-muted-foreground">
-            Couldn&apos;t load suggestions. Press Enter to add it as typed.
+            {tCurrent("pack.tag.error")}
           </li>
         )}
       </ul>
 
       <span className="sr-only" aria-live="polite">
-        {armed && lastChipLabel ? `${lastChipLabel} selected. Press Backspace again to remove it.` : ""}
+        {armed && lastChipLabel ? tCurrent("pack.tag.selected", { label: lastChipLabel }) : ""}
       </span>
     </div>
   )

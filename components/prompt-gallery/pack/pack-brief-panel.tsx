@@ -11,6 +11,8 @@ import type { CastGender } from "@/lib/pack/cast-picker"
 import type { BooruProvider } from "@/lib/booru/types"
 import { MAX_CAST, MAX_TURNS_CAST, type CastRole } from "@/lib/pack/scene/cast"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import { conflictReasonLabel } from "@/lib/i18n/conflict-labels"
 import { cn } from "@/lib/utils"
 import { BriefSlot, SlotNote, type SlotEntryProps } from "./brief-slot"
 import { ChangesSelect } from "./changes-select"
@@ -23,7 +25,7 @@ import { BackgroundMenu, OutfitDetailMenu, WearingSourceMenu } from "./wearing-s
 import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton } from "./cast-picker"
-import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, OTHERS_UNUSED, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, outfitSourceLabel } from "./pack-text"
+import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, othersUnused, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
@@ -122,14 +124,16 @@ const NO_EXACTNESS: Readonly<Record<string, boolean>> = {}
 const NO_STYLE_CHIPS: NonNullable<PackBriefPanelProps["styleChips"]> = []
 
 const ROLE_CHOICES: Choice<CastRole>[] = [
-  { value: "girl", label: "Girl" },
-  { value: "boy", label: "Boy" },
+  { value: "girl", get label() { return tCurrent("pack.role.girl") } },
+  { value: "boy", get label() { return tCurrent("pack.role.boy") } },
 ]
 
-const CAST_MODE_CHOICES: Choice<CastMode>[] = [
-  { value: "together", label: CAST_MODE_TEXT.together },
-  { value: "turns", label: CAST_MODE_TEXT.turns },
-]
+const castModeChoice = (value: CastMode, disabled = false): Choice<CastMode> => ({
+  value,
+  disabled,
+  get label() { return tCurrent(value === "together" ? "pack.cast.together" : "pack.cast.turns") },
+})
+const CAST_MODE_CHOICES: Choice<CastMode>[] = [castModeChoice("together"), castModeChoice("turns")]
 
 /** Requests wear their row's prompt category, as tags do on the gallery's cards. */
 const ROW_TONE: Record<RequestRole | "style" | "others", RequestChipTone> = {
@@ -155,6 +159,7 @@ interface LastChip {
 }
 
 export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanelProps) {
+  useI18n()
   const {
     brief,
     characterInfo = {},
@@ -242,7 +247,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     if (lines.length === 0) return null
     return lines.map((t) => (
       <SlotNote key={t} tone="warning" icon={<AlertTriangle aria-hidden />}>
-        {showTag(t)}: {conflicts[t]}
+        {showTag(t)}: {conflictReasonLabel(conflicts[t])}
       </SlotNote>
     ))
   }
@@ -285,7 +290,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
               key={tag}
               label={weightedLabel(brief, tag)}
               tone={ROW_TONE[slot]}
-              conflict={conflicts[tag]}
+              conflict={conflicts[tag] ? conflictReasonLabel(conflicts[tag]) : undefined}
               unusual={unusual?.has(tag.trim().toLowerCase().replace(/_/g, " ")) ? HINT_TEXT.unusual : undefined}
               selected={picked === slot && i === tags.length - 1}
               onRemove={() => onRemoveTag(tag)}
@@ -323,7 +328,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
 
   return (
     <TooltipProvider delayDuration={300}>
-      <section ref={sectionRef} aria-label="Pack" className={cn("@container divide-y divide-border/50 [&>*:first-child]:pt-0", className)}>
+      <section ref={sectionRef} aria-label={tCurrent("pack.brief.packAria")} className={cn("@container divide-y divide-border/50 [&>*:first-child]:pt-0", className)}>
         <WhoRow
           who={brief.who}
           weights={brief.weights}
@@ -384,7 +389,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
               {onOpenScenePicker && (
                 <button type="button" onClick={onOpenScenePicker} className={ROW_ACTION}>
                   <MapPin className="size-3.5" aria-hidden />
-                  Browse places
+                  {tCurrent("pack.brief.browsePlaces")}
                 </button>
               )}
               {background && <BackgroundMenu keepScene={background.keepScene} onChange={background.onChange} />}
@@ -407,13 +412,19 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
             {people && <PeopleLine {...people} flashKey={flashFor("people")} />}
             {othersShown &&
               requestRow("others", {
-                notes: others?.applies === false && brief.others.length > 0 ? <SlotNote>{OTHERS_UNUSED}</SlotNote> : undefined,
+                notes: others?.applies === false && brief.others.length > 0 ? <SlotNote>{othersUnused()}</SlotNote> : undefined,
               })}
             {changes && <ChangesSelect value={changes.value} onChange={changes.onChange} unavailable={changes.unavailable} />}
           </div>
         )}
         <span className="sr-only" role="status" aria-live="polite">
-          {routed ? <span key={routed.key}>Added to {routed.slot === "people" ? "People" : SLOTS[routed.slot].label}</span> : null}
+          {routed ? (
+            <span key={routed.key}>
+              {tCurrent("pack.brief.addedTo", {
+                slot: routed.slot === "people" ? tCurrent("pack.people.label") : SLOTS[routed.slot].label,
+              })}
+            </span>
+          ) : null}
         </span>
       </section>
     </TooltipProvider>
@@ -505,10 +516,15 @@ interface WhoRowProps {
 
 type CastPickerProvider = NonNullable<PackBriefPanelProps["castPicker"]>["provider"]
 
-const GENDER_WORD: Record<RandomCast["gender"], string> = { auto: "auto", girls: "girls", boys: "boys", any: "any gender" }
+const GENDER_WORD: Record<RandomCast["gender"], string> = {
+  get auto() { return tCurrent("pack.gender.auto") },
+  get girls() { return tCurrent("pack.gender.girls") },
+  get boys() { return tCurrent("pack.gender.boys") },
+  get any() { return tCurrent("pack.gender.any") },
+}
 
 /** With more characters than Together holds, Together can't be chosen. */
-const CAST_MODE_CHOICES_MANY: Choice<CastMode>[] = CAST_MODE_CHOICES.map((c) => (c.value === "together" ? { ...c, disabled: true } : c))
+const CAST_MODE_CHOICES_MANY: Choice<CastMode>[] = [castModeChoice("together", true), castModeChoice("turns")]
 
 /** Who: each character on its own line with its usual look; a role picker once there are two. */
 function WhoRow({
@@ -584,14 +600,14 @@ function WhoRow({
       slot="who"
       filled={filled}
       entry={entryFor("who", last)}
-      placeholder={!filled ? undefined : full ? "Add a look tag" : undefined}
+      placeholder={!filled ? undefined : full ? tCurrent("pack.brief.addLookPlaceholder") : undefined}
       actions={castChoice ? (
         <ChoiceGroup size="sm" choices={many ? CAST_MODE_CHOICES_MANY : CAST_MODE_CHOICES} value={castMode} onChange={onCastModeChange} label={CAST_MODE_TEXT.label} />
       ) : undefined}
       notes={full || turns || many ? (
         <>
           {turns && <SlotNote>{CAST_MODE_TEXT.turnsNote}{many && !full ? ` ${WHO_MANY_TEXT.togetherLimit(MAX_CAST)}` : ""}</SlotNote>}
-          {full && <SlotNote>{castMode === "turns" ? WHO_MANY_TEXT.turnsFull(maxCharacters) : maxCharacters < MAX_TURNS_CAST && onCastModeChange ? WHO_MANY_TEXT.togetherFull(maxCharacters) : `A pack can have up to ${maxCharacters} characters.`}</SlotNote>}
+      {full && <SlotNote>{castMode === "turns" ? WHO_MANY_TEXT.turnsFull(maxCharacters) : maxCharacters < MAX_TURNS_CAST && onCastModeChange ? WHO_MANY_TEXT.togetherFull(maxCharacters) : tCurrent("pack.brief.maxChars", { max: maxCharacters })}</SlotNote>}
           {unseen > 0 && promptCount !== undefined && <SlotNote tone="warning">{WHO_MANY_TEXT.fewPrompts(promptCount, unseen)}</SlotNote>}
           {many && (
             <button
@@ -635,8 +651,8 @@ function WhoRow({
           return (
             <div key={c.tag ?? `unnamed-${i}`} className="flex basis-full flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-foreground">{name}</span>
-              <ChoiceGroup size="sm" choices={ROLE_CHOICES} value={null} onChange={(role) => onSetRole(c.tag, role)} label={`${name} is a`} />
-              <span className="text-xs text-muted-foreground">Pick one so the pack knows who is who</span>
+              <ChoiceGroup size="sm" choices={ROLE_CHOICES} value={null} onChange={(role) => onSetRole(c.tag, role)} label={tCurrent("pack.brief.roleIsA", { name })} />
+              <span className="text-xs text-muted-foreground">{tCurrent("pack.brief.pickOneHint")}</span>
             </div>
           )
         }
@@ -651,12 +667,12 @@ function WhoRow({
                 choices={ROLE_CHOICES}
                 value={c.role ?? (c.tag ? assumedRoles[c.tag] ?? null : null)}
                 onChange={(role) => onSetRole(c.tag, role)}
-                label={`${name} is a`}
+                label={tCurrent("pack.brief.roleIsA", { name })}
               />
             )}
             {name && showRoles && !c.role && (
               <span className="text-xs text-muted-foreground">
-                {c.tag && assumedRoles[c.tag] ? "Guessed from their pictures" : "Pick one so the pack knows who is who"}
+                {c.tag && assumedRoles[c.tag] ? tCurrent("pack.brief.guessed") : tCurrent("pack.brief.pickOneHint")}
               </span>
             )}
             {usual.map((t) => {

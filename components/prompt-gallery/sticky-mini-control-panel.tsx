@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { FileCheck2, Sparkles, X } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ComfyStatusChip } from "./comfyui-status"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 /** Shortcut bar shown once the control panel scrolls out of view; not a
  *  second settings surface. */
@@ -57,6 +58,7 @@ export function StickyMiniControlPanel({
   onToggleAiConvertMode
 }: StickyMiniControlPanelProps) {
   const lowMotion = useLowMotion();
+  const { t } = useI18n()
 
   const tagCount = addInput.trim()
     ? addInput.split(",").filter(t => t.trim()).length
@@ -98,10 +100,10 @@ export function StickyMiniControlPanel({
             <div className="flex-1 min-w-[200px] max-w-[450px] flex flex-col gap-1">
               <label htmlFor="sticky-add-tags-input" className="text-xs font-medium leading-none flex items-center gap-2 text-foreground">
                 <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" aria-hidden="true" />
-                Add to every prompt
+                {t('tags.edits.addEmbedded')}
                 {tagCount > 0 && (
                   <span className="text-xs font-normal text-muted-foreground">
-                    · {tagCount} tag{tagCount !== 1 ? "s" : ""}
+                    · {t(tagCount === 1 ? 'card.tagCountAriaOne' : 'card.tagCountAriaOther', { count: tagCount })}
                   </span>
                 )}
               </label>
@@ -122,12 +124,12 @@ export function StickyMiniControlPanel({
                         size="icon"
                         className="h-6 w-6 shrink-0 hover:bg-muted"
                         onClick={() => setAddInput("")}
-                        aria-label="Clear added tags"
+                        aria-label={t('tags.edits.clearAddAria')}
                       >
                         <X className="w-3 h-3" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">Clear</TooltipContent>
+                    <TooltipContent side="bottom">{t('common.clear')}</TooltipContent>
                   </Tooltip>
                 )}
               </div>
@@ -139,8 +141,8 @@ export function StickyMiniControlPanel({
               {/* Only while Send to ComfyUI is on. */}
               <ComfyStatusChip placement="sticky" />
               <ModeButton
-                label="AI convert"
-                shortLabel="Convert"
+                label={t('sticky.aiConvertLabel')}
+                shortLabel={t('sticky.aiConvertShort')}
                 icon={<Sparkles className="w-3.5 h-3.5 fill-current" />}
                 onClick={onToggleAiConvertMode}
                 className={isAiConvertMode
@@ -149,8 +151,8 @@ export function StickyMiniControlPanel({
               />
 
               <ModeButton
-                label="Merge"
-                shortLabel="Merge"
+                label={t('toolbar.modes.merge')}
+                shortLabel={t('toolbar.modes.merge')}
                 icon={<FileCheck2 className="w-3.5 h-3.5 fill-current" />}
                 onClick={onToggleMergeMode}
                 className={isMergeMode

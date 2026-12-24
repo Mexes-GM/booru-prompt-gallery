@@ -14,6 +14,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Trash2, Plus, Minus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface GlobalWeightsModalProps {
     open: boolean
@@ -46,6 +47,7 @@ export function GlobalWeightsModal({
     isEnabled,
     onEnabledChange,
 }: GlobalWeightsModalProps) {
+    const { t } = useI18n()
     const hasWeights = Object.keys(weights).length > 0
     const [newTag, setNewTag] = useState("")
     const [newWeight, setNewWeight] = useState(1.1)
@@ -67,25 +69,25 @@ export function GlobalWeightsModal({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[30rem] gap-5">
                 <DialogHeader>
-                    <DialogTitle>Tag weights</DialogTitle>
+                    <DialogTitle>{t('options.tagWeights.label')}</DialogTitle>
                     <DialogDescription>
-                        Raise or lower a tag in every prompt that has it.
+                        {t('weightDialog.desc')}
                     </DialogDescription>
                 </DialogHeader>
 
                 {hasWeights && (onEnabledChange ? (
                     <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2.5">
                         <label htmlFor="global-weights-apply" className="flex min-w-0 cursor-pointer flex-col gap-0.5">
-                            <span className="text-sm text-foreground">Apply weights</span>
+                            <span className="text-sm text-foreground">{t('weightDialog.apply')}</span>
                             <span className="text-xs text-muted-foreground">
-                                {isEnabled ? "On for every card with these tags" : "Paused. Saved, but no prompt uses them"}
+                                {isEnabled ? t('weightDialog.statusOn') : t('weightDialog.statusPaused')}
                             </span>
                         </label>
                         <Switch id="global-weights-apply" checked={isEnabled} onCheckedChange={onEnabledChange} />
                     </div>
                 ) : !isEnabled && (
                     <p role="status" className="rounded-lg border border-border/60 px-3 py-2.5 text-xs text-muted-foreground">
-                        Paused. These weights are saved, but no prompt uses them.
+                        {t('weightDialog.pausedStatus')}
                     </p>
                 ))}
 
@@ -97,25 +99,25 @@ export function GlobalWeightsModal({
                     }}
                 >
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <label htmlFor="global-weight-new-tag" className="text-xs font-medium text-muted-foreground">Tag</label>
+                        <label htmlFor="global-weight-new-tag" className="text-xs font-medium text-muted-foreground">{t('weightDialog.tag')}</label>
                         <Input
                             id="global-weight-new-tag"
                             ref={inputRef}
-                            placeholder="e.g. smile"
+                            placeholder={t('weightDialog.tagPlaceholder')}
                             value={newTag}
                             onChange={(e) => setNewTag(e.target.value)}
                             className="h-10"
                         />
                     </div>
-                    <WeightStepper value={newWeight} onChange={setNewWeight} label="New tag weight" />
+                    <WeightStepper value={newWeight} onChange={setNewWeight} label={t('weightDialog.newTagWeight')} />
                     <Button type="submit" disabled={!newTag.trim()} className="h-10 shrink-0 px-3">
                         <Plus className="mr-1.5 h-4 w-4" />
-                        Add
+                        {t('options.tagWeights.addText')}
                     </Button>
                 </form>
 
                 {hasWeights ? (
-                    <ul className="-mx-2 flex max-h-[min(22rem,45dvh)] flex-col overflow-y-auto px-2" aria-label="Saved tag weights">
+                    <ul className="-mx-2 flex max-h-[min(22rem,45dvh)] flex-col overflow-y-auto px-2" aria-label={t('weightDialog.savedListAria')}>
                         {sortedWeights.map(([tag, weight]) => (
                             <li
                                 key={tag}
@@ -128,7 +130,7 @@ export function GlobalWeightsModal({
                                     <WeightStepper
                                         value={weight}
                                         onChange={(val) => onSaveWeight(tag, val)}
-                                        label={`Weight for ${tag}`}
+                                        label={t('weightDialog.weightFor', { tag })}
                                         size="sm"
                                     />
                                     <Button
@@ -137,7 +139,7 @@ export function GlobalWeightsModal({
                                         size="icon"
                                         className="h-9 w-9 text-muted-foreground hover:text-destructive-text hover:bg-destructive/10"
                                         onClick={() => onRemoveWeight(tag)}
-                                        aria-label={`Remove weight for ${tag}`}
+                                        aria-label={t('weightDialog.removeFor', { tag })}
                                     >
                                         <X className="h-4 w-4" />
                                     </Button>
@@ -147,9 +149,9 @@ export function GlobalWeightsModal({
                     </ul>
                 ) : (
                     <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border/70 px-4 py-6 text-center">
-                        <p className="text-sm font-medium text-foreground">No tag weights yet</p>
+                        <p className="text-sm font-medium text-foreground">{t('weightDialog.emptyTitle')}</p>
                         <p className="text-xs text-muted-foreground">
-                            Add one above, or select a tag on any card, set its weight and choose the globe.
+                            {t('weightDialog.emptyBody')}
                         </p>
                     </div>
                 )}
@@ -164,10 +166,10 @@ export function GlobalWeightsModal({
                         className="h-9 px-3 text-xs text-muted-foreground hover:text-destructive-text hover:bg-destructive/10"
                     >
                         <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                        Clear all
+                        {t('weightDialog.clearAll')}
                     </Button>
                     <Button type="button" onClick={() => onOpenChange(false)} className="h-9 px-6">
-                        Done
+                        {t('common.done')}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -187,6 +189,7 @@ function WeightStepper({
     label: string
     size?: "default" | "sm"
 }) {
+    const { t } = useI18n()
     const [draft, setDraft] = useState<string | null>(null)
     const isSmall = size === "sm"
 
@@ -216,7 +219,7 @@ function WeightStepper({
                 onClick={() => step(-STEP)}
                 disabled={value <= MIN_WEIGHT}
                 className={buttonClass}
-                aria-label="Decrease weight"
+                aria-label={t('promptTag.decreaseWeight')}
             >
                 <Minus className="h-3.5 w-3.5" />
             </button>
@@ -242,7 +245,7 @@ function WeightStepper({
                         step(e.key === "ArrowUp" ? STEP : -STEP)
                     }
                 }}
-                aria-label="Weight"
+                aria-label={t('weightDialog.weightAria')}
                 className={cn(
                     "border-x border-input bg-transparent text-center font-mono text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     isSmall ? "w-12" : "w-14"
@@ -253,7 +256,7 @@ function WeightStepper({
                 onClick={() => step(STEP)}
                 disabled={value >= MAX_WEIGHT}
                 className={buttonClass}
-                aria-label="Increase weight"
+                aria-label={t('promptTag.increaseWeight')}
             >
                 <Plus className="h-3.5 w-3.5" />
             </button>

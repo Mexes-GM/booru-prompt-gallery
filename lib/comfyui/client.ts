@@ -15,6 +15,7 @@ import {
 } from "./types"
 import { isWebKitOnly } from "./setup-steps"
 import { normalizeComfyUrl } from "./url"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 // The address check lives in ./url so settings code can use it without this client.
 export { normalizeComfyUrl } from "./url"
@@ -57,8 +58,8 @@ export function createComfyClient(baseUrl: string, options: ComfyClientOptions =
     try {
       return await doFetch(base + path, { ...init, signal: controller.signal })
     } catch (error) {
-      if (timedOut) throw new ComfyError("timeout", `ComfyUI did not answer within ${timeoutMs} ms`)
-      throw new ComfyError("network", error instanceof Error ? error.message : "Network error")
+      if (timedOut) throw new ComfyError("timeout", tCurrent("comfy.error.timeout", { ms: timeoutMs }))
+      throw new ComfyError("network", error instanceof Error ? error.message : tCurrent("comfy.error.network"))
     } finally {
       clearTimeout(timer)
     }
@@ -70,7 +71,7 @@ export function createComfyClient(baseUrl: string, options: ComfyClientOptions =
     try {
       return (await res.json()) as T
     } catch {
-      throw new ComfyError("http", `Invalid JSON from ${path}`, { status: res.status })
+      throw new ComfyError("http", tCurrent("comfy.error.invalidJson", { path }), { status: res.status })
     }
   }
 
@@ -113,7 +114,7 @@ export function createComfyClient(baseUrl: string, options: ComfyClientOptions =
             ? err
             : err && typeof err === "object" && "message" in err
               ? String((err as { message: unknown }).message)
-              : "ComfyUI rejected the workflow"
+              : tCurrent("comfy.error.rejectedWorkflow")
         throw new ComfyError("validation", message, { status: 400, nodeErrors: payload.node_errors })
       }
       throw new ComfyError("http", `HTTP ${res.status} for /prompt`, { status: res.status })

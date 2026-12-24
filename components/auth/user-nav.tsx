@@ -19,6 +19,8 @@ import { createClient } from "@/lib/supabase/client"
 import { clearCloudSyncedPreferences } from "@/hooks/use-preferences-sync"
 import { exportAccountData } from "@/app/actions/account"
 import { DeleteAccountDialog } from "./delete-account-dialog"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import { actionMessage } from "@/lib/i18n/action-message"
 
 function downloadJson(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
@@ -32,6 +34,7 @@ function downloadJson(filename: string, data: unknown) {
 
 export function UserNav() {
   const { user, loading } = useUser()
+  const { t } = useI18n()
   const supabase = createClient()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -48,12 +51,12 @@ export function UserNav() {
         {/* The hover fill is clipped by its own wrapper rather than by the
             button, so the button's ::after can reach 44px on touch screens. */}
         {/* aria-label: on phones the button is icon-only, and hidden text names nothing. */}
-        <Button variant="ghost" size="sm" aria-label="Sign in" className="gap-2 relative group pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-1">
+        <Button variant="ghost" size="sm" aria-label={t('auth.signIn')} className="gap-2 relative group pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-1">
           <span className="absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
             <span className="absolute inset-0 bg-primary/10 translate-y-[100%] group-hover:translate-y-0 transition-transform duration-300" />
           </span>
           <UserIcon className="h-4 w-4 text-muted-foreground group-hover:text-primary-text transition-colors" aria-hidden="true" />
-          <span className="hidden sm:inline font-medium text-muted-foreground group-hover:text-foreground transition-colors">Sign in</span>
+          <span className="hidden sm:inline font-medium text-muted-foreground group-hover:text-foreground transition-colors">{t('auth.signIn')}</span>
         </Button>
       </LoginDialog>
     )
@@ -69,10 +72,9 @@ export function UserNav() {
       clearCloudSyncedPreferences()
       window.location.assign("/")
     } catch (error) {
-      console.error("Logout error:", error)
       toastError({
-        title: "Couldn't sign out",
-        description: "Try again in a moment.",
+        title: t('auth.signOutFailedTitle'),
+        description: t('common.tryAgain'),
         errorSource: "user_logout",
       })
     }
@@ -86,8 +88,8 @@ export function UserNav() {
       downloadJson(`booru-gallery-data-${new Date().toISOString().slice(0, 10)}.json`, result.data)
     } catch (error) {
       toastError({
-        title: "Export failed",
-        description: error instanceof Error ? error.message : "Could not export your data.",
+        title: t('account.exportFailedTitle'),
+        description: actionMessage(error instanceof Error ? error.message : null, 'account.exportFailedBody'),
         errorSource: "account_export",
       })
     } finally {
@@ -113,7 +115,7 @@ export function UserNav() {
       <DropdownMenuContent className="w-64 p-2" align="end" forceMount>
         <DropdownMenuLabel className="font-normal p-2">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">{user.user_metadata.full_name || "User"}</p>
+            <p className="text-sm font-medium leading-none">{user.user_metadata.full_name || t('auth.user')}</p>
             <p className="text-xs leading-none text-muted-foreground">
               {user.email}
             </p>
@@ -123,17 +125,17 @@ export function UserNav() {
 
         <DropdownMenuItem onClick={handleExport} disabled={isExporting} className="cursor-pointer p-2">
           <Download className="mr-2 h-4 w-4" />
-          <span>{isExporting ? "Preparing export…" : "Export my data"}</span>
+          <span>{isExporting ? t('account.preparingExport') : t('account.exportData')}</span>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="cursor-pointer p-2 text-destructive-text focus:bg-destructive/5 focus:text-destructive-text">
           <Trash2 className="mr-2 h-4 w-4" />
-          <span>Delete account</span>
+          <span>{t('account.delete')}</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
 
         <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer p-2 text-destructive-text focus:bg-destructive/5 focus:text-destructive-text">
           <LogOut className="mr-2 h-4 w-4" />
-          <span>Sign out</span>
+          <span>{t('auth.signOut')}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

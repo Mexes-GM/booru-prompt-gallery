@@ -5,6 +5,7 @@
  * of roles onto the new graph. Pure: no I/O, no React.
  */
 import { compareNodeIds, isLink, type ApiNode, type ApiWorkflow, type InputRef, type Roles } from "./types"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export interface NodeInfo {
   id: string
@@ -296,8 +297,8 @@ function fmt(value: unknown): string {
     const short = loraDisplayName(value)
     return short.length > 32 ? `${short.slice(0, 31)}…` : short
   }
-  if (typeof value === "boolean") return value ? "on" : "off"
-  return "changed"
+  if (typeof value === "boolean") return value ? tCurrent("comfy.sync.diff.on") : tCurrent("comfy.sync.diff.off")
+  return tCurrent("comfy.sync.diff.changed")
 }
 
 /** Inputs whose change the LoRA and model lines already tell. */
@@ -313,23 +314,28 @@ export function summarizeDiff(diff: GraphDiff, max = 4): string[] {
   const lines: string[] = []
   for (const l of diff.loras) {
     if (l.kind === "strength") lines.push(`${l.name} ${fmt(l.from)} → ${fmt(l.to)}`)
-    else if (l.kind === "toggled") lines.push(`${l.name} turned ${l.active ? "on" : "off"}`)
-    else if (l.kind === "added") lines.push(`Added LoRA ${l.name} (${fmt(l.strength)})`)
-    else lines.push(`Removed LoRA ${l.name}`)
+    else if (l.kind === "toggled") lines.push(tCurrent("comfy.sync.diff.loraToggled", {
+      name: l.name,
+      state: l.active ? tCurrent("comfy.sync.diff.on") : tCurrent("comfy.sync.diff.off"),
+    }))
+    else if (l.kind === "added") lines.push(tCurrent("comfy.sync.diff.loraAdded", { name: l.name, strength: fmt(l.strength) }))
+    else lines.push(tCurrent("comfy.sync.diff.loraRemoved", { name: l.name }))
   }
-  if (diff.model) lines.push(`Model: ${fmt(diff.model.to)}`)
+  if (diff.model) lines.push(tCurrent("comfy.sync.diff.model", { value: fmt(diff.model.to) }))
   const others = diff.changed.filter((c) => !toldElsewhere(c))
   const names = new Map<string, number>()
   for (const c of others) names.set(c.input, (names.get(c.input) ?? 0) + 1)
   for (const c of others) {
     const label = names.get(c.input)! > 1 ? `${c.title} ${c.input}` : c.input
-    lines.push(typeof c.to === "string" && c.to.length > 40 ? `${label} edited` : `${label} ${fmt(c.from)} → ${fmt(c.to)}`)
+    lines.push(typeof c.to === "string" && c.to.length > 40
+      ? tCurrent("comfy.sync.diff.edited", { label })
+      : `${label} ${fmt(c.from)} → ${fmt(c.to)}`)
   }
-  for (const n of diff.added) lines.push(`Added ${n.title}`)
-  for (const n of diff.removed) lines.push(`Removed ${n.title}`)
-  if (lines.length === 0 && diff.rewired.length > 0) lines.push("Links changed")
+  for (const n of diff.added) lines.push(tCurrent("comfy.sync.diff.addedNode", { title: n.title }))
+  for (const n of diff.removed) lines.push(tCurrent("comfy.sync.diff.removedNode", { title: n.title }))
+  if (lines.length === 0 && diff.rewired.length > 0) lines.push(tCurrent("comfy.sync.diff.linksChanged"))
   if (lines.length <= max) return lines
-  return [...lines.slice(0, max - 1), `and ${lines.length - (max - 1)} more changes`]
+  return [...lines.slice(0, max - 1), tCurrent("comfy.sync.diff.moreChanges", { count: lines.length - (max - 1) })]
 }
 
 // --- Roles ----------------------------------------------------------------------

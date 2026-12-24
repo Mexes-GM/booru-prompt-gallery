@@ -4,6 +4,7 @@ import { copyText } from "@/lib/clipboard"
 import { memo, useMemo } from "react"
 import { Copy, ExternalLink, History, Loader2, Send, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { ClientFormattedDate } from "@/components/ui/client-formatted-date"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useHistoryPosts } from "@/hooks/use-history-posts"
@@ -30,17 +31,18 @@ interface PocketHistorySheetProps {
 
 /** History entries store only a post snapshot, so each row re-derives its prompt with the current settings. */
 export function PocketHistorySheet(props: PocketHistorySheetProps) {
+  useI18n()
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" className="h-8 w-8 p-0 shadow-sm" title="History" aria-label="Open prompt history">
+        <Button type="button" variant="outline" className="h-8 w-8 p-0 shadow-sm" title={tCurrent("ext.history.label")} aria-label={tCurrent("ext.history.open")}>
           <History className="w-3.5 h-3.5" />
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full sm:w-[400px] flex flex-col gap-0 p-4">
         <SheetHeader className="text-left">
-          <SheetTitle className="text-sm font-bold">Prompt History</SheetTitle>
-          <SheetDescription className="text-xs">Recently copied or sent prompts, rebuilt with your current settings.</SheetDescription>
+          <SheetTitle className="text-sm font-bold">{tCurrent("ext.history.title")}</SheetTitle>
+          <SheetDescription className="text-xs">{tCurrent("ext.history.desc")}</SheetDescription>
         </SheetHeader>
         {/* Mounted only while open, so legacy entries are hydrated over the network only when viewed. */}
         <HistoryList {...props} />
@@ -65,7 +67,7 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
   }, [history])
 
   if (history.length === 0) {
-    return <p className="text-center text-xs text-muted-foreground py-10">History is empty. Copied and sent prompts show up here.</p>
+    return <p className="text-center text-xs text-muted-foreground py-10">{tCurrent("ext.history.empty")}</p>
   }
 
   return (
@@ -86,7 +88,7 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
         })}
         {isLoading && posts.length < total && (
           <li className="flex items-center justify-center gap-2 py-3 text-[11px] text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading older entries…
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {tCurrent("ext.history.loading")}
           </li>
         )}
       </ul>
@@ -96,7 +98,7 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
         className="mt-3 w-full text-xs text-destructive-text hover:text-destructive-text hover:bg-destructive/10 h-8 shrink-0"
         onClick={clearHistory}
       >
-        Clear History
+        {tCurrent("ext.history.clear")}
       </Button>
     </>
   )
@@ -117,6 +119,7 @@ const HistoryRow = memo(function HistoryRow({
   timestamp?: number
   onRemove: () => void
 } & Omit<PocketHistorySheetProps, "history" | "removeHistoryItem" | "clearHistory">) {
+  useI18n()
   const { toast } = useToast()
   const { displayContent, isAiPost } = useCardPrompt({
     post,
@@ -137,9 +140,9 @@ const HistoryRow = memo(function HistoryRow({
     try {
       await copyText(displayContent)
       onUsedPrompt(post)
-      toast({ title: "Copied", description: "Prompt copied to clipboard." })
+      toast({ title: tCurrent("ext.pocket.copied"), description: tCurrent("ext.history.copied") })
     } catch {
-      toast({ title: "Couldn't copy", description: "Clipboard access was blocked.", variant: "destructive" })
+      toast({ title: tCurrent("ext.pocket.copyFailed"), description: tCurrent("ext.history.copiedBlocked"), variant: "destructive" })
     }
   }
 
@@ -147,7 +150,7 @@ const HistoryRow = memo(function HistoryRow({
     postToParent({ type: "INJECT_PROMPT", prompt: displayContent })
     onUsedPrompt(post)
     if (!hasTarget) onNoTarget()
-    else toast({ title: "Queued", description: "Prompt added to the generation queue." })
+    else toast({ title: tCurrent("ext.pocket.queued"), description: tCurrent("ext.history.queued") })
   }
 
   return (
@@ -169,12 +172,12 @@ const HistoryRow = memo(function HistoryRow({
               target="_blank"
               rel="noopener noreferrer"
               className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted focus-ring"
-              aria-label="Open original post"
-              title="Open original post"
+              aria-label={tCurrent("ext.pocket.openPost")}
+              title={tCurrent("ext.pocket.openPost")}
             >
               <ExternalLink className="h-3 w-3" />
             </a>
-            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive-text hover:bg-destructive/10" onClick={onRemove} aria-label="Remove from history">
+            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive-text hover:bg-destructive/10" onClick={onRemove} aria-label={tCurrent("ext.history.remove")}>
               <Trash2 className="h-3 w-3" />
             </Button>
           </div>
@@ -182,10 +185,10 @@ const HistoryRow = memo(function HistoryRow({
         <p className="text-[11px] leading-snug line-clamp-2 break-words font-mono text-foreground/90">{displayContent}</p>
         <div className="flex justify-end gap-1">
           <Button size="sm" variant="outline" className="h-6 text-[11px] px-2" onClick={copy} disabled={!displayContent}>
-            <Copy className="h-3 w-3 mr-1" /> Copy
+            <Copy className="h-3 w-3 mr-1" /> {tCurrent("ext.pocket.copy")}
           </Button>
           <Button size="sm" className="h-6 text-[11px] px-2" onClick={send} disabled={!displayContent}>
-            <Send className="h-3 w-3 mr-1" /> Send
+            <Send className="h-3 w-3 mr-1" /> {tCurrent("ext.pocket.send")}
           </Button>
         </div>
       </div>

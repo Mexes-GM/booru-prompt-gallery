@@ -18,27 +18,29 @@ import { Flame, Flower2, Heart, Leaf, PartyPopper, Snowflake, Sun, TriangleAlert
 import { PromptFormatSetting } from "./prompt-format-setting"
 import { ComfyUISettingRow } from "./comfyui-setting-row"
 import { usesSiteSpelling } from "@/lib/prompt/site-spelling-loader"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
-const OUTFIT_MODES: { value: OutfitMode; label: string }[] = [
-  { value: "keep", label: "Keep original" },
-  { value: "random", label: "Random outfit" },
+const OUTFIT_MODES: { value: OutfitMode; labelKey: MessageKey }[] = [
+  { value: "keep", labelKey: "options.outfit.keep" },
+  { value: "random", labelKey: "options.outfit.random" },
 ]
 
 // Seasons on the first row, occasions on the second (OUTFIT_STYLES order).
-const OUTFIT_STYLE_META: Record<OutfitStyle, { label: string; Icon: LucideIcon }> = {
-  spring: { label: "Spring", Icon: Flower2 },
-  summer: { label: "Summer", Icon: Sun },
-  autumn: { label: "Autumn", Icon: Leaf },
-  winter: { label: "Winter", Icon: Snowflake },
-  party: { label: "Party", Icon: PartyPopper },
-  swimwear: { label: "Swimwear", Icon: Waves },
-  lingerie: { label: "Lingerie", Icon: Heart },
-  sexy: { label: "Sexy", Icon: Flame },
+const OUTFIT_STYLE_META: Record<OutfitStyle, { labelKey: MessageKey; Icon: LucideIcon }> = {
+  spring: { labelKey: "options.outfitStyle.spring", Icon: Flower2 },
+  summer: { labelKey: "options.outfitStyle.summer", Icon: Sun },
+  autumn: { labelKey: "options.outfitStyle.autumn", Icon: Leaf },
+  winter: { labelKey: "options.outfitStyle.winter", Icon: Snowflake },
+  party: { labelKey: "options.outfitStyle.party", Icon: PartyPopper },
+  swimwear: { labelKey: "options.outfitStyle.swimwear", Icon: Waves },
+  lingerie: { labelKey: "options.outfitStyle.lingerie", Icon: Heart },
+  sexy: { labelKey: "options.outfitStyle.sexy", Icon: Flame },
 }
 
-const OUTFIT_DETAILS: { value: OutfitDetail; label: string; hint: string }[] = [
-  { value: "simple", label: "Main pieces", hint: "Top, bottom and shoes" },
-  { value: "full", label: "Full outfit", hint: "Plus legwear, bag and jewelry" },
+const OUTFIT_DETAILS: { value: OutfitDetail; labelKey: MessageKey; hintKey: MessageKey }[] = [
+  { value: "simple", labelKey: "options.outfitDetail.simple", hintKey: "options.outfitDetail.simpleHint" },
+  { value: "full", labelKey: "options.outfitDetail.full", hintKey: "options.outfitDetail.fullHint" },
 ]
 
 /** Shared look of the style and detail tiles: picked ones lift onto the panel surface. */
@@ -48,29 +50,25 @@ const OUTFIT_TILE_ON = "border-primary/60 bg-background text-foreground shadow-x
 const OUTFIT_TILE_OFF = "border-border/50 text-muted-foreground hover:border-border hover:bg-background/50 hover:text-foreground"
 
 /** "Detailed Random" scene-matching strictness, shared by both variants. */
-export const MATCH_STRICTNESS_OPTIONS: { value: MatchStrictness; label: string }[] = [
-  { value: "free", label: "Free" },
-  { value: "balanced", label: "Balanced" },
-  { value: "strict", label: "Strict" },
+export const MATCH_STRICTNESS_OPTIONS: { value: MatchStrictness; labelKey: MessageKey }[] = [
+  { value: "free", labelKey: "options.strictness.free" },
+  { value: "balanced", labelKey: "options.strictness.balanced" },
+  { value: "strict", labelKey: "options.strictness.strict" },
 ]
 
-export const MATCH_STRICTNESS_DESCRIPTIONS: Record<MatchStrictness, string> = {
-  free: "Fully random scenery.",
-  balanced: "Tries to keep the scenery as close as possible to the original post (default).",
-  strict: "Tries even harder to keep the scenery close to the original post.",
+export const MATCH_STRICTNESS_DESCRIPTIONS: Record<MatchStrictness, MessageKey> = {
+  free: "options.strictness.freeDesc",
+  balanced: "options.strictness.balancedDesc",
+  strict: "options.strictness.strictDesc",
 }
 
-/** What "Fill in missing tags" does; the source is credited on the About page. */
-const DANBOORU_SPELLING_HINT = "Use Danbooru's names for tags this site spells its own way, e.g. blushing → blush"
-const FILL_MISSING_TAGS_HINT = "Add the clothing, scenery and framing a Danbooru image shows but its tags miss, on cards and in packs. Can be wrong"
-
 /** Background modes in Customize prompt (the extension keeps its own labels). */
-const BACKGROUND_MODES: { value: BackgroundMode; label: string }[] = [
-  { value: "keep", label: "Keep original" },
-  { value: "remove_all", label: "Remove all" },
-  { value: "force_simple", label: "Replace" },
-  { value: "random", label: "Simple random" },
-  { value: "detailed_random", label: "Detailed random" },
+const BACKGROUND_MODES: { value: BackgroundMode; labelKey: MessageKey }[] = [
+  { value: "keep", labelKey: "options.background.keep" },
+  { value: "remove_all", labelKey: "options.background.removeAll" },
+  { value: "force_simple", labelKey: "options.background.replace" },
+  { value: "random", labelKey: "options.background.simpleRandom" },
+  { value: "detailed_random", labelKey: "options.background.detailedRandom" },
 ]
 
 interface PromptGenerationOptionsPanelProps {
@@ -141,18 +139,30 @@ interface PromptGenerationOptionsPanelProps {
   variant?: "compact" | "embedded"
 }
 
-/** Wording of the options the pack builder shows too, so both read the same. */
+/** Wording shared with the Pack builder's prompt options. */
 export const PROMPT_OPTION_TEXT = {
-  includeCharacters: { label: "Include character names", hint: "Keep the post's character tags" },
-  experimentalRules: { label: "Experimental rules", hint: "Drop leg tags you add from close shots and the tags of multi-panel posts. Can be wrong" },
-  tagWeights: { label: "Tag weights", hint: "Apply the weights you set on tags to every card" },
+  includeCharacters: {
+    get label() { return tCurrent("options.includeCharacters.label") },
+    get hint() { return tCurrent("options.includeCharacters.hint") },
+  },
+  experimentalRules: {
+    get label() { return tCurrent("options.experimentalRules.label") },
+    get hint() { return tCurrent("options.experimentalRules.hint") },
+  },
+  tagWeights: {
+    get label() { return tCurrent("options.tagWeights.label") },
+    get hint() { return tCurrent("options.tagWeights.hint") },
+  },
 } as const
 
 /** The tag weights button's text, and its accessible name. */
 export function tagWeightsButtonText(count: number, paused: boolean): { text: string; label: string } {
   return count > 0
-    ? { text: `${count} ${paused ? "paused" : "active"} · Edit`, label: `Edit tag weights (${count} ${paused ? "paused" : "active"})` }
-    : { text: "Add", label: "Add tag weights" }
+    ? {
+        text: tCurrent(paused ? "options.tagWeights.pausedText" : "options.tagWeights.activeText", { count }),
+        label: tCurrent(paused ? "options.tagWeights.pausedAria" : "options.tagWeights.activeAria", { count }),
+      }
+    : { text: tCurrent("options.tagWeights.addText"), label: tCurrent("options.tagWeights.addAria") }
 }
 
 /** Random outfit's style and detail tiles. `safeOnly` keeps the adult styles chosen but unused. */
@@ -173,13 +183,14 @@ function OutfitStylePicker({
   count?: number | null
   safeOnly?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <>
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2">
-          <span id={`${idPrefix}-outfit-styles-label`} className="text-xs font-medium text-muted-foreground">Styles</span>
+          <span id={`${idPrefix}-outfit-styles-label`} className="text-xs font-medium text-muted-foreground">{t('options.outfit.styles')}</span>
           {count !== null && count > 0 && (
-            <span className="text-[11px] tabular-nums text-muted-foreground">{count.toLocaleString("en")} outfits</span>
+            <span className="text-[11px] tabular-nums text-muted-foreground">{t('options.outfit.count', { count: count.toLocaleString("en") })}</span>
           )}
         </div>
         <div role="group" aria-labelledby={`${idPrefix}-outfit-styles-label`} className="grid grid-cols-4 gap-1">
@@ -187,7 +198,7 @@ function OutfitStylePicker({
             // Kept as chosen, just not used, so turning NSFW on brings them back.
             const blocked = safeOnly && ADULT_OUTFIT_STYLES.includes(style)
             const isOn = styles.includes(style) && !blocked
-            const { label, Icon } = OUTFIT_STYLE_META[style]
+            const { labelKey, Icon } = OUTFIT_STYLE_META[style]
             return (
               <button
                 key={style}
@@ -199,7 +210,7 @@ function OutfitStylePicker({
                 className={cn(OUTFIT_TILE_CLASS, "flex min-w-0 flex-col items-center gap-1.5 px-1 py-2 disabled:cursor-not-allowed disabled:opacity-40", isOn ? OUTFIT_TILE_ON : OUTFIT_TILE_OFF)}
               >
                 <Icon className={cn("h-4 w-4 transition-colors", isOn ? "text-primary-text" : "opacity-70")} aria-hidden="true" />
-                <span className="max-w-full truncate text-[11px] leading-none">{label}</span>
+                <span className="max-w-full truncate text-[11px] leading-none">{t(labelKey)}</span>
               </button>
             )
           })}
@@ -207,14 +218,14 @@ function OutfitStylePicker({
         {safeOnly && (
           <p id={`${idPrefix}-outfit-nsfw-note`} className="flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
             <TriangleAlert className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
-            Lingerie and Sexy are off while NSFW is off.
+            {t('options.outfit.nsfwNote')}
           </p>
         )}
       </div>
       <div className="flex flex-col gap-2">
-        <span id={`${idPrefix}-outfit-detail-label`} className="text-xs font-medium text-muted-foreground">Detail</span>
+        <span id={`${idPrefix}-outfit-detail-label`} className="text-xs font-medium text-muted-foreground">{t('options.outfit.detail')}</span>
         <div role="radiogroup" aria-labelledby={`${idPrefix}-outfit-detail-label`} className="grid grid-cols-2 gap-1">
-          {OUTFIT_DETAILS.map(({ value, label, hint }) => {
+          {OUTFIT_DETAILS.map(({ value, labelKey, hintKey }) => {
             const isSelected = detail === value
             return (
               <button
@@ -225,8 +236,8 @@ function OutfitStylePicker({
                 onClick={() => onDetailChange(value)}
                 className={cn(OUTFIT_TILE_CLASS, "flex min-w-0 flex-col items-start gap-0.5 px-2.5 py-2 text-left", isSelected ? OUTFIT_TILE_ON : OUTFIT_TILE_OFF)}
               >
-                <span className="font-medium">{label}</span>
-                <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span>
+                <span className="font-medium">{t(labelKey)}</span>
+                <span className="text-[11px] leading-snug text-muted-foreground">{t(hintKey)}</span>
               </button>
             )
           })}
@@ -331,6 +342,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   setOutfitDetail: _setOutfitDetail,
   variant = "embedded",
 }: PromptGenerationOptionsPanelProps) {
+  const { t } = useI18n()
   const shouldReduceMotion = useReducedMotion();
 
   const trackSetting = (settingName: string, value: string | boolean) => {
@@ -398,9 +410,9 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
               value={simpleBackgroundReplacementTags}
               onChange={setSimpleBackgroundReplacementTags}
               debounceTime={400}
-              placeholder={isCompact ? "e.g., white background, simple background" : "e.g. simple background, white background"}
+              placeholder={isCompact ? t('options.background.simplePlaceholderCompact') : t('options.background.simplePlaceholder')}
               className={cn("bg-background min-w-0 flex-1", isCompact ? "h-7 text-xs" : "h-9 text-sm")}
-              aria-label="Tags to replace background with"
+              aria-label={t('options.background.replaceAria')}
             />
           </div>
         </motion.div>
@@ -411,8 +423,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
           {isCompact ? (
             <div className="flex flex-col gap-2 pt-2">
               {[
-                { label: "Include Patterns", hint: "Stripes, dots, etc.", checked: randomBackgroundPatterns, onChange: setRandomBackgroundPatterns, ariaLabel: "Include patterns in random backgrounds" },
-                { label: "Include Gradients", hint: "Gradients and two-tone colors", checked: randomBackgroundIncludeGradients, onChange: setRandomBackgroundIncludeGradients, ariaLabel: "Include gradients in random backgrounds" },
+                { label: t('options.background.includePatternsCompact'), hint: t('options.background.includePatternsHintCompact'), checked: randomBackgroundPatterns, onChange: setRandomBackgroundPatterns, ariaLabel: t('options.background.includePatternsAria') },
+                { label: t('options.background.includeGradientsCompact'), hint: t('options.background.includeGradientsHintCompact'), checked: randomBackgroundIncludeGradients, onChange: setRandomBackgroundIncludeGradients, ariaLabel: t('options.background.includeGradientsAria') },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-muted/30 transition-colors">
                   <div className="flex flex-col gap-0.5">
@@ -430,8 +442,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
             </div>
           ) : (
             <div className="flex flex-col border-l border-border/60 pl-3">
-              <SwitchRow id={`${idPrefix}-bg-patterns`} label="Include patterns" hint="Stripes, dots and other patterns" checked={randomBackgroundPatterns} onChange={setRandomBackgroundPatterns} />
-              <SwitchRow id={`${idPrefix}-bg-gradients`} label="Include gradients" hint="Two-tone and gradient colors" checked={randomBackgroundIncludeGradients} onChange={setRandomBackgroundIncludeGradients} />
+              <SwitchRow id={`${idPrefix}-bg-patterns`} label={t('options.background.includePatterns')} hint={t('options.background.includePatternsHint')} checked={randomBackgroundPatterns} onChange={setRandomBackgroundPatterns} />
+              <SwitchRow id={`${idPrefix}-bg-gradients`} label={t('options.background.includeGradients')} hint={t('options.background.includeGradientsHint')} checked={randomBackgroundIncludeGradients} onChange={setRandomBackgroundIncludeGradients} />
             </div>
           )}
         </motion.div>
@@ -440,7 +452,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
       {backgroundMode === 'detailed_random' && (
         <motion.div key="detailed_random" {...collapseMotion}>
           <div className={cn("flex flex-col gap-2", isCompact ? "pt-2" : "pb-2")}>
-            <span id={`${idPrefix}-strictness-label`} className={isCompact ? "text-[11px] font-medium" : "text-sm text-foreground"}>{isCompact ? "Scene Matching" : "Scene matching"}</span>
+            <span id={`${idPrefix}-strictness-label`} className={isCompact ? "text-[11px] font-medium" : "text-sm text-foreground"}>{t(isCompact ? 'options.background.sceneMatchingCompact' : 'options.background.sceneMatching')}</span>
             <div
               role="group"
               aria-labelledby={`${idPrefix}-strictness-label`}
@@ -449,7 +461,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
                 isCompact ? "h-7" : "h-9"
               )}
             >
-              {MATCH_STRICTNESS_OPTIONS.map(({ value, label }) => {
+              {MATCH_STRICTNESS_OPTIONS.map(({ value, labelKey }) => {
                 const isSelected = backgroundMatchStrictness === value;
                 return (
                   <button
@@ -470,13 +482,13 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
                         transition={shouldReduceMotion ? { duration: 0 } : SEGMENT_PILL_SPRING}
                       />
                     )}
-                    <span className="relative z-20">{label}</span>
+                    <span className="relative z-20">{t(labelKey)}</span>
                   </button>
                 );
               })}
             </div>
             <span className={isCompact ? "text-[10px] text-muted-foreground leading-tight" : "text-xs text-muted-foreground"}>
-              {MATCH_STRICTNESS_DESCRIPTIONS[backgroundMatchStrictness]}
+              {t(MATCH_STRICTNESS_DESCRIPTIONS[backgroundMatchStrictness])}
             </span>
           </div>
         </motion.div>
@@ -507,8 +519,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
             />
             <p className="border-t border-border/40 pt-2.5 text-[11px] leading-snug text-muted-foreground">
               {outfitCount === 0 || outfitStyles.length === 0
-                ? "Pick at least one style to change outfits."
-                : "Only posts with one girl change. Beach and snow scenes get clothes that fit."}
+                ? t('options.outfit.pickStyle')
+                : t('options.outfit.onlySingle')}
             </p>
           </div>
         </motion.div>
@@ -525,66 +537,66 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
         <div className="flex flex-col gap-1 border-t pt-2">
           {!isAibooru ? (
             <>
-              <CompactSwitchRow id="include-characters" label="Character Tags" checked={includeCharacters} onChange={setIncludeCharacters} ariaLabel="Include character tags in prompts" switchClass={switchClass} />
-              <CompactSwitchRow id="smart-tag" label="Tag Combination" checked={optimizeTags} onChange={setOptimizeTags} ariaLabel="Enable smart tag combination" switchClass={switchClass} />
+              <CompactSwitchRow id="include-characters" label={t('options.characterTags')} checked={includeCharacters} onChange={setIncludeCharacters} ariaLabel={t('options.characterTagsAria')} switchClass={switchClass} />
+              <CompactSwitchRow id="smart-tag" label={t('options.tagCombination')} checked={optimizeTags} onChange={setOptimizeTags} ariaLabel={t('options.tagCombinationAria')} switchClass={switchClass} />
               <CompactSwitchRow
                 id="smart-exclusion"
-                label="Tag Exclusion"
-                tooltip="Leaves out added tags that the post's picture can't show. If the post is an upper-body shot, a portrait or a close-up, body tags from 'Tags to add' such as thighs or hips are dropped for that card, so the camera doesn't pull back to show them. The same goes for other contradictions, like facial features on a view from behind."
+                label={t('options.tagExclusion')}
+                tooltip={t('options.tagExclusionDesc')}
                 checked={smartTagExclusion}
                 onChange={setSmartTagExclusion}
-                ariaLabel="Enable smart tag exclusion"
+                ariaLabel={t('options.tagExclusionAria')}
                 switchClass={switchClass}
               />
               <CompactSwitchRow
                 id="prepend-anima-artist"
-                label="Prepend @artist"
-                tooltip="Adds the post's artist as &quot;@artist,&quot; at the very start of the prompt. Only works for checkpoints that support Anima's @artist invocation syntax (e.g. Anima Pencil-XL) — other checkpoints treat it as a meaningless literal tag."
+                label={t('options.prependArtist')}
+                tooltip={t('options.prependArtistDesc')}
                 wrapTooltip
                 checked={prependAnimaArtist}
                 onChange={setPrependAnimaArtist}
-                ariaLabel="Prepend the post's artist as @artist"
+                ariaLabel={t('options.prependArtistAria')}
                 switchClass={switchClass}
               />
               {showDanbooruSpelling && (
-                <CompactSwitchRow id="danbooru-spelling" label="Danbooru tag names" tooltip={DANBOORU_SPELLING_HINT} checked={danbooruSpelling} onChange={setDanbooruSpelling} ariaLabel="Use Danbooru tag names on Rule34 and e621 posts" switchClass={switchClass} />
+                <CompactSwitchRow id="danbooru-spelling" label={t('options.danbooruSpelling')} tooltip={t('options.danbooruSpellingDesc')} checked={danbooruSpelling} onChange={setDanbooruSpelling} ariaLabel={t('options.danbooruSpellingAria')} switchClass={switchClass} />
               )}
               {_setFillMissingTags && (
-                <CompactSwitchRow id="fill-missing-tags" label="Fill in missing tags" tooltip={FILL_MISSING_TAGS_HINT} checked={fillMissingTags} onChange={setFillMissingTags} ariaLabel="Fill in missing tags on Danbooru posts" switchClass={switchClass} />
+                <CompactSwitchRow id="fill-missing-tags" label={t('options.fillMissingTags')} tooltip={t('options.fillMissingTagsDesc')} checked={fillMissingTags} onChange={setFillMissingTags} ariaLabel={t('options.fillMissingTagsAria')} switchClass={switchClass} />
               )}
               {_setExperimentalPromptRules && (
                 <CompactSwitchRow
                   id="experimental-prompt-rules"
-                  label="Experimental Rules"
-                  tooltip="Rules that guess from indirect signals, so they can be wrong. Body tags from 'Tags to add' such as thighs or hips are dropped when the post looks like a close shot of faces (a selfie, hands on someone's cheeks) and nothing in it shows the legs. Tags of posts made of several pictures (comic, 4koma, multiple views, reference sheet) are dropped, so you get one picture. Tags you add yourself are always kept."
+                  label={t('options.experimentalRules.label')}
+                  tooltip={t('options.experimentalRulesDesc')}
                   wrapTooltip
                   checked={experimentalPromptRules}
                   onChange={setExperimentalPromptRules}
-                  ariaLabel="Enable experimental prompt rules"
+                  ariaLabel={t('options.experimentalRulesAria')}
                   switchClass={switchClass}
                 />
               )}
             </>
           ) : (
             <>
-              <CompactSwitchRow id="remove-lora" label="Remove LoRa tags" checked={removeLoRaTags} onChange={setRemoveLoRaTags} ariaLabel="Remove LoRa tags from Aibooru prompts" switchClass={switchClass} />
-              <CompactSwitchRow id="remove-quality" label="Remove Quality tags" checked={removeQualityTags} onChange={setRemoveQualityTags} ariaLabel="Remove quality tags from Aibooru prompts" switchClass={switchClass} />
+              <CompactSwitchRow id="remove-lora" label={t('options.removeLora')} checked={removeLoRaTags} onChange={setRemoveLoRaTags} ariaLabel={t('options.removeLoraAria')} switchClass={switchClass} />
+              <CompactSwitchRow id="remove-quality" label={t('options.removeQuality')} checked={removeQualityTags} onChange={setRemoveQualityTags} ariaLabel={t('options.removeQualityAria')} switchClass={switchClass} />
             </>
           )}
 
-          <CompactSwitchRow id="auto-append-search-tags" label="Append Search Tags" checked={autoAppendSearchTags} onChange={setAutoAppendSearchTags} ariaLabel="Append missing search tags to the final prompt" switchClass={switchClass} />
+          <CompactSwitchRow id="auto-append-search-tags" label={t('options.appendSearchTags')} checked={autoAppendSearchTags} onChange={setAutoAppendSearchTags} ariaLabel={t('options.appendSearchTagsAria')} switchClass={switchClass} />
 
           <div className={cn(COMPACT_ROW_CLASS, "relative")}>
             <div className="flex items-center gap-1.5 min-w-0">
               <InfoTooltip
-                title="Global Tag Weights"
-                description="All tags are clickable. If you click a tag, you can adjust its weight (e.g., 1.5). If 'Global Tag Weights' is enabled and you click the Globe icon, that weight will automatically be applied to all cards containing said tag."
+                title={t('options.globalWeights')}
+                description={t('options.globalWeightsDesc')}
               >
-                <Label htmlFor="global-weights-toggle" className={COMPACT_LABEL_CLASS}>Global Tag Weights</Label>
+                <Label htmlFor="global-weights-toggle" className={COMPACT_LABEL_CLASS}>{t('options.globalWeights')}</Label>
               </InfoTooltip>
             </div>
             <div className="flex items-center shrink-0 relative">
-              <Switch id="global-weights-toggle" checked={isGlobalWeightsEnabled} onCheckedChange={toggleGlobalWeights} className={switchClass} aria-label="Toggle global tag weights" />
+              <Switch id="global-weights-toggle" checked={isGlobalWeightsEnabled} onCheckedChange={toggleGlobalWeights} className={switchClass} aria-label={t('options.toggleGlobalWeightsAria')} />
               <AnimatePresence initial={false}>
                 {isGlobalWeightsEnabled && (
                   <motion.div
@@ -599,11 +611,11 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
                       type="button"
                       onClick={() => setIsGlobalWeightsModalOpen(true)}
                       className="group relative flex items-center gap-1.5 font-semibold select-none border border-primary/45 bg-card/95 backdrop-blur-md text-primary-text hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all duration-200 shadow-md active:scale-[0.96] cursor-pointer h-5 pl-1.5 pr-2 text-[10px] rounded-r-md rounded-l-xs"
-                      title="Manage active global weights"
-                      aria-label="Manage global tag weights"
+                      title={t('options.manageWeightsTitle')}
+                      aria-label={t('options.manageWeightsAria')}
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-primary group-hover:bg-primary-foreground transition-colors shrink-0" />
-                      <span className="leading-none tracking-tight">Manage</span>
+                      <span className="leading-none tracking-tight">{t('options.manage')}</span>
                     </button>
                   </motion.div>
                 )}
@@ -615,21 +627,19 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1">
-                <Label htmlFor="background-handling-select-compact" className="text-xs font-semibold cursor-pointer">Background Options</Label>
+                <Label htmlFor="background-handling-select-compact" className="text-xs font-semibold cursor-pointer">{t('options.background.title')}</Label>
               </div>
-              <span id="background-options-desc-compact" className="text-[10px] text-muted-foreground leading-tight">Modify background/scene tags</span>
+              <span id="background-options-desc-compact" className="text-[10px] text-muted-foreground leading-tight">{t('options.background.hint')}</span>
             </div>
             <div>
               <Select value={backgroundMode} onValueChange={setBackgroundMode}>
                 <SelectTrigger id="background-handling-select-compact" aria-describedby="background-options-desc-compact" className="h-7 text-[11px] bg-background w-[110px]">
-                  <SelectValue placeholder="Original" />
+                  <SelectValue placeholder={t('options.background.keep')} />
                 </SelectTrigger>
                 <SelectContent className="text-xs">
-                  <SelectItem value="keep">Original</SelectItem>
-                  <SelectItem value="remove_all">Remove All</SelectItem>
-                  <SelectItem value="force_simple">Replace</SelectItem>
-                  <SelectItem value="random">Simple Random</SelectItem>
-                  <SelectItem value="detailed_random">Detailed Random</SelectItem>
+                  {BACKGROUND_MODES.map((mode) => (
+                    <SelectItem key={mode.value} value={mode.value}>{t(mode.labelKey)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -640,16 +650,16 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
           <div className="sm:col-span-2 flex flex-col gap-2.5 pt-2 border-t border-border/40">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
-                <Label htmlFor="outfit-mode-select-compact" className="text-xs font-semibold cursor-pointer">Outfit</Label>
-                <span id="outfit-mode-desc-compact" className="text-[10px] text-muted-foreground leading-tight">Dress the character in a new outfit</span>
+                <Label htmlFor="outfit-mode-select-compact" className="text-xs font-semibold cursor-pointer">{t('options.outfit.title')}</Label>
+                <span id="outfit-mode-desc-compact" className="text-[10px] text-muted-foreground leading-tight">{t('options.outfit.hint')}</span>
               </div>
               <Select value={outfitMode} onValueChange={(value) => setOutfitMode(value as OutfitMode)}>
                 <SelectTrigger id="outfit-mode-select-compact" aria-describedby="outfit-mode-desc-compact" className="h-7 text-[11px] bg-background w-[124px]">
-                  <SelectValue>{OUTFIT_MODES.find((mode) => mode.value === outfitMode)?.label}</SelectValue>
+                  <SelectValue>{t(OUTFIT_MODES.find((mode) => mode.value === outfitMode)?.labelKey ?? 'options.outfit.keep')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className="text-xs">
                   {OUTFIT_MODES.map((mode) => (
-                    <SelectItem key={mode.value} value={mode.value}>{mode.label}</SelectItem>
+                    <SelectItem key={mode.value} value={mode.value}>{t(mode.labelKey)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -666,31 +676,35 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
   const options: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }[] =
     !isAibooru
       ? [
-          { id: "include-characters", ...PROMPT_OPTION_TEXT.includeCharacters, checked: includeCharacters, onChange: setIncludeCharacters },
-          { id: "smart-tag", label: "Merge redundant tags", hint: "“hair, long hair, white hair” → “long white hair”", checked: optimizeTags, onChange: setOptimizeTags },
+          { id: "include-characters", label: t('options.includeCharacters.label'), hint: t('options.includeCharacters.hint'), checked: includeCharacters, onChange: setIncludeCharacters },
+          { id: "smart-tag", label: t('options.mergeRedundant.label'), hint: t('options.mergeRedundant.hint'), checked: optimizeTags, onChange: setOptimizeTags },
         ]
       : [
-          { id: "remove-lora", label: "Remove LoRA tags", hint: "Strip <lora:…> tags from Aibooru prompts", checked: removeLoRaTags, onChange: setRemoveLoRaTags },
-          { id: "remove-quality", label: "Remove quality tags", hint: "Strip masterpiece, best quality, …", checked: removeQualityTags, onChange: setRemoveQualityTags },
+          { id: "remove-lora", label: t('options.removeLora'), hint: t('options.removeLoraDesc'), checked: removeLoRaTags, onChange: setRemoveLoRaTags },
+          { id: "remove-quality", label: t('options.removeQuality'), hint: t('options.removeQualityDesc'), checked: removeQualityTags, onChange: setRemoveQualityTags },
         ]
   options.push(
-    { id: "auto-append-search-tags", label: "Add my search tags", hint: "Append the tags you searched for if the post lacks them", checked: autoAppendSearchTags, onChange: setAutoAppendSearchTags },
+    { id: "auto-append-search-tags", label: t('options.addSearchTags'), hint: t('options.addSearchTagsHint'), checked: autoAppendSearchTags, onChange: setAutoAppendSearchTags },
   )
   if (!isAibooru) {
-    options.push({ id: "prepend-anima-artist", label: "Start with @artist", hint: "Only for checkpoints that support Anima's @artist syntax", checked: prependAnimaArtist, onChange: setPrependAnimaArtist })
+    options.push({ id: "prepend-anima-artist", label: t('options.startArtist'), hint: t('options.startArtistHint'), checked: prependAnimaArtist, onChange: setPrependAnimaArtist })
     if (showDanbooruSpelling) {
-      options.push({ id: "danbooru-spelling", label: "Danbooru tag names", hint: DANBOORU_SPELLING_HINT, checked: danbooruSpelling, onChange: setDanbooruSpelling })
+      options.push({ id: "danbooru-spelling", label: t('options.danbooruSpelling'), hint: t('options.danbooruSpellingDesc'), checked: danbooruSpelling, onChange: setDanbooruSpelling })
     }
     if (_setFillMissingTags) {
-      options.push({ id: "fill-missing-tags", label: "Fill in missing tags", hint: FILL_MISSING_TAGS_HINT, checked: fillMissingTags, onChange: setFillMissingTags })
+      options.push({ id: "fill-missing-tags", label: t('options.fillMissingTags'), hint: t('options.fillMissingTagsDesc'), checked: fillMissingTags, onChange: setFillMissingTags })
     }
     if (_setExperimentalPromptRules) {
-      options.push({ id: "experimental-prompt-rules", ...PROMPT_OPTION_TEXT.experimentalRules, checked: experimentalPromptRules, onChange: setExperimentalPromptRules })
+      options.push({ id: "experimental-prompt-rules", label: t('options.experimentalRules.label'), hint: t('options.experimentalRules.hint'), checked: experimentalPromptRules, onChange: setExperimentalPromptRules })
     }
   }
 
-  const backgroundLabel = BACKGROUND_MODES.find((mode) => mode.value === backgroundMode)?.label ?? BACKGROUND_MODES[0].label
-  const weightsButton = tagWeightsButtonText(globalWeightCount, isGlobalWeightsPaused)
+  const backgroundLabel = t(BACKGROUND_MODES.find((mode) => mode.value === backgroundMode)?.labelKey ?? 'options.background.keep')
+  const weightsButton = globalWeightCount > 0
+    ? isGlobalWeightsPaused
+      ? { text: t('options.tagWeights.pausedText', { count: globalWeightCount }), label: t('options.tagWeights.pausedAria', { count: globalWeightCount }) }
+      : { text: t('options.tagWeights.activeText', { count: globalWeightCount }), label: t('options.tagWeights.activeAria', { count: globalWeightCount }) }
+    : { text: t('options.tagWeights.addText'), label: t('options.tagWeights.addAria') }
 
   return (
     <div className="flex flex-col gap-4" data-tour="generation-options">
@@ -708,8 +722,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
         {/* Tag weights apply whenever one exists: no switch, just their state on the button. */}
         <div className="flex min-h-[56px] items-center justify-between gap-3 py-2">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-sm text-foreground">{PROMPT_OPTION_TEXT.tagWeights.label}</span>
-            <span className="text-xs text-muted-foreground">{PROMPT_OPTION_TEXT.tagWeights.hint}</span>
+            <span className="text-sm text-foreground">{t('options.tagWeights.label')}</span>
+            <span className="text-xs text-muted-foreground">{t('options.tagWeights.hint')}</span>
           </div>
           <Button
             type="button"
@@ -728,8 +742,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
       <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <label htmlFor="background-handling-select-embedded" className="cursor-pointer text-sm font-medium text-foreground">Background</label>
-            <span id="background-options-desc-embedded" className="text-xs text-muted-foreground">Change the post&apos;s scenery tags</span>
+            <label htmlFor="background-handling-select-embedded" className="cursor-pointer text-sm font-medium text-foreground">{t('options.background.titleEmbedded')}</label>
+            <span id="background-options-desc-embedded" className="text-xs text-muted-foreground">{t('options.background.hintEmbedded')}</span>
           </div>
           <div className="w-full sm:w-auto sm:min-w-[160px]">
             <Select value={backgroundMode} onValueChange={(value) => setBackgroundMode(value as BackgroundMode)}>
@@ -742,7 +756,7 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
               </SelectTrigger>
               <SelectContent>
                 {BACKGROUND_MODES.map((mode) => (
-                  <SelectItem key={mode.value} value={mode.value}>{mode.label}</SelectItem>
+                  <SelectItem key={mode.value} value={mode.value}>{t(mode.labelKey)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -755,8 +769,8 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
         <div className="flex flex-col gap-2.5 border-t border-border/50 pt-3">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-col gap-0.5">
-              <label htmlFor="outfit-mode-select-embedded" className="cursor-pointer text-sm font-medium text-foreground">Outfit</label>
-              <span id="outfit-mode-desc-embedded" className="text-xs text-muted-foreground">Dress the character in a new outfit</span>
+              <label htmlFor="outfit-mode-select-embedded" className="cursor-pointer text-sm font-medium text-foreground">{t('options.outfit.title')}</label>
+              <span id="outfit-mode-desc-embedded" className="text-xs text-muted-foreground">{t('options.outfit.hint')}</span>
             </div>
             <div className="w-full sm:w-auto sm:min-w-[160px]">
               <Select value={outfitMode} onValueChange={(value) => setOutfitMode(value as OutfitMode)}>
@@ -765,11 +779,11 @@ export const PromptGenerationOptionsPanel = memo(function PromptGenerationOption
                   aria-describedby="outfit-mode-desc-embedded"
                   className="h-8 bg-background text-xs"
                 >
-                  <SelectValue>{OUTFIT_MODES.find((mode) => mode.value === outfitMode)?.label}</SelectValue>
+                  <SelectValue>{t(OUTFIT_MODES.find((mode) => mode.value === outfitMode)?.labelKey ?? 'options.outfit.keep')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {OUTFIT_MODES.map((mode) => (
-                    <SelectItem key={mode.value} value={mode.value}>{mode.label}</SelectItem>
+                    <SelectItem key={mode.value} value={mode.value}>{t(mode.labelKey)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

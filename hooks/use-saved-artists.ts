@@ -6,6 +6,7 @@ import { userPreferences, type SavedArtist } from "@/lib/storage"
 import { toast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
 import { canonicalProvider, migrateRetiredArtist } from "@/lib/booru/retired-providers"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export type { SavedArtist }
 
@@ -45,6 +46,7 @@ function rowToArtist(row: DbSavedArtistRow): SavedArtist {
 function useSavedArtistsInternal(): UseSavedArtistsReturn {
   const { user, loading: userLoading } = useUser()
   const supabase = createClient()
+  const { t } = useI18n()
   const [savedArtists, setSavedArtists] = useState<SavedArtist[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
@@ -63,7 +65,6 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         .range(from, to)
     )
     if (error) {
-      console.error("[useSavedArtists] fetch error:", error)
       return []
     }
     // Newest first: an artist saved on both e6ai and floofgens before the data moved keeps one entry.
@@ -99,8 +100,6 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
 
     if (!error) {
       userPreferences.clearSavedArtists()
-    } else {
-      console.error("[useSavedArtists] migration error:", error)
     }
     _migrationCompleted = true
   }, [userId, supabase])
@@ -119,8 +118,8 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
           if (isMounted) setSavedArtists(userPreferences.getSavedArtists())
         }
         if (isMounted) setLoaded(true)
-      } catch (e) {
-        console.error("[useSavedArtists] load error:", e)
+      } catch {
+        // Keep the current list; the next load can retry.
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -157,8 +156,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
           { onConflict: "user_id,provider,artist_tag", ignoreDuplicates: false },
         )
         if (error) {
-          console.error("[useSavedArtists] save error:", error)
-          toastError({ title: "Couldn't save the artist", description: "Try again in a moment.", errorSource: "save_artist", context: { message: error.message } })
+          toastError({ title: t('artist.toast.saveFailedTitle'), description: t('common.tryAgain'), errorSource: "save_artist", context: { message: error.message } })
           setSavedArtists((prev) =>
             prev.filter((a) => buildKey(a.provider, a.artistTag) !== buildKey(artist.provider, artist.artistTag)),
           )
@@ -168,9 +166,9 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         userPreferences.addSavedArtist(artist)
       }
 
-      toast({ title: "Artist saved", description: artist.artistTag })
+      toast({ title: t('artist.toast.savedTitle'), description: artist.artistTag })
     },
-    [userId, supabase, isSaved],
+    [userId, supabase, isSaved, t],
   )
 
   const removeArtist = useCallback(
@@ -187,8 +185,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
           .in("provider", canonicalProvider(provider) === "floofgens" ? ["floofgens", "e6ai"] : [provider])
           .eq("artist_tag", artistTag)
         if (error) {
-          console.error("[useSavedArtists] remove error:", error)
-          toastError({ title: "Couldn't remove the artist", description: "Try again in a moment.", errorSource: "remove_artist", context: { message: error.message } })
+          toastError({ title: t('artist.toast.removeFailedTitle'), description: t('common.tryAgain'), errorSource: "remove_artist", context: { message: error.message } })
           setSavedArtists(before)
           return
         }
@@ -196,9 +193,9 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         userPreferences.removeSavedArtist(provider, artistTag)
       }
 
-      toast({ title: "Artist removed", description: artistTag })
+      toast({ title: t('artist.toast.removedTitle'), description: artistTag })
     },
-    [userId, supabase, savedArtists],
+    [userId, supabase, savedArtists, t],
   )
 
   return {

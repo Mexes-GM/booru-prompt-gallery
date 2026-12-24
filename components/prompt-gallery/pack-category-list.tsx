@@ -23,10 +23,13 @@ import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
 import { TagCategory } from "@/lib/tag-classifier"
 import { MAX_MIN_TAGS_SLIDER, MAX_MIN_PACKS_SLIDER, type AxisTagMode, type SlotGroup } from "@/lib/pack/pack-generator"
 import { poolEntriesFromInput, withoutKeptValues } from "@/lib/pack/classic-chips"
-import { TAG_CATEGORIES, formatSubcategoryLabel, getTagSlotFromOverrides, slotsOf } from "@/lib/tag-taxonomy"
+import { TAG_CATEGORIES, getTagSlotFromOverrides, slotsOf } from "@/lib/tag-taxonomy"
+import { categoryLabel, subcategoryLabel } from "@/lib/i18n/tag-labels"
+import { conflictReasonLabel } from "@/lib/i18n/conflict-labels"
 import { DEFAULT_MIN_SET_TAGS, MAX_MIN_SET_TAGS, type ClassicChipControls, type PackCategoryState, type PackSlotState } from "@/hooks/use-pack-mode"
 import { AddTagsField } from "./add-tags-field"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { Stepper } from "./count-stepper"
 import { PACK_TOUR_OPEN_PARTS_EVENT } from "./pack-builder-tour"
 import { PackSceneIdeas, previewTags } from "./pack-scene-ideas"
@@ -38,19 +41,19 @@ const EMPTY_TAGS: string[] = []
 const NO_MODES: Partial<Record<TagCategory, AxisTagMode>> = {}
 
 function slotLabel(slot: string | null): string {
-  return slot ? formatSubcategoryLabel(slot.split(":")[1]) : "other"
+  return slot ? subcategoryLabel(slot.split(":")[1]) : tCurrent("pack.category.other")
 }
 
 const CATEGORY_STATE_OPTIONS: { value: PackCategoryState; label: string; hint: string }[] = [
-  { value: "keep", label: "Keep", hint: "Keep the base's tags in every prompt" },
-  { value: "vary", label: "Vary", hint: "Swap in different tags on each prompt" },
-  { value: "off", label: "Off", hint: "Leave this category out entirely" },
+  { value: "keep", get label() { return tCurrent("pack.category.keep") }, get hint() { return tCurrent("pack.category.keepHint") } },
+  { value: "vary", get label() { return tCurrent("pack.category.vary") }, get hint() { return tCurrent("pack.category.varyHint") } },
+  { value: "off", get label() { return tCurrent("pack.category.off") }, get hint() { return tCurrent("pack.category.offHint") } },
 ]
 
 const SLOT_STATE_META: Record<PackSlotState, { label: string; icon: typeof Lock }> = {
-  base: { label: "Keep", icon: Lock },
-  vary: { label: "Vary", icon: Shuffle },
-  off: { label: "Off", icon: Ban },
+  base: { get label() { return tCurrent("pack.category.keep") }, icon: Lock },
+  vary: { get label() { return tCurrent("pack.category.vary") }, icon: Shuffle },
+  off: { get label() { return tCurrent("pack.category.off") }, icon: Ban },
 }
 
 /** The remove X shows on hover or keyboard focus with a mouse, and always on touch screens. */
@@ -95,8 +98,8 @@ function TagChip({
         <button
           type="button"
           aria-pressed={tone === "kept"}
-          aria-label={`Pin ${text} in every prompt`}
-          title={tone === "kept" ? "In every prompt. Select to let the category decide." : "Only when it's picked. Select to pin it in every prompt."}
+          aria-label={tCurrent("pack.category.pinAria", { tag: text })}
+          title={tCurrent(tone === "kept" ? "pack.category.pinnedTitle" : "pack.category.unpinnedTitle")}
           onClick={onToggle}
           className="relative inline-flex items-center gap-1 min-w-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0 pointer-coarse:after:content-['']"
         >
@@ -118,7 +121,7 @@ function TagChip({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={removeLabel ?? `Remove ${text}`}
+          aria-label={removeLabel ?? tCurrent("pack.category.remove", { tag: text })}
           className="relative -mr-0.5 rounded p-0.5 text-faint-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:px-2.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:left-0 pointer-coarse:after:-right-3 pointer-coarse:after:content-[''] hover:text-destructive-text hover:bg-destructive-soft transition-[color,background-color,opacity]"
         >
           <X className="w-3 h-3" />
@@ -129,8 +132,6 @@ function TagChip({
 }
 
 /** A base chip's pin can't be switched in a category on Keep. */
-const KEEP_CHIP_TITLE = "This category keeps its tags. Set it to Vary to let prompts decide, or remove the tag."
-
 /** One sentence per pair of pinned tags that rarely go together ({tag: the one it clashes with}). */
 export function pinnedConflictLines(conflicts: Readonly<Record<string, string>>, shown: readonly string[]): string[] {
   const seen = new Set<string>()
@@ -138,10 +139,11 @@ export function pinnedConflictLines(conflicts: Readonly<Record<string, string>>,
   for (const tag of shown) {
     const other = conflicts[tag]
     if (!other) continue
-    const key = [tag, other].sort().join("\u0000")
+    const otherText = conflictReasonLabel(other)
+    const key = [tag, otherText].sort().join("\u0000")
     if (seen.has(key)) continue
     seen.add(key)
-    lines.push(`${tag} and ${other} rarely go together. Both are pinned, so both stay.`)
+    lines.push(tCurrent("pack.category.conflict", { tag, other: otherText }))
   }
   return lines
 }
@@ -262,6 +264,7 @@ const CategoryRow = memo(function CategoryRow({
   scenePicker,
   pickedScenes,
 }: CategoryRowProps) {
+  useI18n()
   const lowMotion = useLowMotion()
   const [adding, setAdding] = useState(false)
   const added = chips?.addedByCategory[category] ?? EMPTY_TAGS
@@ -279,7 +282,7 @@ const CategoryRow = memo(function CategoryRow({
   }, [tourPool])
   const Icon = TAG_CATEGORY_ICONS[category]
   const def = TAG_CATEGORIES[category]
-  const label = category === "appearance" ? "Character" : def.label
+  const label = category === "appearance" ? tCurrent("pack.category.character") : categoryLabel(category)
   const isOpen = expanded && state !== "off"
   const bodyId = `pack-category-${category}`
 
@@ -318,8 +321,17 @@ const CategoryRow = memo(function CategoryRow({
   const picks = Math.max(1, Math.min(minCount, maxPicks))
 
   // A "full set" is an outfit for clothing; elsewhere (weapons, poses…) just a set.
-  const unit = mode === "bundle" ? (category === "clothing" ? "outfit" : "set") : "tag"
-  const units = `${unit}s`
+  const unitKind = mode === "bundle" ? (category === "clothing" ? "outfit" : "set") : "tag"
+  const unitLabel = (count: number) =>
+    tCurrent(
+      (`pack.category.unit.${unitKind}${count === 1 ? "One" : "Many"}`) as
+        | "pack.category.unit.outfitOne"
+        | "pack.category.unit.outfitMany"
+        | "pack.category.unit.setOne"
+        | "pack.category.unit.setMany"
+        | "pack.category.unit.tagOne"
+        | "pack.category.unit.tagMany",
+    )
 
   const kept = visibleBase.filter((t) => keptTags.has(t))
   const conflictLines = chips ? pinnedConflictLines(chips.conflicts, [...kept, ...added]) : []
@@ -327,17 +339,31 @@ const CategoryRow = memo(function CategoryRow({
   const pinnedHere = [...kept, ...added.filter((tag) => !chips?.dashed.has(tag))]
   const summary =
     state === "off"
-      ? pinnedHere.length > 0 ? `Left out, except pinned ${previewTags(pinnedHere, 3)}` : "Left out"
+      ? pinnedHere.length > 0
+        ? tCurrent("pack.category.leftOutPinned", { tags: previewTags(pinnedHere, 3) })
+        : tCurrent("pack.category.leftOut")
       : state === "keep"
         ? kept.length > 0
           ? previewTags(kept, 3)
-          : "Nothing to keep on the base"
+          : tCurrent("pack.category.nothingKeep")
         : poolValues.length === 0
           ? isCollecting
-            ? "Collecting tags…"
-            : "No tags found yet"
-          : `${kept.length > 0 ? `Always ${previewTags(kept, 3)} · ` : ""}${poolValues.length} ${poolValues.length === 1 ? unit : units} · ${picks} per prompt`
-  const summaryExtra = customizedSlots > 0 ? ` · ${customizedSlots} ${customizedSlots === 1 ? "part" : "parts"} changed` : ""
+            ? tCurrent("pack.category.collecting")
+            : tCurrent("pack.category.noTags")
+          : `${kept.length > 0 ? tCurrent("pack.category.alwaysPrefix", { tags: previewTags(kept, 3) }) : ""}${tCurrent("pack.category.countPicks", {
+              count: poolValues.length,
+              unit: unitLabel(poolValues.length),
+              picks,
+            })}`
+  const summaryExtra =
+    customizedSlots > 0
+      ? tCurrent(
+          customizedSlots === 1
+            ? "pack.category.partChangedOne"
+            : "pack.category.partChangedMany",
+          { count: customizedSlots },
+        )
+      : ""
 
   // Commas separate tags, except in full sets, where they make one set.
   const addToPool = (text: string) => {
@@ -369,9 +395,13 @@ const CategoryRow = memo(function CategoryRow({
           <span className="min-w-0 flex-1">
             <span className={`block text-sm font-semibold leading-tight ${state === "off" ? "text-muted-foreground" : ""}`}>{label}</span>
             <span className={`block text-xs truncate ${state === "keep" && kept.length > 0 ? "font-mono text-foreground/80" : "text-muted-foreground"}`}>
-              {pickedScenes && state !== "off" && <span className="font-sans">Scene: {pickedScenes} · </span>}
+              {pickedScenes && state !== "off" && (
+                <span className="font-sans">{tCurrent("pack.category.scene", { scenes: pickedScenes })}</span>
+              )}
               {summary}
-              {pickedScenes && state === "off" && <span className="font-sans"> · Scene paused</span>}
+              {pickedScenes && state === "off" && (
+                <span className="font-sans">{tCurrent("pack.category.scenePaused")}</span>
+              )}
               {summaryExtra && <span className="font-sans text-mode-pack-text">{summaryExtra}</span>}
             </span>
           </span>
@@ -380,7 +410,7 @@ const CategoryRow = memo(function CategoryRow({
         <div
           className="inline-flex flex-shrink-0 rounded-lg border border-border/60 bg-muted/40 p-0.5"
           role="radiogroup"
-          aria-label={`${label} role`}
+          aria-label={tCurrent("pack.category.roleAria", { category: label })}
           data-pack-tour={tourRole ? "category-role" : undefined}
         >
           {CATEGORY_STATE_OPTIONS.map((opt) => {
@@ -417,7 +447,7 @@ const CategoryRow = memo(function CategoryRow({
 
           {(baseTags.length > 0 || chips) && (
             <div className="flex items-start gap-3 pt-2">
-              <RowLabel>Base</RowLabel>
+              <RowLabel>{tCurrent("pack.category.base")}</RowLabel>
               <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-x-3.5 pointer-coarse:gap-y-5 flex-1 min-w-0">
                 <AnimatePresence initial={false} mode="popLayout">
                   {visibleBase.map((tag) => (
@@ -426,10 +456,10 @@ const CategoryRow = memo(function CategoryRow({
                       text={tag}
                       tone={keptTags.has(tag) ? "kept" : "faded"}
                       onToggle={chips && state !== "keep" ? () => chips.toggle(tag) : undefined}
-                      title={chips && state === "keep" ? KEEP_CHIP_TITLE : undefined}
-                      note={chips?.conflicts[tag] ? `Rarely goes with ${chips.conflicts[tag]}` : undefined}
+                      title={chips && state === "keep" ? tCurrent("pack.category.keepTitle") : undefined}
+                      note={chips?.conflicts[tag] ? tCurrent("pack.category.rarelyWith", { other: conflictReasonLabel(chips.conflicts[tag]) }) : undefined}
                       onRemove={() => onToggleExcludedBaseTag(tag)}
-                      removeLabel={`Remove ${tag} from every prompt`}
+                      removeLabel={tCurrent("pack.category.removeEvery", { tag })}
                       lowMotion={lowMotion}
                     />
                   ))}
@@ -439,9 +469,9 @@ const CategoryRow = memo(function CategoryRow({
                       text={tag}
                       tone={chips?.dashed.has(tag) ? "faded" : "kept"}
                       onToggle={chips ? () => chips.toggle(tag) : undefined}
-                      note={chips?.conflicts[tag] ? `Rarely goes with ${chips.conflicts[tag]}` : undefined}
+                      note={chips?.conflicts[tag] ? tCurrent("pack.category.rarelyWith", { other: conflictReasonLabel(chips.conflicts[tag]) }) : undefined}
                       onRemove={() => chips?.remove(tag)}
-                      removeLabel={`Take ${tag} back`}
+                      removeLabel={tCurrent("pack.category.takeBack", { tag })}
                       lowMotion={lowMotion}
                     />
                   ))}
@@ -450,11 +480,11 @@ const CategoryRow = memo(function CategoryRow({
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    aria-label={`Add to ${label}`}
+                    aria-label={tCurrent("pack.category.addTo", { category: label })}
                     className="inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Add
+                    {tCurrent("pack.category.add")}
                   </button>
                 )}
                 {removedCount > 0 && (
@@ -464,40 +494,40 @@ const CategoryRow = memo(function CategoryRow({
                     className="inline-flex items-center gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    {removedCount} removed · Restore
+                    {tCurrent("pack.category.removedRestore", { count: removedCount })}
                   </button>
                 )}
                 {visibleBase.length > 0 && state === "vary" && !visibleBase.some((t) => keptTags.has(t)) && (
-                  <span className="self-center text-xs text-muted-foreground italic">replaced by the varied tags</span>
+                  <span className="self-center text-xs text-muted-foreground italic">{tCurrent("pack.category.replaced")}</span>
                 )}
               </div>
             </div>
           )}
           {chips && adding && (
             <AddTagsField
-              label={`Add to ${label}`}
+              label={tCurrent("pack.category.addTo", { category: label })}
               onAdd={(text) => chips.add(category, text).length > 0}
               onDone={() => setAdding(false)}
-              refusedMessage="People counts like 1girl can't be added here. Put them in Always add."
+              refusedMessage={tCurrent("pack.category.refused")}
             />
           )}
           {chips && <PinnedConflicts lines={conflictLines} />}
 
           {chips && (visibleBase.length > 0 || added.length > 0) && (
             <p className="text-xs text-muted-foreground">
-              Pinned tags go in every prompt, dashed ones only when they&apos;re picked; select a tag to switch it, or remove it to keep it out of every prompt.
+              {tCurrent("pack.category.pinnedHint")}
             </p>
           )}
 
           {scenePicker && (
             <div className="flex items-start gap-3">
-              <RowLabel>Scene</RowLabel>
+              <RowLabel>{tCurrent("pack.category.sceneLabel")}</RowLabel>
               <div className="flex-1 min-w-0">{scenePicker}</div>
             </div>
           )}
 
           <div className="flex items-start gap-3" data-pack-tour={tourPool ? "category-parts" : undefined}>
-            <RowLabel>Parts</RowLabel>
+            <RowLabel>{tCurrent("pack.category.parts")}</RowLabel>
             <div className="flex-1 min-w-0">
               <button
                 type="button"
@@ -506,10 +536,15 @@ const CategoryRow = memo(function CategoryRow({
                 data-pack-tour={tourPool ? "category-parts-toggle" : undefined}
                 className="inline-flex items-center gap-1.5 min-h-7 pointer-coarse:min-h-10 text-xs text-muted-foreground hover:text-foreground"
               >
-                {slots.length} subcategories
+                {tCurrent("pack.category.subcategories", { count: slots.length })}
                 {customizedSlots > 0 && (
                   <span className="rounded-full bg-mode-pack-soft text-mode-pack-text border border-mode-pack-border px-1.5 text-xs font-semibold">
-                    {customizedSlots} changed
+                    {tCurrent(
+                      customizedSlots === 1
+                        ? "pack.category.changedOne"
+                        : "pack.category.changedMany",
+                      { count: customizedSlots },
+                    )}
                   </span>
                 )}
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showSlots ? "rotate-180" : ""}`} />
@@ -535,9 +570,9 @@ const CategoryRow = memo(function CategoryRow({
                             <StateIcon className={`w-3.5 h-3.5 flex-shrink-0 ${slotState === "vary" ? "text-mode-pack-text" : "text-muted-foreground"}`} />
                             <span className="font-medium capitalize truncate">{slotLabel(slot)}</span>
                             <span className="ml-auto text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                              {onBase > 0 && `${onBase} base`}
+                              {onBase > 0 && tCurrent("pack.category.onBase", { count: onBase })}
                               {onBase > 0 && inPool > 0 && " · "}
-                              {inPool > 0 && `${inPool} pool`}
+                              {inPool > 0 && tCurrent("pack.category.inPool", { count: inPool })}
                             </span>
                           </button>
                         </DropdownMenuTrigger>
@@ -563,10 +598,10 @@ const CategoryRow = memo(function CategoryRow({
               )}
               {showSlots && (
                 <p className="mt-2 flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-muted-foreground">
-                  <span>Pick a part to change it:</span>
-                  <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" /> keep the base&apos;s tags</span>
-                  <span className="inline-flex items-center gap-1"><Shuffle className="w-3 h-3 text-mode-pack-text" /> vary</span>
-                  <span className="inline-flex items-center gap-1"><Ban className="w-3 h-3" /> off</span>
+                  <span>{tCurrent("pack.category.pickPart")}</span>
+                  <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" /> {tCurrent("pack.category.hintKeep")}</span>
+                  <span className="inline-flex items-center gap-1"><Shuffle className="w-3 h-3 text-mode-pack-text" /> {tCurrent("pack.category.hintVary")}</span>
+                  <span className="inline-flex items-center gap-1"><Ban className="w-3 h-3" /> {tCurrent("pack.category.hintOff")}</span>
                 </p>
               )}
             </div>
@@ -574,37 +609,37 @@ const CategoryRow = memo(function CategoryRow({
 
           {state === "vary" && (
             <div className="flex items-start gap-3" data-pack-tour={tourPool ? "category-pool" : undefined}>
-              <RowLabel pt="pt-1.5">Pool</RowLabel>
+              <RowLabel pt="pt-1.5">{tCurrent("pack.category.pool")}</RowLabel>
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center gap-x-3 gap-y-2 flex-wrap text-xs text-muted-foreground">
                   {poolValues.length > 0 && (
                     <div className="flex items-center gap-1.5">
-                      <span>Per prompt</span>
+                      <span>{tCurrent("pack.category.perPrompt")}</span>
                       <Stepper
                         value={picks}
                         min={1}
                         max={maxPicks}
                         onChange={(v) => onMinCountChange(category, v)}
-                        ariaLabel={`${label} ${units} per prompt`}
+                        ariaLabel={tCurrent("pack.category.poolAria", { category: label, unit: unitLabel(picks) })}
                       />
                     </div>
                   )}
                   {onModeChange && (
-                    <div className="inline-flex rounded-md border border-border/60 p-0.5" role="radiogroup" aria-label={`${label} pool mode`} data-pack-tour={tourPool ? "category-mode" : undefined}>
-                      <ModeOption checked={mode === "individual" && !fromLibrary} onClick={() => onModeChange(category, "individual")} title="Mix loose tags from different posts">
-                        Loose tags
+                    <div className="inline-flex rounded-md border border-border/60 p-0.5" role="radiogroup" aria-label={tCurrent("pack.category.poolModeAria", { category: label })} data-pack-tour={tourPool ? "category-mode" : undefined}>
+                      <ModeOption checked={mode === "individual" && !fromLibrary} onClick={() => onModeChange(category, "individual")} title={tCurrent("pack.category.looseTitle")}>
+                        {tCurrent("pack.category.loose")}
                       </ModeOption>
-                      <ModeOption checked={mode === "bundle" && !fromLibrary} onClick={() => onModeChange(category, "bundle")} title="Keep each post's full set together (e.g. a whole outfit)" icon={Package}>
-                        Full sets
+                      <ModeOption checked={mode === "bundle" && !fromLibrary} onClick={() => onModeChange(category, "bundle")} title={tCurrent("pack.category.fullSetsTitle")} icon={Package}>
+                        {tCurrent("pack.category.fullSets")}
                       </ModeOption>
                       {onLibraryChange && (
                         <ModeOption
                           checked={fromLibrary}
                           onClick={() => onLibraryChange(true)}
-                          title="Whole outfits from the outfit library, in the styles chosen under Customize prompt › Outfit"
+                          title={tCurrent("pack.category.outfitLibraryTitle")}
                           icon={Shirt}
                         >
-                          Outfit library
+                          {tCurrent("pack.category.outfitLibrary")}
                         </ModeOption>
                       )}
                     </div>
@@ -617,19 +652,19 @@ const CategoryRow = memo(function CategoryRow({
                         className="inline-flex items-center gap-1 h-7 pointer-coarse:h-11 rounded px-1.5 hover:text-foreground hover:bg-muted"
                       >
                         <RefreshCw className="w-3 h-3" />
-                        Re-sample
+                        {tCurrent("pack.category.resample")}
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>{fromLibrary ? "Draw other outfits from the library" : "Rebuild this pool from the collected posts (restores removed tags)"}</TooltipContent>
+                    <TooltipContent>{tCurrent(fromLibrary ? "pack.category.resampleLibrary" : "pack.category.resamplePosts")}</TooltipContent>
                   </Tooltip>
                   {mode === "bundle" && (
                     <div className="flex items-center gap-1.5">
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button type="button" className="cursor-default rounded-sm focus-ring">Min tags per set</button>
+                          <button type="button" className="cursor-default rounded-sm focus-ring">{tCurrent("pack.category.minPerSet")}</button>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs">
-                          Sets with fewer tags than this are left out of the pool — a lone “sword” or “hat” isn&apos;t much of a set. Sets you add yourself always stay.
+                          {tCurrent("pack.category.minPerSetHint")}
                         </TooltipContent>
                       </Tooltip>
                       <Stepper
@@ -637,10 +672,10 @@ const CategoryRow = memo(function CategoryRow({
                         min={1}
                         max={MAX_MIN_SET_TAGS}
                         onChange={(v) => onMinSetTagsChange(category, v)}
-                        ariaLabel={`${label} minimum tags per set`}
+                        ariaLabel={tCurrent("pack.category.minSetAria", { category: label })}
                       />
                       {hiddenThinSets > 0 && (
-                        <span className="tabular-nums text-muted-foreground">{hiddenThinSets} hidden</span>
+                        <span className="tabular-nums text-muted-foreground">{tCurrent("pack.category.hidden", { count: hiddenThinSets })}</span>
                       )}
                     </div>
                   )}
@@ -649,10 +684,13 @@ const CategoryRow = memo(function CategoryRow({
                 {fromLibrary && (
                   <p className="text-xs text-muted-foreground">
                     {libraryCount === null
-                      ? "Loading the outfit library…"
+                      ? tCurrent("pack.category.libraryLoading")
                       : libraryCount === 0
-                        ? "No outfits in the chosen styles. Pick some under Customize prompt › Outfit."
-                        : `${poolValues.length} of ${libraryCount.toLocaleString("en")} outfits, in the styles and detail chosen under Customize prompt › Outfit.`}
+                        ? tCurrent("pack.category.libraryEmpty")
+                        : tCurrent("pack.category.libraryCount", {
+                            count: poolValues.length,
+                            total: libraryCount.toLocaleString(getLocaleSnapshot()),
+                          })}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1.5 content-start">
@@ -685,22 +723,26 @@ const CategoryRow = memo(function CategoryRow({
                     ))}
                   {poolValues.length === 0 && !isCollecting && !fromLibrary && (
                     <span className="text-xs text-muted-foreground italic py-1">
-                      Nothing found in the collected posts. Add some below or collect more posts.
+                      {tCurrent("pack.category.nothingFound")}
                     </span>
                   )}
                 </div>
 
                 {chips && poolValues.length > 0 && (
-                  <p className="text-xs text-muted-foreground">Select a tag to pin it in every prompt.</p>
+                  <p className="text-xs text-muted-foreground">{tCurrent("pack.category.pinHint")}</p>
                 )}
 
                 <div className="max-w-md">
                   <AddTagsField
-                    label={`Add to the ${label.toLowerCase()} pool`}
+                    label={tCurrent("pack.category.addPool", { category: label })}
                     labelHidden
                     autoFocus={false}
                     onAdd={addToPool}
-                    placeholder={mode === "bundle" ? "Add a set (tag1, tag2, …)" : `Add ${label.toLowerCase()} tags`}
+                    placeholder={
+                      mode === "bundle"
+                        ? tCurrent("pack.category.addSetPlaceholder")
+                        : tCurrent("pack.category.addTagsPlaceholder", { category: label })
+                    }
                   />
                 </div>
               </div>
@@ -710,7 +752,7 @@ const CategoryRow = memo(function CategoryRow({
           {state === "keep" && visibleBase.length === 0 && (
             <p className="text-xs text-muted-foreground italic flex items-center gap-1.5">
               <Check className="w-3 h-3" />
-              The base has no {label.toLowerCase()} tags, so nothing is kept here.
+              {tCurrent("pack.category.baseEmpty", { category: label })}
             </p>
           )}
         </div>
@@ -767,6 +809,7 @@ export function PackCategoryList({
   sceneIdeas,
   contentRating = null,
 }: PackCategoryListProps) {
+  useI18n()
   const keptTags = useMemo(() => new Set(lockedTags), [lockedTags])
   // One element, so the Scenery row only re-renders when the scenes or the rating change.
   const scenePicker = useMemo(
@@ -818,7 +861,7 @@ export function PackCategoryList({
           pickedScenes={cat === "scenery" ? pickedScenes : undefined}
           note={
             cat === "appearance" && hasMultipleCharacters
-              ? "Faded tags belong to the other characters, or couldn't be matched to yours, so they stay out of the prompts."
+              ? tCurrent("pack.category.appearanceNote")
               : undefined
           }
         />

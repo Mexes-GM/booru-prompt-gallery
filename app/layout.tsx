@@ -5,6 +5,8 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import ErrorBoundary from '@/components/error-boundary'
+import { LocaleSync } from "@/components/i18n/locale-sync"
+import { SkipToContent } from "@/components/i18n/skip-to-content"
 import { themeHex } from '@/lib/theme/tokens.generated'
 import { themeBootstrapScript } from '@/lib/theme/theme-bootstrap'
 
@@ -173,7 +175,7 @@ export default function RootLayout({
       <body className={`${fontSans.variable} ${fontMono.variable} font-sans notranslate`} suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
         <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 bg-background px-4 py-2 border rounded shadow-md">
-          Skip to content
+          <SkipToContent />
         </a>
         {process.env.NEXT_PUBLIC_IMAGE_PROXY_URL && (
           <>
@@ -188,6 +190,7 @@ export default function RootLayout({
         <ErrorBoundary>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
             {children}
+            <LocaleSync />
             <Toaster />
           </ThemeProvider>
         </ErrorBoundary>

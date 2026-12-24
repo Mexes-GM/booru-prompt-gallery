@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { tCurrent } from "@/lib/i18n/use-i18n";
 
 /** Text input whose empty state cycles through `placeholders` every 3 s (paused while the tab is hidden). */
 export function PlaceholdersAndVanishInput({
@@ -75,7 +76,7 @@ export function PlaceholdersAndVanishInput({
         }}
         value={value}
         type="text"
-        aria-label={ariaLabel || "Search"}
+        aria-label={ariaLabel || tCurrent("search.defaultAria")}
         className="w-full relative text-base z-50 border-none bg-transparent text-foreground h-full focus:outline-none focus:ring-0 pl-0 pr-0"
       />
 

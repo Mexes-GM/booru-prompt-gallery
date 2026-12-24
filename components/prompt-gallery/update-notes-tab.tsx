@@ -9,23 +9,26 @@ import { PANEL_TAB_CLASS } from "@/components/prompt-gallery/panel-tab-styles"
 import { trackExternalLink } from "@/lib/analytics"
 import { SOCIAL_URLS } from "@/lib/constants"
 import { ArrowUpRight, ChevronRight, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react"
-import { earlierReleases, RELEASES, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
+import { earlierReleases, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
+import { getReleasesForLocale } from "./localized-update-notes"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey, MessageParams } from "@/lib/i18n"
 
 // Color only in the kind label, so the grid stays even whatever the mix. `order` puts fixes last.
-const KIND_META: Record<NoteKind, { label: string; icon: LucideIcon; tone: string; order: number }> = {
-  new: { label: 'New', icon: Sparkles, tone: 'text-primary-text', order: 0 },
-  improved: { label: 'Improved', icon: TrendingUp, tone: 'text-success-text', order: 1 },
-  fixed: { label: 'Fixed', icon: Wrench, tone: 'text-info-text', order: 2 },
+const KIND_META: Record<NoteKind, { labelKey: MessageKey; summaryKey: MessageKey; icon: LucideIcon; tone: string; order: number }> = {
+  new: { labelKey: 'updateNotes.kind.new', summaryKey: 'updateNotes.summary.new', icon: Sparkles, tone: 'text-primary-text', order: 0 },
+  improved: { labelKey: 'updateNotes.kind.improved', summaryKey: 'updateNotes.summary.improved', icon: TrendingUp, tone: 'text-success-text', order: 1 },
+  fixed: { labelKey: 'updateNotes.kind.fixed', summaryKey: 'updateNotes.summary.fixed', icon: Wrench, tone: 'text-info-text', order: 2 },
 }
 
 const sortedNotes = (notes: readonly UpdateNote[]) => [...notes].sort((a, b) => KIND_META[a.kind].order - KIND_META[b.kind].order)
 
 // "1 improved · 3 fixed" for the popover header.
-function kindSummary(notes: readonly UpdateNote[]): string {
+function kindSummary(notes: readonly UpdateNote[], t: (key: MessageKey, params?: MessageParams) => string): string {
   const parts: string[] = []
   for (const kind of Object.keys(KIND_META) as NoteKind[]) {
     const count = notes.filter((n) => n.kind === kind).length
-    if (count > 0) parts.push(`${count} ${KIND_META[kind].label.toLowerCase()}`)
+    if (count > 0) parts.push(t('updateNotes.summaryItem', { count, label: t(KIND_META[kind].summaryKey) }))
   }
   return parts.join(' · ')
 }
@@ -113,14 +116,15 @@ const REDUCED_BODY_VARIANTS: Variants = {
 }
 
 function NoteCard({ note, grouped }: { note: UpdateNote; grouped: boolean }) {
-  const { label, icon: Icon, tone } = KIND_META[note.kind]
+  const { t } = useI18n()
+  const { labelKey, icon: Icon, tone } = KIND_META[note.kind]
   // Under a version heading, a level below it.
   const Title = grouped ? "h5" : "h4"
   return (
     <article className="flex h-full flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/30 p-3.5">
       <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide", tone)}>
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-        {label}
+        {t(labelKey)}
       </span>
       <Title className="text-sm font-semibold leading-snug text-foreground text-balance">{note.title}</Title>
       <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{note.body}</p>
@@ -133,14 +137,16 @@ function NoteCard({ note, grouped }: { note: UpdateNote; grouped: boolean }) {
  * pixel mascot stands on the tab; opening marks them seen, and on close she hops off in a puff.
  */
 export function UpdateNotesTab({ version }: { version: string }) {
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
   const seenVersion = useSyncExternalStore(subscribeSeen, readSeenVersion, () => version)
   const seen = seenVersion === version
+  const releases = useMemo(() => getReleasesForLocale(locale), [locale])
   // The version seen before this visit's first opening: what the panel lists stays the same when it is reopened.
   const [seenBefore, setSeenBefore] = useState<string | null | undefined>(undefined)
-  const shown = useMemo(() => releasesToShow(RELEASES, seenBefore === undefined ? seenVersion : seenBefore), [seenBefore, seenVersion])
+  const shown = useMemo(() => releasesToShow(releases, seenBefore === undefined ? seenVersion : seenBefore), [releases, seenBefore, seenVersion])
   const shownNotes = useMemo(() => shown.flatMap((r) => r.notes), [shown])
-  const earlier = useMemo(() => earlierReleases(RELEASES, shown), [shown])
+  const earlier = useMemo(() => earlierReleases(releases, shown), [releases, shown])
   // Version headings whenever more than one release is on the panel.
   const grouped = shown.length > 1 || earlier.length > 0
 
@@ -205,7 +211,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
         <button
           ref={triggerRef}
           type="button"
-          aria-label={seen ? `Update notes for v${version}` : `New update notes for v${version}`}
+          aria-label={t(seen ? 'updateNotes.aria' : 'updateNotes.ariaNew', { version })}
           className={cn(
             PANEL_TAB_CLASS,
             "transition-[color,padding] duration-200 ease-out data-[state=open]:text-foreground motion-reduce:transition-none",
@@ -236,7 +242,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
               </motion.span>
             )}
           </AnimatePresence>
-          Update Notes
+          {t('updateNotes.button')}
           <span className="hidden tabular-nums text-muted-foreground sm:inline">v{version}</span>
           {!seen && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
         </button>
@@ -255,13 +261,13 @@ export function UpdateNotesTab({ version }: { version: string }) {
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
               <Sparkles className="h-3.5 w-3.5 text-primary-text" aria-hidden="true" />
             </span>
-            <h3 className="text-sm font-semibold tracking-tight">What&apos;s new</h3>
+            <h3 className="text-sm font-semibold tracking-tight">{t('updateNotes.whatsNew')}</h3>
             <span className="rounded-md border border-border/60 px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground">
               v{version}
             </span>
           </div>
           <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-            <span>{kindSummary(shownNotes)}</span>
+            <span>{kindSummary(shownNotes, t)}</span>
             <span className="h-3 w-px bg-border" aria-hidden="true" />
             <a
               href={SOCIAL_URLS.CIVITAI_ARTICLE}
@@ -270,7 +276,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
               onClick={() => trackExternalLink(SOCIAL_URLS.CIVITAI_ARTICLE, 'changelog')}
               className="relative inline-flex items-center gap-1 rounded-sm font-medium pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Full changelog
+              {t('updateNotes.fullChangelog')}
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </div>
@@ -291,13 +297,13 @@ export function UpdateNotesTab({ version }: { version: string }) {
         {/* Releases already seen, folded; a highlighted one starts open. */}
         {earlier.length > 0 && (
           <section aria-labelledby="update-notes-earlier" className="border-t border-border/60 pb-1.5">
-            <h4 id="update-notes-earlier" className="px-4 pb-1 pt-3 text-xs font-semibold text-muted-foreground">Earlier updates</h4>
+            <h4 id="update-notes-earlier" className="px-4 pb-1 pt-3 text-xs font-semibold text-muted-foreground">{t('updateNotes.earlier')}</h4>
             {earlier.map((release) => (
               <details key={release.version} open={release.highlight} className="group/release">
                 <summary className="mx-2 flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 group-open/release:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
                   <span className="font-mono text-[11px]">v{release.version}</span>
-                  <span>{kindSummary(release.notes)}</span>
+                  <span>{kindSummary(release.notes, t)}</span>
                 </summary>
                 <div className={cn("grid grid-cols-1 gap-2.5 px-3 pb-3 pt-1.5 sm:grid-cols-2", wide && "lg:grid-cols-3")}>
                   {sortedNotes(release.notes).map((note) => (

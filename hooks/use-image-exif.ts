@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import piexif from 'piexifjs'
+import { useI18n } from '@/lib/i18n/use-i18n'
 
 export interface ExifExtractionResult {
   success: boolean
@@ -170,6 +171,7 @@ function extractPNGMetadata(uint8Array: Uint8Array): Record<string, string> {
 
 /** Handles image drops/uploads and extracts the prompt metadata (PNG, JPEG, WebP). */
 export function useImageExif(options: UseImageExifOptions = {}) {
+  const { t } = useI18n()
   const [isLoading, setIsLoading] = useState(false)
   const [isDragActive, setIsDragActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -183,13 +185,13 @@ export function useImageExif(options: UseImageExifOptions = {}) {
 
       const allowedMimeTypes = ['image/png', 'image/jpeg', 'image/webp']
       if (!allowedMimeTypes.includes(file.type)) {
-        fail('Only PNG, JPEG, and WebP files are supported')
+        fail(t('exif.unsupportedType'))
         return null
       }
 
       const maxSize = 50 * 1024 * 1024
       if (file.size > maxSize) {
-        fail('File size exceeds 50MB limit')
+        fail(t('exif.tooLarge'))
         return null
       }
 
@@ -291,19 +293,19 @@ export function useImageExif(options: UseImageExifOptions = {}) {
         }
 
         if (!result.prompt || result.prompt.trim() === '') {
-          fail('No prompt metadata found in this image')
+          fail(t('exif.noPrompt'))
         }
 
         options.onSuccess?.(result)
         return result
-      } catch (err) {
-        fail(err instanceof Error ? err.message : 'Unknown error')
+      } catch {
+        fail(t('exif.unknownError'))
         return null
       } finally {
         setIsLoading(false)
       }
     },
-    [options]
+    [options, t]
   )
 
   const handleDragEnter = useCallback(

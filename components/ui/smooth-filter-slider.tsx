@@ -9,6 +9,7 @@ import { DebouncedInput } from "@/components/ui/debounced-input"
 import { useDeferredCallback } from "@/hooks/use-deferred-callback"
 import { FILTER_COMMIT_DELAY_MS } from "@/lib/motion"
 import { cn } from "@/lib/utils"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 interface SmoothFilterSliderProps {
   min: number
@@ -156,7 +157,7 @@ export function SmoothFilterSlider({
         {presets ? (
           <div
             role="group"
-            aria-label={`${ariaLabel} presets`}
+            aria-label={tCurrent("slider.presetsAria", { label: ariaLabel })}
             className={cn(
               "grid flex-1 gap-0.5 rounded-md border border-input bg-muted/50 p-0.5",
               variant === "compact" ? "h-7" : hideInput ? "h-10 sm:h-9 rounded-lg p-[3px]" : "h-8",
@@ -261,7 +262,7 @@ export function SmoothFilterSlider({
           onBlur={handleInputBlur}
           disabled={disabled}
           className={`${classes.input} ${!isInputValid ? "border-destructive focus-visible:ring-destructive" : ""} ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
-          aria-label={`${ariaLabel} input`}
+          aria-label={tCurrent("slider.inputAria", { label: ariaLabel })}
         />
         )}
       </div>

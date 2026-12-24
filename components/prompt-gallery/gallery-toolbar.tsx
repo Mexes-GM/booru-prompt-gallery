@@ -16,13 +16,15 @@ import { cn } from "@/lib/utils"
 import { CardScaleControl } from "@/components/prompt-gallery/card-scale-control"
 import { preloadToolDialogs } from "@/components/prompt-gallery/gallery-modals-loader"
 import { useComfyEnabled } from "@/hooks/use-comfyui-settings"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 type Mode = "browse" | "merge" | "pack"
 
-const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: "browse", label: "Browse", hint: "Copy prompts one by one" },
-  { id: "merge", label: "Merge", hint: "Combine tags from several posts" },
-  { id: "pack", label: "Pack", hint: "Build a batch of prompts to export" },
+const MODES: { id: Mode; labelKey: MessageKey; hintKey: MessageKey }[] = [
+  { id: "browse", labelKey: "toolbar.modes.browse", hintKey: "toolbar.hints.browse" },
+  { id: "merge", labelKey: "toolbar.modes.merge", hintKey: "toolbar.hints.merge" },
+  { id: "pack", labelKey: "toolbar.modes.pack", hintKey: "toolbar.hints.pack" },
 ]
 
 interface GalleryToolbarProps {
@@ -68,6 +70,7 @@ export function GalleryToolbar({
 }: GalleryToolbarProps) {
   const pillId = useId()
   const reduceMotion = useReducedMotion()
+  const { t } = useI18n()
 
   const committedMode: Mode = isMergeMode ? "merge" : isPackMode ? "pack" : "browse"
   // Entering Merge/Pack re-renders most of the page; the optimistic value moves the pill
@@ -76,7 +79,7 @@ export function GalleryToolbar({
   const activeMode = MODES.find((m) => m.id === mode)!
   const comfyMode = useComfyEnabled()
   // With Send to ComfyUI on, Browse's buttons send instead of copying.
-  const modeHint = comfyMode && activeMode.id === "browse" ? "Send prompts one by one" : activeMode.hint
+  const modeHint = comfyMode && activeMode.id === "browse" ? t('toolbar.hints.comfyBrowse') : t(activeMode.hintKey)
 
   const selectMode = (next: Mode) => {
     // Pack again while in Pack Mode still opens the pack screen (it may be closed behind a bar).
@@ -114,10 +117,10 @@ export function GalleryToolbar({
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3" data-tour="modes">
-        <span className="hidden text-sm font-medium text-muted-foreground sm:inline">Mode</span>
+        <span className="hidden text-sm font-medium text-muted-foreground sm:inline">{t('toolbar.modeLabel')}</span>
         <div
           role="radiogroup"
-          aria-label="Mode"
+          aria-label={t('toolbar.modeLabel')}
           onKeyDown={handleModeKeyDown}
           className="grid h-11 grid-cols-3 gap-0.5 rounded-lg border border-input bg-muted/50 p-[3px] sm:h-10 sm:w-[264px]"
         >
@@ -148,7 +151,7 @@ export function GalleryToolbar({
                     transition={reduceMotion ? { duration: 0 } : SEGMENT_PILL_SPRING}
                   />
                 )}
-                <span className="relative">{m.label}</span>
+                <span className="relative">{t(m.labelKey)}</span>
               </button>
             )
           })}
@@ -168,7 +171,7 @@ export function GalleryToolbar({
           className={cn("h-11 gap-2 px-2 sm:h-10 sm:px-3", showFavorites && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
         >
           <Heart className={cn("h-4 w-4", showFavorites && "fill-current")} />
-          Favorites
+          {t('toolbar.favorites')}
           <span className="text-xs text-muted-foreground tabular-nums">{favoritesCount}</span>
         </Button>
         <Button
@@ -182,7 +185,7 @@ export function GalleryToolbar({
           className={cn("h-11 gap-2 px-2 sm:h-10 sm:px-3", showHistory && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
         >
           <History className="h-4 w-4" />
-          History
+          {t('toolbar.history')}
           {!!historyCount && <span className="text-xs text-muted-foreground tabular-nums">{historyCount}</span>}
         </Button>
 
@@ -192,7 +195,7 @@ export function GalleryToolbar({
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" className="h-11 gap-2 px-3 sm:h-10">
               <Wrench className="h-4 w-4" />
-              Tools
+              {t('toolbar.tools')}
               <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -200,8 +203,8 @@ export function GalleryToolbar({
             <DropdownMenuItem onSelect={onOpenReverseParser} className="cursor-pointer items-start gap-3 py-2">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="flex flex-col gap-0.5">
-                <span className="font-medium">Import &amp; clean</span>
-                <span className="text-xs text-muted-foreground">Paste a prompt or read one from an image</span>
+                <span className="font-medium">{t('toolbar.importClean')}</span>
+                <span className="text-xs text-muted-foreground">{t('toolbar.importCleanHint')}</span>
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -213,8 +216,8 @@ export function GalleryToolbar({
             >
               <GraduationCap className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="flex flex-col gap-0.5">
-                <span className="font-medium">Quick Teach</span>
-                <span className="text-xs text-muted-foreground">Help classify tags for better prompts</span>
+                <span className="font-medium">{t('toolbar.quickTeach')}</span>
+                <span className="text-xs text-muted-foreground">{t('toolbar.quickTeachHint')}</span>
               </span>
             </DropdownMenuItem>
           </DropdownMenuContent>

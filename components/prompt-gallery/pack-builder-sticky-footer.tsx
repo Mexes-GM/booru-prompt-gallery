@@ -24,11 +24,12 @@ import { MAX_PACK_PROMPTS, PACK_AXES, type PackPrompt, type AxisTagMode, type Sl
 import { splitCommaSeparatedTags } from '@/lib/utils/tag-utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useLowMotion } from '@/hooks/use-low-motion'
+import { tCurrent, useI18n } from '@/lib/i18n/use-i18n'
 import { useCopyFeedback } from '@/hooks/use-copy-feedback'
 import { useNaturalPrompt, usePromptFormat } from '@/hooks/use-natural-prompt'
 import { preloadNaturalPrompt } from '@/lib/prompt/natural-prompt-loader'
 import type { NaturalPromptSource } from '@/lib/prompt/natural-format'
-import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, isPromptFormat, type PromptFormat } from '@/lib/prompt/prompt-format'
+import { PROMPT_FORMATS, PROMPT_FORMAT_KEYS, isPromptFormat, type PromptFormat } from '@/lib/prompt/prompt-format'
 import { toast } from '@/hooks/use-toast'
 import { ToastAction } from '@/components/ui/toast'
 import Image from 'next/image'
@@ -57,7 +58,7 @@ import type { ComfySent } from './comfyui-send'
 import { ComfySideJob, ComfySideJobPresence } from './comfyui-side-job'
 import { SendGlyph } from './comfyui-motion'
 import { ComfyQuickControls } from './comfyui-quick-controls'
-import { SEND_TEXT, sendAllAnnouncement, sendAllLabel, sendAllNote } from './pack/pack-text'
+import { SEND_TEXT, countText, sendAllAnnouncement, sendAllLabel, sendAllNote } from './pack/pack-text'
 
 export interface PackBuilderStickyFooterProps {
     isOpen: boolean
@@ -178,8 +179,8 @@ export interface PackBuilderStickyFooterProps {
 }
 
 const ENGINE_OPTIONS = [
-    { value: 'scenes', label: 'Scenes', hint: "Each prompt reuses a real post's scene with your character in it." },
-    { value: 'classic', label: 'Classic', hint: 'Mixes tags category by category, with a control for each one.' },
+    { value: 'scenes', get label() { return tCurrent('pack.footer.engine.scenes') }, get hint() { return tCurrent('pack.footer.engine.scenesHint') } },
+    { value: 'classic', get label() { return tCurrent('pack.footer.engine.classic') }, get hint() { return tCurrent('pack.footer.engine.classicHint') } },
 ] as const
 
 /** Bare lowercase tag text of one prompt token. */
@@ -235,6 +236,7 @@ const PromptRow = memo(({
     /** Scenes engine: everything but the identity is the scene, shown at normal weight. */
     sceneMode?: boolean
 }) => {
+    useI18n()
     const tokens = useMemo(() => prompt.prompt.split(',').map((t) => t.trim()).filter(Boolean), [prompt.prompt])
     const [isCopied, triggerCopyFeedback] = useCopyFeedback()
     const lowMotion = useLowMotion()
@@ -262,24 +264,24 @@ const PromptRow = memo(({
                     {String(index + 1).padStart(2, '0')}
                 </span>
                 {natural.prompt ? (
-                    <span className="text-xs text-faint-foreground tabular-nums" title="Words in this prompt">{natural.prompt.words}</span>
+                    <span className="text-xs text-faint-foreground tabular-nums" title={tCurrent("pack.footer.wordsTitle")}>{natural.prompt.words}</span>
                 ) : (
-                    <span className="text-xs text-faint-foreground tabular-nums" title="Tags in this prompt">{tokens.length}</span>
+                    <span className="text-xs text-faint-foreground tabular-nums" title={tCurrent("pack.footer.tagsTitle")}>{tokens.length}</span>
                 )}
                 {showResolution && prompt.width && prompt.height && (
                     <span
                         className="text-xs text-mode-pack-text tabular-nums whitespace-nowrap"
-                        title={prompt.scene ? "Suggested size, from the post this prompt's scene came from" : "Suggested size, from the posts this prompt's pose came from"}
+                        title={tCurrent(prompt.scene ? "pack.footer.sizeTitleScene" : "pack.footer.sizeTitlePose")}
                     >
                         {prompt.width}×{prompt.height}
                     </span>
                 )}
             </div>
             {prompt.scene?.preview && (
-                <div className="relative w-10 h-14 flex-shrink-0 rounded-md overflow-hidden bg-muted border" title={`Scene from post #${prompt.scene.postId}`}>
+                <div className="relative w-10 h-14 flex-shrink-0 rounded-md overflow-hidden bg-muted border" title={tCurrent("pack.footer.scenePostTitle", { id: prompt.scene.postId })}>
                     <Image
                         src={getPostThumbnailUrl(prompt.scene.preview)}
-                        alt={`Scene from post ${prompt.scene.postId}`}
+                        alt={tCurrent("pack.footer.scenePostAlt", { id: prompt.scene.postId })}
                         fill
                         sizes="40px"
                         className="object-cover"
@@ -349,8 +351,8 @@ const PromptRow = memo(({
                     size="icon"
                     onClick={() => onReroll(index)}
                     className={`${ROW_ACTION_CLASS} text-muted-foreground hover:text-foreground hover:bg-muted`}
-                    aria-label={`Re-roll prompt ${index + 1}`}
-                    title="Re-roll this prompt"
+                    aria-label={tCurrent("pack.footer.rerollAria", { count: index + 1 })}
+                    title={tCurrent("pack.footer.rerollTitle")}
                 >
                     <Dices className="w-3.5 h-3.5" />
                 </Button>
@@ -360,7 +362,10 @@ const PromptRow = memo(({
                     size="icon"
                     onClick={handleCopy}
                     className={`${ROW_ACTION_CLASS} transition-[color,background-color,opacity] ${isCopied ? 'opacity-100 text-success-text bg-success-soft' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
-                    aria-label={isCopied ? `Prompt ${index + 1} copied` : `Copy prompt ${index + 1}`}
+                    aria-label={tCurrent(
+                        isCopied ? "pack.footer.copiedAria" : "pack.footer.copyAria",
+                        { count: index + 1 },
+                    )}
                 >
                     {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 </Button>
@@ -398,6 +403,7 @@ const PackResultsList = memo(({
     /** With two or more characters, the tags format gets a note. */
     castSize?: number
 }) => {
+    useI18n()
     const { format, fullDetail, setFormat } = usePromptFormat()
     const shortCount = minTotalTags > 0
         ? prompts.filter((p) => p.prompt.split(',').filter((t) => t.trim()).length < minTotalTags).length
@@ -444,19 +450,19 @@ const PackResultsList = memo(({
         <div id="pack-results-section" className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/40 flex-shrink-0 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:bg-background max-lg:pt-1">
                 <div className="flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
-                    <h3 className="text-sm font-semibold text-foreground">Prompts</h3>
+                    <h3 className="text-sm font-semibold text-foreground">{tCurrent("pack.footer.promptsLabel")}</h3>
                     {/* The app-wide prompt format. */}
                     <Select
                         value={format}
                         onValueChange={(value) => { if (isPromptFormat(value)) setFormat(value) }}
                         onOpenChange={(open) => { if (open) preloadNaturalPrompt() }}
                     >
-                        <SelectTrigger aria-label="Prompt format" className="h-8 pointer-coarse:h-11 w-auto min-w-[6.5rem] gap-1.5 bg-background px-2.5 text-xs">
+                        <SelectTrigger aria-label={tCurrent("promptFormat.title")} className="h-8 pointer-coarse:h-11 w-auto min-w-[6.5rem] gap-1.5 bg-background px-2.5 text-xs">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                             {PROMPT_FORMATS.map((option) => (
-                                <SelectItem key={option} value={option} className="text-xs">{PROMPT_FORMAT_INFO[option].label}</SelectItem>
+                                <SelectItem key={option} value={option} className="text-xs">{tCurrent(PROMPT_FORMAT_KEYS[option].label)}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
@@ -467,7 +473,8 @@ const PackResultsList = memo(({
                             </span>
                             {format === 'tags' && !sceneMode && (
                                 <span className="text-xs text-muted-foreground">
-                                    <span className="font-semibold text-foreground">bold</span> = varied
+                                    <span className="font-semibold text-foreground">{tCurrent("pack.footer.boldLegend")}</span>{" "}
+                                    {tCurrent("pack.footer.variedLegend")}
                                 </span>
                             )}
                         </>
@@ -502,14 +509,18 @@ const PackResultsList = memo(({
                             className={`h-9 pointer-coarse:h-11 rounded-r-none text-xs transition-colors ${isAllCopied ? 'bg-success hover:bg-success/90 text-success-foreground' : 'bg-mode-pack hover:bg-mode-pack/90 text-mode-pack-foreground'}`}
                         >
                             {isAllCopied ? <CopyCheck className="w-3.5 h-3.5 mr-1.5" /> : <Copy className="w-3.5 h-3.5 mr-1.5" />}
-                            {isAllCopied ? 'Copied all' : addResolution ? 'Copy all with size' : 'Copy all'}
+                            {isAllCopied
+                                ? tCurrent("pack.footer.copiedAll")
+                                : addResolution
+                                    ? tCurrent("pack.footer.copyAllWithSize")
+                                    : tCurrent("pack.footer.copyAll")}
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     type="button"
                                     size="sm"
-                                    aria-label="Copy options"
+                                    aria-label={tCurrent("pack.footer.copyOptions")}
                                     className="h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-11 px-0 rounded-l-none border-l border-mode-pack-foreground/25 bg-mode-pack hover:bg-mode-pack/90 text-mode-pack-foreground"
                                 >
                                     <ChevronDown className="w-3.5 h-3.5" />
@@ -523,11 +534,11 @@ const PackResultsList = memo(({
                                     className="items-start"
                                 >
                                     <span className="flex flex-col gap-0.5">
-                                        <span>Add size as [WIDTHxHEIGHT]</span>
+                                        <span>{tCurrent("pack.footer.addSize")}</span>
                                         <span className="text-xs text-muted-foreground">
                                             {sceneMode
-                                                ? "For the extension's Import List. Taken from the post each prompt's scene came from."
-                                                : "For the extension's Import List. Taken from the posts each prompt's pose came from."}
+                                                ? tCurrent("pack.footer.addSizeScene")
+                                                : tCurrent("pack.footer.addSizePose")}
                                         </span>
                                     </span>
                                 </DropdownMenuCheckboxItem>
@@ -547,15 +558,19 @@ const PackResultsList = memo(({
 
             {castSize >= 2 && format === 'tags' && prompts.length > 0 && (
                 <p className="text-xs text-muted-foreground flex-shrink-0">
-                    In tag prompts, image models can mix up which traits belong to which character.
+                    {tCurrent("pack.footer.castWarning")}
                 </p>
             )}
 
             {shortCount > 0 && (
                 <p className="flex items-start gap-1.5 text-xs text-warning-text flex-shrink-0">
                     <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-px" />
-                    {shortCount} of {prompts.length} came out under {minTotalTags} tags after conflicting or excluded tags were cleaned out.
-                    Set more categories to Vary, raise their per-prompt count, or collect more posts.
+                    {tCurrent("pack.footer.shortSummary", {
+                        short: shortCount,
+                        total: prompts.length,
+                        minimum: minTotalTags,
+                    })}{" "}
+                    {tCurrent("pack.footer.shortAdvice")}
                 </p>
             )}
 
@@ -566,15 +581,19 @@ const PackResultsList = memo(({
                             <Loader2 className="w-6 h-6 text-faint-foreground animate-spin" />
                             <p className="text-xs text-muted-foreground max-w-xs">
                                 {sceneMode
-                                    ? "Collecting posts to take scenes from. You can generate now with what's already in."
-                                    : "Collecting posts to sample from. You can set up the categories meanwhile, or generate now with what's already in."}
+                                    ? tCurrent("pack.footer.collectingScene")
+                                    : tCurrent("pack.footer.collectingClassic")}
                             </p>
                         </>
                     ) : (
                         <>
                             <Shuffle className="w-6 h-6 text-muted-foreground/40" />
                             <p className="text-xs text-muted-foreground max-w-xs">
-                                {sceneMode ? 'Choose who is in the picture and which situations to use' : 'Choose what to keep and what to vary'}, then press <span className="font-semibold text-foreground">Generate</span>.
+                                {sceneMode
+                                    ? tCurrent("pack.footer.emptyScene")
+                                    : tCurrent("pack.footer.emptyClassic")}
+                                {tCurrent("pack.footer.emptyThen")}{" "}
+                                <span className="font-semibold text-foreground">{tCurrent("pack.footer.generate")}</span>.
                             </p>
                         </>
                     )}
@@ -670,6 +689,7 @@ function CollectionStatus({
     /** What poolSize counts: varied tags (classic) or usable scenes. */
     poolUnit?: 'tags' | 'scenes'
 }) {
+    useI18n()
     const noPosts = !isCollecting && loadedPostCount === 0
     return (
         <div className="flex items-center gap-2 min-w-0">
@@ -690,7 +710,7 @@ function CollectionStatus({
                             <ChevronDown className="w-3 h-3 text-muted-foreground flex-shrink-0" />
                         </button>
                     </TooltipTrigger>
-                    <TooltipContent>{poolUnit === 'scenes' ? 'Where the scenes come from. Select to change it.' : 'Where the varied tags are sampled from. Select to change it.'}</TooltipContent>
+                    <TooltipContent>{tCurrent(poolUnit === 'scenes' ? 'pack.footer.sourceHintScene' : 'pack.footer.sourceHintTags')}</TooltipContent>
                 </Tooltip>
                 {showSourceHint && (
                     <div
@@ -699,13 +719,13 @@ function CollectionStatus({
                         className="absolute left-0 top-full mt-2 z-30 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-mode-pack-border bg-popover text-popover-foreground shadow-lg p-3"
                     >
                         <span aria-hidden className="absolute -top-1.5 left-5 h-3 w-3 rotate-45 border-l border-t border-mode-pack-border bg-popover" />
-                        <p id="pack-source-hint-title" className="text-sm font-semibold">Content rating and source are here now</p>
+                        <p id="pack-source-hint-title" className="text-sm font-semibold">{tCurrent("pack.footer.sourceCalloutTitle")}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                            Select this chip to choose the content rating, the booru, and which posts the variations come from.
+                            {tCurrent("pack.footer.sourceCalloutBody")}
                         </p>
                         <div className="mt-2.5 flex justify-end">
                             <Button type="button" size="sm" variant="outline" onClick={onDismissSourceHint} className="h-8 pointer-coarse:h-11 px-3 text-xs">
-                                Got it
+                                {tCurrent("pack.footer.gotIt")}
                             </Button>
                         </div>
                     </div>
@@ -717,7 +737,9 @@ function CollectionStatus({
                     <>
                         <AlertTriangle className="w-3.5 h-3.5 text-warning-text flex-shrink-0" />
                         <span className="text-warning-text truncate">
-                            Couldn&apos;t load posts from {PROVIDER_LABELS[sourceAnswers.booruProvider]}
+                            {tCurrent("pack.footer.postsLoadFailed", {
+                                provider: PROVIDER_LABELS[sourceAnswers.booruProvider],
+                            })}
                         </span>
                         {onRetryPosts && (
                             <button
@@ -726,7 +748,7 @@ function CollectionStatus({
                                 className="inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 px-1.5 rounded-md font-medium text-foreground hover:bg-muted"
                             >
                                 <RefreshCw className="w-3 h-3" aria-hidden />
-                                Try again
+                                {tCurrent("pack.footer.tryAgain")}
                             </button>
                         )}
                     </>
@@ -734,20 +756,23 @@ function CollectionStatus({
                     <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-mode-pack-text flex-shrink-0" />
                         <span className="font-medium text-foreground truncate">
-                            {savedPostCount > 0 ? 'Adding posts' : 'Collecting'}
+                            {tCurrent(savedPostCount > 0 ? "pack.footer.addingPosts" : "pack.footer.collecting")}
                             {seedProgress ? ` ${seedProgress.current}/${seedProgress.target}` : '…'}
                         </span>
                     </>
                 ) : noPosts ? (
                     <>
                         <AlertTriangle className="w-3.5 h-3.5 text-warning-text flex-shrink-0" />
-                        <span className="text-warning-text truncate">No posts for this source</span>
+                        <span className="text-warning-text truncate">{tCurrent("pack.footer.noPosts")}</span>
                     </>
                 ) : (
                     <>
                         <span className="w-2 h-2 rounded-full bg-success flex-shrink-0" aria-hidden />
-                        <span className="font-medium text-foreground">{loadedPostCount} posts</span>
-                        <span className="hidden sm:inline text-muted-foreground">· {poolSize} {poolUnit}</span>
+                        <span className="font-medium text-foreground">{tCurrent("pack.footer.postsCount", { posts: loadedPostCount })}</span>
+                        <span className="hidden sm:inline text-muted-foreground">· {tCurrent("pack.footer.poolCount", {
+                            count: poolSize,
+                            unit: countText(poolSize, poolUnit === 'scenes' ? 'scene' : 'tag'),
+                        })}</span>
                     </>
                 )}
             </div>
@@ -831,6 +856,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
         castSourceAuto = false,
         children,
     } = props
+    useI18n()
     const sceneMode = engine === 'scenes' && !!scenes && !!sceneSettings && !!onSceneSettingsChange
 
     const lowMotion = useLowMotion()
@@ -876,9 +902,9 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
             setAddingCharacter(false)
             setCastMessage(null)
         } else if (result === 'duplicate') {
-            setCastMessage(`${character} is already in the pack.`)
+            setCastMessage(tCurrent("pack.footer.duplicateCharacter", { name: character }))
         } else if (result === 'full') {
-            setCastMessage(`A pack can have up to ${MAX_CAST} characters.`)
+            setCastMessage(tCurrent("pack.brief.maxChars", { max: MAX_CAST }))
         }
     }, [onAddCastMember])
     const handleSetCastRole = useCallback((character: string, role: CastRole) => onSetCastRole?.(character, role), [onSetCastRole])
@@ -887,13 +913,13 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
         const ok = onRerollPrompt(index)
         if (!ok) {
             toast({
-                title: sceneMode ? "No other scenes left" : "No new variations",
+                title: tCurrent(sceneMode ? "pack.footer.toastNoScenesTitle" : "pack.footer.toastNoVariationsTitle"),
                 description: sceneMode
-                    ? "Turn on more situations or collect more posts to get a fresh scene here."
-                    : "Collect more posts or raise Variety to get a fresh option here.",
+                    ? tCurrent("pack.footer.toastNoScenesBody")
+                    : tCurrent("pack.footer.toastNoVariationsBody"),
                 action: (
-                    <ToastAction altText="Collect more posts" onClick={onLoadMorePosts}>
-                        Collect more
+                    <ToastAction altText={tCurrent("pack.footer.collectMore")} onClick={onLoadMorePosts}>
+                        {tCurrent("pack.footer.collectMoreAction")}
                     </ToastAction>
                 ),
             })
@@ -1024,7 +1050,9 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <Package className="w-5 h-5 text-mode-pack-text flex-shrink-0" />
                             <p className="text-sm text-muted-foreground min-w-0">
-                                Pick a card and press <span className="font-medium text-foreground">Use as base</span> to build a pack.
+                                {tCurrent("pack.footer.pickCard")}{" "}
+                                <span className="font-medium text-foreground">{tCurrent("pack.footer.useAsBase")}</span>{" "}
+                                {tCurrent("pack.footer.pickCardAfter")}
                             </p>
                         </div>
                         {onOpenNewBuilder && (
@@ -1032,7 +1060,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                 {BUILDER_SWITCH_TEXT.toNewLabel}
                             </Button>
                         )}
-                        <Button variant="ghost" size="icon" onClick={onExit} className="h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 rounded-full hover:bg-muted flex-shrink-0" aria-label="Exit Pack Mode">
+                        <Button variant="ghost" size="icon" onClick={onExit} className="h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 rounded-full hover:bg-muted flex-shrink-0" aria-label={tCurrent("pack.footer.exit")}>
                             <X className="w-4 h-4" />
                         </Button>
                     </motion.div>
@@ -1055,12 +1083,12 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                     }}
                     className="w-screen h-dvh max-w-none sm:w-[calc(100vw-2rem)] sm:h-[calc(100dvh-2rem)] sm:max-w-[1680px] sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden"
                 >
-                    <DialogTitle className="sr-only">Pack Builder</DialogTitle>
+                    <DialogTitle className="sr-only">{tCurrent("pack.footer.builder")}</DialogTitle>
 
                     <div className="relative flex items-center gap-2 sm:gap-3 px-3 py-2 sm:px-5 border-b border-border/60 flex-shrink-0 bg-background">
                         <div className="flex items-center gap-2 flex-shrink-0">
                             <Package className="w-5 h-5 text-mode-pack-text" aria-hidden />
-                            <span className="hidden sm:inline font-semibold text-base leading-tight text-foreground">Pack Builder</span>
+                            <span className="hidden sm:inline font-semibold text-base leading-tight text-foreground">{tCurrent("pack.footer.builder")}</span>
                         </div>
                         <span className="hidden sm:block h-5 w-px bg-border flex-shrink-0" aria-hidden />
                         <div className="flex-1 min-w-0">
@@ -1082,43 +1110,43 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
 
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className={headerButtonClass} aria-label="Pack options">
+                                <Button variant="ghost" size="icon" className={headerButtonClass} aria-label={tCurrent("pack.footer.options")}>
                                     <MoreHorizontal className="w-4 h-4" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-60">
                                 <DropdownMenuItem onSelect={onLoadMorePosts} disabled={isCollecting || !canLoadMorePosts} className="gap-2">
                                     <RefreshCw className="w-4 h-4 text-muted-foreground" />
-                                    Collect more posts
+                                    {tCurrent("pack.footer.collectMore")}
                                 </DropdownMenuItem>
                                 {onSetAllAxisTagModes && !sceneMode && (
                                     <>
                                         <DropdownMenuSeparator />
-                                        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">All pools</DropdownMenuLabel>
+                                        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{tCurrent("pack.footer.allPools")}</DropdownMenuLabel>
                                         <DropdownMenuItem onSelect={() => onSetAllAxisTagModes('individual')} className="gap-2">
                                             <Shuffle className="w-4 h-4 text-muted-foreground" />
-                                            Use loose tags
+                                            {tCurrent("pack.footer.looseTags")}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => onSetAllAxisTagModes('bundle')} className="gap-2">
                                             <Layers className="w-4 h-4 text-muted-foreground" />
-                                            Use full sets
+                                            {tCurrent("pack.footer.fullSets")}
                                         </DropdownMenuItem>
                                     </>
                                 )}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={startTour} className="gap-2">
                                     <HelpCircle className="w-4 h-4 text-muted-foreground" />
-                                    How it works
+                                    {tCurrent("pack.footer.howItWorks")}
                                 </DropdownMenuItem>
                                 {(onResetLearning || (savedPostCount > 0 && onClearSavedPosts)) && <DropdownMenuSeparator />}
                                 {savedPostCount > 0 && onClearSavedPosts && (
-                                    <HintItem icon={Eraser} hint="Kept from earlier sessions for this source" onSelect={onClearSavedPosts} disabled={isCollecting}>
-                                        Forget {savedPostCount} saved posts
+                                    <HintItem icon={Eraser} hint={tCurrent("pack.footer.savedHint")} onSelect={onClearSavedPosts} disabled={isCollecting}>
+                                        {tCurrent("pack.footer.forgetSaved", { count: savedPostCount })}
                                     </HintItem>
                                 )}
                                 {onResetLearning && (
-                                    <HintItem icon={Brain} hint="Forget which tags you tend to copy" onSelect={onResetLearning}>
-                                        Reset learning
+                                    <HintItem icon={Brain} hint={tCurrent("pack.footer.learningHint")} onSelect={onResetLearning}>
+                                        {tCurrent("pack.footer.resetLearning")}
                                     </HintItem>
                                 )}
                                 {onOpenNewBuilder && (
@@ -1129,19 +1157,19 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={onExit} className="gap-2">
                                     <LogOut className="w-4 h-4 text-muted-foreground" />
-                                    Exit Pack Mode
+                                    {tCurrent("pack.footer.exit")}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <DialogClose asChild>
-                                    <Button variant="ghost" size="icon" className={headerButtonClass} aria-label={onHide ? "Close builder and keep the pack" : "Close builder and pick another base"}>
+                                    <Button variant="ghost" size="icon" className={headerButtonClass} aria-label={tCurrent(onHide ? "pack.footer.closeKeepAria" : "pack.footer.closePickAria")}>
                                         <X className="w-4 h-4" />
                                     </Button>
                                 </DialogClose>
                             </TooltipTrigger>
-                            <TooltipContent>{onHide ? "Close and keep the pack (Esc)" : "Close and pick another base (Esc)"}</TooltipContent>
+                            <TooltipContent>{tCurrent(onHide ? "pack.footer.closeKeepHint" : "pack.footer.closePickHint")}</TooltipContent>
                         </Tooltip>
 
                         {/* Determinate while chasing a target, sweeping while connecting. */}
@@ -1177,7 +1205,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
 
                     {hasSetupAnswers && (
                         <div className="lg:hidden flex-shrink-0 px-3 py-2 border-b border-border/60 bg-background">
-                            <div className="grid grid-cols-2 rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label="Pack Builder sections">
+                            <div className="grid grid-cols-2 rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label={tCurrent("pack.footer.sectionsAria")}>
                                 {(['setup', 'prompts'] as const).map((tab) => {
                                     const active = mobileTab === tab
                                     return (
@@ -1191,7 +1219,9 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                             onClick={() => showTab(tab)}
                                             className={`h-11 rounded-md text-sm font-medium transition-colors ${active ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
                                         >
-                                            {tab === 'setup' ? 'Setup' : `Prompts${prompts.length > 0 ? ` (${prompts.length})` : ''}`}
+                                            {tab === 'setup'
+                                                ? tCurrent("pack.footer.setupTab")
+                                                : `${tCurrent("pack.footer.promptsTab")}${prompts.length > 0 ? ` (${prompts.length})` : ''}`}
                                         </button>
                                     )
                                 })}
@@ -1209,13 +1239,13 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                     aria-labelledby="pack-tab-setup"
                                     className={`flex flex-col gap-3 p-3 sm:p-5 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto ${mobileTab === 'setup' ? '' : 'max-lg:hidden'}`}
                                 >
-                                    <section className="rounded-xl border border-border/70 bg-card/70 p-3 flex gap-3" aria-label="Base" data-pack-tour="base">
+                                    <section className="rounded-xl border border-border/70 bg-card/70 p-3 flex gap-3" aria-label={tCurrent("pack.footer.baseAria")} data-pack-tour="base">
                                         {baseCard && (
                                             <div className="relative w-14 h-20 flex-shrink-0 rounded-lg overflow-hidden bg-muted border">
                                                 {baseThumb && (
                                                     <Image
                                                         src={baseThumb}
-                                                        alt={`Base post ${baseCard.id}`}
+                                                        alt={tCurrent("pack.footer.postAlt", { id: baseCard.id })}
                                                         fill
                                                         sizes="56px"
                                                         className="object-cover"
@@ -1226,23 +1256,31 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                         )}
                                         <div className="flex-1 min-w-0 flex flex-col gap-2">
                                             <div className="flex items-center justify-between gap-2">
-                                                <h3 className="text-sm font-semibold truncate min-w-0">{baseCard ? `Base card #${baseCard.id}` : baseFromCharacter ? (sceneMode ? 'Base' : 'Character') : 'Your prompt'}</h3>
+                                                <h3 className="text-sm font-semibold truncate min-w-0">
+                                                    {baseCard
+                                                        ? tCurrent("pack.footer.baseCard", { id: baseCard.id })
+                                                        : baseFromCharacter
+                                                            ? tCurrent(sceneMode ? "pack.footer.baseChar" : "pack.footer.character")
+                                                            : tCurrent("pack.footer.yourPrompt")}
+                                                </h3>
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
                                                     {baseCard && typicalLookAvailable && onSetBaseLook && (
                                                         <Select value={baseLook} onValueChange={(v) => onSetBaseLook(v as CharacterLook)}>
-                                                            <SelectTrigger aria-label="Character look" className="h-8 pointer-coarse:h-11 w-auto gap-1.5 bg-background px-2.5 text-xs">
-                                                                <span className="text-muted-foreground">Look:</span>
+                                                            <SelectTrigger aria-label={tCurrent("pack.footer.lookAria")} className="h-8 pointer-coarse:h-11 w-auto gap-1.5 bg-background px-2.5 text-xs">
+                                                                <span className="text-muted-foreground">{tCurrent("pack.footer.look")}</span>
                                                                 <SelectValue />
                                                             </SelectTrigger>
                                                             <SelectContent>
-                                                                <SelectItem value="typical" className="text-xs">Typical</SelectItem>
-                                                                <SelectItem value="card" className="text-xs">This card</SelectItem>
+                                                                <SelectItem value="typical" className="text-xs">{tCurrent("pack.footer.typical")}</SelectItem>
+                                                                <SelectItem value="card" className="text-xs">{tCurrent("pack.footer.thisCard")}</SelectItem>
                                                             </SelectContent>
                                                         </Select>
                                                     )}
                                                     <Button type="button" variant="outline" size="sm" onClick={baseCard || baseFromCharacter ? onChangeBase ?? onClearBase : onEditBasePrompt} className="h-8 pointer-coarse:h-11 px-2.5 text-xs flex-shrink-0">
                                                         <Pencil className="w-3 h-3 mr-1.5" />
-                                                        {baseCard || baseFromCharacter ? "Change base" : "Edit prompt"}
+                                                        {baseCard || baseFromCharacter
+                                                            ? tCurrent("pack.footer.changeBase")
+                                                            : tCurrent("pack.footer.editPrompt")}
                                                     </Button>
                                                 </div>
                                             </div>
@@ -1253,7 +1291,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                             )}
                                             {showCast && cast && (
                                                 <div className="space-y-1.5">
-                                                    <ul className="flex flex-wrap gap-1.5" aria-label="Characters">
+                                                    <ul className="flex flex-wrap gap-1.5" aria-label={tCurrent("pack.footer.charactersAria")}>
                                                         {cast.map(({ character }) => (
                                                             <li key={character} className="inline-flex items-center gap-1 rounded-md border border-border bg-foreground/[0.07] pl-2 pr-0.5 font-mono text-xs text-foreground">
                                                                 {character}
@@ -1261,7 +1299,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => onRemoveCastMember(character)}
-                                                                        aria-label={`Remove ${character} from the pack`}
+                                                                        aria-label={tCurrent("pack.footer.removeCharacter", { name: character })}
                                                                         className="relative rounded p-1 text-faint-foreground hover:text-destructive-text hover:bg-destructive-soft pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-['']"
                                                                     >
                                                                         <X className="w-3 h-3" />
@@ -1276,18 +1314,18 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                                             <div className="flex items-center justify-between gap-2">
                                                                 {castMessage ? <p className="text-xs text-warning-text" role="status">{castMessage}</p> : <span />}
                                                                 <Button type="button" variant="ghost" size="sm" onClick={() => { setAddingCharacter(false); setCastMessage(null) }} className="h-8 pointer-coarse:h-11 text-xs">
-                                                                    Cancel
+                                                                    {tCurrent("pack.entry.cancel")}
                                                                 </Button>
                                                             </div>
                                                         </div>
                                                     ) : cast.length < MAX_CAST ? (
-                                                        <AddLink onClick={() => setAddingCharacter(true)}>Add a character</AddLink>
+                                                        <AddLink onClick={() => setAddingCharacter(true)}>{tCurrent("pack.footer.addCharacter")}</AddLink>
                                                     ) : null}
                                                 </div>
                                             )}
                                             {!baseCard && (baseClassified.other?.length ?? 0) > 0 && (
                                                 <div className="flex items-start gap-2 flex-wrap">
-                                                    <span className="text-xs text-muted-foreground pt-0.5">Always kept:</span>
+                                                    <span className="text-xs text-muted-foreground pt-0.5">{tCurrent("pack.footer.alwaysKept")}</span>
                                                     {baseClassified.other.map((tag) => {
                                                         const removed = excludedBaseTags.has(tag)
                                                         return (
@@ -1295,7 +1333,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                                                 key={tag}
                                                                 type="button"
                                                                 onClick={() => onToggleExcludedBaseTag(tag)}
-                                                                title={removed ? `Put ${tag} back` : `Remove ${tag} from the base`}
+                                                                title={tCurrent(removed ? "pack.footer.putBack" : "pack.footer.removeFromBase", { tag })}
                                                                 className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-xs ${removed ? 'border-dashed border-border/60 text-muted-foreground line-through' : 'bg-foreground/[0.07] border-border text-foreground'}`}
                                                             >
                                                                 {tag}
@@ -1311,8 +1349,8 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                                     <p id="pack-character-choice" className={`flex items-center gap-1.5 text-xs ${needsCharacterChoice ? 'text-warning-text font-medium' : 'text-muted-foreground'}`}>
                                                         {needsCharacterChoice ? <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> : <UserRound className="w-3.5 h-3.5 flex-shrink-0" />}
                                                         {needsCharacterChoice
-                                                            ? `This post has ${baseCharacters.length} characters. Pick the one to keep:`
-                                                            : `Keeping 1 of ${baseCharacters.length} characters and the traits that match them:`}
+                                                            ? tCurrent("pack.footer.pickFocusWarn", { count: baseCharacters.length })
+                                                            : tCurrent("pack.footer.keepingFocus", { count: baseCharacters.length })}
                                                     </p>
                                                     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="pack-character-choice">
                                                         {baseCharacters.map((character) => {
@@ -1338,65 +1376,79 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                             {showAlwaysAdd ? (
                                                 <div className="space-y-1">
                                                     <Label htmlFor="pack-always-add" className="text-xs font-medium text-muted-foreground">
-                                                        Always add <span className="font-normal">(LoRA triggers, quality tags…)</span>
+                                                        {tCurrent("pack.footer.alwaysAdd")}{" "}
+                                                        <span className="font-normal">{tCurrent("pack.footer.alwaysAddNote")}</span>
                                                     </Label>
                                                     <TagAutocompleteTextarea
                                                         id="pack-always-add"
                                                         value={customBaseText}
                                                         onValueChange={onCustomBaseTextChange}
-                                                        placeholder="e.g. masterpiece, best quality, solo"
+                                                        placeholder={tCurrent("pack.footer.alwaysPlaceholder")}
                                                         className={TAGS_FIELD_CLASS}
                                                     />
                                                     {sceneMode && (
                                                         <p className="text-xs text-muted-foreground">
-                                                            Goes at the start of every prompt exactly as typed. It doesn&apos;t replace anything in the scene.
+                                                            {tCurrent("pack.footer.alwaysSceneHint")}
                                                         </p>
                                                     )}
                                                     {!sceneMode && classicChips && classicChips.keptByAlwaysAdd.length > 0 && (
                                                         <p className="text-xs text-muted-foreground" role="status">
-                                                            <span className="font-mono">{classicChips.keptByAlwaysAdd.join(', ')}</span> {classicChips.keptByAlwaysAdd.length === 1 ? "is" : "are"} removed, but Always add puts {classicChips.keptByAlwaysAdd.length === 1 ? "it" : "them"} in every prompt.
+                                                            {tCurrent(
+                                                                classicChips.keptByAlwaysAdd.length === 1
+                                                                    ? "pack.footer.keptByAlwaysOne"
+                                                                    : "pack.footer.keptByAlwaysMany",
+                                                                { tags: classicChips.keptByAlwaysAdd.join(", ") },
+                                                            )}
                                                         </p>
                                                     )}
                                                     {sceneMode && scenes && scenes.alwaysAddOmitted.length > 0 && (
                                                         <p className="text-xs text-muted-foreground" role="status">
                                                             <span>
-                                                                Not added: <span className="font-mono">{scenes.alwaysAddOmitted.join(', ')}</span>.{' '}
-                                                                {scenes.alwaysAddOmitted.length === 1 ? "It doesn't" : "They don't"} match who&apos;s in the picture.
+                                                                {tCurrent("pack.footer.notAdded", {
+                                                                    tags: scenes.alwaysAddOmitted.join(", "),
+                                                                })}{" "}
+                                                                {tCurrent(
+                                                                    scenes.alwaysAddOmitted.length === 1
+                                                                        ? "pack.footer.notAddedOne"
+                                                                        : "pack.footer.notAddedMany",
+                                                                )}
                                                             </span>
                                                         </p>
                                                     )}
                                                 </div>
                                             ) : (
-                                                <AddLink start onClick={() => setAlwaysAddOpen(true)}>Always add tags (LoRA triggers, quality tags…)</AddLink>
+                                                <AddLink start onClick={() => setAlwaysAddOpen(true)}>{tCurrent("pack.footer.alwaysLink")}</AddLink>
                                             )}
                                             {onNeverIncludeTextChange && (showNever ? (
                                                 <div className="space-y-1">
                                                     <Label htmlFor="pack-never-include" className="text-xs font-medium text-muted-foreground">
-                                                        Never include
+                                                        {tCurrent("pack.footer.neverInclude")}
                                                     </Label>
                                                     <TagAutocompleteTextarea
                                                         id="pack-never-include"
                                                         value={neverIncludeText}
                                                         onValueChange={onNeverIncludeTextChange}
-                                                        placeholder="e.g. hat, jewelry"
+                                                        placeholder={tCurrent("pack.footer.neverPlaceholder")}
                                                         className={TAGS_FIELD_CLASS}
                                                     />
                                                     <p className="text-xs text-muted-foreground">
-                                                        {sceneMode
-                                                            ? "Left out of every prompt, along with its variants (jewelry also removes gold jewelry). The scenes are still used."
-                                                            : "Left out of every prompt, along with its variants (jewelry also removes gold jewelry), even from full sets."}
+                                                        {tCurrent(
+                                                            sceneMode
+                                                                ? "pack.footer.neverSceneHint"
+                                                                : "pack.footer.neverClassicHint",
+                                                        )}
                                                     </p>
                                                 </div>
                                             ) : (
-                                                <AddLink start onClick={() => setNeverOpen(true)}>Never include tags</AddLink>
+                                                <AddLink start onClick={() => setNeverOpen(true)}>{tCurrent("pack.footer.neverLink")}</AddLink>
                                             ))}
                                         </div>
                                     </section>
 
                                     {onSetEngine && (
-                                        <section className="rounded-xl border border-border/70 bg-card/70 px-3 py-2.5 sm:px-4 space-y-1" aria-label="Method">
+                                        <section className="rounded-xl border border-border/70 bg-card/70 px-3 py-2.5 sm:px-4 space-y-1" aria-label={tCurrent("pack.footer.methodAria")}>
                                             <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                <span id="pack-engine-label" className="text-sm font-semibold">Method</span>
+                                                <span id="pack-engine-label" className="text-sm font-semibold">{tCurrent("pack.footer.method")}</span>
                                                 <div
                                                     className="inline-flex rounded-lg border border-border/60 bg-muted/40 p-0.5"
                                                     role="radiogroup"
@@ -1428,7 +1480,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                                 {ENGINE_OPTIONS.find((opt) => opt.value === engine)?.hint}
                                             </p>
                                             {castSize >= 2 && (
-                                                <p className="text-xs text-muted-foreground">Classic works with one character. Remove the others to use it.</p>
+                                                <p className="text-xs text-muted-foreground">{tCurrent("pack.footer.classicNeedsOne")}</p>
                                             )}
                                         </section>
                                     )}
@@ -1489,7 +1541,7 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                             <div className="flex flex-col gap-2.5 p-3 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:col-start-2 lg:row-start-2 border-t lg:border-l border-border/60 bg-background" data-pack-tour="batch">
                                 <div className="flex items-center gap-3 w-full">
                                     <Label htmlFor="pack-prompt-count" className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                                        Prompts
+                                        {tCurrent("pack.footer.promptsLabel")}
                                     </Label>
                                     <Slider
                                         id="pack-prompt-count"
@@ -1512,35 +1564,35 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                     <Popover>
                                         <PopoverTrigger asChild>
                                             <Button type="button" variant="outline" size="sm" className="h-9 pointer-coarse:h-11 px-2.5 text-xs gap-1.5">
-                                                More
+                                                {tCurrent("pack.footer.more")}
                                                 {minTotalTags > 0 && (
-                                                    <span className={`tabular-nums ${poolsTooSmall ? 'text-warning-text' : 'text-mode-pack-text'}`}>· min {minTotalTags}</span>
+                                                    <span className={`tabular-nums ${poolsTooSmall ? 'text-warning-text' : 'text-mode-pack-text'}`}>{tCurrent("pack.footer.min")} {minTotalTags}</span>
                                                 )}
                                                 <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent align="start" className="w-72 space-y-2">
                                             <div className="flex items-center justify-between gap-3">
-                                                <Label className="text-sm font-medium">Min tags per prompt</Label>
+                                                <Label className="text-sm font-medium">{tCurrent("pack.footer.minTags")}</Label>
                                                 <PackStepper
                                                     value={minTotalTags}
                                                     min={0}
                                                     max={MAX_MIN_TOTAL_TAGS}
                                                     onChange={onMinTotalTagsChange}
-                                                    zeroLabel="Any"
-                                                    ariaLabel="minimum tags per prompt"
+                                                    zeroLabel={tCurrent("pack.footer.any")}
+                                                    ariaLabel={tCurrent("pack.footer.minTagsAria")}
                                                 />
                                             </div>
                                             <p className="text-xs text-muted-foreground">
-                                                Picks more tags per category until each prompt reaches this. About {estimatedTagsPerPrompt} tags each right now.
+                                                {tCurrent("pack.footer.minTagsHint", { count: estimatedTagsPerPrompt })}
                                                 {poolsTooSmall && (
-                                                    <span className="block mt-1 text-warning-text">The pools are too small for {minTotalTags}. Set more categories to Vary or collect more posts.</span>
+                                                    <span className="block mt-1 text-warning-text">{tCurrent("pack.footer.poolsSmall", { minimum: minTotalTags })}</span>
                                                 )}
                                             </p>
                                         </PopoverContent>
                                     </Popover>
                                     <span className="hidden lg:inline ml-auto text-xs text-muted-foreground tabular-nums">
-                                        ≈ {estimatedTagsPerPrompt} tags each
+                                        {tCurrent("pack.footer.approxTags", { count: estimatedTagsPerPrompt })}
                                     </span>
                                     </>)}
                                     <Button
@@ -1553,24 +1605,24 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                                     >
                                         {isGenerating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : justGenerated ? <Check className="w-4 h-4 mr-2" /> : <Shuffle className="w-4 h-4 mr-2" />}
                                         {isGenerating
-                                            ? 'Generating…'
+                                            ? tCurrent("pack.footer.generating")
                                             : justGenerated
-                                            ? 'Generated'
+                                            ? tCurrent("pack.footer.generated")
                                             : needsCharacterChoice
-                                                ? 'Pick a character first'
+                                                ? tCurrent("pack.footer.generateBlockedCharacter")
                                                 : sceneMode
                                                     ? missingRole
-                                                        ? `Pick a role for ${missingRole}`
+                                                        ? tCurrent("pack.footer.generateBlockedRole", { name: missingRole })
                                                         : !scenes?.pool
-                                                        ? 'Finding scenes…'
+                                                        ? tCurrent("pack.footer.generateFinding")
                                                         : noScenes
-                                                            ? 'No scenes to use yet'
+                                                            ? tCurrent("pack.footer.generateNoScenes")
                                                             : allSituationsOff
-                                                                ? 'Turn on a situation'
-                                                                : `Generate ${livePromptCount} prompts`
+                                                                ? tCurrent("pack.footer.generateTurnOn")
+                                                                : tCurrent("pack.footer.generateCount", { count: livePromptCount })
                                                     : nothingVaries
-                                                        ? 'Set a category to Vary'
-                                                        : `Generate ${livePromptCount} prompts`}
+                                                        ? tCurrent("pack.footer.generateSetVary")
+                                                        : tCurrent("pack.footer.generateCount", { count: livePromptCount })}
                                     </Button>
                                 </div>
                             </div>

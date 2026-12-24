@@ -1,6 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Metadata } from "next"
 import Link from "next/link"
+import { DefaultLocale, ZhCNOnly } from "@/components/i18n/locale-only"
+import { PrivacyZh } from "./privacy-zh"
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -12,6 +14,8 @@ export default function PrivacyPage() {
   const lastUpdated = "July 11, 2026"
 
   return (
+    <>
+    <DefaultLocale>
     <main className="container mx-auto px-4 py-8 max-w-4xl">
       <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
       <p className="text-muted-foreground mb-6">Last updated: {lastUpdated}</p>
@@ -249,5 +253,8 @@ export default function PrivacyPage() {
         </Card>
       </div>
     </main>
+    </DefaultLocale>
+    <ZhCNOnly><PrivacyZh /></ZhCNOnly>
+    </>
   )
 }

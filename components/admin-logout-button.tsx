@@ -6,8 +6,10 @@ import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from '@/hooks/use-toast'
 import { toastError } from '@/lib/toast-error'
+import { tCurrent, useI18n } from '@/lib/i18n/use-i18n'
 
 export function LogoutButton() {
+  useI18n()
   const router = useRouter()
   const supabase = createClient()
 
@@ -17,16 +19,16 @@ export function LogoutButton() {
       const { error } = await supabase.auth.signOut()
       if (error) throw error
       toast({
-        title: "Signed out",
-        description: "You have been successfully signed out.",
+        title: tCurrent("admin.logout.successTitle"),
+        description: tCurrent("admin.logout.successBody"),
       })
       router.refresh()
       router.push('/admin/login')
     } catch (error) {
       console.error("Logout error:", error)
       toastError({
-        title: "Sign out failed",
-        description: "Could not sign out. Please try again.",
+        title: tCurrent("admin.logout.failedTitle"),
+        description: tCurrent("admin.logout.failedBody"),
         errorSource: "admin_logout",
       })
     }
@@ -40,7 +42,7 @@ export function LogoutButton() {
       className="text-muted-foreground hover:text-destructive-text hover:bg-destructive/10 transition-colors gap-2"
     >
       <LogOut className="h-4 w-4" />
-      Logout
+      {tCurrent("admin.logout.button")}
     </Button>
   )
 }

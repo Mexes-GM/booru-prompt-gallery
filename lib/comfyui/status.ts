@@ -6,6 +6,7 @@
  * ComfyUI client loads with the first check, so pages that never check skip it.
  */
 import { useCallback, useEffect, useSyncExternalStore } from "react"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 import { BRIDGE_INSTALL_STEP, BRIDGE_MANAGER_NAME, BRIDGE_NAME, MIN_BRIDGE_VERSION } from "./bridge"
 import type { Diagnosis } from "./types"
 
@@ -133,23 +134,29 @@ export type StatusTone = "ok" | "problem" | "checking"
 
 /** One short line for the row and the chip: what is wrong, and what to do when it fits. */
 export function shortStatusLine(d: Diagnosis | null): { tone: StatusTone; text: string } {
-  if (!d) return { tone: "checking", text: "Checking ComfyUI…" }
+  if (!d) return { tone: "checking", text: tCurrent("comfy.status.checking") }
   switch (d.state) {
     case "ok":
-      return { tone: "ok", text: "Connected" }
+      return { tone: "ok", text: tCurrent("comfy.status.connected") }
     case "unsupported-browser":
-      return { tone: "problem", text: "This browser can't reach ComfyUI" }
+      return { tone: "problem", text: tCurrent("comfy.status.unsupportedShort") }
     case "invalid-url":
-      return { tone: "problem", text: "The ComfyUI address isn't a local one" }
+      return { tone: "problem", text: tCurrent("comfy.status.invalidUrlShort") }
     case "local-network-denied":
-      return { tone: "problem", text: "The browser blocks your local network" }
+      return { tone: "problem", text: tCurrent("comfy.status.localDeniedShort") }
     case "unreachable":
-      return { tone: "problem", text: "ComfyUI isn't answering. Check that it's running" }
+      return { tone: "problem", text: tCurrent("comfy.status.unreachableShort") }
     case "bridge-missing":
-      return { tone: "problem", text: `ComfyUI blocks this site. Install ${BRIDGE_MANAGER_NAME} from ComfyUI Manager` }
+      return {
+        tone: "problem",
+        text: tCurrent("comfy.status.bridgeMissingShort", { manager: BRIDGE_MANAGER_NAME }),
+      }
     case "bridge-outdated":
     case "bridge-inactive":
-      return { tone: "problem", text: `${BRIDGE_NAME} needs an update` }
+      return {
+        tone: "problem",
+        text: tCurrent("comfy.status.bridgeUpdateShort", { bridge: BRIDGE_NAME }),
+      }
   }
 }
 
@@ -157,31 +164,42 @@ export function shortStatusLine(d: Diagnosis | null): { tone: StatusTone; text: 
 export function statusCopy(d: Diagnosis): { tone: "ok" | "problem"; text: string } {
   switch (d.state) {
     case "ok":
-      return { tone: "ok", text: d.comfyVersion ? `Connected to ComfyUI ${d.comfyVersion}.` : "Connected to ComfyUI." }
+      return {
+        tone: "ok",
+        text: d.comfyVersion
+          ? tCurrent("comfy.status.connectedVersion", { version: d.comfyVersion })
+          : tCurrent("comfy.status.connectedGeneric"),
+      }
     case "unsupported-browser":
-      return { tone: "problem", text: "This browser can't reach ComfyUI on your computer. Use Chrome, Edge or Firefox on a desktop." }
+      return { tone: "problem", text: tCurrent("comfy.status.unsupportedLong") }
     case "invalid-url":
-      return { tone: "problem", text: "Use a local address, like http://127.0.0.1:8188." }
+      return { tone: "problem", text: tCurrent("comfy.status.invalidUrlLong") }
     case "local-network-denied":
       return {
         tone: "problem",
-        text: "Your browser blocks this site from your local network. Click the icon left of the address bar, allow local network access, then reload the page.",
+        text: tCurrent("comfy.status.localDeniedLong"),
       }
     case "unreachable":
       return {
         tone: "problem",
         text: d.localNetworkPrompt
-          ? "ComfyUI isn't answering. Check that it's running and the address is right. If the browser asks to connect to devices on your local network, choose Allow."
-          : "ComfyUI isn't answering. Check that it's running and the address is right.",
+          ? tCurrent("comfy.status.unreachablePromptLong")
+          : tCurrent("comfy.status.unreachableLong"),
       }
     case "bridge-missing":
-      return { tone: "problem", text: `ComfyUI is running but blocks this site. ${BRIDGE_INSTALL_STEP}` }
+      return {
+        tone: "problem",
+        text: tCurrent("comfy.status.bridgeMissingLong", { step: BRIDGE_INSTALL_STEP }),
+      }
     case "bridge-outdated":
-      return { tone: "problem", text: `${BRIDGE_NAME} is out of date (${d.version}). Update it and restart ComfyUI.` }
+      return {
+        tone: "problem",
+        text: tCurrent("comfy.status.bridgeOutdatedLong", { bridge: BRIDGE_NAME, version: d.version }),
+      }
     case "bridge-inactive":
       return {
         tone: "problem",
-        text: `${BRIDGE_NAME} doesn't work with this ComfyUI version. Update it and restart ComfyUI.`,
+        text: tCurrent("comfy.status.bridgeInactiveLong", { bridge: BRIDGE_NAME }),
       }
   }
 }

@@ -14,6 +14,7 @@ import {
   type ScoreTier,
 } from "@/lib/api-client"
 import { PROVIDER_NAMES } from "@/lib/booru/tag-limits"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface QueryStatusPanelProps {
   searchTags: string
@@ -39,6 +40,7 @@ export function QueryStatusPanel({
   variant = "card",
   blacklistCount = 0,
 }: QueryStatusPanelProps) {
+  const { t } = useI18n()
   const queryMeta = getFinalQueryTagsWithMeta(searchTags, ratingFilter, order, appliedTagCountFilter, booruProvider, appliedScoreTier)
   const isUnlimited = queryMeta.slotLimit === Infinity
   const isAtLimit = !isUnlimited && queryMeta.slotsUsed >= queryMeta.slotLimit
@@ -47,20 +49,23 @@ export function QueryStatusPanel({
 
   const tagTooltip = (tag: (typeof queryMeta.tags)[number]) =>
     tag.dropped
-      ? `Dropped — ${providerLabel}'s ${queryMeta.slotLimit}-tag limit was already reached.`
+      ? t('query.dropped', { provider: providerLabel, limit: queryMeta.slotLimit })
       : tag.countsTowardsLimit
-        ? isUnlimited ? "Counted, but this provider has no tag limit" : "Counts towards the tag limit"
-        : "Free — doesn't count towards the tag limit"
+        ? isUnlimited ? t('query.countedUnlimited') : t('query.countsTowardsLimit')
+        : t('query.free')
   const limitTooltip = isUnlimited
-    ? `${providerLabel} has no documented tag limit — add as many tags as you like.`
-    : `${providerLabel} allows ${queryMeta.slotLimit} tag${queryMeta.slotLimit === 1 ? '' : 's'} per search. Filters like rating and tag count don't count against this limit, but order/random and every plain or excluded (-tag) tag do.`
+    ? t('query.limitUnlimited', { provider: providerLabel })
+    : t(
+        queryMeta.slotLimit === 1 ? 'query.limitDocumentedOne' : 'query.limitDocumentedOther',
+        { provider: providerLabel, limit: queryMeta.slotLimit },
+      )
 
   return (
     <div className="space-y-2">
       {variant === "inline" && (
         <div className="flex flex-col gap-1.5 px-0.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="hidden sm:inline">Sending to {providerLabel}:</span>
+            <span className="hidden sm:inline">{t('query.sendingTo', { provider: providerLabel })}</span>
             {queryMeta.tags.map((tag, index) => (
               <Tooltip key={`${tag.value}-${index}`}>
                 <TooltipTrigger asChild>
@@ -87,7 +92,7 @@ export function QueryStatusPanel({
                   {isUnlimited ? (
                     <>
                       <InfinityIcon className="h-3.5 w-3.5" />
-                      No tag limit
+                      {t('query.noTagLimit')}
                     </>
                   ) : (
                     <>
@@ -102,7 +107,7 @@ export function QueryStatusPanel({
                           />
                         ))}
                       </span>
-                      {queryMeta.slotsUsed} of {queryMeta.slotLimit} tag slots used
+                      {t('query.slotsUsed', { used: queryMeta.slotsUsed, limit: queryMeta.slotLimit })}
                     </>
                   )}
                 </button>
@@ -114,7 +119,7 @@ export function QueryStatusPanel({
             {blacklistCount > 0 && (
               <span className="flex items-center gap-1.5">
                 <EyeOff className="h-3.5 w-3.5" />
-                {blacklistCount} tag{blacklistCount === 1 ? '' : 's'} blacklisted
+                {t(blacklistCount === 1 ? 'query.blacklistedOne' : 'query.blacklistedOther', { count: blacklistCount })}
               </span>
             )}
           </div>
@@ -124,7 +129,7 @@ export function QueryStatusPanel({
       {variant === "card" && (
         <div className="flex flex-col gap-2 text-xs text-foreground/80 bg-muted/30 p-2 rounded-md border border-border/30">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">Active query:</span>
+            <span className="font-medium">{t('query.activeQuery')}</span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className={cn(
@@ -138,10 +143,10 @@ export function QueryStatusPanel({
                   {isUnlimited ? (
                     <>
                       <InfinityIcon className="h-3 w-3" />
-                      {queryMeta.slotsUsed} tag{queryMeta.slotsUsed === 1 ? '' : 's'} used
+                      {t(queryMeta.slotsUsed === 1 ? 'query.tagsUsedOne' : 'query.tagsUsedOther', { count: queryMeta.slotsUsed })}
                     </>
                   ) : (
-                    `${queryMeta.slotsUsed}/${queryMeta.slotLimit} tags used`
+                    t('query.tagsUsedOfLimit', { used: queryMeta.slotsUsed, limit: queryMeta.slotLimit })
                   )}
                 </span>
               </TooltipTrigger>
@@ -204,7 +209,10 @@ export function QueryStatusPanel({
         <Alert variant="destructive" className="py-2">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription className="text-xs">
-            {providerLabel} only searches the first {providerTagLimit} tag{providerTagLimit === 1 ? '' : 's'} you type. The rest are ignored.
+            {t(
+              providerTagLimit === 1 ? 'query.frontTagWarningOne' : 'query.frontTagWarningOther',
+              { provider: providerLabel, limit: providerTagLimit },
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -216,7 +224,7 @@ export function QueryStatusPanel({
           <AlertDescription className="text-xs text-warning-text">
             <span className="font-mono font-medium">{warning.tag}</span>: {warning.message}
             {warning.suggestion && (
-              <> Try <span className="font-mono font-medium">{warning.suggestion}</span> instead.</>
+              <> {t('query.tryInsteadBefore')}<span className="font-mono font-medium">{warning.suggestion}</span>{t('query.tryInsteadAfter')}</>
             )}
           </AlertDescription>
         </Alert>

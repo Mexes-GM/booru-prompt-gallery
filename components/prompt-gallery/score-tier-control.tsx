@@ -7,13 +7,15 @@ import { useDeferredCallback } from "@/hooks/use-deferred-callback"
 import { FILTER_COMMIT_DELAY_MS, SEGMENT_PILL_SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { ScoreTier } from "@/lib/api-client"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 const TIERS: ScoreTier[] = ["off", "good", "great", "best"]
-const TIER_LABELS: Record<ScoreTier, string> = {
-  off: "Off",
-  good: "Good",
-  great: "Great",
-  best: "Best",
+export const SCORE_TIER_LABEL_KEYS: Record<ScoreTier, MessageKey> = {
+  off: "scoreTier.off",
+  good: "scoreTier.good",
+  great: "scoreTier.great",
+  best: "scoreTier.best",
 }
 
 /** "Loot rarity" colors (gray → green → blue → gold); only the active segment is tinted. */
@@ -61,6 +63,7 @@ const VARIANT_CLASSES = {
  * since score scales differ wildly across providers.
  */
 export function ScoreTierControl({ value, onChange, onCommit, variant = "default", label, hint }: ScoreTierControlProps) {
+  const { t } = useI18n()
   const classes = VARIANT_CLASSES[variant]
   const pillId = useId()
   const reduceMotion = useReducedMotion()
@@ -98,16 +101,16 @@ export function ScoreTierControl({ value, onChange, onCommit, variant = "default
     <div className={classes.wrapper}>
       {hint !== undefined ? (
         <div className="flex items-baseline justify-between gap-3">
-          <span id="score-floor-label" className="text-sm font-medium text-foreground">{label ?? "Score Floor"}</span>
+          <span id="score-floor-label" className="text-sm font-medium text-foreground">{label ?? t('scoreTier.title')}</span>
           <span className="truncate text-xs text-muted-foreground">{hint}</span>
         </div>
       ) : (
       <span id="score-floor-label" className={classes.label}>
         <InfoTooltip
-          title="Score Floor"
-          description="Only shows posts with at least this score (upvotes) on the booru. Some testing indicates that higher-scored posts tend to be better tagged — not a hard rule, but it can improve the prompts you get. 'Off' disables the filter. The presets were calibrated from testing that balanced tag-quality gains against how many posts get filtered out, run separately per provider — so each preset is tuned to that provider's own score scale."
+          title={t('scoreTier.title')}
+          description={t('scoreTier.description')}
         >
-          Score Floor
+          {t('scoreTier.title')}
         </InfoTooltip>
       </span>
       )}
@@ -142,7 +145,7 @@ export function ScoreTierControl({ value, onChange, onCommit, variant = "default
                   transition={reduceMotion ? { duration: 0 } : SEGMENT_PILL_SPRING}
                 />
               )}
-              <span className="relative">{TIER_LABELS[tier]}</span>
+              <span className="relative">{t(SCORE_TIER_LABEL_KEYS[tier])}</span>
             </button>
           )
         })}

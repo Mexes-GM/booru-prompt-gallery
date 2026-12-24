@@ -27,21 +27,23 @@ import { NaturalPromptBody } from "@/components/prompt-gallery/natural-prompt-bo
 import { useCardPrompt, type UseCardPromptOptions } from "@/hooks/use-card-prompt"
 import { useNaturalPrompt, usePromptFormat } from "@/hooks/use-natural-prompt"
 import { convertPromptOnce } from "@/lib/prompt/natural-prompt-loader"
-import { PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMAT_KEYS, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import { toast } from "@/hooks/use-toast"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { getGelbooruProxyUrl, getGelbooruFallbackUrl, getDanbooruCdnUrl, imageReferrerPolicy } from "@/lib/proxy-url"
 import { getPostUrl } from "@/lib/constants"
 import { computeGenerationResolution } from "@/lib/extension/generation-resolution"
 import type { BooruPost, BooruProvider } from "@/lib/api-client"
 import type { TagCategory } from "@/lib/tag-classifier"
+import { categoryLabel } from "@/lib/i18n/tag-labels"
 import { postToParent } from "./pocket-bridge"
 
 const CATEGORY_BREAKDOWN = [
-  { key: "appearance", label: "Appearance", Icon: Smile, className: "text-cat-appearance-text" },
-  { key: "clothing", label: "Clothing", Icon: Shirt, className: "text-cat-clothing-text" },
-  { key: "pose", label: "Pose", Icon: User, className: "text-cat-pose-text" },
-  { key: "scenery", label: "Scene", Icon: Mountain, className: "text-cat-scenery-text" },
+  { key: "appearance", Icon: Smile, className: "text-cat-appearance-text" },
+  { key: "clothing", Icon: Shirt, className: "text-cat-clothing-text" },
+  { key: "pose", Icon: User, className: "text-cat-pose-text" },
+  { key: "scenery", Icon: Mountain, className: "text-cat-scenery-text" },
 ] as const
 
 // footerHeight must match the card-content-medium CSS class including padding:
@@ -104,6 +106,7 @@ export const PocketCard = memo(function PocketCard({
   onNoResolutionFields,
   characterFolder,
 }: PocketCardProps) {
+  useI18n()
   const lowMotion = useLowMotion()
   const [copied, setCopied] = useState(false)
   const [sendState, setSendState] = useState<"idle" | "queued">("idle")
@@ -187,7 +190,7 @@ export const PocketCard = memo(function PocketCard({
       onUsedPrompt(post)
     } catch (err) {
       console.warn("Clipboard copy failed:", err)
-      toast({ title: "Couldn't copy", description: "Clipboard access was blocked. Use Send instead.", variant: "destructive", duration: 3000 })
+    toast({ title: tCurrent("ext.pocket.copyFailed"), description: tCurrent("ext.pocket.clipboardBlocked"), variant: "destructive", duration: 3000 })
     }
   }
 
@@ -203,7 +206,7 @@ export const PocketCard = memo(function PocketCard({
       const converted = await convertPromptOnce(format, naturalSource, tagOverrides, fullDetail)
       await copyText(converted.text)
     } catch {
-      toast({ description: "Couldn't load the prompt converter. Check your connection and try again.", variant: "destructive", duration: 3000 })
+      toast({ description: tCurrent("ext.pocket.convertFailed"), variant: "destructive", duration: 3000 })
     }
   }
 
@@ -211,13 +214,28 @@ export const PocketCard = memo(function PocketCard({
     if (!pureDisplayContent) return
     const subset = classifiedTags[category]
     if (subset.length === 0) {
-      toast({ description: `No ${category} tags found`, variant: "destructive", duration: 2000 })
+      toast({
+        description: tCurrent("ext.pocket.noCategory", {
+          category: categoryLabel(category),
+        }),
+        variant: "destructive",
+        duration: 2000,
+      })
       return
     }
     try {
       await writeClipboard(subset.join(", "))
       flashCopied()
-      toast({ description: `Copied ${subset.length} ${category} tag${subset.length === 1 ? "" : "s"}`, duration: 2000 })
+      toast({
+        description: tCurrent("ext.pocket.copiedCategory", {
+          count: subset.length,
+          category: categoryLabel(category),
+          unit: tCurrent(
+            subset.length === 1 ? "ext.pocket.categoryTag" : "ext.pocket.categoryTags",
+          ),
+        }),
+        duration: 2000,
+      })
     } catch (err) {
       console.error(err)
     }
@@ -298,7 +316,7 @@ export const PocketCard = memo(function PocketCard({
     >
       <div className="relative bg-muted overflow-hidden" style={{ height: imageHeight }}>
         {isPreviouslyCopied && (
-          <div className="absolute top-2 left-2 z-20 pointer-events-none" aria-label="Previously copied">
+          <div className="absolute top-2 left-2 z-20 pointer-events-none" aria-label={tCurrent("ext.pocket.previouslyCopied")}>
             <motion.div
               initial={lowMotion ? false : { opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -312,13 +330,13 @@ export const PocketCard = memo(function PocketCard({
 
         {!displayImageUrl || imageGaveUp ? (
           <div className="absolute inset-0 flex items-center justify-center bg-muted">
-            <ImageOff className="w-7 h-7 text-faint-foreground" aria-label="Image unavailable" />
+            <ImageOff className="w-7 h-7 text-faint-foreground" aria-label={tCurrent("ext.pocket.imageUnavailable")} />
           </div>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={displayImageUrl}
-            alt={`${itemProvider} post ${post.id}`}
+            alt={tCurrent("ext.pocket.postAlt", { provider: itemProvider, id: post.id })}
             className="absolute inset-0 w-full h-full object-cover object-top"
             loading="lazy"
             decoding="async"
@@ -333,8 +351,8 @@ export const PocketCard = memo(function PocketCard({
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
           className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-background/80 text-muted-foreground shadow-sm transition-opacity hover:bg-background/95 hover:text-foreground focus-ring opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          aria-label="Open original post"
-          title="Open original post"
+          aria-label={tCurrent("ext.pocket.openPost")}
+          title={tCurrent("ext.pocket.openPost")}
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
@@ -346,15 +364,15 @@ export const PocketCard = memo(function PocketCard({
                 <span
                   tabIndex={0}
                   className="flex h-5 w-5 items-center justify-center rounded-full bg-overlay/60 shadow-sm cursor-help focus-ring"
-                  aria-label="Prompt adjusted"
+                  aria-label={tCurrent("ext.pocket.adjusted")}
                 >
                   <span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" className="text-xs max-w-[14rem]">
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-medium">Prompt adjusted</span>
-                  {hasActiveOptions && <span className="text-muted-foreground">Smart Tag Exclusion</span>}
+                  <span className="font-medium">{tCurrent("ext.pocket.adjusted")}</span>
+                  {hasActiveOptions && <span className="text-muted-foreground">{tCurrent("ext.pocket.smartExclusion")}</span>}
                   {replacedTags.map(r => (
                     <span key={`r-${r.from}-${r.to}`} className="text-muted-foreground">{r.from} → {r.to}</span>
                   ))}
@@ -374,7 +392,7 @@ export const PocketCard = memo(function PocketCard({
                 <span
                   tabIndex={0}
                   className="px-1.5 py-0.5 rounded-md bg-overlay/60 text-overlay-foreground/90 text-[11px] font-medium tabular-nums flex items-center gap-1 shadow-sm cursor-help focus-ring"
-                  aria-label={`${totalTagsCount} tags`}
+                  aria-label={`${totalTagsCount} ${tCurrent("ext.pocket.tags")}`}
                 >
                   <Tag className="w-3 h-3 opacity-70" aria-hidden="true" />
                   {totalTagsCount}
@@ -382,12 +400,12 @@ export const PocketCard = memo(function PocketCard({
               </TooltipTrigger>
               <TooltipContent side="top" className="text-xs">
                 <div className="flex flex-col gap-1 min-w-[8.5rem]">
-                  <span className="font-medium">{totalTagsCount} tags</span>
+                  <span className="font-medium">{totalTagsCount} {tCurrent("ext.pocket.tags")}</span>
                   <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-1.5 gap-y-0.5">
-                    {CATEGORY_BREAKDOWN.map(({ key, label, Icon, className }) => (
+                    {CATEGORY_BREAKDOWN.map(({ key, Icon, className }) => (
                       <Fragment key={key}>
                         <Icon className={`w-3 h-3 ${className}`} aria-hidden="true" />
-                        <span className="text-muted-foreground">{label}</span>
+                        <span className="text-muted-foreground">{categoryLabel(key)}</span>
                         <span className="tabular-nums text-right">{classifiedTags[key].length}</span>
                       </Fragment>
                     ))}
@@ -396,7 +414,8 @@ export const PocketCard = memo(function PocketCard({
                   {tagCountIndicator && promptOptions.includeCharacters && (
                     <span className="flex items-center gap-1.5 border-t border-border pt-1 text-muted-foreground">
                       <Users className="w-3 h-3" aria-hidden="true" />
-                      Character posts: <span className="text-popover-foreground tabular-nums">{tagCountIndicator}</span>
+                      {tCurrent("ext.pocket.characterPosts")}{" "}
+                      <span className="text-popover-foreground tabular-nums">{tagCountIndicator}</span>
                     </span>
                   )}
                 </div>
@@ -435,8 +454,12 @@ export const PocketCard = memo(function PocketCard({
             className={`flex-none w-8 focus-ring rounded-r-none border-r-0 px-0 h-8 transition-colors ${
               copied ? "bg-success-soft text-success-text border-success-border hover:bg-success-soft" : ""
             }`}
-            title={isPreviouslyCopied ? "Copy prompt again" : "Copy prompt"}
-            aria-label={copied ? "Copied" : showsNatural ? `Copy ${PROMPT_FORMAT_INFO[promptFormat].label} prompt` : "Copy prompt"}
+            title={tCurrent("ext.pocket.copy")}
+            aria-label={copied
+              ? tCurrent("ext.pocket.copied")
+              : showsNatural
+                ? tCurrent("ext.pocket.copyFormat", { format: tCurrent(PROMPT_FORMAT_KEYS[promptFormat].label) })
+                : tCurrent("ext.pocket.copy")}
             aria-busy={natural.status === "loading" || undefined}
             disabled={!displayPrompt}
           >
@@ -453,8 +476,8 @@ export const PocketCard = memo(function PocketCard({
                 variant="outline"
                 className="flex-none w-5 px-0 h-8 rounded-none border-r-0 focus-ring text-muted-foreground"
                 disabled={!tagPrompt}
-                aria-label="Copy options"
-                title="Copy as another format or by category"
+                aria-label={tCurrent("ext.pocket.copyOptions")}
+                title={tCurrent("ext.pocket.copyOptionsTitle")}
               >
                 <ChevronDown className="h-3 w-3" aria-hidden="true" />
               </Button>
@@ -467,12 +490,12 @@ export const PocketCard = memo(function PocketCard({
               sendState === "queued" ? "border-warning-border text-warning-text bg-warning-soft hover:bg-warning-soft" : ""
             }`}
             disabled={!displayPrompt}
-            title="Send to generator (or double-click the card)"
+            title={tCurrent("ext.pocket.sendTitle")}
           >
             {sendState === "queued"
               ? <Loader2 className={`w-3.5 h-3.5 shrink-0 ${lowMotion ? "animate-spin-reduced" : "animate-spin"}`} />
               : <Send className="w-3.5 h-3.5 shrink-0" />}
-            <span className="ml-1 truncate">{sendState === "queued" ? "Queued" : "Send"}</span>
+            <span className="ml-1 truncate">{tCurrent(sendState === "queued" ? "ext.pocket.queued" : "ext.pocket.send")}</span>
           </Button>
         </div>
       </div>

@@ -3,6 +3,7 @@
 /** Tag suggestions for the comma-separated tag under the cursor, shared by TagAutocompleteTextarea and SearchWithAutocomplete. */
 import { useState, useRef, useCallback } from "react"
 import { searchTagsOrThrow, TagResult } from "@/lib/supabase/client-queries"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /** The comma-delimited tag around the cursor. */
 function getCurrentTag(text: string, position: number) {
@@ -14,16 +15,17 @@ function getCurrentTag(text: string, position: number) {
 }
 
 /** Booru tag category id -> [label, text color class]. */
-const TAG_CATEGORIES: Record<number, [label: string, colorClass: string]> = {
-  0: ["General", "text-tag-general-text"],
-  1: ["Artist", "text-tag-artist-text"],
-  3: ["Copyright", "text-tag-copyright-text"],
-  4: ["Character", "text-tag-character-text"],
-  5: ["Meta", "text-tag-meta-text"],
+const TAG_CATEGORIES: Record<number, [labelKey: Parameters<typeof tCurrent>[0], colorClass: string]> = {
+  0: ["tag.category.general", "text-tag-general-text"],
+  1: ["tag.category.artist", "text-tag-artist-text"],
+  3: ["tag.category.copyright", "text-tag-copyright-text"],
+  4: ["tag.category.character", "text-tag-character-text"],
+  5: ["tag.category.meta", "text-tag-meta-text"],
 }
 
 export const getCategoryColor = (category: number) => TAG_CATEGORIES[category]?.[1] ?? "text-foreground"
-export const getCategoryLabel = (category: number) => TAG_CATEGORIES[category]?.[0] ?? "Other"
+export const getCategoryLabel = (category: number) =>
+  TAG_CATEGORIES[category] ? tCurrent(TAG_CATEGORIES[category][0]) : tCurrent("tag.category.other")
 
 /** Debounced tag suggestions for the tag under the cursor, shared with SearchWithAutocomplete. */
 export function useCursorTagSuggestions() {

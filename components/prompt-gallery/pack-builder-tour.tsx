@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { ArrowLeft, ArrowRight, Ban, Blocks, Clapperboard, Database, Dices, Image as ImageIcon, Layers, ListChecks, Lock, Package, Pin, Shirt, Shuffle, SlidersHorizontal, UserRound, Users, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 
 export const PACK_TOUR_STORAGE_KEY = "pack_builder_tour_done"
@@ -40,19 +41,19 @@ function ModeExample() {
     <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
       <div className="rounded-lg border bg-muted/40 p-2.5">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
-          <Shuffle className="w-3 h-3" /> Loose tags
+          <Shuffle className="w-3 h-3" /> {tCurrent("pack.tour.loose")}
         </div>
-        <p className="mt-1 text-muted-foreground leading-snug">Single tags mixed from different posts.</p>
+        <p className="mt-1 text-muted-foreground leading-snug">{tCurrent("pack.tour.looseBody")}</p>
         <p className="mt-1.5 font-mono text-foreground leading-snug">red beret, denim jacket, sneakers</p>
-        <p className="mt-1.5 text-muted-foreground">More variety, may clash.</p>
+        <p className="mt-1.5 text-muted-foreground">{tCurrent("pack.tour.looseNote")}</p>
       </div>
       <div className="rounded-lg border bg-muted/40 p-2.5">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
-          <Package className="w-3 h-3" /> Full sets
+          <Package className="w-3 h-3" /> {tCurrent("pack.tour.fullSets")}
         </div>
-        <p className="mt-1 text-muted-foreground leading-snug">One post&apos;s whole outfit, kept together.</p>
+        <p className="mt-1 text-muted-foreground leading-snug">{tCurrent("pack.tour.fullSetsBody")}</p>
         <p className="mt-1.5 font-mono text-foreground leading-snug">witch hat, black dress, boots</p>
-        <p className="mt-1.5 text-muted-foreground">Always coherent.</p>
+        <p className="mt-1.5 text-muted-foreground">{tCurrent("pack.tour.fullSetsNote")}</p>
       </div>
     </div>
   )
@@ -68,11 +69,11 @@ function PackExample() {
   return (
     <div className="mt-3 rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
       <div className="flex items-center gap-1.5 text-xs font-sans font-semibold uppercase tracking-wider text-muted-foreground">
-        <Lock className="w-3 h-3" /> Kept from the base
+        <Lock className="w-3 h-3" /> {tCurrent("pack.tour.keptBase")}
       </div>
       <div className="text-muted-foreground">1girl, hatsune miku, long hair, twintails</div>
       <div className="mt-2 flex items-center gap-1.5 text-xs font-sans font-semibold uppercase tracking-wider text-muted-foreground">
-        <Shuffle className="w-3 h-3" /> Varied on each prompt
+        <Shuffle className="w-3 h-3" /> {tCurrent("pack.tour.varied")}
       </div>
       {rows.map((row, i) => (
         <div key={i} className="truncate">
@@ -100,13 +101,16 @@ function RoleLine({ icon, name, text }: { icon: ReactNode; name: string; text: s
   )
 }
 
-const STEPS: TourStep[] = [
+function classicSteps(): TourStep[] {
+  return [
   {
     icon: <Package />,
-    title: "What's a pack?",
+    title: tCurrent("pack.tour.packTitle"),
     body: (
       <>
-        Many prompts for the <span className="font-medium text-foreground">same character</span>: the base stays, everything else changes from prompt to prompt.
+        {tCurrent("pack.tour.packBodyBefore")}{" "}
+        <span className="font-medium text-foreground">{tCurrent("pack.tour.packBodyStrong")}</span>
+        {tCurrent("pack.tour.packBodyAfter")}
         <PackExample />
       </>
     ),
@@ -114,24 +118,24 @@ const STEPS: TourStep[] = [
   {
     target: "base",
     icon: <UserRound />,
-    title: "Your base",
-    body: "Where the pack starts: a card, a character or a prompt. Its tags are sorted into the categories below. Open one to pin a tag in every prompt, add your own, or remove one so it never appears. “Always add” goes into every prompt (LoRA triggers, quality tags).",
+    title: tCurrent("pack.tour.baseTitle"),
+    body: tCurrent("pack.tour.baseBody"),
   },
   {
     target: "source",
     icon: <Database />,
-    title: "Where variations come from",
-    body: "Varied tags come from real posts. Select this chip to choose the content rating, the booru, and which posts to sample (your current search by default). Collected posts are saved, so the next pack opens faster.",
+    title: tCurrent("pack.tour.sourceTitle"),
+    body: tCurrent("pack.tour.sourceBody"),
   },
   {
     target: "category-role",
     icon: <Layers />,
-    title: "One choice per category",
+    title: tCurrent("pack.tour.roleTitle"),
     body: (
       <ul className="space-y-1.5">
-        <RoleLine icon={<Lock />} name="Keep" text="the base's tags stay in every prompt." />
-        <RoleLine icon={<Shuffle />} name="Vary" text="different tags are picked for each prompt." />
-        <RoleLine icon={<Ban />} name="Off" text="the category is left out entirely." />
+        <RoleLine icon={<Lock />} name={tCurrent("pack.category.keep")} text={tCurrent("pack.tour.keepLine")} />
+        <RoleLine icon={<Shuffle />} name={tCurrent("pack.category.vary")} text={tCurrent("pack.tour.varyLine")} />
+        <RoleLine icon={<Ban />} name={tCurrent("pack.category.off")} text={tCurrent("pack.tour.offLine")} />
       </ul>
     ),
   },
@@ -139,17 +143,19 @@ const STEPS: TourStep[] = [
     target: "category-parts",
     prepare: expandParts,
     icon: <Blocks />,
-    title: "Each part can go its own way",
+    title: tCurrent("pack.tour.partsTitle"),
     body: (
       <>
-        Every category is split into parts — Clothing into outfit, top, headwear, footwear… Select one to set its role:
+        {tCurrent("pack.tour.partsIntro")}
         <ul className="mt-2 space-y-1.5">
-          <RoleLine icon={<Lock />} name="Keep" text="your base's tags for that part stay." />
-          <RoleLine icon={<Shuffle />} name="Vary" text="it changes with the rest of the category." />
-          <RoleLine icon={<Ban />} name="Off" text="nothing from that part appears." />
+          <RoleLine icon={<Lock />} name={tCurrent("pack.category.keep")} text={tCurrent("pack.tour.partsKeep")} />
+          <RoleLine icon={<Shuffle />} name={tCurrent("pack.category.vary")} text={tCurrent("pack.tour.partsVary")} />
+          <RoleLine icon={<Ban />} name={tCurrent("pack.category.off")} text={tCurrent("pack.tour.partsOff")} />
         </ul>
         <p className="mt-2">
-          Example: Clothing on Vary but <span className="font-medium text-foreground">headwear on Keep</span> — the outfit changes, the hat stays. “2 base · 15 pool” counts the part&apos;s tags on your base and in the pool.
+          {tCurrent("pack.tour.partsExampleBefore")}{" "}
+          <span className="font-medium text-foreground">{tCurrent("pack.tour.partsExampleStrong")}</span>{" "}
+          {tCurrent("pack.tour.partsExampleAfter")}
         </p>
       </>
     ),
@@ -158,34 +164,35 @@ const STEPS: TourStep[] = [
     target: "category-mode",
     wide: true,
     icon: <Shirt />,
-    title: "Loose tags or full sets?",
+    title: tCurrent("pack.tour.poolModesTitle"),
     body: (
       <>
-        How the pool is built from the collected posts:
+        {tCurrent("pack.tour.poolModesIntro")}
         <ModeExample />
-        <p className="mt-2">With full sets, “per prompt” counts whole sets instead of tags.</p>
+        <p className="mt-2">{tCurrent("pack.tour.poolModesAfter")}</p>
       </>
     ),
   },
   {
     target: "category-pool",
     icon: <ListChecks />,
-    title: "The pool",
-    body: "Every candidate for this category, grouped by part. × removes one, the box below adds your own, and Re-sample rebuilds it from the collected posts. “Per prompt” sets how many are picked each time.",
+    title: tCurrent("pack.tour.poolTitle"),
+    body: tCurrent("pack.tour.poolBody"),
   },
   {
     target: "batch",
     icon: <SlidersHorizontal />,
-    title: "Shape the batch",
-    body: "How many prompts and how wild the mix gets (Variety). A minimum of tags per prompt is under More. Then Generate.",
+    title: tCurrent("pack.tour.batchTitle"),
+    body: tCurrent("pack.tour.batchBody"),
   },
   {
     target: "results",
     icon: <Shuffle />,
-    title: "Copy what you like",
-    body: "Bold tags are the varied ones. Re-roll a single prompt with the dice, copy one, or Copy all. Replay this tour anytime from the ⋯ menu.",
+    title: tCurrent("pack.tour.resultsTitle"),
+    body: tCurrent("pack.tour.resultsBody"),
   },
-]
+  ]
+}
 
 type PackTourMethod = "classic" | "scenes"
 
@@ -194,73 +201,75 @@ function sceneSteps(castSize: number): TourStep[] {
   return [
     {
       icon: <Clapperboard />,
-      title: "Packs from real scenes",
-      body: "Each prompt takes a real post's scene (pose, camera, outfit, place) and puts your character in it.",
+      title: tCurrent("pack.tour.scenesTitle"),
+      body: tCurrent("pack.tour.scenesBody"),
     },
     {
       target: "base",
       icon: <UserRound />,
-      title: "Your base",
-      body: "Where the pack starts: a card, a character or a prompt. “Always add” goes into every prompt as you typed it, like LoRA triggers or quality tags.",
+      title: tCurrent("pack.tour.baseTitle"),
+      body: tCurrent("pack.tour.sceneBaseBody"),
     },
     {
       target: "scene-characters",
       icon: <Pin />,
-      title: castSize >= 2 ? "How each character looks" : "How your character looks",
+      title: tCurrent(castSize >= 2 ? "pack.tour.looksBoth" : "pack.tour.looksOne"),
       body: (
         <>
-          {castSize >= 2 ? "Each character has their own traits. " : null}Select a trait to switch it:
+          {castSize >= 2 ? tCurrent("pack.tour.looksEach") : null}
+          {tCurrent("pack.tour.selectTrait")}
           <ul className="mt-2 space-y-1.5">
-            <RoleLine icon={<Pin />} name="Pinned" text="in every prompt." />
-            <RoleLine icon={<Shuffle />} name="Dashed" text="only when the scene has it." />
-            <RoleLine icon={<X />} name="Removed" text="never in a prompt." />
+            <RoleLine icon={<Pin />} name={tCurrent("pack.tour.pinned")} text={tCurrent("pack.tour.pinnedLine")} />
+            <RoleLine icon={<Shuffle />} name={tCurrent("pack.tour.dashed")} text={tCurrent("pack.tour.dashedLine")} />
+            <RoleLine icon={<X />} name={tCurrent("pack.tour.removed")} text={tCurrent("pack.tour.removedLine")} />
           </ul>
-          <p className="mt-2">Add puts in a trait of your own.</p>
+          <p className="mt-2">{tCurrent("pack.tour.addTrait")}</p>
         </>
       ),
     },
     {
       target: "source",
       icon: <Database />,
-      title: "Where the scenes come from",
+      title: tCurrent("pack.tour.sceneSourceTitle"),
       body: castSize >= 2
-        ? "Select this chip to choose the content rating, the booru and the search. With several characters it looks for pictures of that group."
-        : "Select this chip to choose the content rating, the booru and the search.",
+        ? tCurrent("pack.tour.sceneSourceBoth")
+        : tCurrent("pack.tour.sceneSourceOne"),
     },
     {
       target: "scene-people",
       icon: <Users />,
-      title: "Who's in the picture",
-      body: "How many people the scenes show. Only the groups found in the collected posts are offered.",
+      title: tCurrent("pack.tour.whoTitle"),
+      body: tCurrent("pack.tour.whoBody"),
     },
     {
       target: "scene-situations",
       icon: <ImageIcon />,
-      title: "Situations",
-      body: "Scenes grouped by what's happening, with a few examples each. Switch off the ones you don't want.",
+      title: tCurrent("pack.scenes.situations"),
+      body: tCurrent("pack.tour.situationsBody"),
     },
     {
       target: "scene-options",
       icon: <SlidersHorizontal />,
-      title: "Mix, clothing and scenery",
-      body: "Keep each scene as it is or remix it, and choose where the clothes and the place come from.",
+      title: tCurrent("pack.tour.sceneOptionsTitle"),
+      body: tCurrent("pack.tour.sceneOptionsBody"),
     },
     {
       target: "batch",
       icon: <ListChecks />,
-      title: "Generate",
-      body: "Choose how many prompts, then Generate.",
+      title: tCurrent("pack.tour.generateTitle"),
+      body: tCurrent("pack.tour.generateBody"),
     },
     {
       target: "results",
       icon: <Dices />,
-      title: "Copy what you like",
-      body: "Each prompt shows the post its scene comes from. The dice swaps in another scene. Copy one, or Copy all. Replay this tour anytime from the ⋯ menu.",
+      title: tCurrent("pack.tour.resultsTitle"),
+      body: tCurrent("pack.tour.sceneResultsBody"),
     },
   ]
 }
 
-const stepsFor = (method: PackTourMethod, castSize: number): TourStep[] => (method === "scenes" ? sceneSteps(castSize) : STEPS)
+const stepsFor = (method: PackTourMethod, castSize: number): TourStep[] =>
+  method === "scenes" ? sceneSteps(castSize) : classicSteps()
 
 const CARD_WIDTH = 344
 /** The centered intro card holds the example pack, so it gets more room. */
@@ -291,9 +300,10 @@ interface PackBuilderTourProps {
 }
 
 export function PackBuilderTour({ containerRef, availableTargets, method = "classic", castSize = 1, onClose }: PackBuilderTourProps) {
+  const { locale } = useI18n()
   const steps = useMemo(
     () => stepsFor(method, castSize).filter((s) => !s.target || availableTargets.includes(s.target)),
-    [availableTargets, method, castSize]
+    [availableTargets, method, castSize, locale]
   )
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
@@ -393,7 +403,7 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
   if (!step) return null
 
   return (
-    <div className="absolute inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="Pack Builder tour">
+    <div className="absolute inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={tCurrent("pack.tour.aria")}>
       {/* Dim everything; the spotlight is a transparent box with a huge shadow. */}
       {rect ? (
         <div
@@ -421,7 +431,7 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close tour"
+            aria-label={tCurrent("pack.tour.close")}
             className="-mr-1.5 -mt-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <X className="h-4 w-4" />
@@ -431,10 +441,10 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
         <div className="mt-4 flex items-center justify-between gap-2">
           {index === 0 ? (
             <Button type="button" variant="ghost" size="sm" onClick={onClose} className="h-8 px-2.5 text-xs text-muted-foreground">
-              I know how it works
+              {tCurrent("pack.tour.know")}
             </Button>
           ) : (
-            <div className="flex items-center gap-1" aria-label={`Step ${index + 1} of ${steps.length}`}>
+            <div className="flex items-center gap-1" aria-label={tCurrent("pack.tour.step", { step: index + 1, total: steps.length })}>
               {steps.map((_, i) => (
                 <span key={i} className={cn("h-1.5 rounded-full transition-all", i === index ? "w-4 bg-mode-pack" : "w-1.5 bg-muted-foreground/30")} />
               ))}
@@ -442,7 +452,7 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
           )}
           <div className="flex items-center gap-1">
             {index > 0 && (
-              <Button type="button" variant="ghost" size="icon" onClick={back} aria-label="Previous step" className="h-8 w-8 text-muted-foreground">
+              <Button type="button" variant="ghost" size="icon" onClick={back} aria-label={tCurrent("pack.tour.previous")} className="h-8 w-8 text-muted-foreground">
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             )}
@@ -453,7 +463,11 @@ export function PackBuilderTour({ containerRef, availableTargets, method = "clas
               onClick={next}
               className="h-8 gap-1 px-3 text-xs font-semibold bg-mode-pack hover:bg-mode-pack/90 text-mode-pack-foreground"
             >
-              {index === 0 ? "Show me" : isLast ? "Got it" : "Next"}
+              {index === 0
+                ? tCurrent("pack.tour.showMe")
+                : isLast
+                  ? tCurrent("pack.tour.gotIt")
+                  : tCurrent("pack.tour.next")}
               {!isLast && <ArrowRight className="h-3.5 w-3.5" />}
             </Button>
           </div>

@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 import type { TagResult } from "@/lib/supabase/client-queries"
 import { looseName, searchCharacters } from "@/lib/pack/character-search"
@@ -20,6 +21,7 @@ export function PackCharacterSearch({
   /** Tells the dialog whether the list is open, so its first Escape closes the list and not the dialog. */
   onSuggestionsOpenChange?: (open: boolean) => void
 }) {
+  useI18n()
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<TagResult[]>([])
   const [loading, setLoading] = useState(false)
@@ -87,8 +89,8 @@ export function PackCharacterSearch({
           else if (e.key === "Enter" && shown.length && answered === trimmed) { e.preventDefault(); pick(shown[Math.max(active, 0)].name) }
           else if (e.key === "Enter" && trimmed.length >= 2) { e.preventDefault(); pendingEnterRef.current = true }
         }}
-        placeholder="Character tag"
-        aria-label="Search a character by tag"
+        placeholder={tCurrent("pack.entry.characterTag")}
+        aria-label={tCurrent("pack.entry.searchCharacterAria")}
         role="combobox"
         aria-expanded={shown.length > 0}
         aria-controls={listId}
@@ -119,16 +121,16 @@ export function PackCharacterSearch({
         </ul>
       )}
       {loading && trimmed.length >= 2 && shown.length === 0 && (
-        <p role="status" className="mt-1.5 text-xs text-muted-foreground">Searching…</p>
+        <p role="status" className="mt-1.5 text-xs text-muted-foreground">{tCurrent("pack.entry.searching")}</p>
       )}
       {noMatch && (
         <p role="status" className="mt-1.5 text-xs text-muted-foreground">
-          No character matches this name. Try the tag as the booru spells it.
+          {tCurrent("pack.entry.noCharacter")}
         </p>
       )}
       {searchFailed && (
         <p role="status" className="mt-1.5 text-xs text-muted-foreground">
-          Couldn&apos;t search right now. Keep typing or try again in a moment.
+          {tCurrent("pack.entry.searchFailed")}
         </p>
       )}
     </div>

@@ -36,6 +36,8 @@ import { useTagCounts } from "@/hooks/use-tag-counts"
 import { useBlacklist } from "@/hooks/use-blacklist"
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import { actionMessage } from "@/lib/i18n/action-message"
 import { parsePromptList } from "@/lib/extension/prompt-list-parser"
 import { clampMaxLongSide, MAX_MAX_LONG_SIDE, MIN_MAX_LONG_SIDE } from "@/lib/extension/generation-resolution"
 import { detectSearchCharacterName } from "@/lib/pack/bulk-send"
@@ -94,6 +96,7 @@ function PocketNsfwToggle({ ratingFilter, setRatingFilter, booruProvider }: {
   setRatingFilter: (rating: string) => void
   booruProvider: string
 }) {
+  useI18n()
   const [dialogOpen, setDialogOpen] = useState(false)
   const isRule34 = booruProvider === "rule34"
   const nsfwOn = isRule34 || ratingFilter !== SAFE_RATING
@@ -123,11 +126,15 @@ function PocketNsfwToggle({ ratingFilter, setRatingFilter, booruProvider }: {
         aria-checked={nsfwOn}
         disabled={isRule34}
         onClick={toggle}
-        title={isRule34 ? "NSFW is always enabled for Rule34" : nsfwOn ? "Showing NSFW. Click for Safe only." : "Safe only. Click to also show NSFW."}
-        aria-label={nsfwOn ? "NSFW content shown. Click to show safe content only." : "Safe content only. Click to also show NSFW content."}
+        title={
+          isRule34
+            ? tCurrent("ext.nsfw.rule34")
+            : tCurrent(nsfwOn ? "ext.nsfw.showingTitle" : "ext.nsfw.safeTitle")
+        }
+        aria-label={tCurrent(nsfwOn ? "ext.nsfw.showingAria" : "ext.nsfw.safeAria")}
         className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-[11px] font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <span className={nsfwOn ? "text-foreground" : "text-success-text"}>{nsfwOn ? "NSFW" : "Safe"}</span>
+        <span className={nsfwOn ? "text-foreground" : "text-success-text"}>{nsfwOn ? "NSFW" : tCurrent("ext.nsfw.safeLabel")}</span>
         <span aria-hidden="true" className={cn("flex h-3.5 w-6 items-center rounded-full p-0.5 transition-colors", nsfwOn ? "bg-primary" : "bg-muted-foreground/30")}>
           <span className={cn("h-2.5 w-2.5 rounded-full transition-transform duration-200 ease-out", nsfwOn ? "translate-x-2.5 bg-primary-foreground" : "translate-x-0 bg-muted-foreground")} />
         </span>
@@ -135,16 +142,14 @@ function PocketNsfwToggle({ ratingFilter, setRatingFilter, booruProvider }: {
       <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Show adult (NSFW) content?</AlertDialogTitle>
+            <AlertDialogTitle>{tCurrent("ext.nsfw.confirmTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              You&apos;re about to turn off the Safe filter. Results may include explicit / adult (18+)
-              content. Only continue if you are of legal age and want to see this material. You can
-              switch back to Safe at any time.
+              {tCurrent("ext.nsfw.confirmBody")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel type="button">Stay in Safe mode</AlertDialogCancel>
-            <AlertDialogAction type="button" onClick={confirm}>Show NSFW</AlertDialogAction>
+            <AlertDialogCancel type="button">{tCurrent("ext.nsfw.stay")}</AlertDialogCancel>
+            <AlertDialogAction type="button" onClick={confirm}>{tCurrent("ext.nsfw.show")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -176,6 +181,7 @@ function HostToggleRow({ id, label, hint, checked, disabled, onCheckedChange, ne
 }
 
 export default function ExtensionClient() {
+  const { locale, t } = useI18n()
   const mainScrollRef = useRef<HTMLElement>(null)
   const search = useBooruSearch()
   usePreferencesSync()
@@ -194,6 +200,10 @@ export default function ExtensionClient() {
   useEffect(() => {
     postToParent({ type: "POCKET_READY" })
   }, [])
+
+  useEffect(() => {
+    postToParent({ type: "LOCALE_CHANGE", locale })
+  }, [locale])
 
   // Host-owned settings (source of truth: chrome.storage). The high-frequency queue
   // status lives in PocketQueueBar so a running batch doesn't re-render the grid.
@@ -230,33 +240,39 @@ export default function ExtensionClient() {
     switch (state) {
       case "waiting":
         toast({
-          title: "Click the prompt field",
-          description: `${detail?.candidates ?? 0} field(s) detected on ${detail?.platform ?? "the page"}. Click the one to fill.`,
+          title: tCurrent("ext.target.clickField"),
+          description: tCurrent("ext.target.clickFieldDesc", {
+            count: detail?.candidates ?? 0,
+            page: detail?.platform ?? tCurrent("ext.target.onPage"),
+          }),
         })
         break
       case "selected":
         setHasTargetSet(true)
         postToParent({ type: "REQUEST_SITE_PROFILE_STATUS" })
         toast({
-          title: "Target set",
+          title: tCurrent("ext.target.set"),
           description: detail?.placeholder
-            ? `Selected <${String(detail.tag || "input").toLowerCase()}> "${detail.placeholder}"`
-            : "Prompts will be sent here.",
+            ? tCurrent("ext.target.selected", {
+                tag: `<${String(detail.tag || tCurrent("ext.target.inputFallback")).toLowerCase()}>`,
+                placeholder: detail.placeholder,
+              })
+            : tCurrent("ext.target.promptsHere"),
         })
         resetTargetStateAfter(1500)
         break
       case "none":
         toastError({
-          title: "No prompt field found",
-          description: (detail?.message as string) || "Make sure the prompt box is visible on the page, then retry.",
+          title: tCurrent("ext.target.notFound"),
+          description: actionMessage(detail?.message, "ext.target.notFoundHint"),
           errorSource: "extension_target_none",
         })
         resetTargetStateAfter(2500)
         break
       case "error":
         toastError({
-          title: "Targeting failed",
-          description: (detail?.message as string) || "Could not start targeting. Open the generation page and retry.",
+          title: tCurrent("ext.target.failed"),
+          description: actionMessage(detail?.message, "ext.target.failedBody"),
           errorSource: "extension_target_error",
         })
         resetTargetStateAfter(2500)
@@ -286,15 +302,15 @@ export default function ExtensionClient() {
 
   const guideToTarget = useCallback(() => {
     toast({
-      title: "Pick a target field first",
-      description: "Click \"Target\", then click the prompt box on your image generator page so prompts know where to go.",
+      title: tCurrent("ext.target.pickFirst"),
+      description: tCurrent("ext.target.pickFirstBody"),
     })
   }, [toast])
 
   const guideToResolutionFields = useCallback(() => {
     toast({
-      title: "Set the width/height fields first",
-      description: "Open Setup and configure the Resolution step so \"Match image resolution\" can adjust the canvas size.",
+      title: tCurrent("ext.target.sizeFirst"),
+      description: tCurrent("ext.target.sizeFirstBody"),
     })
   }, [toast])
 
@@ -408,11 +424,17 @@ export default function ExtensionClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.booruProvider])
 
-  const placeholders = useMemo(() => search.isShuffle ? ["Search tag (e.g., cat_girl)…"] : [
-    "Search tags (e.g., cat girl)…",
-    "frieren, solo",
-    "swimsuit, wet hair",
-  ], [search.isShuffle])
+  const placeholders = useMemo(
+    () =>
+      search.isShuffle
+        ? [t("ext.search.single")]
+        : [
+            t("ext.search.many"),
+            t("ext.search.exampleFrieren"),
+            t("ext.search.exampleSwimsuit"),
+          ],
+    [search.isShuffle, t],
+  )
 
   // Debounced/deferred copies for the cards: controls repaint immediately, prompt re-derivation follows.
   const debouncedAddInput = useDebounce(addInput, 350)
@@ -553,8 +575,8 @@ export default function ExtensionClient() {
       const result = await bulkSend.run(bulkSendMode, count, search.searchTags)
       if (result.produced === 0) {
         toastError({
-          title: "No prompts generated",
-          description: "Couldn't find enough posts for this search to build any prompts.",
+          title: tCurrent("ext.generate.noPrompts"),
+          description: tCurrent("ext.generate.noPromptsBody"),
           errorSource: "extension_bulk_send_empty",
         })
         return
@@ -562,16 +584,25 @@ export default function ExtensionClient() {
       enqueueBulkPrompts(await formatBulkPrompts(result.items))
       toast({
         title: result.produced === result.requested
-          ? `${result.produced} prompts queued`
-          : `${result.produced} of ${result.requested} prompts queued`,
+          ? tCurrent(
+              result.produced === 1 ? "ext.generate.queuedOne" : "ext.generate.queuedMany",
+              { count: result.produced },
+            )
+          : tCurrent("ext.generate.queuedPartial", {
+              count: result.produced,
+              total: result.requested,
+            }),
         description: result.produced < result.requested
-          ? "Fewer posts/variations were available for this search than requested."
-          : `Sent from "${search.searchTags}" (${bulkSendMode === "real" ? "real posts" : "synthetic"} mode).`,
+          ? tCurrent("ext.generate.fewer")
+          : tCurrent("ext.generate.sentFrom", {
+              query: search.searchTags,
+              mode: tCurrent(bulkSendMode === "real" ? "ext.generate.realPosts" : "ext.generate.synthetic"),
+            }),
       })
     } catch {
       toastError({
-        title: "Bulk send failed",
-        description: "Something went wrong while preparing the prompts. Please try again.",
+        title: tCurrent("ext.generate.failed"),
+        description: tCurrent("ext.generate.failedBody"),
         errorSource: "extension_bulk_send_error",
       })
     }
@@ -594,10 +625,13 @@ export default function ExtensionClient() {
     }
     enqueueBulkPrompts(importListItems)
     toast({
-      title: `${importListItems.length} prompt${importListItems.length === 1 ? "" : "s"} imported`,
+      title: tCurrent(
+        importListItems.length === 1 ? "ext.import.importedOne" : "ext.import.importedMany",
+        { count: importListItems.length },
+      ),
       description: importListSizedCount > 0
-        ? `Added to the generation queue (${importListSizedCount} with a custom resolution).`
-        : "Added to the generation queue.",
+        ? tCurrent("ext.generate.queuedSized", { count: importListSizedCount })
+        : tCurrent("ext.generate.queued"),
     })
     setImportListOpen(false)
     setImportListText("")
@@ -651,9 +685,9 @@ export default function ExtensionClient() {
       <div className="h-screen bg-background text-foreground flex flex-col p-2.5 gap-2.5 overflow-hidden">
         <header className="w-full shrink-0 flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h1 className="text-sm font-bold text-foreground leading-none truncate">Booru Prompt Gallery</h1>
+            <h1 className="text-sm font-bold text-foreground leading-none truncate">{tCurrent("ext.header.title")}</h1>
             <Badge variant="outline" className="text-[10px] font-semibold bg-primary/10 text-primary-text border-primary/20 px-1.5 py-0 h-4 select-none">
-              Pocket
+              {tCurrent("ext.header.pocket")}
             </Badge>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -662,8 +696,8 @@ export default function ExtensionClient() {
               variant="ghost"
               onClick={() => setTourRunSignal((n) => n + 1)}
               className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-              title="Show guided tour"
-              aria-label="Show guided tour"
+              title={tCurrent("ext.tour.show")}
+              aria-label={tCurrent("ext.tour.aria")}
             >
               <HelpCircle size={15} />
             </Button>
@@ -692,14 +726,14 @@ export default function ExtensionClient() {
                   onSearch={() => search.handleSearch()}
                   placeholders={placeholders}
                   className="pl-7 pr-7 h-8 text-[11px] shadow-none rounded-l-none rounded-r-md z-10 relative bg-background focus-within:ring-1 focus-within:ring-ring"
-                  aria-label="Search tags"
+                  aria-label={tCurrent("ext.search.aria")}
                 />
                 {search.searchTags && (
                   <button
                     type="button"
                     onClick={search.clearSearch}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1 z-20 rounded focus-ring"
-                    aria-label="Clear search"
+                    aria-label={tCurrent("ext.search.clear")}
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -721,8 +755,8 @@ export default function ExtensionClient() {
                 onClick={search.toggleShuffle}
                 aria-pressed={search.isShuffle}
                 className={cn("h-8 w-8 p-0 shadow-sm", search.isShuffle && "border-primary/40 bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
-                title={search.isShuffle ? "Disable shuffle" : "Enable shuffle"}
-                aria-label={search.isShuffle ? "Disable shuffle" : "Enable shuffle"}
+                title={tCurrent(search.isShuffle ? "ext.search.shuffleOff" : "ext.search.shuffleOn")}
+                aria-label={tCurrent(search.isShuffle ? "ext.search.shuffleOff" : "ext.search.shuffleOn")}
               >
                 <Shuffle className="w-3.5 h-3.5" />
               </Button>
@@ -732,8 +766,8 @@ export default function ExtensionClient() {
                 onClick={search.refresh}
                 disabled={search.isValidating}
                 className="h-8 w-8 p-0 shadow-sm"
-                title={search.isShuffle ? "Reshuffle results" : "Refresh results"}
-                aria-label={search.isShuffle ? "Reshuffle results" : "Refresh results"}
+                title={tCurrent(search.isShuffle ? "ext.search.reshuffle" : "ext.search.refresh")}
+                aria-label={tCurrent(search.isShuffle ? "ext.search.reshuffle" : "ext.search.refresh")}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${search.isValidating ? "animate-spin text-primary-text" : ""}`} />
               </Button>
@@ -750,37 +784,38 @@ export default function ExtensionClient() {
               />
               <Sheet open={importListOpen} onOpenChange={setImportListOpen}>
                 <SheetTrigger asChild>
-                  <Button type="button" variant="outline" className="h-8 w-8 p-0 shadow-sm" title="Import prompt list" aria-label="Import a list of prompts">
+                  <Button type="button" variant="outline" className="h-8 w-8 p-0 shadow-sm" title={tCurrent("ext.import.open")} aria-label={tCurrent("ext.import.openAria")}>
                     <ListPlus className="w-3.5 h-3.5" />
                   </Button>
                 </SheetTrigger>
                 <SheetContent className="w-full sm:w-[400px] flex flex-col p-4">
                   <SheetHeader className="text-left">
-                    <SheetTitle className="text-sm font-bold">Import Prompt List</SheetTitle>
+                    <SheetTitle className="text-sm font-bold">{tCurrent("ext.import.title")}</SheetTitle>
                     <SheetDescription className="text-xs">
-                      Paste prompts, one per line. Optionally start a prompt with{" "}
-                      <code className="font-mono">[1024x1536]</code> to set its resolution (max 1536 per side).
+                      {tCurrent("ext.import.descBefore")}{" "}
+                      <code className="font-mono">[1024x1536]</code>{" "}
+                      {tCurrent("ext.import.descAfter")}
                     </SheetDescription>
                   </SheetHeader>
                   <textarea
                     value={importListText}
                     onChange={(e) => setImportListText(e.target.value)}
-                    placeholder={"thick thighs, wide hips, ..., explicit\n[1024x1536] 1girl, solo, ..., full body"}
-                    aria-label="Prompts to import, one per line"
+                    placeholder={tCurrent("ext.import.placeholder")}
+                    aria-label={tCurrent("ext.import.textareaAria")}
                     className="mt-4 w-full flex-1 min-h-[220px] rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs placeholder:text-faint-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent resize-none"
                   />
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-muted-foreground tabular-nums">
                       {importListCount > 0
-                        ? `${importListCount} prompt${importListCount === 1 ? "" : "s"}${importListSizedCount > 0 ? ` · ${importListSizedCount} sized` : ""}`
-                        : "No prompts yet"}
+                        ? `${tCurrent(importListCount === 1 ? "ext.import.promptOne" : "ext.import.promptMany", { count: importListCount })}${importListSizedCount > 0 ? ` · ${tCurrent("ext.import.sized", { count: importListSizedCount })}` : ""}`
+                        : tCurrent("ext.import.empty")}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <Button type="button" variant="outline" size="sm" onClick={() => { setImportListOpen(false); setImportListText("") }}>
-                        Cancel
+                        {tCurrent("ext.import.cancel")}
                       </Button>
                       <Button type="button" size="sm" disabled={importListCount === 0} onClick={handleImportPromptList}>
-                        Import
+                        {tCurrent("ext.import.import")}
                       </Button>
                     </div>
                   </div>
@@ -806,10 +841,10 @@ export default function ExtensionClient() {
                 "h-8 px-2.5 gap-1.5 shadow-sm text-xs font-semibold",
                 showSettings ? "bg-primary/10 text-primary-text border-primary/30 hover:bg-primary/15 hover:text-primary-text" : "text-muted-foreground hover:text-foreground"
               )}
-              title="Prompt settings"
+              title={tCurrent("ext.settings.title")}
             >
               <Settings size={14} className={cn("transition-transform duration-300 ease-out", showSettings && "rotate-90")} />
-              <span>Settings</span>
+              <span>{tCurrent("ext.settings.open")}</span>
             </Button>
           </div>
 
@@ -817,7 +852,7 @@ export default function ExtensionClient() {
             <CollapsibleContent id="pocket-settings" className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
               <div className="p-2.5 bg-muted/20 border border-border/50 rounded-lg flex flex-col gap-3 max-h-[48vh] overflow-y-auto overscroll-contain">
                 <h2 className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground flex items-center gap-1 select-none">
-                  <Sliders size={10} /> Prompt Settings
+                  <Sliders size={10} /> {tCurrent("ext.settings.heading")}
                 </h2>
 
                 <TagsManagementPanel
@@ -910,13 +945,13 @@ export default function ExtensionClient() {
                 />
 
                 <div className="flex flex-col gap-1 border-t pt-2">
-                  <span className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground select-none px-1">Generator</span>
+                  <span className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground select-none px-1">{tCurrent("ext.settings.generator")}</span>
                   <HostToggleRow
                     id="auto-download"
-                    label="Auto-Downloading"
+                    label={tCurrent("ext.settings.autoDownload")}
                     hint={hostPlatform === "SeaArt" || hostPlatform === "Unknown"
-                      ? "Download images with metadata when generation completes (SeaArt)"
-                      : "Only available on SeaArt"}
+                      ? tCurrent("ext.settings.autoDownloadHint")
+                      : tCurrent("ext.settings.seaartOnly")}
                     checked={autoDownload}
                     disabled={hostPlatform !== "SeaArt" && hostPlatform !== "Unknown"}
                     onCheckedChange={(val) => {
@@ -928,8 +963,8 @@ export default function ExtensionClient() {
                     <HostToggleRow
                       nested
                       id="character-subfolders"
-                      label="Group by character"
-                      hint="When the search is locked to one character, file its images into a subfolder"
+                      label={tCurrent("ext.settings.groupCharacter")}
+                      hint={tCurrent("ext.settings.groupCharacterHint")}
                       checked={characterSubfolders}
                       onCheckedChange={(val) => {
                         setCharacterSubfolders(val)
@@ -939,8 +974,8 @@ export default function ExtensionClient() {
                   )}
                   <HostToggleRow
                     id="background-generation"
-                    label="Keep generating in background"
-                    hint="Keep the queue running when the generator tab isn't focused. Keep its window open (not minimized)."
+                    label={tCurrent("ext.settings.background")}
+                    hint={tCurrent("ext.settings.backgroundHint")}
                     checked={backgroundGeneration}
                     onCheckedChange={(val) => {
                       setBackgroundGeneration(val)
@@ -949,8 +984,8 @@ export default function ExtensionClient() {
                   />
                   <HostToggleRow
                     id="match-resolution"
-                    label="Match image resolution"
-                    hint="Set the generator's width/height from the image's aspect ratio"
+                    label={tCurrent("ext.settings.matchResolution")}
+                    hint={tCurrent("ext.settings.matchResolutionHint")}
                     checked={matchResolution}
                     onCheckedChange={setMatchResolution}
                   />
@@ -958,7 +993,7 @@ export default function ExtensionClient() {
                     <>
                       <div className="flex items-center justify-between gap-2 p-1 pl-3">
                         <Label htmlFor="max-long-side" className="text-[11px] text-muted-foreground select-none cursor-pointer">
-                          Max long side (px)
+                          {tCurrent("ext.settings.maxLongSide")}
                         </Label>
                         <Input
                           id="max-long-side"
@@ -977,16 +1012,16 @@ export default function ExtensionClient() {
                       <HostToggleRow
                         nested
                         id="strict-resolution-cap"
-                        label="Strict max long side"
-                        hint={strictResolutionCap ? "Longest side never exceeds the value above" : "Longest side may exceed it if total area still fits"}
+                        label={tCurrent("ext.settings.strict")}
+                        hint={tCurrent(strictResolutionCap ? "ext.settings.strictOn" : "ext.settings.strictOff")}
                         checked={strictResolutionCap}
                         onCheckedChange={setStrictResolutionCap}
                       />
                       <HostToggleRow
                         nested
                         id="snap-to-bucket"
-                        label="Snap to standard ratios"
-                        hint={snapToBucket ? "Uses the closest of 1:1, 5:7, 3:4, 2:3 or 9:16" : "Keeps each image's exact aspect ratio"}
+                        label={tCurrent("ext.settings.snap")}
+                        hint={tCurrent(snapToBucket ? "ext.settings.snapOn" : "ext.settings.snapOff")}
                         checked={snapToBucket}
                         onCheckedChange={setSnapToBucket}
                       />
@@ -1000,9 +1035,9 @@ export default function ExtensionClient() {
           <div id="extension-bulk-send" className="flex flex-col gap-1.5 border-t pt-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-bold tracking-wider uppercase text-muted-foreground flex items-center gap-1 select-none">
-                <Zap size={10} /> Bulk Send
+                <Zap size={10} /> {tCurrent("ext.bulk.title")}
               </span>
-              <div className="bg-muted/50 p-0.5 rounded-md flex gap-0.5" role="radiogroup" aria-label="Bulk send mode">
+              <div className="bg-muted/50 p-0.5 rounded-md flex gap-0.5" role="radiogroup" aria-label={tCurrent("ext.bulk.modeAria")}>
                 {(["real", "synthetic"] as const).map((mode) => (
                   <Button
                     key={mode}
@@ -1013,7 +1048,7 @@ export default function ExtensionClient() {
                     aria-checked={bulkSendMode === mode}
                     disabled={bulkSend.isRunning}
                     onClick={() => setBulkSendMode(mode)}
-                    title={mode === "real" ? "One prompt per real post" : "Pack-style variations seeded from a few posts"}
+                    title={mode === "real" ? tCurrent("ext.bulk.realHint") : tCurrent("ext.bulk.syntheticHint")}
                     className={cn(
                       "h-5 px-1.5 text-[10px] rounded-sm",
                       bulkSendMode === mode
@@ -1021,7 +1056,7 @@ export default function ExtensionClient() {
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    {mode === "real" ? "Real posts" : "Synthetic"}
+                    {tCurrent(mode === "real" ? "ext.bulk.real" : "ext.bulk.synthetic")}
                   </Button>
                 ))}
               </div>
@@ -1044,8 +1079,12 @@ export default function ExtensionClient() {
                     onClick={() => setBulkSendConfirmCount(count)}
                     className="h-7 flex-1 text-xs font-semibold shadow-sm tabular-nums"
                     title={hasQuery
-                      ? `Send ${count} prompts (${bulkSendMode === "real" ? "real posts" : "synthetic"}) for "${search.searchTags}"`
-                      : "Type a search query first"}
+                      ? tCurrent("ext.bulk.sendCount", {
+                          count,
+                          mode: tCurrent(bulkSendMode === "real" ? "ext.bulk.real" : "ext.bulk.synthetic"),
+                          query: search.searchTags,
+                        })
+                      : tCurrent("ext.bulk.needQuery")}
                   >
                     {count}
                   </Button>
@@ -1053,7 +1092,9 @@ export default function ExtensionClient() {
               </div>
             )}
             <p className="text-[10px] text-faint-foreground truncate px-0.5" title={search.searchTags}>
-              {hasQuery ? <>from &ldquo;{search.searchTags}&rdquo;</> : "Search something to enable Bulk Send"}
+              {hasQuery
+                ? tCurrent("ext.bulk.fromQuery", { query: search.searchTags })
+                : tCurrent("ext.bulk.searchFirst")}
             </p>
           </div>
         </Card>
@@ -1061,15 +1102,14 @@ export default function ExtensionClient() {
         <AlertDialog open={bulkSendConfirmCount !== null} onOpenChange={(open) => { if (!open) setBulkSendConfirmCount(null) }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Send {bulkSendConfirmCount} prompts?</AlertDialogTitle>
+              <AlertDialogTitle>{tCurrent("ext.bulk.confirmTitle", { count: bulkSendConfirmCount ?? 0 })}</AlertDialogTitle>
               <AlertDialogDescription>
-                This queues {bulkSendConfirmCount} {bulkSendMode === "real" ? "real-post" : "synthetic"} prompts
-                from &ldquo;{search.searchTags}&rdquo; to your generator. Fewer may be sent if not enough
-                posts/variations are available.
+                {tCurrent("ext.bulk.confirmBodyBefore", { count: bulkSendConfirmCount ?? 0 })}{search.searchTags}
+                {tCurrent("ext.bulk.confirmBodyAfter")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel>{tCurrent("ext.bulk.cancel")}</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
                   const count = bulkSendConfirmCount
@@ -1077,7 +1117,7 @@ export default function ExtensionClient() {
                   if (count !== null) runBulkSend(count)
                 }}
               >
-                Send
+                {tCurrent("ext.bulk.send")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1092,7 +1132,7 @@ export default function ExtensionClient() {
             <div className="flex flex-col w-full items-center justify-center text-center gap-3 pt-2">
               <NoResultsState className="py-4 px-0" />
               <Button size="sm" variant="outline" onClick={search.clearSearch} className="h-7 text-[11px]">
-                Clear search
+                {tCurrent("ext.search.clear")}
               </Button>
             </div>
           ) : (
@@ -1110,15 +1150,15 @@ export default function ExtensionClient() {
               <div className="pt-4 flex items-center justify-center">
                 {search.sessionCapReached ? (
                   <div className="space-y-1 max-w-xs mx-auto text-center">
-                    <p className="text-sm text-warning-text">Session limit reached for this search.</p>
-                    <p className="text-xs text-muted-foreground">Try a new search, provider, or filter to keep browsing.</p>
+                    <p className="text-sm text-warning-text">{tCurrent("ext.limit.title")}</p>
+                    <p className="text-xs text-muted-foreground">{tCurrent("ext.limit.body")}</p>
                   </div>
                 ) : search.scrollLimited ? (
                   <div className="flex flex-col items-center gap-3 w-full max-w-xs mx-auto">
                     <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                       <div className="w-1/4 h-full bg-warning rounded-full animate-indeterminate-bar [content-visibility:auto]" />
                     </div>
-                    <p className="text-sm text-warning-text">Scrolling too fast — pausing for 5s.</p>
+                    <p className="text-sm text-warning-text">{tCurrent("ext.limit.slow")}</p>
                   </div>
                 ) : (
                   <InfiniteScrollTrigger

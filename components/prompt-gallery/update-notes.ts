@@ -26,6 +26,13 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.18.1',
+    notes: [
+      { kind: 'new', title: 'Simplified Chinese interface', body: 'The gallery, cards, filters, settings, favorites, Pack Mode, ComfyUI and extension can now be switched to Simplified Chinese from the language menu. Choose English or 简体中文 at any time, and the Update Notes follow the selected language too.' },
+      { kind: 'improved', title: 'Clearer search errors', body: 'A failed search now shows a short localized message in an in-page toast instead of a development error overlay, and provider authentication failures explain that the site needs API credentials.' },
+    ],
+  },
+  {
     version: '10.18.0',
     notes: [
       { kind: 'new', title: 'Your own character lists', body: 'Random characters in a pack can now come from a list you make. In Who, open Random characters, choose My lists and add characters by name, or paste several separated by commas. Each prompt gets one of them at random. You can keep several lists and edit them whenever you like.' },
@@ -55,12 +62,6 @@ export const RELEASES: Release[] = [
       { kind: 'new', title: 'Workflows stay in sync with ComfyUI', body: 'Save a workflow in ComfyUI and the gallery picks up the change on its own, with Undo and a short list of what changed. Your node choices carry over. Update the Booru Prompt Gallery node in ComfyUI to get this; with an older node, Quick settings shows Changed in ComfyUI and one click brings it in.' },
       { kind: 'new', title: 'Quick settings next to Send', body: 'The sliders button beside the ComfyUI chip changes LoRA strength, model, steps, CFG, sampler, scheduler, seed and the negative prompt for your next sends, without touching the workflow. Images per Send makes up to 8 images, each with its own seed. Your values stay when the workflow updates, and you can save them as presets.' },
       { kind: 'improved', title: 'Faster ComfyUI checks', body: 'Ctrl+Shift+Enter sends the last prompt again. The full-size image shows What ran, the settings ComfyUI used. Quick settings warns when your ComfyUI is missing a model or LoRA from the workflow, and points at the setting where ComfyUI stopped with an error.' },
-    ],
-  },
-  {
-    version: '10.15.0',
-    notes: [
-      { kind: 'new', title: 'Replace part of a tag', body: 'Tag rules can now change a word inside other tags. In Customize prompt, open Tag rules and turn on Match part of a tag on a replace rule: girl to woman then turns 1girl into 1woman and dragon girl into dragon woman. Without it, a rule still changes whole tags only.' },
     ],
   },
 ]

@@ -10,6 +10,8 @@ import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { useComfyEnabled, useComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useComfyJobs } from "@/hooks/use-comfyui-job"
+import type { MessageKey, MessageParams } from "@/lib/i18n"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { shortStatusLine, statusCopy, useComfyStatus, type StatusTone } from "@/lib/comfyui/status"
 import { cn } from "@/lib/utils"
@@ -30,14 +32,16 @@ export function ComfyStatusDot({ tone, className }: { tone: StatusTone; classNam
   return <span aria-hidden className={cn("inline-block h-2 w-2 shrink-0 rounded-full", DOT_TONE[tone], className)} />
 }
 
-function turnComfyOffWithUndo(setEnabled: (enabled: boolean) => boolean) {
+type Translator = (key: MessageKey, params?: MessageParams) => string
+
+function turnComfyOffWithUndo(setEnabled: (enabled: boolean) => boolean, t: Translator) {
   if (!setEnabled(false)) return
   toast({
-    title: "Send to ComfyUI is off",
-    description: "Copy buttons copy prompts again.",
+    title: t("comfy.status.offToastTitle"),
+    description: t("comfy.status.offToastBody"),
     action: (
-      <ToastAction altText="Turn Send to ComfyUI back on" onClick={() => setEnabled(true)}>
-        Undo
+      <ToastAction altText={t("comfy.status.turnBackOn")} onClick={() => setEnabled(true)}>
+        {t("comfy.status.undo")}
       </ToastAction>
     ),
   })
@@ -57,12 +61,16 @@ export function ComfyStatusChip({ placement = "section" }: { placement?: ChipPla
   )
 }
 
-function jobsLine(running: number, waiting: number): string | null {
-  const parts = [running > 0 ? `${running} generating` : null, waiting > 0 ? `${waiting} waiting` : null].filter(Boolean)
+function jobsLine(running: number, waiting: number, t: Translator): string | null {
+  const parts = [
+    running > 0 ? t("comfy.status.jobsRunning", { count: running }) : null,
+    waiting > 0 ? t("comfy.status.jobsWaiting", { count: waiting }) : null,
+  ].filter(Boolean)
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
 function StatusChip({ placement }: { placement: ChipPlacement }) {
+  const { t } = useI18n()
   const settings = useComfyUISettings()
   const { url, activeWorkflow } = settings
   const { diagnosis, checking, refresh } = useComfyStatus(url, true)
@@ -75,9 +83,15 @@ function StatusChip({ placement }: { placement: ChipPlacement }) {
   const busy = running + waiting
   const line = activeWorkflow
     ? shortStatusLine(diagnosis)
-    : { tone: "problem" as const, text: "No workflow chosen" }
+    : { tone: "problem" as const, text: t("comfy.status.noWorkflow") }
   const tone: StatusTone = checking && !diagnosis ? "checking" : line.tone
-  const label = [`ComfyUI: ${line.text}`, activeWorkflow?.name, busy > 0 ? jobsLine(running, waiting) : null].filter(Boolean).join(". ")
+  const label = [
+    t("comfy.status.ariaStatus", { status: line.text }),
+    activeWorkflow?.name,
+    busy > 0 ? jobsLine(running, waiting, t) : null,
+  ]
+    .filter(Boolean)
+    .join(". ")
 
   const openSettings = () => {
     setOpen(false)
@@ -118,16 +132,16 @@ function StatusChip({ placement }: { placement: ChipPlacement }) {
       <PopoverContent align="end" collisionPadding={12} className="w-[min(20rem,calc(100vw-2rem))] p-0">
         <div className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-semibold text-foreground">Send to ComfyUI is on</p>
+            <p className="text-sm font-semibold text-foreground">{t("comfy.status.sendOn")}</p>
             <div className="flex flex-col items-start gap-1.5">
               <p role="status" aria-live="polite" className="flex min-w-0 items-start gap-2 text-sm text-foreground">
                 <ComfyStatusDot tone={tone} className="mt-1.5" />
                 <span className="text-pretty">
                   {!activeWorkflow
-                    ? "Choose a workflow, so Send knows what to queue."
+                    ? t("comfy.status.chooseWorkflowPrompt")
                     : diagnosis
                       ? statusCopy(diagnosis).text
-                      : "Checking the connection…"}
+                      : t("comfy.status.checkingConnection")}
                 </span>
               </p>
               {diagnosis && diagnosis.state !== "ok" && diagnosis.state !== "unsupported-browser" && (
@@ -140,20 +154,20 @@ function StatusChip({ placement }: { placement: ChipPlacement }) {
                   className="-ml-2 h-8 gap-1.5 px-2 text-xs"
                 >
                   <RefreshCw aria-hidden className={cn("h-3.5 w-3.5", checking && "motion-safe:animate-spin")} />
-                  Check again
+                  {t("comfy.status.checkAgain")}
                 </Button>
               )}
             </div>
           </div>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-border/60 pt-3 text-sm">
-            <dt className="text-muted-foreground">Workflow</dt>
+            <dt className="text-muted-foreground">{t("comfy.status.workflow")}</dt>
             <dd className="min-w-0 truncate text-foreground" title={activeWorkflow?.name}>
-              {activeWorkflow?.name ?? "None chosen"}
+              {activeWorkflow?.name ?? t("comfy.status.noneChosen")}
             </dd>
             {busy > 0 && (
               <>
-                <dt className="text-muted-foreground">Prompts</dt>
-                <dd className="tabular-nums text-foreground">{jobsLine(running, waiting)}</dd>
+                <dt className="text-muted-foreground">{t("comfy.status.prompts")}</dt>
+                <dd className="tabular-nums text-foreground">{jobsLine(running, waiting, t)}</dd>
               </>
             )}
           </dl>
@@ -165,14 +179,14 @@ function StatusChip({ placement }: { placement: ChipPlacement }) {
             size="sm"
             onClick={() => {
               setOpen(false)
-              turnComfyOffWithUndo(settings.setEnabled)
+              turnComfyOffWithUndo(settings.setEnabled, t)
             }}
             className="h-8 px-3 text-xs"
           >
-            Turn off
+            {t("comfy.status.turnOff")}
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={openSettings} className="h-8 px-3 text-xs">
-            {activeWorkflow ? "Settings" : "Choose a workflow"}
+            {activeWorkflow ? t("comfy.status.settings") : t("comfy.status.chooseWorkflow")}
           </Button>
         </div>
       </PopoverContent>

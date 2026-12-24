@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import type { Locale } from "@/lib/i18n"
 
 // The host's origin is browser-dependent (chrome-extension://<id> or moz-extension://<id>), so we
 // post with "*" and rely on the parent checking event.source + event.origin. Incoming messages are
@@ -39,6 +40,7 @@ export type PocketToHostMessage =
   | { type: "REQUEST_QUEUE_STATUS" }
   | { type: "REQUEST_SITE_PROFILE_STATUS" }
   | { type: "THEME_CHANGE"; theme: "dark" | "light" }
+  | { type: "LOCALE_CHANGE"; locale: Locale }
   | { type: "POCKET_READY" }
 
 export function postToParent(message: PocketToHostMessage): void {

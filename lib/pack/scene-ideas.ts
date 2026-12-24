@@ -9,6 +9,7 @@ import type { PackRatingMode } from '@/hooks/use-pack-seed-search'
 import { normalizeTagForPack } from './pack-generator'
 import { isBlockedTheme } from './scene/blocked'
 import { isCompositionPattern } from './scene/permanence'
+import { tCurrent } from '@/lib/i18n/use-i18n'
 
 const SCENE_IDEAS_URL = '/scene-ideas.json'
 
@@ -31,13 +32,13 @@ export interface SceneIdea {
 const RATING_LEVEL: Record<SceneIdeaRating, number> = { g: 0, s: 1, q: 2, e: 3 }
 const SCENE_IDEA_CATEGORIES: readonly SceneIdeaCategory[] = ['place', 'activity', 'occasion', 'food', 'situation', 'fantasy', 'adult']
 export const SCENE_IDEA_CATEGORY_LABELS: Record<SceneIdeaCategory, string> = {
-  place: 'Places',
-  activity: 'Activities',
-  occasion: 'Occasions',
-  food: 'Food',
-  situation: 'Situations',
-  fantasy: 'Fantasy',
-  adult: 'Mature',
+  get place() { return tCurrent('pack.ideas.category.place') },
+  get activity() { return tCurrent('pack.ideas.category.activity') },
+  get occasion() { return tCurrent('pack.ideas.category.occasion') },
+  get food() { return tCurrent('pack.ideas.category.food') },
+  get situation() { return tCurrent('pack.ideas.category.situation') },
+  get fantasy() { return tCurrent('pack.ideas.category.fantasy') },
+  get adult() { return tCurrent('pack.ideas.category.adult') },
 }
 
 const isRating = (value: unknown): value is SceneIdeaRating => typeof value === 'string' && value in RATING_LEVEL

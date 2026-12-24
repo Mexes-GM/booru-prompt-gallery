@@ -109,4 +109,7 @@ window.addEventListener("message", (e) => {
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem("booru_sidebar_theme", t); } catch (_) {}
   }
+  if (e.data && e.data.type === "LOCALE_CHANGE") {
+    applyHostLocale(e.data.locale);
+  }
 });

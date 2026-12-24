@@ -12,6 +12,8 @@
  */
 import { lorasOf, loraListOf, type LoraListItem } from "./graph-diff"
 import { compareNodeIds, isLink, type ApiNode, type ApiWorkflow, type ObjectInfo } from "./types"
+import { tCurrent } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 export type ControlGroup = "lora" | "model" | "sampler" | "latent"
 
@@ -148,7 +150,12 @@ function titleOf(node: ApiNode, id: string): string {
 }
 
 const MODEL_FILE = /^(ckpt_name|unet_name|model_name)$/
-const SAMPLER_INPUTS: Record<string, string> = { steps: "Steps", cfg: "CFG", sampler_name: "Sampler", scheduler: "Scheduler" }
+const SAMPLER_INPUTS: Record<string, MessageKey> = {
+  steps: "comfy.control.steps",
+  cfg: "comfy.control.cfg",
+  sampler_name: "comfy.control.sampler",
+  scheduler: "comfy.control.scheduler",
+}
 const LORA_STRENGTH = /^strength(_model)?$/
 
 function outputsModel(info: ObjectInfo | null, node: ApiNode, input: string): boolean {
@@ -193,7 +200,7 @@ export function buildControls(api: ApiWorkflow, info: ObjectInfo | null): Contro
         type: "combo",
         id: `${id}/${input}`,
         group: "model",
-        label: "Model",
+        label: tCurrent("comfy.control.model"),
         nodeId: id,
         nodeTitle: titleOf(node, id),
         input,
@@ -208,7 +215,8 @@ export function buildControls(api: ApiWorkflow, info: ObjectInfo | null): Contro
   for (const id of samplers) {
     const node = api[id]
     const suffix = samplers.length > 1 ? ` · ${titleOf(node, id)}` : ""
-    for (const [input, label] of Object.entries(SAMPLER_INPUTS)) {
+    for (const [input, labelKey] of Object.entries(SAMPLER_INPUTS)) {
+      const label = tCurrent(labelKey)
       const value = node.inputs[input]
       if (typeof value === "number") {
         out.push({
@@ -246,7 +254,7 @@ export function buildControls(api: ApiWorkflow, info: ObjectInfo | null): Contro
       type: "number",
       id: `${id}/batch_size`,
       group: "latent",
-      label: "Batch",
+      label: tCurrent("comfy.control.batch"),
       nodeId: id,
       nodeTitle: titleOf(node, id),
       input: "batch_size",
@@ -482,7 +490,13 @@ export function describeRun(api: ApiWorkflow): RunLine[] {
   const out: RunLine[] = []
   const controls = buildControls(api, null)
   for (const c of controls) {
-    if (c.type === "lora") out.push({ key: c.id, label: c.label, value: c.active ? fmtNumber(c.strength) : "off" })
+    if (c.type === "lora") {
+      out.push({
+        key: c.id,
+        label: c.label,
+        value: c.active ? fmtNumber(c.strength) : tCurrent("comfy.quick.off"),
+      })
+    }
   }
   for (const c of controls) {
     if (c.type === "lora") continue
@@ -491,7 +505,9 @@ export function describeRun(api: ApiWorkflow): RunLine[] {
   for (const id of Object.keys(api).sort(compareNodeIds)) {
     for (const input of SEED_INPUTS) {
       const v = api[id].inputs[input]
-      if (typeof v === "number") out.push({ key: `${id}/${input}`, label: "Seed", value: String(v) })
+      if (typeof v === "number") {
+        out.push({ key: `${id}/${input}`, label: tCurrent("comfy.quick.seed"), value: String(v) })
+      }
     }
   }
   return out

@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { toast } from "@/hooks/use-toast"
 import { usePackBrief, type UsePackBriefResult } from "@/hooks/use-pack-brief"
 import { usePackBriefScenes } from "@/hooks/use-pack-brief-scenes"
@@ -110,7 +111,7 @@ import { preferredSearchIds, type SourcePlan } from "@/lib/pack/source-plan"
 import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
 
-import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMATS, PROMPT_FORMAT_KEYS, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { cn } from "@/lib/utils"
 import { PROVIDERS, PROVIDER_LABELS } from "../provider-select"
 import { getProviderTagLimit } from "@/lib/booru/tag-limits"
@@ -124,7 +125,7 @@ import { scenePostHref } from "./scene-ref"
 import { FitLine } from "./fit-line"
 import { GenerateBar, ResultsToolbar } from "./generate-bar"
 import { PackBriefPanel } from "./pack-brief-panel"
-import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, COPY_FAILED, EXAMPLES_HEADING, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyNoteText, DEFAULTS_TEXT, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
+import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyFailed, copyNoteText, DEFAULTS_TEXT, examplesHeading, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
 import type { BriefOffer } from "./pack-brief-panel"
 import { ResultRow, type ResultRowProps } from "./result-row"
@@ -223,6 +224,7 @@ function begin(
  * environment held as it was, so nothing is fetched or worked out until it opens again.
  */
 export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefBuilderProps) {
+  useI18n()
   const { start, open, tagOverrides, onExit, onNewPack, onOpenClassic } = props
   // Kept here so the lookups every page of posts brings re-render the pack, never the gallery.
   const slots = useTagSlotEnrichment(tagOverrides)
@@ -673,7 +675,10 @@ function BriefSource({
 
 // ── The workspace ────────────────────────────────────────────────────────────────
 
-const FORMATS: Choice<PromptFormat>[] = PROMPT_FORMATS.map((f) => ({ value: f, label: PROMPT_FORMAT_INFO[f].label }))
+const FORMATS: Choice<PromptFormat>[] = PROMPT_FORMATS.map((f) => ({
+  value: f,
+  get label() { return tCurrent(PROMPT_FORMAT_KEYS[f].label) },
+}))
 const NO_POSTS: never[] = []
 const NO_IDS: string[] = []
 const NO_PICKS: readonly number[] = []
@@ -1397,7 +1402,12 @@ function BriefWorkspace({
   const pickExample = useCallback((id: string) => {
     const ex = BRIEF_EXAMPLES.find((e) => e.id === id)
     if (!ex) return
-    const label = ex.tags.length > 0 ? `Added ${ex.tags.map((t) => t.tag).join(", ")}` : "Changed what varies"
+    const label =
+      ex.tags.length > 0
+        ? tCurrent("pack.brief.addedTags", {
+            tags: ex.tags.map((t) => t.tag).join(", "),
+          })
+        : tCurrent("pack.brief.changedVaries")
     changeTo(briefWithExample(brief, ex, overrides), label)
   }, [brief, overrides, changeTo])
 
@@ -1428,7 +1438,10 @@ function BriefWorkspace({
     const idea = ideaList?.[Number(id)]
     if (!idea) return
     const tags = [{ tag: idea.doing, role: "doing" as const }, { tag: idea.where, role: "where" as const }]
-    changeTo(briefWithExample(brief, { id: "idea", tags }, overrides), `Added ${idea.doing}, ${idea.where}`)
+    changeTo(
+      briefWithExample(brief, { id: "idea", tags }, overrides),
+      tCurrent("pack.brief.addedIdea", { doing: idea.doing, where: idea.where }),
+    )
   }, [ideaList, brief, overrides, changeTo])
   const hintRows = hints.ready ? hints.suggestions : null
   // Ideas need the model: with a named character, the examples offer to load it.
@@ -1555,7 +1568,7 @@ function BriefWorkspace({
           />
         ) : (
           <PackEmptyState
-            heading={EXAMPLES_HEADING}
+            heading={examplesHeading()}
             examples={examples}
             onPick={pickExample}
             footer={offerIdeas ? (
@@ -1831,7 +1844,16 @@ function Results({
     if (body.failed) warnTagsCopied()
     const { text, unsized } = packCopyText([p], [body.text], withSize)
     const ok = await onCopy(text, body.failed ? "tags" : format)
-    setCopySaid(ok ? `Prompt ${index + 1} copied${withSize && unsized === 0 ? " with its size" : ""}` : COPY_FAILED)
+    setCopySaid(
+      ok
+        ? tCurrent(
+            withSize && unsized === 0
+              ? "pack.brief.promptCopiedWithSize"
+              : "pack.brief.promptCopied",
+            { count: index + 1 },
+          )
+        : copyFailed(),
+    )
     return ok
   }, [prompts, bodyOf, onCopy, format, withSize])
 

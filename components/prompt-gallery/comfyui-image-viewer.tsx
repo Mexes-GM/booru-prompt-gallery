@@ -7,6 +7,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { AlertCircle, Download, ExternalLink, ListChecks, Loader2, RotateCw, X } from "lucide-react"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useComfyJobs } from "@/hooks/use-comfyui-job"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { createComfyClient } from "@/lib/comfyui/client"
 import { describeRun, type RunLine } from "@/lib/comfyui/controls"
 import type { ApiWorkflow } from "@/lib/comfyui/types"
@@ -54,6 +55,7 @@ interface ComfyImageViewerProps {
 }
 
 export function ComfyImageViewer({ url, open, onOpenChange, returnFocusRef }: ComfyImageViewerProps) {
+  useI18n()
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>

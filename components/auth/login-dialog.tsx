@@ -19,8 +19,10 @@ import { toast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
 import { motion, AnimatePresence } from "framer-motion"
 import Link from "next/link"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export function LoginDialog({ children }: { children?: React.ReactNode }) {
+  const { t } = useI18n()
   const [isLoading, setIsLoading] = useState(false)
   const [email, setEmail] = useState("")
   const [isOpen, setIsOpen] = useState(false)
@@ -57,12 +59,12 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
         })
       }
       toastError({
-        title: isNetworkFailure ? "Couldn't reach sign-in" : "Couldn't send the sign-in email",
+        title: isNetworkFailure ? t('login.error.reachTitle') : t('login.error.sendTitle'),
         // Supabase's rate-limit text says how long to wait; anything else is
         // internal detail, so it gets a plain next step instead.
         description: isNetworkFailure
-          ? "Check your connection. If an ad or tracker blocker is on, allow this site and try again."
-          : isExpectedRateLimit ? msg : "Check the email address and try again.",
+          ? t('login.error.networkBody')
+          : isExpectedRateLimit ? msg : t('login.error.emailBody'),
         errorSource: "magic_link_login",
         reportable: !isNetworkFailure,
         context: { message: msg },
@@ -84,18 +86,18 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
       const isBadCode = /expired|invalid/i.test(error.message)
       const isRateLimit = /for security purposes|only request this after|rate limit|too many/i.test(error.message)
       toastError({
-        title: isBadCode ? "Code didn't work" : "Couldn't sign in",
+        title: isBadCode ? t('login.error.badCodeTitle') : t('login.error.signInFailedTitle'),
         description: isBadCode
-          ? "The code is wrong or has expired. Request a new one."
+          ? t('login.error.badCodeBody')
           : isRateLimit
             ? error.message
-            : "Try again, or request a new code.",
+            : t('login.error.codeFallbackBody'),
         errorSource: "otp_verify",
         context: { message: error.message },
       })
       return
     }
-    toast({ title: "Signed in", description: `Welcome, ${email}` })
+    toast({ title: t('login.signedInTitle'), description: t('login.welcome', { email }) })
     resetState(false)
   }
 
@@ -114,7 +116,7 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
   return (
     <Dialog open={isOpen} onOpenChange={resetState}>
       <DialogTrigger asChild>
-        {children || <Button variant="outline">Sign in</Button>}
+        {children || <Button variant="outline">{t('auth.signIn')}</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[400px] p-0 overflow-hidden bg-background/95 backdrop-blur-xl border-border/50 shadow-2xl">
         <div className="p-6">
@@ -129,9 +131,9 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
                 className="space-y-6"
               >
                 <DialogHeader>
-                  <DialogTitle className="text-2xl font-bold tracking-tight text-center">Sign in</DialogTitle>
+                  <DialogTitle className="text-2xl font-bold tracking-tight text-center">{t('auth.signIn')}</DialogTitle>
                   <DialogDescription className="text-center">
-                    Save your favorites and preferences to your account.
+                    {t('login.desc')}
                   </DialogDescription>
                 </DialogHeader>
 
@@ -139,7 +141,7 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
 
                   <form onSubmit={handleMagicLink} className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor="email" className="sr-only">Email</Label>
+                      <Label htmlFor="email" className="sr-only">{t('login.email')}</Label>
                       <div className="relative">
                         <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                         <Input
@@ -159,7 +161,7 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
                         <>
-                          Email me a sign-in link
+                          {t('login.sendLink')}
                           <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
                         </>
                       )}
@@ -180,14 +182,14 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
                   <CheckCircle2 className="h-8 w-8 text-primary-text" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-semibold">Check your email</h3>
+                  <h3 className="text-xl font-semibold">{t('login.checkEmailTitle')}</h3>
                   <p className="text-sm text-muted-foreground max-w-[250px] mx-auto">
-                    We sent a sign-in link to <span className="font-medium text-foreground">{email}</span>
+                    {t('login.sentTo', { email })}
                   </p>
                 </div>
                 <form onSubmit={handleVerifyCode} className="w-full max-w-[260px] space-y-2 pt-2">
                   <Label htmlFor="otp-code" className="text-xs text-muted-foreground">
-                    Opening it on another device? Enter the 6-digit code instead.
+                    {t('login.otpHint')}
                   </Label>
                   <div className="flex gap-2">
                     <Input
@@ -202,19 +204,19 @@ export function LoginDialog({ children }: { children?: React.ReactNode }) {
                       disabled={isVerifying}
                     />
                     <Button type="submit" className="h-10" disabled={otpCode.length !== 6 || isVerifying}>
-                      {isVerifying ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}
+                      {isVerifying ? <Loader2 className="h-4 w-4 animate-spin" /> : t('login.verify')}
                     </Button>
                   </div>
                 </form>
                 <Button variant="ghost" onClick={() => resetState(false)} className="mt-2">
-                  Close
+                  {t('common.close')}
                 </Button>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
         <div className="p-4 bg-muted/30 border-t border-border/50 text-center text-xs text-muted-foreground">
-          By signing in, you agree to our <Link href="/terms" className="underline hover:text-primary-text" onClick={() => resetState(false)}>Terms of service</Link> and <Link href="/privacy" className="underline hover:text-primary-text" onClick={() => resetState(false)}>Privacy policy</Link>.
+          {t('login.legalBefore')}<Link href="/terms" className="underline hover:text-primary-text" onClick={() => resetState(false)}>{t('footer.terms')}</Link>{t('login.legalMiddle')}<Link href="/privacy" className="underline hover:text-primary-text" onClick={() => resetState(false)}>{t('footer.privacy')}</Link>{t('login.legalAfter')}
         </div>
       </DialogContent>
     </Dialog>

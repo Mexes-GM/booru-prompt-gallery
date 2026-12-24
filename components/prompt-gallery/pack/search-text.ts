@@ -1,104 +1,145 @@
 /** What the pack searches, in plain words. Pure, so the wording is tested. */
+import type { MessageKey } from "@/lib/i18n"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 import type { SceneSearch, SourcePlan } from "@/lib/pack/source-plan"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
-import { peopleWords, plural, showTag } from "./slots"
+import { peopleWords, showTag } from "./slots"
+import { countText } from "./pack-text"
 
 const listNames = (names: readonly string[]) =>
-  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+  names.length <= 1
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")}${tCurrent("pack.people.and")}${names[names.length - 1]}`
 
 const listWords = (tags: readonly string[]) => listNames(tags.map(showTag))
 
-/**
- * Whose posts a search looks for: "Sui-Feng doing double penetration", "Sui-Feng alone",
- * "Anyone doing sitting, with 1 girl and 1 boy". `character` is the name the card shows.
- */
 export function searchDescription(
-  search: Pick<SceneSearch, "kind" | "poses"> & { tags?: readonly string[]; people?: PackPeople; concept?: SceneSearch["concept"]; everyone?: true },
+  search: Pick<SceneSearch, "kind" | "poses"> & {
+    tags?: readonly string[]
+    people?: PackPeople
+    concept?: SceneSearch["concept"]
+    everyone?: true
+  },
   character: string | null,
-  planPeople: PackPeople | null
+  planPeople: PackPeople | null,
 ): string {
-  // A mixed pack's composition search says its own composition.
   const people = search.people ?? planPeople
-  const doing = search.poses.length > 0 ? ` doing ${listWords(search.poses)}` : ""
-  const withPeople = people ? `, with ${peopleWords(people)}` : ""
+  const doing =
+    search.poses.length > 0
+      ? tCurrent("pack.search.doing", { poses: listWords(search.poses) })
+      : ""
+  const withPeople = people
+    ? tCurrent("pack.search.withPeople", { people: peopleWords(people) })
+    : ""
   switch (search.kind) {
     case "own":
-      if (doing) return `${character ?? "The character"}${doing}`
-      return search.tags?.includes("solo") ? `${character ?? "The character"} alone` : `${character ?? "The character"}, alone or with others`
+      if (doing) return `${character ?? tCurrent("pack.search.theCharacter")}${doing}`
+      return search.tags?.includes("solo")
+        ? tCurrent("pack.search.characterAlone", {
+            name: character ?? tCurrent("pack.search.theCharacter"),
+          })
+        : tCurrent("pack.search.characterAloneOrOthers", {
+            name: character ?? tCurrent("pack.search.theCharacter"),
+          })
     case "group":
-      return people ? `Pictures with ${peopleWords(people)}` : "Pictures with the same people"
+      return people
+        ? tCurrent("pack.search.picturesWith", { people: peopleWords(people) })
+        : tCurrent("pack.search.samePeople")
     case "gallery":
-      return "Your gallery search"
+      return tCurrent("pack.search.gallery")
     case "theme":
     case "anchor":
-      // One character per prompt with clothes or a place asked for.
-      if (!doing && search.concept) return `${donorDescription(search.concept.role, search.concept.tags)}${withPeople}`
-      // One per prompt with many characters: the one search all their scenes come from.
-      if (!doing && search.everyone) return search.tags?.includes("solo") ? "Anyone alone, for every character" : `Anyone${withPeople}, for every character`
-      return `Anyone${doing}${withPeople}`
+      if (!doing && search.concept) {
+        return `${donorDescription(search.concept.role, search.concept.tags)}${withPeople}`
+      }
+      if (!doing && search.everyone) {
+        return search.tags?.includes("solo")
+          ? tCurrent("pack.search.anyoneAloneForEvery")
+          : tCurrent("pack.search.anyoneForEvery", { withPeople })
+      }
+      return `${tCurrent("pack.search.anyone")}${doing}${withPeople}`
   }
 }
 
-const RATING_WORDS: Record<string, string> = {
-  "rating:general": "Safe",
-  "rating:sensitive": "Sensitive",
-  "rating:questionable": "Questionable",
-  "rating:explicit": "Explicit",
+const RATING_KEYS: Record<string, MessageKey> = {
+  "rating:general": "pack.search.rating.safe",
+  "rating:sensitive": "pack.search.rating.sensitive",
+  "rating:questionable": "pack.search.rating.questionable",
+  "rating:explicit": "pack.search.rating.explicit",
 }
 
-/** "Each search runs for Safe and Sensitive pictures." */
 export function ratingsSentence(ratings: readonly string[]): string {
-  const words = ratings.map((r) => RATING_WORDS[r] ?? r.replace(/^rating:/, ""))
-  return `Each search runs for ${words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0]} pictures.`
+  const words = ratings.map((r) =>
+    RATING_KEYS[r] ? tCurrent(RATING_KEYS[r]) : r.replace(/^rating:/, ""),
+  )
+  return tCurrent("pack.search.ratings", { ratings: listNames(words) })
 }
 
-/** The rule behind the searches, said once under them. */
-export const SEARCH_RULE =
-  "What's in Doing decides which scenes are searched. Clothes and places set to Any get searches of their own that only lend them; the rest is applied to the scenes found."
+export function searchRule(): string {
+  return tCurrent("pack.search.rule")
+}
 
-/** A search that ran out without a single post; the character's own search says the name may be spelled another way. */
 export function noPostsSentence(kind: SceneSearch["kind"], site: string): string {
   return kind === "own"
-    ? `No posts on ${site} for this search. The site may spell the character's name differently.`
-    : `No posts on ${site} for these tags.`
+    ? tCurrent("pack.search.noPostsOwn", { site })
+    : tCurrent("pack.search.noPostsThese", { site })
 }
 
-/** "double penetration and anal didn't fit: Danbooru searches at most 2 tags at a time." */
-export function leftOutSentence(leftOut: SourcePlan["leftOut"], site: string, limit: number): string | null {
+export function leftOutSentence(
+  leftOut: SourcePlan["leftOut"],
+  site: string,
+  limit: number,
+): string | null {
   if (leftOut.length === 0) return null
   const tags = listWords(leftOut.map((l) => l.tag))
-  return `${tags} didn't fit in the searches: ${site} searches at most ${plural(limit, "tag", "tags")} at a time.`
+  return tCurrent("pack.search.leftOut", {
+    tags,
+    site,
+    limit: countText(limit, "tag"),
+  })
 }
 
-/**
- * "95 posts, all there are", "12 new of 95 posts" (the rest were in a search above); the rows add
- * up to the loaded line. `earlier`: posts a search before a change loaded: "240 posts (95 found earlier)".
- */
-export const searchCount = (adds: number, posts: number, ended: boolean, earlier: number = 0): string => {
-  const count = posts > adds ? `${adds} new of ${plural(posts, "post", "posts")}` : plural(adds, "post", "posts")
-  return `${count}${earlier > 0 ? ` (${earlier} found earlier)` : ""}${ended && posts > 0 ? ", all there are" : ""}`
+export const searchCount = (
+  adds: number,
+  posts: number,
+  ended: boolean,
+  earlier: number = 0,
+): string => {
+  const count =
+    posts > adds
+      ? tCurrent("pack.search.newOf", { adds, posts: countText(posts, "post") })
+      : countText(adds, "post")
+  return `${count}${
+    earlier > 0 ? ` ${tCurrent("pack.search.earlier", { count: earlier })}` : ""
+  }${ended && posts > 0 ? tCurrent("pack.search.allThere") : ""}`
 }
 
-/** A donor search in plain words: "Anyone wearing bikini", "Any picture at a beach". */
-export function donorDescription(kind: "wearing" | "where", conditions: readonly string[]): string {
-  if (kind === "wearing") return `Anyone wearing ${listWords(conditions)}`
+export function donorDescription(
+  kind: "wearing" | "where",
+  conditions: readonly string[],
+): string {
+  if (kind === "wearing") {
+    return tCurrent("pack.search.donorWearing", { conditions: listWords(conditions) })
+  }
   const first = showTag(conditions[0] ?? "")
-  return `Any picture at ${/^[aeiou]/i.test(first) ? "an" : "a"} ${listWords(conditions)}`
+  return tCurrent(
+    /^[aeiou]/i.test(first) ? "pack.search.donorWhereAn" : "pack.search.donorWhereA",
+    { conditions: listWords(conditions) },
+  )
 }
 
-/** What a donor search's posts are for. */
-export const DONOR_ROLE: Record<"wearing" | "where", string> = {
-  wearing: "Only lends clothes to the scenes found.",
-  where: "Only lends a place to the scenes found.",
+export function donorRole(kind: "wearing" | "where"): string {
+  return tCurrent(
+    kind === "wearing" ? "pack.search.donorWearingRole" : "pack.search.donorWhereRole",
+  )
 }
 
-/** Scenes may come from anyone; hair, eyes and body come from the character's own posts. */
-export const lookDescription = (character: string) => `${character}'s look: from their own pictures`
+export const lookDescription = (character: string) =>
+  tCurrent("pack.search.lookDescription", { character })
 
-/** Characters whose look comes from the app's own data on them, with no search. */
 export const profileLookDescription = (characters: readonly string[]) =>
-  `${characters.length === 1 ? `${characters[0]}'s look` : `Looks of ${listNames(characters)}`}: from what the app already knows about them, no search needed`
+  characters.length === 1
+    ? tCurrent("pack.search.profileLookOne", { character: characters[0] })
+    : tCurrent("pack.search.profileLookMany", { characters: listNames(characters) })
 
-
-/** The tags of a search as the site gets them: "sui-feng double_penetration". */
 export const searchTagsText = (search: Pick<SceneSearch, "tags">) => search.tags.join(" ")

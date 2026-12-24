@@ -9,6 +9,8 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { compareVersions, earlierReleases, KEPT_RELEASES, RELEASES, releasesToShow, type Release } from "../components/prompt-gallery/update-notes"
+import { UPDATE_NOTES_ZH_CN } from "../components/prompt-gallery/update-notes.zh-CN"
+import { getReleasesForLocale, localizeReleases } from "../components/prompt-gallery/localized-update-notes"
 
 let passed = 0
 const check = (name: string, fn: () => void) => {
@@ -72,6 +74,28 @@ check("earlier releases: every kept one not shown, newest first", () => {
 
 check("a major release stays open under Earlier updates", () => {
   assert.ok(RELEASES.some((r) => r.highlight))
+})
+
+check("Chinese notes match the English release shape and fall back cleanly", () => {
+  for (const version of Object.keys(UPDATE_NOTES_ZH_CN)) {
+    assert.ok(RELEASES.some((r) => r.version === version), `stale Chinese notes for ${version}`)
+  }
+  for (const release of RELEASES) {
+    const zh = UPDATE_NOTES_ZH_CN[release.version]
+    if (!zh) continue // a newly added release falls back to English until translated
+    assert.equal(zh.length, release.notes.length, `${release.version}: note count`)
+    zh.forEach((note, index) => {
+      assert.equal(note.kind, release.notes[index].kind, `${release.version}[${index}]: kind`)
+      assert.ok(note.title.trim() && note.body.trim(), `${release.version}[${index}]: text`)
+    })
+  }
+  assert.deepEqual(getReleasesForLocale("en"), RELEASES)
+  const zhReleases = getReleasesForLocale("zh-CN")
+  assert.equal(zhReleases.map((r) => r.version).join(" "), RELEASES.map((r) => r.version).join(" "))
+  assert.equal(zhReleases[0].notes[0].title, UPDATE_NOTES_ZH_CN[RELEASES[0].version][0].title)
+  // A release with no entry stays untouched in English.
+  const untranslated: Release = { version: "99.0.0", notes: [{ kind: "new", title: "Untranslated", body: "English body" }] }
+  assert.equal(localizeReleases("zh-CN", [untranslated])[0], untranslated)
 })
 
 console.log(`update-notes: ${passed} checks passed`)

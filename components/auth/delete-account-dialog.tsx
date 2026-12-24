@@ -18,6 +18,8 @@ import { createClient } from "@/lib/supabase/client"
 import { toastError } from "@/lib/toast-error"
 import { deleteAccount } from "@/app/actions/account"
 import { clearCloudSyncedPreferences } from "@/hooks/use-preferences-sync"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import { actionMessage } from "@/lib/i18n/action-message"
 
 const CONFIRM_WORD = "DELETE"
 
@@ -28,6 +30,7 @@ export function DeleteAccountDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useI18n()
   const [confirmText, setConfirmText] = useState("")
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -43,8 +46,8 @@ export function DeleteAccountDialog({
     if (!result.success) {
       setIsDeleting(false)
       toastError({
-        title: "Delete failed",
-        description: result.message ?? "Could not delete your account.",
+        title: t('account.deleteFailedTitle'),
+        description: actionMessage(result.message, 'account.deleteFailedBody'),
         errorSource: "account_delete",
       })
       return
@@ -60,15 +63,14 @@ export function DeleteAccountDialog({
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+          <AlertDialogTitle>{t('account.deleteTitle')}</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently deletes your account, favorites, folders, saved artists and synced
-            settings. It can&apos;t be undone. Consider using &ldquo;Export my data&rdquo; first.
+            {t('account.deleteDesc')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-2">
           <Label htmlFor="delete-confirm">
-            Type <span className="font-mono font-semibold">{CONFIRM_WORD}</span> to confirm
+            {t('account.typeBefore')}<span className="font-mono font-semibold">{CONFIRM_WORD}</span>{t('account.typeAfter')}
           </Label>
           <Input
             id="delete-confirm"
@@ -79,13 +81,13 @@ export function DeleteAccountDialog({
           />
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>{t('common.cancel')}</AlertDialogCancel>
           <Button
             variant="destructive"
             onClick={handleDelete}
             disabled={confirmText !== CONFIRM_WORD || isDeleting}
           >
-            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete account"}
+            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t('account.delete')}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

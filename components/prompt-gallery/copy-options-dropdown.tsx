@@ -8,10 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { ClassifiedTags, TagCategory } from "@/lib/tag-classifier"
-import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMATS, PROMPT_FORMAT_KEYS, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { preloadNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
 import { cn } from "@/lib/utils"
 import type { ReactNode } from "react"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 interface CopyOptionsDropdownProps {
   classifiedTags: ClassifiedTags
@@ -29,11 +31,11 @@ interface CopyOptionsDropdownProps {
   sendAs?: (format: PromptFormat) => void
 }
 
-const CATEGORY_ITEMS: { category: TagCategory; label: string; Icon: typeof Mountain }[] = [
-  { category: "scenery", label: "Scenery", Icon: Mountain },
-  { category: "pose", label: "Pose", Icon: User },
-  { category: "clothing", label: "Clothing", Icon: Shirt },
-  { category: "appearance", label: "Appearance", Icon: Smile },
+const CATEGORY_ITEMS: { category: TagCategory; labelKey: MessageKey; Icon: typeof Mountain }[] = [
+  { category: "scenery", labelKey: "copy.category.scenery", Icon: Mountain },
+  { category: "pose", labelKey: "copy.category.pose", Icon: User },
+  { category: "clothing", labelKey: "copy.category.clothing", Icon: Shirt },
+  { category: "appearance", labelKey: "copy.category.appearance", Icon: Smile },
 ]
 
 export function CopyOptionsDropdown({
@@ -45,9 +47,9 @@ export function CopyOptionsDropdown({
   copyAs,
   sendAs,
 }: CopyOptionsDropdownProps) {
+  const { t } = useI18n()
   const formatItems = (current: PromptFormat, onSelect: (format: PromptFormat) => void) =>
     PROMPT_FORMATS.map((format) => {
-      const info = PROMPT_FORMAT_INFO[format]
       const isCurrent = format === current
       return (
         <DropdownMenuItem
@@ -58,10 +60,10 @@ export function CopyOptionsDropdown({
         >
           <Check className={cn("mr-2 h-4 w-4", !isCurrent && "invisible")} aria-hidden="true" />
           <span className="flex-1">
-            {info.label}
-            {isCurrent && <span className="sr-only"> (current format)</span>}
+            {t(PROMPT_FORMAT_KEYS[format].label)}
+            {isCurrent && <span className="sr-only">{" "}{t('copy.currentFormat')}</span>}
           </span>
-          <span className="ml-3 text-xs text-muted-foreground">{info.contents}</span>
+          <span className="ml-3 text-xs text-muted-foreground">{t(PROMPT_FORMAT_KEYS[format].contents)}</span>
         </DropdownMenuItem>
       )
     })
@@ -80,26 +82,26 @@ export function CopyOptionsDropdown({
           <>
             {sendAs && (
               <>
-                <DropdownMenuLabel>Send as</DropdownMenuLabel>
+                <DropdownMenuLabel>{t('copy.sendAs')}</DropdownMenuLabel>
                 {formatItems(copyAs.current, sendAs)}
                 <DropdownMenuSeparator />
               </>
             )}
-            <DropdownMenuLabel>Copy as</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('copy.copyAs')}</DropdownMenuLabel>
             {formatItems(copyAs.current, copyAs.onSelect)}
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Copy only</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('copy.copyOnly')}</DropdownMenuLabel>
           </>
         ) : (
           <>
-            <DropdownMenuLabel>Copy options</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('copy.options')}</DropdownMenuLabel>
             <DropdownMenuSeparator />
           </>
         )}
-        {CATEGORY_ITEMS.map(({ category, label, Icon }) => (
+        {CATEGORY_ITEMS.map(({ category, labelKey, Icon }) => (
           <DropdownMenuItem key={category} onClick={() => onCopyCategory(category)}>
             <Icon className="mr-2 h-4 w-4" />
-            <span className="flex-1">{label}</span>
+            <span className="flex-1">{t(labelKey)}</span>
             <span className="ml-2 text-xs tabular-nums text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full min-w-[1.5rem] text-center">
               {classifiedTags[category].length}
             </span>

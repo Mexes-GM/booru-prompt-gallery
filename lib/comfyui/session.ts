@@ -6,6 +6,7 @@
  */
 import { applyRoles, type RoleValues } from "./roles"
 import { applyOverrides, type OverrideSet } from "./controls"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 import { createComfyClient, type ComfyClient } from "./client"
 import { ComfyError, isLink, type ApiWorkflow, type HistoryEntry, type HistoryImage, type Roles } from "./types"
 
@@ -135,7 +136,7 @@ export function describeNodeError(entry: unknown): string | null {
   const input = first.extra_info?.input_name
   const value = first.extra_info?.received_value
   if (first.type === "value_not_in_list" && input && typeof value === "string") {
-    return `${input} “${value}” isn't in this ComfyUI`
+    return tCurrent("comfy.session.missingValue", { input, value })
   }
   const text = [first.message, first.details].filter(Boolean).join(": ")
   if (!text) return null
@@ -322,7 +323,7 @@ export function createComfySession(options: SessionOptions) {
 
   function applyHistory(rec: Rec, entry: HistoryEntry) {
     if (entry.status?.status_str === "error") {
-      settle(rec, { status: "error", error: { message: "The generation failed in ComfyUI." } })
+      settle(rec, { status: "error", error: { message: tCurrent("comfy.job.generationFailed") } })
       return
     }
     const images = pickFromEntry(entry, rec.output)
@@ -417,7 +418,10 @@ export function createComfySession(options: SessionOptions) {
         settle(rec, {
           status: "error",
           error: {
-            message: typeof d.exception_message === "string" && d.exception_message ? d.exception_message : "The generation failed in ComfyUI.",
+            message:
+              typeof d.exception_message === "string" && d.exception_message
+                ? d.exception_message
+                : tCurrent("comfy.job.generationFailed"),
             node: d.node_id !== undefined ? String(d.node_id) : undefined,
           },
         })
@@ -479,7 +483,9 @@ export function createComfySession(options: SessionOptions) {
           const entry = await client.history(rec.job.id, { retries: 6, delayMs: 500 })
           if (entry) {
             if (entry.status?.status_str === "error") {
-              if (!isTerminal(rec.job.status)) settle(rec, { status: "error", error: { message: "The generation failed in ComfyUI." } })
+              if (!isTerminal(rec.job.status)) {
+                settle(rec, { status: "error", error: { message: tCurrent("comfy.job.generationFailed") } })
+              }
               return
             }
             images = pickFromEntry(entry, rec.output)
@@ -490,7 +496,7 @@ export function createComfySession(options: SessionOptions) {
       }
       if (isTerminal(rec.job.status)) return
       if (images?.length) finishWith(rec, images)
-      else settle(rec, { status: "error", error: { message: "The workflow finished without producing an image." } })
+      else settle(rec, { status: "error", error: { message: tCurrent("comfy.session.noImage") } })
     } finally {
       rec.finalizing = false
     }
@@ -548,7 +554,7 @@ export function createComfySession(options: SessionOptions) {
   }
 
   async function send(input: SendInput): Promise<string> {
-    if (disposed) throw new ComfyError("network", "The ComfyUI session is closed")
+    if (disposed) throw new ComfyError("network", tCurrent("comfy.session.closed"))
     clearIdle()
     ensureSocket()
     await waitOpen(2000)

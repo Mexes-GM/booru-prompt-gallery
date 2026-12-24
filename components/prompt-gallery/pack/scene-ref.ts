@@ -3,13 +3,14 @@
  * linked on the site the prompts came from, or that the scene was invented.
  */
 import { getPostUrl } from "@/lib/constants"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export const SCENE_TEXT = {
   /** A scene the scene model wrote: there is no post behind it. */
-  inventedScene: "Invented scene",
-  post: (id: number) => `Post ${id}`,
+  get inventedScene() { return tCurrent("pack.scene.invented") },
+  post: (id: number) => tCurrent("pack.scene.post", { id }),
   /** Link title and label of a post reference. */
-  openPost: (id: number, site: string) => `Open post ${id} on ${site} (new tab)`,
+  openPost: (id: number, site: string) => tCurrent("pack.scene.openPost", { id, site }),
 } as const
 
 /** A scene that is a real post (invented scenes and library outfits have negative ids). */
