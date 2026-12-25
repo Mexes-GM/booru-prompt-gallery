@@ -1,325 +1,182 @@
 /**
- * Verification tests for the "Re-enqueue lost results to queue" logic in the extension.
+ * The extension's job ledger: requeueing lost jobs, the batch report and the watchdog.
+ * The side panel's own scripts (extension/sidepanel) run as-is in a `vm` context with
+ * stubbed chrome APIs, driven by the messages the app sends them.
  *
  * Covers:
- *   1. Correct classification of lost states (FAILED, REJECTED, STALLED) vs other states (COMPLETED, QUEUED, SUBMITTED).
- *   2. Re-queueing transitions lost jobs back to QUEUED with reason 'retry_lost_manual'.
- *   3. Metadata preservation: prompt, character, width, height, targetOrigin.
- *   4. Retries reset: injectRetries = 0, submitRetries = 0.
- *   5. Batch tally recalculation: lostCount goes to 0, queued increases.
+ *   1. Only failed, rejected and stalled jobs go back in the queue, with their prompt,
+ *      character, size and target, their retries at zero and their history kept.
+ *   2. Requeueing clears every pause, saves the queue, starts it and tells the app how many.
+ *   3. Clearing the batch report: everything when idle, only finished jobs while running.
+ *   4. The watchdog: jobs that expect no download complete; the others stall after six
+ *      minutes plus 20 s per job in flight.
+ *   5. Clearing the queue empties the ledger too.
  *
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/extension-requeue-lost.verify.ts
  */
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import * as vm from "node:vm"
 
 let passed = 0
-let failed = 0
-
-function assert(condition: boolean, label: string) {
-  if (condition) {
-    passed++
-  } else {
-    failed++
-    console.error(`FAIL: ${label}`)
-  }
+const check = (name: string, fn: () => void) => {
+  try { fn(); passed++ } catch (err) { console.error(`FAIL: ${name}`); throw err }
 }
 
-// Mirroring the state machine and ledger from extension/sidepanel.js
-const JOB_STATE = Object.freeze({
-  QUEUED: "queued",
-  INJECTED: "injected",
-  SUBMITTED: "submitted",
-  COMPLETED: "completed",
-  REJECTED: "rejected",
-  UNCONFIRMED: "unconfirmed",
-  FAILED: "failed",
-  STALLED: "stalled",
-})
-
-interface LedgerJob {
+interface Job {
   jobId: string
-  prompt: string
-  character?: string
-  width?: number
-  height?: number
-  targetOrigin?: string
   state: string
-  createdAt: number
   updatedAt: number
   injectRetries: number
   submitRetries: number
-  history: Array<{ state: string; at: number; evidence?: Record<string, unknown> }>
+  history: Array<{ state: string; evidence?: Record<string, unknown> }>
 }
 
-interface QueueItem {
-  prompt: string
-  jobId: string
-  character?: string
-  width?: number
-  height?: number
-  targetOrigin?: string
+const SEAART = "https://www.seaart.ai"
+const TENSOR = "https://tensor.art"
+const MINUTE = 60_000
+
+function createSidepanel() {
+  const quiet = { log() {}, warn() {}, error() {} }
+  const posted: any[] = []
+  const saved: Record<string, any> = {}
+  const started = { count: 0 }
+  const appWindow = { postMessage: (msg: unknown) => { posted.push(JSON.parse(JSON.stringify(msg))) } }
+  let onMessage: (e: unknown) => void = () => {}
+  const ctx: any = {
+    console: quiet,
+    URL,
+    setInterval,
+    dlog() {},
+    processNext() { started.count++ },
+    appFrame: { src: "https://app.example/extension", contentWindow: appWindow },
+    window: { addEventListener: (_type: string, fn: typeof onMessage) => { onMessage = fn } },
+    chrome: {
+      storage: { local: { set: (values: object) => { Object.assign(saved, JSON.parse(JSON.stringify(values))) }, get() {} } },
+      runtime: { onMessage: { addListener() {} } },
+    },
+  }
+  vm.createContext(ctx)
+  for (const file of ["02-queue-state.js", "05-host-bridge.js", "11-ledger.js", "12-autodl.js"]) {
+    vm.runInContext(readFileSync(join(__dirname, "../extension/sidepanel", file), "utf8"), ctx, { filename: file })
+  }
+  const run = (code: string) => vm.runInContext(code, ctx)
+  // Values come back as JSON: objects of another vm context are not deepEqual to ours.
+  const read = <T,>(code: string): T => JSON.parse(run(`JSON.stringify(${code})`))
+  return {
+    run, read, posted, saved, started,
+    /** Creates a job and moves it to `state`; `ageMs` is how long ago that happened. */
+    job(state: string, args: unknown[] = ["1girl"], ageMs = 0): string {
+      const id: string = run(`ledgerCreate(...${JSON.stringify(args)})`)
+      if (state !== "queued") run(`ledgerTransition("${id}", "${state}")`)
+      run(`jobLedger.get("${id}").updatedAt -= ${ageMs}`)
+      return id
+    },
+    get: (id: string) => read<Job>(`ledgerGet("${id}")`),
+    send: (action: string) => onMessage({ source: appWindow, origin: "https://app.example", data: { type: "QUEUE_ACTION", action } }),
+  }
 }
 
-function runTests() {
-  const jobLedger = new Map<string, LedgerJob>()
-  const promptQueue: QueueItem[] = []
-  let jobIdCounter = 0
+check("requeue: only lost jobs, with everything they were sent with", () => {
+  const panel = createSidepanel()
+  const done = panel.job("completed")
+  const waiting = panel.job("submitted")
+  const failed = panel.job("failed", ["1boy, smile", null, 512, 768, TENSOR])
+  const rejected = panel.job("rejected", ["scenery"])
+  const stalled = panel.job("stalled", ["blue hair", "aqua", 1024, 1024, SEAART])
+  panel.run(`jobLedger.get("${failed}").injectRetries = 3; jobLedger.get("${failed}").submitRetries = 2`)
 
-  function nextJobId() {
-    jobIdCounter += 1
-    return `job_test_${jobIdCounter}`
-  }
+  panel.send("requeue_lost_jobs")
 
-  function ledgerCreate(
-    prompt: string,
-    character?: string,
-    width?: number,
-    height?: number,
-    targetOrigin?: string
-  ): string {
-    const jobId = nextJobId()
-    jobLedger.set(jobId, {
-      jobId,
-      prompt,
-      character: character || undefined,
-      width: typeof width === "number" ? width : undefined,
-      height: typeof height === "number" ? height : undefined,
-      targetOrigin: targetOrigin || undefined,
-      state: JOB_STATE.QUEUED,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      injectRetries: 0,
-      submitRetries: 0,
-      history: [{ state: JOB_STATE.QUEUED, at: Date.now() }],
-    })
-    return jobId
-  }
+  assert.deepEqual(panel.read("promptQueue"), [
+    { prompt: "1boy, smile", jobId: failed, width: 512, height: 768, targetOrigin: TENSOR },
+    { prompt: "scenery", jobId: rejected },
+    { prompt: "blue hair", jobId: stalled, width: 1024, height: 1024, character: "aqua", targetOrigin: SEAART },
+  ])
+  const job = panel.get(failed)
+  assert.equal(job.injectRetries, 0)
+  assert.equal(job.submitRetries, 0)
+  assert.deepEqual(job.history.map((h) => h.state), ["queued", "failed", "queued"])
+  assert.equal(job.history[2].evidence?.reason, "retry_lost_manual")
+  assert.equal(panel.get(done).state, "completed")
+  assert.equal(panel.get(waiting).state, "submitted")
+  const tally = panel.read<Record<string, number>>("ledgerTally()")
+  assert.deepEqual([tally.total, tally.queued, tally.failed, tally.rejected, tally.stalled], [5, 3, 0, 0, 0])
+  assert.equal(panel.run(`characterQueuedCounts.get("aqua")`), 1)
+})
 
-  function ledgerTransition(jobId: string, state: string, evidence?: Record<string, unknown>) {
-    const job = jobLedger.get(jobId)
-    if (!job) return null
-    job.state = state
-    job.updatedAt = Date.now()
-    job.history.push({ state, at: Date.now(), evidence })
-    return job
-  }
+check("requeue: clears the pauses, saves, starts the queue and answers the app", () => {
+  const panel = createSidepanel()
+  panel.job("failed")
+  const flags = ["isProcessing", "isWaitingForSlot", "isPausedForVisibility", "isPausedForError", "isPausedManually"]
+  panel.run(flags.map((flag) => `${flag} = true`).join(";"))
+  panel.send("requeue_lost_jobs")
+  assert.deepEqual(panel.read(`[${flags.join()}]`), flags.map(() => false))
+  assert.equal(panel.saved.booru_prompt_queue.length, 1)
+  assert.equal(panel.started.count, 1)
+  assert.deepEqual(panel.posted.at(-1), { type: "REQUEUE_LOST_ACK", count: 1, queueLength: 1, success: true })
 
-  function ledgerTally() {
-    const tally: Record<string, number> = {
-      total: jobLedger.size,
-      queued: 0,
-      injected: 0,
-      submitted: 0,
-      completed: 0,
-      rejected: 0,
-      unconfirmed: 0,
-      failed: 0,
-      stalled: 0,
-    }
-    for (const job of jobLedger.values()) {
-      if (tally[job.state] !== undefined) tally[job.state]++
-    }
-    return tally
-  }
+  // Nothing lost any more: the queue stays as it is and nothing starts.
+  panel.send("requeue_lost_jobs")
+  assert.equal(panel.posted.at(-1).count, 0)
+  assert.equal(panel.run("promptQueue.length"), 1)
+  assert.equal(panel.started.count, 1)
+})
 
-  function requeueLostJobs(): number {
-    const lostJobs: LedgerJob[] = []
-    for (const job of jobLedger.values()) {
-      if (([JOB_STATE.FAILED, JOB_STATE.REJECTED, JOB_STATE.STALLED] as string[]).includes(job.state)) {
-        lostJobs.push(job)
-      }
-    }
+check("batch report: cleared whole when idle, only its finished jobs while running", () => {
+  const panel = createSidepanel()
+  for (const state of ["completed", "failed", "rejected", "stalled", "submitted"]) panel.job(state)
+  const queued = panel.job("queued")
+  const injected = panel.job("injected")
+  panel.run("isProcessing = true")
+  panel.send("clear_batch_report")
+  assert.deepEqual(panel.read("[...jobLedger.keys()]"), [queued, injected])
+  panel.run("isProcessing = false")
+  panel.send("clear_batch_report")
+  assert.equal(panel.run("jobLedger.size"), 0)
+})
 
-    if (lostJobs.length === 0) return 0
+check("watchdog: jobs that expect no download complete instead of stalling", () => {
+  const panel = createSidepanel()
+  panel.run(`autoDownloadEnabled = false; currentPlatform = "SeaArt"`)
+  const noDownload = panel.job("submitted", ["a", null, null, null, SEAART], 60 * MINUTE)
+  panel.run("ledgerWatchdogTick()")
+  assert.equal(panel.get(noDownload).state, "completed")
 
-    for (const job of lostJobs) {
-      job.injectRetries = 0
-      job.submitRetries = 0
-      ledgerTransition(job.jobId, JOB_STATE.QUEUED, { reason: "retry_lost_manual" })
+  panel.run("autoDownloadEnabled = true")
+  const otherSite = panel.job("submitted", ["b", null, null, null, TENSOR], 60 * MINUTE)
+  const byPlatform = panel.job("submitted", ["c"], 60 * MINUTE)
+  panel.run("ledgerWatchdogTick()")
+  assert.equal(panel.get(otherSite).state, "completed")
+  assert.equal(panel.get(byPlatform).state, "stalled")
+})
 
-      const queueItem: QueueItem = {
-        prompt: job.prompt,
-        jobId: job.jobId,
-      }
+check("watchdog: six minutes, plus 20 seconds per job in flight", () => {
+  const panel = createSidepanel()
+  panel.run("autoDownloadEnabled = true")
+  const sent = panel.job("submitted", ["a", null, null, null, SEAART], 6 * MINUTE + 10_000)
+  // One job in flight (itself): the limit is 6 min 20 s.
+  panel.run("ledgerWatchdogTick()")
+  assert.equal(panel.get(sent).state, "submitted")
+  panel.run(`jobLedger.get("${sent}").updatedAt -= 20000`)
+  // Three more waiting: 7 min 20 s.
+  const waiting = [panel.job("queued"), panel.job("queued"), panel.job("injected")]
+  panel.run("ledgerWatchdogTick()")
+  assert.equal(panel.get(sent).state, "submitted")
+  for (const id of waiting) panel.run(`ledgerTransition("${id}", "completed")`)
+  panel.run("ledgerWatchdogTick()")
+  assert.equal(panel.get(sent).state, "stalled")
+})
 
-      if (typeof job.width === "number" && typeof job.height === "number") {
-        queueItem.width = job.width
-        queueItem.height = job.height
-      }
-      if (job.character) {
-        queueItem.character = job.character
-      }
-      if (job.targetOrigin) {
-        queueItem.targetOrigin = job.targetOrigin
-      }
+check("clearing the queue empties the ledger", () => {
+  const panel = createSidepanel()
+  panel.job("failed")
+  panel.send("requeue_lost_jobs")
+  panel.send("clear")
+  assert.deepEqual(panel.read("[promptQueue.length, jobLedger.size]"), [0, 0])
+  assert.deepEqual(panel.saved.booru_prompt_queue, [])
+  assert.deepEqual(panel.saved.booru_prompt_job_ledger, [])
+})
 
-      promptQueue.push(queueItem)
-    }
-
-    return lostJobs.length
-  }
-
-  function clearBatchReport(isProcessing = false) {
-    if (promptQueue.length === 0 && !isProcessing) {
-      jobLedger.clear()
-    } else {
-      for (const [jobId, job] of jobLedger.entries()) {
-        if (([JOB_STATE.COMPLETED, JOB_STATE.FAILED, JOB_STATE.REJECTED, JOB_STATE.STALLED, JOB_STATE.SUBMITTED] as string[]).includes(job.state)) {
-          jobLedger.delete(jobId)
-        }
-      }
-    }
-  }
-
-  function clearQueue() {
-    promptQueue.length = 0
-    jobLedger.clear()
-  }
-
-  function ledgerWatchdogTick(autoDownloadEnabled: boolean, currentPlatform: string, now: number) {
-    const dynamicThresholdMs = 6 * 60 * 1000
-    for (const job of jobLedger.values()) {
-      if (job.state === JOB_STATE.SUBMITTED) {
-        const expectsDownload = autoDownloadEnabled && (
-          (job.targetOrigin && job.targetOrigin.includes("seaart.ai")) ||
-          (!job.targetOrigin && currentPlatform === "SeaArt")
-        )
-        if (!expectsDownload) {
-          ledgerTransition(job.jobId, JOB_STATE.COMPLETED, { via: "no_download_tracking" })
-        } else if (now - job.updatedAt > dynamicThresholdMs) {
-          ledgerTransition(job.jobId, JOB_STATE.STALLED, { staleForMs: now - job.updatedAt })
-        }
-      }
-    }
-  }
-
-  // ── Test 1: ledgerCreate preserves width, height, targetOrigin, character ──
-  {
-    const id1 = ledgerCreate("1girl, solo", "hatsune_miku", 832, 1216, "https://seaart.ai")
-    const j1 = jobLedger.get(id1)!
-    assert(j1 !== undefined, "Job 1 created in ledger")
-    assert(j1.prompt === "1girl, solo", "Job 1 prompt stored")
-    assert(j1.character === "hatsune_miku", "Job 1 character stored")
-    assert(j1.width === 832 && j1.height === 1216, "Job 1 dimensions stored")
-    assert(j1.targetOrigin === "https://seaart.ai", "Job 1 targetOrigin stored")
-  }
-
-  // ── Test 2: Simulating mixed batch outcome ──
-  {
-    const id2 = ledgerCreate("1boy, looking at viewer", undefined, 512, 768, "https://tensor.art")
-    const id3 = ledgerCreate("scenery, landscape", undefined, undefined, undefined, undefined)
-    const id4 = ledgerCreate("1girl, blue hair", "aqua", 1024, 1024, "https://seaart.ai")
-
-    // Transition jobs to various states
-    const j1 = Array.from(jobLedger.values())[0]
-    ledgerTransition(j1.jobId, JOB_STATE.COMPLETED)
-    ledgerTransition(id2, JOB_STATE.FAILED, { reason: "verification_failed" })
-    ledgerTransition(id3, JOB_STATE.REJECTED, { reason: "limit_reached" })
-    ledgerTransition(id4, JOB_STATE.STALLED, { staleForMs: 400000 })
-
-    const tBefore = ledgerTally()
-    assert(tBefore.completed === 1, "Tally has 1 completed")
-    assert(tBefore.failed === 1, "Tally has 1 failed")
-    assert(tBefore.rejected === 1, "Tally has 1 rejected")
-    assert(tBefore.stalled === 1, "Tally has 1 stalled")
-    assert(tBefore.queued === 0, "Tally has 0 queued before retry")
-
-    const lostCount = tBefore.failed + tBefore.rejected + tBefore.stalled
-    assert(lostCount === 3, "Lost count before retry is 3")
-
-    // ── Test 3: requeueLostJobs re-enqueues only the 3 lost jobs ──
-    const requeuedCount = requeueLostJobs()
-    assert(requeuedCount === 3, "requeueLostJobs returned 3")
-    assert(promptQueue.length === 3, "promptQueue has 3 items")
-
-    // Verify queue items metadata
-    const qItem2 = promptQueue.find((q) => q.jobId === id2)!
-    assert(qItem2 !== undefined, "Failed job is in promptQueue")
-    assert(qItem2.width === 512 && qItem2.height === 768, "Dimensions preserved for id2")
-    assert(qItem2.targetOrigin === "https://tensor.art", "targetOrigin preserved for id2")
-
-    const qItem4 = promptQueue.find((q) => q.jobId === id4)!
-    assert(qItem4 !== undefined, "Stalled job is in promptQueue")
-    assert(qItem4.character === "aqua", "Character preserved for id4")
-    assert(qItem4.width === 1024 && qItem4.height === 1024, "Dimensions preserved for id4")
-
-    // Verify completed job was NOT requeued
-    const qItem1 = promptQueue.find((q) => q.jobId === j1.jobId)
-    assert(qItem1 === undefined, "Completed job was NOT requeued")
-
-    // Verify ledger history and state
-    const j2 = jobLedger.get(id2)!
-    assert(j2.state === JOB_STATE.QUEUED, "id2 state transitioned to queued")
-    assert(j2.history[j2.history.length - 1].state === JOB_STATE.QUEUED, "id2 history has queued at end")
-    assert(
-      (j2.history[j2.history.length - 1].evidence as any)?.reason === "retry_lost_manual",
-      "id2 history evidence records retry_lost_manual"
-    )
-
-    // Verify new tally
-    const tAfter = ledgerTally()
-    assert(tAfter.failed === 0, "Tally failed is now 0")
-    assert(tAfter.rejected === 0, "Tally rejected is now 0")
-    assert(tAfter.stalled === 0, "Tally stalled is now 0")
-    assert(tAfter.completed === 1, "Tally completed remains 1")
-    assert(tAfter.queued === 3, "Tally queued is now 3")
-    assert(tAfter.failed + tAfter.rejected + tAfter.stalled === 0, "Lost count after retry is 0")
-  }
-
-  // ── Test 4: Idempotent when no lost jobs exist ──
-  {
-    const count = requeueLostJobs()
-    assert(count === 0, "requeueLostJobs with 0 lost returns 0")
-    assert(promptQueue.length === 3, "promptQueue unchanged")
-  }
-
-  // ── Test 5: clearBatchReport clears all jobs when queue is idle ──
-  {
-    // Empty queue simulating finished batch
-    promptQueue.length = 0
-    clearBatchReport(false)
-    assert(jobLedger.size === 0, "jobLedger is empty after clearBatchReport when idle")
-    const tCleared = ledgerTally()
-    assert(tCleared.total === 0, "Total tally is 0")
-    assert(tCleared.failed + tCleared.rejected + tCleared.stalled === 0, "Lost count is 0")
-  }
-
-  // ── Test 6: Watchdog does not stall non-SeaArt or non-autoDL jobs ──
-  {
-    const idTensor = ledgerCreate("tensor test", undefined, 512, 512, "https://tensor.art")
-    const idSeaArtNoDL = ledgerCreate("seaart no dl", undefined, 512, 512, "https://seaart.ai")
-    const idSeaArtWithDL = ledgerCreate("seaart with dl", undefined, 512, 512, "https://seaart.ai")
-
-    ledgerTransition(idTensor, JOB_STATE.SUBMITTED)
-    ledgerTransition(idSeaArtNoDL, JOB_STATE.SUBMITTED)
-    ledgerTransition(idSeaArtWithDL, JOB_STATE.SUBMITTED)
-
-    const tenMinAgo = Date.now() - 10 * 60 * 1000
-    jobLedger.get(idTensor)!.updatedAt = tenMinAgo
-    jobLedger.get(idSeaArtNoDL)!.updatedAt = tenMinAgo
-    jobLedger.get(idSeaArtWithDL)!.updatedAt = tenMinAgo
-
-    // Run watchdog with autoDownloadEnabled = false
-    ledgerWatchdogTick(false, "SeaArt", Date.now())
-    assert(jobLedger.get(idTensor)!.state === JOB_STATE.COMPLETED, "TensorArt job completed without autodownload")
-    assert(jobLedger.get(idSeaArtNoDL)!.state === JOB_STATE.COMPLETED, "SeaArt job without autodownload completed cleanly")
-
-    // Now test with autoDownloadEnabled = true on SeaArt
-    ledgerTransition(idSeaArtWithDL, JOB_STATE.SUBMITTED)
-    jobLedger.get(idSeaArtWithDL)!.updatedAt = tenMinAgo
-    ledgerWatchdogTick(true, "SeaArt", Date.now())
-    assert(jobLedger.get(idSeaArtWithDL)!.state === JOB_STATE.STALLED, "SeaArt job with autodownload enabled stalls when missing download")
-  }
-
-  // ── Test 7: clearQueue wipes queue and ledger ──
-  {
-    promptQueue.push({ prompt: "orphan queue item", jobId: "orphan_1" })
-    clearQueue()
-    assert(promptQueue.length === 0, "promptQueue is 0 after clearQueue")
-    assert(jobLedger.size === 0, "jobLedger is 0 after clearQueue")
-  }
-
-  console.log(`\n${passed} passed, ${failed} failed`)
-  if (failed > 0) process.exit(1)
-}
-
-runTests()
+console.log(`extension-requeue-lost: ${passed} checks passed`)

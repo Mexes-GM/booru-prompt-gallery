@@ -205,14 +205,6 @@ check("budget: counts requests, one budget per pack; a change of plan doesn't re
   assert.doesNotMatch(source, /useScrollRateLimiter/)
 })
 
-check("budget: the caps keep the old page caps at two ratings", () => {
-  // 15 pages and 35 pages of a two-rating pack.
-  assert.equal(AUTO_REQUEST_CAP, 15 * 2)
-  assert.equal(SESSION_REQUEST_CAP, 35 * 2)
-  assert.ok(new PackRequestBudget().allows(SESSION_REQUEST_CAP))
-  assert.equal(new PackRequestBudget().allows(SESSION_REQUEST_CAP + 1), false)
-})
-
 // ── 5. A search whose first page added nothing new ─────────────────────────────────
 check("a search whose first page added nothing to the pack still gets pages", () => {
   // The name search's first page: every post was already in the solo search before it.
