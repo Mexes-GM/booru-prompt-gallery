@@ -77,7 +77,7 @@ export const adminEs: Record<keyof typeof adminEn, string> = {
   "admin.suggestions.rejectedToast": "Sugerencia rechazada",
   "admin.suggestions.rejectedBody": "Se actualizó el estado de la sugerencia.",
   "admin.suggestions.error": "Error",
-  "admin.suggestions.errorBody": "Algo salió mal",
+  "admin.suggestions.errorBody": "Ocurrió un error",
   "admin.auto.button": "Autogenerar propuestas",
   "admin.auto.loading": "Extrayendo tags...",
   "admin.auto.started": "Extrayendo tags nuevos de Danbooru al azar...",
