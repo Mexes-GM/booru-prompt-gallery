@@ -5,10 +5,11 @@ import type { ApiWorkflow } from "./types"
 import { nodeTitle } from "./role-choices"
 
 const SUFFIX: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" }
+const ENGLISH_ORDINALS = new Intl.PluralRules("en", { type: "ordinal" })
 
 function ordinal(n: number, locale = getLocaleSnapshot()): string {
   if (locale !== "en") return String(n)
-  return `${n}${SUFFIX[new Intl.PluralRules("en", { type: "ordinal" }).select(n)] ?? "th"}`
+  return `${n}${SUFFIX[ENGLISH_ORDINALS.select(n)] ?? "th"}`
 }
 
 /** "Next in queue", "2nd in queue", or "In queue" before ComfyUI says. */

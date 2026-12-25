@@ -8,15 +8,9 @@ import { FILTER_COMMIT_DELAY_MS, SEGMENT_PILL_SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { ScoreTier } from "@/lib/api-client"
 import { useI18n } from "@/lib/i18n/use-i18n"
-import type { MessageKey } from "@/lib/i18n"
+import { SCORE_TIER_LABEL_KEYS } from "./score-tier-labels"
 
 const TIERS: ScoreTier[] = ["off", "good", "great", "best"]
-export const SCORE_TIER_LABEL_KEYS: Record<ScoreTier, MessageKey> = {
-  off: "scoreTier.off",
-  good: "scoreTier.good",
-  great: "scoreTier.great",
-  best: "scoreTier.best",
-}
 
 /** "Loot rarity" colors (gray → green → blue → gold); only the active segment is tinted. */
 const TIER_PILL_STYLES: Record<ScoreTier, string> = {

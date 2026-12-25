@@ -2,6 +2,7 @@
 
 import { CheckCircle, AlertCircle, Bot } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { ClientFormattedDate } from "@/components/ui/client-formatted-date"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination"
@@ -39,7 +40,7 @@ export function AdminLogsContent({ logs, count, page, totalPages }: { logs: any[
                 <TableRow><TableCell colSpan={6} className="h-24 text-center">{tCurrent("admin.logs.empty")}</TableCell></TableRow>
               ) : logs.map((log: any) => (
                 <TableRow key={log.id}>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground"><ClientFormattedDate timestamp={log.created_at} /></TableCell>
                   <TableCell className="font-medium">{log.tag_name}</TableCell>
                   <TableCell><Badge variant="outline">{log.suggested_category}</Badge></TableCell>
                   <TableCell>

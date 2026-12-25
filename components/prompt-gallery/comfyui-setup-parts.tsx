@@ -13,6 +13,7 @@ import type { useComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useComfyJob } from "@/hooks/use-comfyui-job"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import type { MessageKey } from "@/lib/i18n"
+import { relativeTimeFormat } from "@/lib/i18n/formatters"
 import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { BRIDGE_INSTALL_URL, BRIDGE_PUBLISH_LABEL } from "@/lib/comfyui/bridge"
 import { createComfyClient, normalizeComfyUrl } from "@/lib/comfyui/client"
@@ -85,7 +86,7 @@ function updatedLabel(updated: number | string): string | null {
   const seconds = Math.round((ms - Date.now()) / 1000)
   const abs = Math.abs(seconds)
   if (abs < 60) return tCurrent("comfy.time.updatedJustNow")
-  const relative = new Intl.RelativeTimeFormat(getLocaleSnapshot(), { numeric: "auto" })
+  const relative = relativeTimeFormat(getLocaleSnapshot())
   const time =
     abs < 3600
       ? relative.format(Math.round(seconds / 60), "minute")
