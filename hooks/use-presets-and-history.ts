@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { userPreferences, STORAGE_KEYS, type HistoryItem, type TagPreset } from "@/lib/storage"
 import { onSettingsChange } from "@/lib/settings-bridge"
 import type { useToast } from "@/hooks/use-toast"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 type ToastFn = ReturnType<typeof useToast>["toast"]
 
@@ -52,19 +53,28 @@ export function usePresetsAndHistory({ isClient, addInput, setAddInput, toast }:
     setPresets(newPresets)
     setPresetName("")
     setIsPresetDialogOpen(false)
-    toast({ title: "Preset saved", description: "Your tags preset has been saved successfully." })
+    toast({
+      title: tCurrent("preset.toast.savedTitle"),
+      description: tCurrent("preset.toast.savedBody"),
+    })
   }
 
   const loadPreset = (preset: TagPreset) => {
     setAddInput(preset.content)
-    toast({ title: "Preset loaded", description: `Loaded preset: ${preset.name}` })
+    toast({
+      title: tCurrent("preset.toast.loadedTitle"),
+      description: tCurrent("preset.toast.loadedBody", { name: preset.name }),
+    })
   }
 
   const deletePreset = (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
     const newPresets = userPreferences.removeAddTagsPreset(id)
     setPresets(newPresets)
-    toast({ title: "Preset deleted", description: "Preset removed successfully." })
+    toast({
+      title: tCurrent("preset.toast.deletedTitle"),
+      description: tCurrent("preset.toast.deletedBody"),
+    })
   }
 
   const addToHistory = (item: Omit<HistoryItem, 'id' | 'timestamp'>) => {

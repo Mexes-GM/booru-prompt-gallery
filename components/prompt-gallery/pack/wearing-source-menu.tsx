@@ -24,6 +24,7 @@ import {
   outfitSourceLabel,
   type OutfitSource,
 } from "./pack-text"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 const MENU_LABEL = "text-xs font-medium text-muted-foreground"
 const ITEM = "pointer-coarse:min-h-11"
@@ -46,6 +47,7 @@ export const WearingSourceMenu = memo(function WearingSourceMenu({
   noCharacter = false,
   className,
 }: WearingSourceMenuProps) {
+  useI18n()
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
@@ -94,6 +96,7 @@ interface OutfitDetailMenuProps {
 
 /** "Main pieces ▾" beside Wearing while it has a library style. */
 export const OutfitDetailMenu = memo(function OutfitDetailMenu({ value, onChange, className }: OutfitDetailMenuProps) {
+  useI18n()
   const current = OUTFIT_DETAIL_TEXT.options.find((o) => o.value === value) ?? OUTFIT_DETAIL_TEXT.options[0]
   return (
     <DropdownMenu modal={false}>
@@ -136,6 +139,7 @@ interface BackgroundMenuProps {
 
 /** "Detailed backgrounds ▾" beside Where: a setting matched to each scene, or the scenes' own backgrounds. */
 export const BackgroundMenu = memo(function BackgroundMenu({ keepScene, onChange, className }: BackgroundMenuProps) {
+  useI18n()
   const current = BACKGROUND_TEXT.options.find((o) => o.value === (keepScene ? "scene" : "detailed")) ?? BACKGROUND_TEXT.options[0]
   return (
     <DropdownMenu modal={false}>

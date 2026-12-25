@@ -8,6 +8,7 @@ import { AnimatePresence, motion, usePresence, type Variants } from "framer-moti
 import { AlertCircle, Loader2, Maximize2, X } from "lucide-react"
 import { useComfyJob } from "@/hooks/use-comfyui-job"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { announcement, errorLine, queueLabel, stepLabel, stepProgress } from "@/lib/comfyui/job-copy"
 import { getComfySession, type ComfyJob } from "@/lib/comfyui/session"
 import type { ApiWorkflow } from "@/lib/comfyui/types"
@@ -102,7 +103,14 @@ function ChipContent({
   onCancel: () => void
 }) {
   const kind = launching || !job ? "sending" : job.status
-  const label = kind === "sending" ? "Sending" : job?.status === "queued" ? queueLabel(job) : job ? stepLabel(job) : ""
+  const label =
+    kind === "sending"
+      ? tCurrent("comfy.job.sending")
+      : job?.status === "queued"
+        ? queueLabel(job)
+        : job
+          ? stepLabel(job)
+          : ""
   // The chip animates its width (layout), which moves its children with transforms, so the
   // children only fade and blur and the icons scale inside a wrapper.
   const swap = swapProps(m, "still")
@@ -128,7 +136,13 @@ function ChipContent({
         {kind !== "sending" && (
           <motion.span key="cancel" layout="position" className="grid shrink-0 place-items-center" {...slot}>
             <motion.span className="grid place-items-center" initial={icon.initial} animate={icon.animate} transition={icon.transition}>
-              <button type="button" onClick={onCancel} aria-label="Cancel generation" title="Cancel" className={ICON_BUTTON}>
+              <button
+                type="button"
+                onClick={onCancel}
+                aria-label={tCurrent("comfy.card.cancelGeneration")}
+                title={tCurrent("common.cancel")}
+                className={ICON_BUTTON}
+              >
                 <X aria-hidden className="h-3.5 w-3.5" />
               </button>
             </motion.span>
@@ -159,7 +173,9 @@ function ResultControls({
   onSwap: () => void
   onClose: () => void
 }) {
-  const swapLabel = swapped ? "Show the generated image" : "Show the original image"
+  const swapLabel = swapped
+    ? tCurrent("comfy.card.showGenerated")
+    : tCurrent("comfy.card.showOriginal")
   const [viewing, setViewing] = useState(false)
   const viewRef = useRef<HTMLButtonElement>(null)
   return (
@@ -186,7 +202,13 @@ function ResultControls({
         <Maximize2 aria-hidden className="h-3.5 w-3.5" />
       </button>
       <ComfyImageViewer url={imageUrl} open={viewing} onOpenChange={setViewing} returnFocusRef={viewRef} />
-      <button type="button" onClick={onClose} aria-label="Close the generated image" title="Close" className={ICON_BUTTON}>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={tCurrent("comfy.card.closeImage")}
+        title={tCurrent("common.close")}
+        className={ICON_BUTTON}
+      >
         <X aria-hidden className="h-3.5 w-3.5" />
       </button>
     </>
@@ -216,6 +238,7 @@ function ghostTarget(root: DOMRect, thumb: DOMRect): Ghost {
 const GHOST_START: Ghost = { transform: "translate(0px, 0px) scale(1)", clipPath: "inset(0px 0px 0px 0px round 0px)" }
 
 function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy, onDismiss, returnFocus }: ComfyCardJobProps) {
+  useI18n()
   const live = useComfyJob(jobId)
   const m = useComfyMotion()
   // A timer, not the exit animations, releases the surface, so a page that isn't drawing can't leave it stuck.
@@ -360,7 +383,7 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
           <motion.img
             key={`preview-${forId}`}
             src={previewSrc ?? undefined}
-            alt="Live preview from ComfyUI"
+            alt={tCurrent("comfy.card.livePreviewAlt")}
             className="absolute inset-0 h-full w-full object-cover object-top"
             initial={develop.initial}
             animate={develop.animate}
@@ -378,7 +401,7 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
             src={imageUrl}
             // ComfyUI's /view only answers a request that carries an allowed Origin.
             crossOrigin="anonymous"
-            alt="Image generated in ComfyUI"
+            alt={tCurrent("comfy.card.imageAlt")}
             onLoad={onFinalLoad}
             onError={onFinalLoad}
             onAnimationComplete={() => {
@@ -445,7 +468,7 @@ function ComfyCardJobInner({ jobId, api, launching, originalSrc, referrerPolicy,
           <motion.div
             key="bar"
             role="progressbar"
-            aria-label="Generation progress"
+            aria-label={tCurrent("comfy.card.progress")}
             aria-valuemin={0}
             aria-valuemax={job?.totalSteps}
             aria-valuenow={job?.step ?? 0}
@@ -547,12 +570,18 @@ function ErrorPanel({ message, onDismiss }: { message: string; onDismiss: () => 
     <div className="flex items-start gap-2 rounded-lg bg-overlay/85 p-2.5 text-overlay-foreground shadow-md backdrop-blur-sm">
       <AlertCircle aria-hidden className="mt-px h-4 w-4 shrink-0 text-destructive" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-xs font-semibold">Couldn&apos;t generate</span>
+        <span className="text-xs font-semibold">{tCurrent("comfy.card.failed")}</span>
         <span className="line-clamp-3 break-words text-xs text-overlay-foreground/85" title={message}>
           {message}
         </span>
       </div>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss the error" title="Dismiss" className={cn(ICON_BUTTON, "-mr-1 -mt-1")}>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={tCurrent("comfy.card.dismissError")}
+        title={tCurrent("comfy.card.dismiss")}
+        className={cn(ICON_BUTTON, "-mr-1 -mt-1")}
+      >
         <X aria-hidden className="h-3.5 w-3.5" />
       </button>
     </div>

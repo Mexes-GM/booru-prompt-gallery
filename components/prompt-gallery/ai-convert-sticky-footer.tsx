@@ -23,6 +23,8 @@ import { SendGlyph } from './comfyui-motion'
 import { cn } from '@/lib/utils'
 import { OpenAIIcon, AnthropicIcon, GoogleIcon, DeepSeekIcon, OpenRouterIcon, CloudflareIcon } from "@/components/icons/brand-icons"
 import { track } from '@/lib/analytics'
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 const PROVIDER_ICONS: Record<string, typeof CloudflareIcon> = {
   cloudflare: CloudflareIcon,
@@ -47,7 +49,24 @@ const PROVIDER_OPTIONS: { value: LLMProvider; label: string }[] = [
   { value: 'openrouter', label: 'OpenRouter' },
 ]
 
-const PROVIDER_MODELS: Record<string, { id: string; label: string; tag?: string }[]> = {
+const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  claude: 'Claude',
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+}
+
+type ModelTag = 'recommended' | 'best' | 'fastest' | 'free'
+
+const MODEL_TAG_KEYS: Record<ModelTag, MessageKey> = {
+  recommended: 'aiConvert.tag.recommended',
+  best: 'aiConvert.tag.best',
+  fastest: 'aiConvert.tag.fastest',
+  free: 'aiConvert.tag.free',
+}
+
+const PROVIDER_MODELS: Record<string, { id: string; label: string; tag?: ModelTag }[]> = {
   openai: [
     { id: 'gpt-5.4-mini',  label: 'GPT-5.4 Mini',  tag: 'recommended' },
     { id: 'gpt-5.4',       label: 'GPT-5.4' },
@@ -116,6 +135,7 @@ const AiConvertStickyFooterComponent = ({
 }: AiConvertStickyFooterProps) => {
   const { settings, saveSettings, isLoaded } = useLLMSettings()
   const shouldReduceMotion = useLowMotion()
+  const { t } = useI18n()
 
   const [result, setResult] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -139,8 +159,8 @@ const AiConvertStickyFooterComponent = ({
       if (stored) {
         setHistory(JSON.parse(stored))
       }
-    } catch (e) {
-      console.error(e)
+    } catch {
+      // Ignore corrupt local history.
     }
   }, [])
 
@@ -174,7 +194,7 @@ const AiConvertStickyFooterComponent = ({
   // ComfyUI mode: history items send instead of copying; progress shows in the footer.
   const sendHistoryItem = async (text: string) => {
     if (await comfy.send(text, () => copyWithToast(text))) {
-      toast({ title: 'Sent to ComfyUI', description: 'Its progress shows below the converted prompt.' })
+      toast({ title: t('aiConvert.sentTitle'), description: t('aiConvert.sentBody') })
     }
   }
 
@@ -244,18 +264,24 @@ const AiConvertStickyFooterComponent = ({
       const data = await res.json()
 
       if (!res.ok) {
+        const serverError = typeof data?.error === 'string' ? data.error : ''
+        const errorText = (fallback: MessageKey, pattern: RegExp) =>
+          pattern.test(serverError) ? t(fallback) : (serverError || t(fallback))
         if (res.status === 429) {
           const limitType = res.headers.get('X-RateLimit-Type')
           if (limitType === 'daily') {
             setDailyRemaining(0)
-            throw new Error(data.error || "You've reached today's free limit. Come back tomorrow, or add your own API key in ⚙️ Settings.")
+            throw new Error(errorText('aiConvert.error.dailyLimit', /daily limit/i))
           }
-          throw new Error(data.error || 'Too many conversions at once. Wait a moment and try again.')
+          throw new Error(errorText('aiConvert.error.tooMany', /too many requests|rate limit/i))
         }
         if (res.status === 503) {
-          throw new Error(data.error || 'The free converter is out of uses for today. Add your own API key in ⚙️ Settings to keep going.')
+          if (/temporarily unavailable/i.test(serverError)) throw new Error(t('aiConvert.error.unavailable'))
+          throw new Error(t('aiConvert.error.outOfUses'))
         }
-        throw new Error(data.error || "Couldn't convert the prompt. Try again.")
+        if (/verification required/i.test(serverError)) throw new Error(t('aiConvert.error.verification'))
+        if (/could not analyze the image/i.test(serverError)) throw new Error(t('aiConvert.error.imageFailed'))
+        throw new Error(serverError || t('aiConvert.error.convertFailed'))
       }
 
       setResult(data.result)
@@ -267,7 +293,6 @@ const AiConvertStickyFooterComponent = ({
         generation_duration_ms: Date.now() - startTime
       })
     } catch (err: any) {
-      console.error(err)
       track('ai_convert_failed', {
         provider: prov,
         model_id: model || 'default',
@@ -297,10 +322,10 @@ const AiConvertStickyFooterComponent = ({
   const handleSaveSettings = () => {
     saveSettings({ provider: tempProvider, apiKey: tempApiKey, customModel: tempCustomModel, remember: tempRemember })
     toast({
-      title: 'Settings saved',
+      title: t('aiConvert.settingsSaved'),
       description: tempRemember
-        ? 'Your API key will be remembered until you clear it.'
-        : 'Your API key will be cleared when you close this tab.',
+        ? t('aiConvert.settingsSavedRemembered')
+        : t('aiConvert.settingsSavedSession'),
     })
     setSettingsOpen(false)
   }
@@ -349,7 +374,7 @@ const AiConvertStickyFooterComponent = ({
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <span className="font-bold text-sm sm:text-base">
-                  AI Prompt Converter
+                  {t('aiConvert.title')}
                 </span>
 
                 {settings.provider === 'cloudflare' ? (
@@ -366,24 +391,20 @@ const AiConvertStickyFooterComponent = ({
                     )}
                     title={
                       dailyRemaining !== null
-                        ? `${dailyRemaining} free conversions remaining today`
-                        : 'Free tier · 10 conversions per day'
+                        ? t('aiConvert.freeRemainingTitle', { count: dailyRemaining })
+                        : t('aiConvert.freeTierTitle')
                     }
                   >
-                    {dailyRemaining !== null ? `${dailyRemaining}/10 left` : 'Free · 10/day'}
+                    {dailyRemaining !== null
+                      ? t('aiConvert.freeRemaining', { count: dailyRemaining })
+                      : t('aiConvert.freePerDay')}
                   </span>
                 ) : (
                   <span
                     className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-primary/10 text-primary-text border border-primary/25 transition-colors"
-                    title={`Using your own ${settings.provider} API key · no daily limit`}
+                    title={t('aiConvert.ownKeyTitle', { provider: settings.provider })}
                   >
-                    🔑 {{
-                      openai: 'OpenAI',
-                      gemini: 'Gemini',
-                      claude: 'Claude',
-                      deepseek: 'DeepSeek',
-                      openrouter: 'OpenRouter',
-                    }[settings.provider] ?? settings.provider} · Unlimited
+                    {t('aiConvert.ownKeyBadge', { provider: PROVIDER_DISPLAY_NAMES[settings.provider] ?? settings.provider })}
                   </span>
                 )}
               </div>
@@ -395,11 +416,11 @@ const AiConvertStickyFooterComponent = ({
                       variant="outline"
                       size="sm"
                       className={HEADER_BUTTON_CLASS}
-                      aria-label="View history"
-                      title="View history"
+                      aria-label={t('aiConvert.viewHistory')}
+                      title={t('aiConvert.viewHistory')}
                     >
                       <History className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                      History
+                      {t('toolbar.history')}
                     </Button>
                   </SheetTrigger>
                   <SheetContent className="w-full sm:max-w-md flex flex-col h-full border-border/50 shadow-2xl p-0">
@@ -408,10 +429,10 @@ const AiConvertStickyFooterComponent = ({
                         <div>
                           <SheetTitle className="flex items-center gap-2 text-primary-text">
                             <History className="w-5 h-5" />
-                            Conversion History
+                            {t('aiConvert.historyTitle')}
                           </SheetTitle>
                           <SheetDescription className="mt-1">
-                            Your most recent AI natural language conversions.
+                            {t('aiConvert.historyDesc')}
                           </SheetDescription>
                         </div>
                         {history.length > 0 && (
@@ -420,7 +441,7 @@ const AiConvertStickyFooterComponent = ({
                             size="icon"
                             onClick={clearHistory}
                             className="text-muted-foreground hover:text-destructive-text hover:bg-destructive/10"
-                            title="Clear history"
+                            title={t('aiConvert.clearHistory')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </Button>
@@ -431,13 +452,13 @@ const AiConvertStickyFooterComponent = ({
                       {history.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-full text-faint-foreground gap-3">
                           <History className="w-10 h-10 opacity-20" />
-                          <p className="text-sm">No history yet.</p>
+                          <p className="text-sm">{t('aiConvert.historyEmpty')}</p>
                         </div>
                       ) : (
                         history.map((item) => (
                           <div key={item.id} className="relative rounded-xl border border-border/60 bg-secondary/15 p-4 flex flex-col gap-3 group transition-colors hover:border-primary/30 hover:bg-secondary/30">
                             <div className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider truncate flex justify-between items-center">
-                              <span>Original tags</span>
+                              <span>{t('aiConvert.originalTags')}</span>
                               <span><ClientFormattedDate timestamp={item.timestamp} /></span>
                             </div>
                             <p className="text-xs text-muted-foreground line-clamp-2" title={item.tags}>
@@ -455,10 +476,10 @@ const AiConvertStickyFooterComponent = ({
                                   className="h-7 px-2 text-xs"
                                   onClick={() => void sendHistoryItem(item.result)}
                                   disabled={comfy.sending}
-                                  aria-label="Send this prompt to ComfyUI"
+                                  aria-label={t('aiConvert.sendThisPrompt')}
                                 >
                                   <Send className="w-3 h-3 mr-1" aria-hidden="true" />
-                                  Send
+                                  {t('card.send')}
                                 </Button>
                               ) : (
                                 <Button
@@ -468,7 +489,7 @@ const AiConvertStickyFooterComponent = ({
                                   onClick={() => copyWithToast(item.result)}
                                 >
                                   <Copy className="w-3 h-3 mr-1" />
-                                  Copy
+                                  {t('common.copy')}
                                 </Button>
                               )}
                             </div>
@@ -486,35 +507,35 @@ const AiConvertStickyFooterComponent = ({
                       variant="outline"
                       size="sm"
                       className={HEADER_BUTTON_CLASS}
-                      aria-label="AI Provider Settings"
-                      title="AI Provider Settings"
+                      aria-label={t('aiConvert.settingsTitle')}
+                      title={t('aiConvert.settingsTitle')}
                     >
                       <Settings2 className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                      Settings
+                      {t('aiConvert.settings')}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-80 p-0 overflow-hidden border-border/50 shadow-2xl" align="end" sideOffset={8}>
                     <div className="bg-gradient-to-r from-primary/10 to-transparent p-3 border-b border-border/40 flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-primary-text" aria-hidden="true" />
-                      <span className="text-sm font-semibold text-primary-text">AI Provider Settings</span>
+                      <span className="text-sm font-semibold text-primary-text">{t('aiConvert.settingsTitle')}</span>
                     </div>
 
                     <div className="p-4 space-y-4">
                       <div className="space-y-1.5">
-                        <Label className={FIELD_LABEL_CLASS}>AI Provider</Label>
+                        <Label className={FIELD_LABEL_CLASS}>{t('aiConvert.provider')}</Label>
                         <Select value={tempProvider} onValueChange={(v) => { setTempProvider(v as LLMProvider); setTempModelSelection(''); setTempCustomModel('') }}>
                           <SelectTrigger className="h-9 rounded-lg bg-background text-xs">
-                            <SelectValue placeholder="Select a provider" />
+                            <SelectValue placeholder={t('aiConvert.selectProvider')} />
                           </SelectTrigger>
                           <SelectContent>
                             {PROVIDER_OPTIONS.map((p) => (
-                              <SelectItem key={p.value} value={p.value}><span className="flex items-center gap-2"><ProviderIcon provider={p.value} /> {p.label}</span></SelectItem>
+                              <SelectItem key={p.value} value={p.value}><span className="flex items-center gap-2"><ProviderIcon provider={p.value} /> {p.value === 'cloudflare' ? t('aiConvert.provider.cloudflareFree') : p.label}</span></SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         {tempProvider === 'cloudflare' && (
                           <p className="text-[10px] text-muted-foreground mt-1 bg-secondary/40 p-2 rounded border border-border/30">
-                            ✨ Free tier · Llama 3.3 70B. No API key needed.
+                            {t('aiConvert.freeProviderNote')}
                           </p>
                         )}
                       </div>
@@ -522,12 +543,12 @@ const AiConvertStickyFooterComponent = ({
                       {tempProvider !== 'cloudflare' && (
                         <div className="space-y-4 pt-3 border-t border-border/30">
                           <div className="space-y-1.5">
-                            <Label className={FIELD_LABEL_CLASS}>API Key</Label>
+                            <Label className={FIELD_LABEL_CLASS}>{t('aiConvert.apiKey')}</Label>
                             <Input
                               type="password"
                               name="llm-api-key"
                               autoComplete="off"
-                              placeholder={`Enter your ${tempProvider} API key…`}
+                              placeholder={t('aiConvert.apiKeyPlaceholder', { provider: tempProvider })}
                               value={tempApiKey}
                               onChange={(e) => setTempApiKey(e.target.value)}
                               className="h-9 rounded-lg bg-background text-xs"
@@ -535,8 +556,8 @@ const AiConvertStickyFooterComponent = ({
                             <p className="text-[10px] text-warning-text/80 flex items-center gap-1 mt-0.5">
                               <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
                               {tempRemember
-                                ? 'Stored in browser. Clear anytime by unchecking below.'
-                                : 'Session only — cleared when you close this tab.'}
+                                ? t('aiConvert.keyStored')
+                                : t('aiConvert.keySessionOnly')}
                             </p>
                             <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
                               <Checkbox
@@ -545,12 +566,12 @@ const AiConvertStickyFooterComponent = ({
                                 className="h-3.5 w-3.5"
                               />
                               <span className="text-[10px] text-muted-foreground font-medium">
-                                Remember API key across sessions
+                                {t('aiConvert.rememberKey')}
                               </span>
                             </label>
                           </div>
                           <div className="space-y-1.5">
-                            <Label className={FIELD_LABEL_CLASS}>Model</Label>
+                            <Label className={FIELD_LABEL_CLASS}>{t('aiConvert.model')}</Label>
                             {hasModelCatalog && (
                               <Select
                                 value={tempModelSelection}
@@ -560,7 +581,7 @@ const AiConvertStickyFooterComponent = ({
                                 }}
                               >
                                 <SelectTrigger className="h-9 rounded-lg bg-background text-xs">
-                                  <SelectValue placeholder="Select a model…" />
+                                  <SelectValue placeholder={t('aiConvert.selectModel')} />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {PROVIDER_MODELS[tempProvider].map((m) => (
@@ -575,14 +596,14 @@ const AiConvertStickyFooterComponent = ({
                                             m.tag === 'fastest'     && 'bg-success-soft text-success-text',
                                             m.tag === 'free'        && 'bg-info-soft text-info-text',
                                           )}>
-                                            {m.tag}
+                                            {t(MODEL_TAG_KEYS[m.tag])}
                                           </span>
                                         )}
                                       </span>
                                     </SelectItem>
                                   ))}
                                   <SelectItem value="custom" className="text-xs text-muted-foreground">
-                                    ✏️ Custom model ID…
+                                    {t('aiConvert.customModelOption')}
                                   </SelectItem>
                                 </SelectContent>
                               </Select>
@@ -592,7 +613,9 @@ const AiConvertStickyFooterComponent = ({
                                 type="text"
                                 name="llm-custom-model"
                                 autoComplete="off"
-                                placeholder={hasModelCatalog ? "e.g. gpt-5.5, claude-sonnet-4-6…" : "Custom model ID…"}
+                                placeholder={hasModelCatalog
+                                  ? t('aiConvert.modelPlaceholder')
+                                  : t('aiConvert.customModelPlaceholder')}
                                 value={tempCustomModel}
                                 onChange={(e) => setTempCustomModel(e.target.value)}
                                 className={hasModelCatalog ? "h-9 rounded-lg bg-background text-xs mt-1.5" : "h-9 rounded-lg bg-background text-xs"}
@@ -610,9 +633,9 @@ const AiConvertStickyFooterComponent = ({
                         {isLoading ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" aria-hidden="true" />
-                            Saving…
+                            {t('aiConvert.saving')}
                           </>
-                        ) : 'Save settings'}
+                        ) : t('aiConvert.saveSettings')}
                       </Button>
                     </div>
                   </PopoverContent>
@@ -622,7 +645,7 @@ const AiConvertStickyFooterComponent = ({
                   variant="ghost"
                   size="icon"
                   onClick={onExit}
-                  aria-label="Close AI Prompt Converter"
+                  aria-label={t('aiConvert.closeAria')}
                   className="h-8 w-8 rounded-full hover:bg-muted"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
@@ -647,7 +670,7 @@ const AiConvertStickyFooterComponent = ({
                     <div className="rounded-full bg-primary/10 p-2">
                       <Loader2 className="w-4 h-4 animate-spin text-primary-text" aria-hidden="true" />
                     </div>
-                    <span className="text-xs text-muted-foreground animate-pulse font-medium">Translating tags into natural language…</span>
+                    <span className="text-xs text-muted-foreground animate-pulse font-medium">{t('aiConvert.translating')}</span>
                   </div>
                 ) : error ? (
                   <div className="text-destructive-text font-medium p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs whitespace-pre-wrap" role="alert">
@@ -663,7 +686,7 @@ const AiConvertStickyFooterComponent = ({
                       className="h-6 w-6 text-primary-text/30 mb-1.5"
                       aria-hidden="true"
                     />
-                    <p className="text-xs italic">Nothing to convert yet. Press Convert on any card.</p>
+                    <p className="text-xs italic">{t('aiConvert.empty')}</p>
                   </div>
                 )}
               </div>
@@ -685,11 +708,11 @@ const AiConvertStickyFooterComponent = ({
                     size="sm"
                     className={HEADER_BUTTON_CLASS}
                     onClick={() => handleConvert(tags)}
-                    aria-label="Regenerate conversion"
-                    title="Regenerate conversion"
+                    aria-label={t('aiConvert.regenerateAria')}
+                    title={t('aiConvert.regenerateAria')}
                   >
                     <RefreshCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                    Regenerate
+                    {t('aiConvert.regenerate')}
                   </Button>
                   {!error && comfy.enabled && (
                     <Button
@@ -698,11 +721,11 @@ const AiConvertStickyFooterComponent = ({
                       onClick={() => void comfy.send(result, handleCopy)}
                       disabled={!result}
                       aria-busy={comfy.sending || undefined}
-                      aria-label="Send prompt to ComfyUI"
+                      aria-label={t('card.sendToComfy')}
                       className="h-8 px-3 rounded-lg text-xs font-bold transition-colors shadow-sm bg-primary hover:bg-primary/90 text-primary-foreground"
                     >
                       <SendGlyph sending={comfy.sending} className="w-3.5 h-3.5 mr-1 [&_svg]:size-full!" />
-                      Send
+                      {t('card.send')}
                     </Button>
                   )}
                   {!error && !comfy.enabled && (
@@ -720,12 +743,12 @@ const AiConvertStickyFooterComponent = ({
                       {isCopied ? (
                         <>
                           <Check className="w-3.5 h-3.5 mr-1 stroke-[2.5px]" aria-hidden="true" />
-                          Copied!
+                          {t('aiConvert.copied')}
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-                          Copy
+                          {t('common.copy')}
                         </>
                       )}
                     </Button>

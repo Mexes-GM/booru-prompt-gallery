@@ -3,8 +3,11 @@
 import dynamic from "next/dynamic"
 import { AppShell } from "@/components/prompt-gallery/app-shell"
 import { prefetchFirstPostsPage } from "@/lib/booru/posts-prefetch"
+import { loadStoredLocale } from "@/lib/i18n/use-i18n"
 
-const loadGallery = () => import("@/components/prompt-gallery/gallery-root")
+// With the visitor's language, so the gallery doesn't open in English and then switch.
+const loadGallery = () =>
+  Promise.all([import("@/components/prompt-gallery/gallery-root"), loadStoredLocale()]).then(([mod]) => mod)
 
 // Runs when this chunk loads, before the gallery chunk below is even requested.
 prefetchFirstPostsPage()

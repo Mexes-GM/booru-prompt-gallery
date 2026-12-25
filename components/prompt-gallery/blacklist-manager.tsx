@@ -19,6 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Label } from "@/components/ui/label"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface BlacklistManagerProps {
   blacklist: string[]
@@ -62,6 +63,7 @@ const badgeVariants: Variants = {
 }
 
 export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, className, triggerVariant = "attached" }: BlacklistManagerProps) {
+  const { t } = useI18n()
   const [inputValue, setInputValue] = useState("")
   const [isOpen, setIsOpen] = useState(false)
 
@@ -77,8 +79,8 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       {triggerVariant === "edit" ? (
         <DialogTrigger asChild>
-          <Button type="button" variant="outline" size="sm" aria-label="Edit blacklisted tags" className={cn("h-10 px-3.5 sm:h-8", className)}>
-            Edit
+          <Button type="button" variant="outline" size="sm" aria-label={t('blacklist.editAria')} className={cn("h-10 px-3.5 sm:h-8", className)}>
+            {t('common.edit')}
           </Button>
         </DialogTrigger>
       ) : (
@@ -90,11 +92,11 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
             <DialogTrigger asChild>
               <Button
                 variant="outline"
-                aria-label="Manage blacklisted tags"
+                aria-label={t('blacklist.manage')}
                 className={cn("h-11 rounded-none relative z-10 px-2 sm:px-3 bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground", className)}
               >
                 <Tag className="w-3.5 h-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline text-xs font-medium">Blacklist</span>
+                <span className="hidden sm:inline text-xs font-medium">{t('tags.blacklist.title')}</span>
                 {blacklist.length > 0 && (
                   <span className="ml-1.5 bg-muted text-muted-foreground text-[10px] font-bold px-1 h-4 min-w-[1rem] flex items-center justify-center rounded-full">
                     {blacklist.length}
@@ -104,7 +106,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
             </DialogTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent>Manage blacklisted tags</TooltipContent>
+        <TooltipContent>{t('blacklist.manage')}</TooltipContent>
       </Tooltip>
       )}
 
@@ -117,17 +119,17 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               <div className="p-2.5 bg-destructive/10 rounded-xl shadow-inner">
                 <AlertOctagon className="w-5 h-5 text-destructive-text" />
               </div>
-              <DialogTitle className="text-xl font-bold tracking-tight">Blacklist</DialogTitle>
+              <DialogTitle className="text-xl font-bold tracking-tight">{t('tags.blacklist.title')}</DialogTitle>
             </div>
             <DialogDescription className="text-sm leading-relaxed text-muted-foreground pr-4">
-              Posts with these tags are hidden from your results.
+              {t('blacklist.desc')}
             </DialogDescription>
             
             <div className="mt-4 p-3 rounded-lg bg-info/5 border border-info-border flex gap-3">
               <Info className="w-4 h-4 text-info-text mt-0.5 flex-shrink-0" />
               <div className="text-xs text-info-text space-y-1">
-                <p className="font-semibold">How it works</p>
-                <p>Posts are hidden after results load, so blocking very common tags can leave few or no results. Typing -tag in the search filters on the source instead and uses a tag slot. To keep the post and only drop a tag from its prompt, use Remove from every prompt in Customize prompt.</p>
+                <p className="font-semibold">{t('blacklist.howTitle')}</p>
+                <p>{t('blacklist.howBody')}</p>
               </div>
             </div>
             
@@ -135,8 +137,8 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
               <div className="mt-3 p-3 rounded-lg bg-warning/5 border border-warning-border flex gap-3">
                 <AlertCircle className="w-4 h-4 text-warning-text mt-0.5 flex-shrink-0" />
                 <div className="text-xs text-warning-text space-y-1">
-                  <p className="font-semibold">Many tags blacklisted</p>
-                  <p>{blacklist.length} tags are blacklisted, so fewer posts may show up.</p>
+                  <p className="font-semibold">{t('blacklist.manyTitle')}</p>
+                  <p>{t('blacklist.manyBody', { count: blacklist.length })}</p>
                 </div>
               </div>
             )}
@@ -150,12 +152,12 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
           >
             <motion.div variants={itemVariants} className="space-y-3">
               <Label htmlFor="blacklist-input" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground ml-1">
-                Add tags
+                {t('blacklist.addTags')}
               </Label>
               <div className="relative group">
                 <Input
                   id="blacklist-input"
-                  placeholder="Tags, separated by commas"
+                  placeholder={t('blacklist.addPlaceholder')}
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={(e) => {
@@ -172,7 +174,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                   size="icon"
                   disabled={!inputValue.trim()}
                   className="absolute right-1 top-1 h-9 w-9 rounded-lg transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-95 motion-reduce:transform-none disabled:opacity-30"
-                  aria-label="Add tag"
+                  aria-label={t('blacklist.addAria')}
                 >
                   <Plus className="w-5 h-5" />
                 </Button>
@@ -182,7 +184,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
             <motion.div variants={itemVariants} className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                  Active Filters ({blacklist.length})
+                  {t('blacklist.activeCount', { count: blacklist.length })}
                 </Label>
                 {blacklist.length > 0 && (
                   <Button
@@ -192,7 +194,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                     className="h-6 px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-destructive-text hover:bg-destructive/5"
                   >
                     <RotateCcw className="w-3 h-3 mr-1.5" />
-                    Reset
+                    {t('common.reset')}
                   </Button>
                 )}
               </div>
@@ -210,7 +212,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                           className="h-[180px] flex flex-col items-center justify-center text-muted-foreground gap-3 select-none"
                         >
                           <Ghost className="w-10 h-10 opacity-20" />
-                          <p className="text-xs font-medium tracking-wide">Your blacklist is empty</p>
+                          <p className="text-xs font-medium tracking-wide">{t('blacklist.empty')}</p>
                         </motion.div>
                       ) : (
                         <div className="flex flex-wrap gap-2">
@@ -236,7 +238,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                                   type="button"
                                   onClick={() => onRemove(tag)}
                                   className="rounded-md p-1 opacity-40 group-hover/badge:opacity-100 hover:bg-destructive/20 transition-[opacity,background-color]"
-                                  aria-label={`Remove ${tag}`}
+                                  aria-label={t('blacklist.removeAria', { tag })}
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
@@ -257,7 +259,7 @@ export function BlacklistManager({ blacklist, onAdd, onRemove, onReset, classNam
                 onClick={() => setIsOpen(false)}
                 className="w-full h-11 text-sm font-semibold shadow-lg shadow-foreground/10 hover:shadow-foreground/20 transition-[color,background-color,box-shadow,transform] duration-200 ease-out [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 motion-reduce:transform-none rounded-xl"
               >
-                Done
+                {t('common.done')}
               </Button>
             </motion.div>
           </motion.div>

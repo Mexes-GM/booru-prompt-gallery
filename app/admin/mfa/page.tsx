@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/client'
 import type { Factor } from '@supabase/supabase-js'
+import { tCurrent, useI18n } from '@/lib/i18n/use-i18n'
 
 type Mode =
   | { kind: 'loading' }
@@ -18,6 +19,7 @@ type Mode =
 
 /** Admin second factor (proxy sends aal1 sessions here when ADMIN_REQUIRE_MFA=1): enroll on first visit, then verify. */
 export default function AdminMfaPage() {
+  useI18n()
   const router = useRouter()
   const [supabase] = useState(() => createClient())
   const [mode, setMode] = useState<Mode>({ kind: 'loading' })
@@ -33,7 +35,7 @@ export default function AdminMfaPage() {
       const { data, error: listError } = await supabase.auth.mfa.listFactors()
       if (cancelled) return
       if (listError) {
-        setMode({ kind: 'error', message: listError.message })
+        setMode({ kind: 'error', message: tCurrent('admin.mfa.startFailed') })
         return
       }
 
@@ -55,7 +57,7 @@ export default function AdminMfaPage() {
       })
       if (cancelled) return
       if (enrollError || !enrolled) {
-        setMode({ kind: 'error', message: enrollError?.message ?? 'Could not start enrollment' })
+        setMode({ kind: 'error', message: tCurrent('admin.mfa.startFailed') })
         return
       }
       setMode({
@@ -85,7 +87,9 @@ export default function AdminMfaPage() {
     })
 
     if (verifyError) {
-      setError(verifyError.message.includes('Invalid') ? 'Invalid code, try again.' : verifyError.message)
+      setError(verifyError.message.includes('Invalid')
+        ? tCurrent('admin.mfa.invalid')
+        : tCurrent('admin.login.verificationFailed'))
       setIsSubmitting(false)
       return
     }
@@ -99,9 +103,9 @@ export default function AdminMfaPage() {
       <div className="flex min-h-screen w-full items-center justify-center bg-background px-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle>Admin panel unavailable</CardTitle>
+            <CardTitle>{tCurrent('admin.login.unavailable')}</CardTitle>
             <CardDescription>
-              Supabase isn&apos;t set up on this server, so admin sign-in is off.
+              {tCurrent('admin.login.unavailableDesc')}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -115,12 +119,10 @@ export default function AdminMfaPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5" />
-            Two-factor verification
+            {tCurrent('admin.mfa.title')}
           </CardTitle>
           <CardDescription>
-            {mode.kind === 'enroll'
-              ? 'Scan this code with an authenticator app (1Password, Google Authenticator, Aegis…), then enter the 6-digit code it shows.'
-              : 'Enter the 6-digit code from your authenticator app.'}
+            {tCurrent(mode.kind === 'enroll' ? 'admin.mfa.scan' : 'admin.mfa.enter')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -140,7 +142,7 @@ export default function AdminMfaPage() {
           {mode.kind === 'enroll' && (
             <div className="space-y-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- data: URL SVG from Supabase */}
-              <img src={mode.qrCode} alt="Authenticator QR code" className="mx-auto h-44 w-44 rounded-md bg-white p-2" />
+              <img src={mode.qrCode} alt={tCurrent('admin.mfa.qrAlt')} className="mx-auto h-44 w-44 rounded-md bg-white p-2" />
               <p className="break-all text-center font-mono text-xs text-muted-foreground">{mode.secret}</p>
             </div>
           )}
@@ -148,7 +150,7 @@ export default function AdminMfaPage() {
           {(mode.kind === 'enroll' || mode.kind === 'verify') && (
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="mfa-code">Code</Label>
+                <Label htmlFor="mfa-code">{tCurrent('admin.mfa.code')}</Label>
                 <Input
                   id="mfa-code"
                   inputMode="numeric"
@@ -164,7 +166,7 @@ export default function AdminMfaPage() {
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Button type="submit" className="w-full" disabled={isSubmitting || code.length !== 6}>
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify'}
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : tCurrent('admin.mfa.verify')}
               </Button>
             </form>
           )}

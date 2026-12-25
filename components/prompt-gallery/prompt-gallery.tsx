@@ -8,6 +8,9 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { UpdateNotesTab } from "@/components/prompt-gallery/update-notes-tab"
 import { PanelLinkTabs } from "@/components/prompt-gallery/panel-link-tabs"
+import { SCORE_TIER_LABEL_KEYS } from "@/components/prompt-gallery/score-tier-labels"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 import { getDanbooruCdnUrl } from "@/lib/proxy-url"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -26,6 +29,7 @@ import pkg from "@/package.json"
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
 import { describeSearchError } from "@/lib/booru/search-error-reason"
+import { searchErrorBodyKey } from "@/lib/booru/search-error-copy"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
   isTagCountSupportedProvider, BooruPost, BooruProvider, apiUrl,
@@ -161,7 +165,7 @@ import { usePromptFormat } from "@/hooks/use-natural-prompt"
 import { useComfyEnabled } from "@/hooks/use-comfyui-settings"
 import { ComfyUIPanelHost } from "@/components/prompt-gallery/comfyui-panel-host"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
-import { PROMPT_FORMAT_INFO, hasWordBudget, type PromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMAT_KEYS, hasWordBudget, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { NaturalPromptStatus } from "@/components/prompt-gallery/prompt-format-setting"
 
 const NO_PACK_POSTS: BooruPost[] = []
@@ -216,6 +220,7 @@ function UnavailablePostsNotice({
 }) {
   const [state, setState] = useState<VerificationState>({ phase: 'idle' })
   const [removing, setRemoving] = useState(false)
+  const { t } = useI18n()
 
   // Reset only on folder change: resetting on unavailableKeys would send a
   // successful recovery straight back to the idle state.
@@ -325,9 +330,9 @@ function UnavailablePostsNotice({
                 <AlertCircle className="h-5 w-5 text-destructive-text" />
               </div>
               <div className="space-y-1">
-                <AlertTitle className="text-destructive-text font-medium mb-0">Some favorites didn&apos;t load</AlertTitle>
+                <AlertTitle className="text-destructive-text font-medium mb-0">{t('favoritesNotice.title')}</AlertTitle>
                 <AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-                  <strong className="text-foreground">{unavailableKeys.length}</strong> posts couldn&apos;t be loaded from their source. It may be down for now, or the posts were deleted.
+                  {t('favoritesNotice.desc', { count: unavailableKeys.length })}
                 </AlertDescription>
               </div>
             </div>
@@ -338,7 +343,7 @@ function UnavailablePostsNotice({
               className="w-full sm:w-auto shrink-0 border-destructive/20 hover:bg-destructive/10 hover:text-destructive-text transition-colors"
             >
               <Search className="h-4 w-4 mr-2" />
-              Check availability
+              {t('favoritesNotice.check')}
             </Button>
           </div>
         )}
@@ -348,9 +353,9 @@ function UnavailablePostsNotice({
             <div className="flex items-center gap-4">
               <Loader2 className="h-5 w-5 text-destructive-text animate-spin shrink-0" />
               <div className="space-y-1 flex-1">
-                <AlertTitle className="text-destructive-text font-medium mb-0">Verifying on booru...</AlertTitle>
+                <AlertTitle className="text-destructive-text font-medium mb-0">{t('favoritesNotice.checkingTitle')}</AlertTitle>
                 <AlertDescription className="text-muted-foreground text-xs">
-                  Querying the original server to see if the posts still exist. This might take a few seconds due to rate limits.
+                  {t('favoritesNotice.checkingBody')}
                 </AlertDescription>
               </div>
             </div>
@@ -374,7 +379,7 @@ function UnavailablePostsNotice({
               <div className="flex items-center gap-2 text-success-text bg-success-soft p-2 rounded-md border border-success-border">
                 <CheckCircle className="h-4 w-4 shrink-0" />
                 <span className="text-sm font-medium">
-                  Success! {state.recovered} {state.recovered === 1 ? 'post was' : 'posts were'} recovered and permanently restored to your gallery.
+                  {t(state.recovered === 1 ? 'favoritesNotice.recoveredOne' : 'favoritesNotice.recoveredOther', { count: state.recovered })}
                 </span>
               </div>
             )}
@@ -386,9 +391,9 @@ function UnavailablePostsNotice({
                     <Trash2 className="h-5 w-5 text-destructive-text" />
                   </div>
                   <div className="space-y-1">
-                    <AlertTitle className="text-destructive-text font-medium mb-0">Posts deleted</AlertTitle>
+                    <AlertTitle className="text-destructive-text font-medium mb-0">{t('favoritesNotice.deletedTitle')}</AlertTitle>
                     <AlertDescription className="text-muted-foreground text-xs">
-                      <strong className="text-foreground">{state.confirmed.length}</strong> posts were removed from their source and can&apos;t be recovered.
+                      {t('favoritesNotice.deletedBody', { count: state.confirmed.length })}
                     </AlertDescription>
                   </div>
                 </div>
@@ -403,12 +408,12 @@ function UnavailablePostsNotice({
                   {removing ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Removing...
+                      {t('favoritesNotice.removing')}
                     </>
                   ) : (
                     <>
                       <Trash2 className="h-4 w-4 mr-2" />
-                      Remove from gallery
+                      {t('favoritesNotice.remove')}
                     </>
                   )}
                 </Button>
@@ -416,7 +421,7 @@ function UnavailablePostsNotice({
             ) : (
               <div className="flex items-center gap-3 text-muted-foreground py-2">
                 <CheckCircle className="h-5 w-5" />
-                <span className="text-sm">All posts are available. The grid will update shortly.</span>
+                <span className="text-sm">{t('favoritesNotice.allAvailable')}</span>
               </div>
             )}
           </div>
@@ -474,6 +479,7 @@ function PackStatusBar({ message, children }: { message: React.ReactNode; childr
 }
 
 export function PromptGallery() {
+  const { t } = useI18n()
   const search = useBooruSearch()
   const { blacklist, addTag, removeTag, resetBlacklist, clearBlacklist } = useBlacklist()
   // 'artists' is a reserved virtual folder for saved artists.
@@ -1446,7 +1452,8 @@ export function PromptGallery() {
       const overrides = await getCachedTagOverrides()
       setTagOverrides(overrides)
     } catch (error) {
-      console.error("Failed to refresh tag overrides:", error)
+      // Optional cached overrides: keep the current ones when the network fails.
+      console.warn("Failed to refresh tag overrides:", error)
     }
   }, [])
 
@@ -1514,26 +1521,24 @@ export function PromptGallery() {
 
   const hasMounted = useRef(false)
   useEffect(() => {
-    if (hasMounted.current && search.error) {
-      // useBooruSearch moves the user to Gelbooru and shows its own toast.
-      if (search.booruProvider === 'danbooru' && isProviderDownError(search.error)) {
-        hasMounted.current = true
-        return
-      }
-      const is403 = search.error.status === 403 || search.error.statusCode === 403
-      const isAibooruError = search.booruProvider === 'aibooru' && is403
-
-      toastError({
-        title: isAibooruError ? "Aibooru blocked the request" : "Connection error",
-        description: isAibooruError
-          ? "Aibooru is blocking requests from this site. Try another source, like Danbooru."
-          : (search.error.message || "Could not load images"),
-        errorSource: "booru_search",
-        context: { provider: search.booruProvider, ...describeSearchError(search.error) },
-      })
-    }
+    const isFirstRun = !hasMounted.current
     hasMounted.current = true
-  }, [search.error, search.booruProvider, toast])
+    if (isFirstRun || !search.error) return
+    // useBooruSearch moves the user to Gelbooru and shows its own toast.
+    if (search.booruProvider === 'danbooru' && isProviderDownError(search.error)) return
+    const is403 = search.error.status === 403 || search.error.statusCode === 403
+    const isAibooruError = search.booruProvider === 'aibooru' && is403
+
+    // tCurrent, not t: a language change must not report the same error again.
+    toastError({
+      title: isAibooruError ? tCurrent('errors.aibooruBlockedTitle') : tCurrent('errors.connection'),
+      description: isAibooruError
+        ? tCurrent('errors.aibooruBlockedBody')
+        : tCurrent(searchErrorBodyKey(search.error)),
+      errorSource: "booru_search",
+      context: { provider: search.booruProvider, ...describeSearchError(search.error) },
+    })
+  }, [search.error, search.booruProvider])
 
   const handleImportRawPrompt = useCallback((prompt: string) => {
     search.setSearchTags(prompt)
@@ -1598,7 +1603,11 @@ export function PromptGallery() {
       // On touch screens the card's own "Copied" overlay is the feedback; the
       // top toast only covered the next row of cards.
       if (!window.matchMedia("(pointer: coarse)").matches) {
-        toastCopied(format !== 'tags' ? `${PROMPT_FORMAT_INFO[format].label} prompt` : isPrompt ? "Prompt" : "Tags")
+        toastCopied(
+          format !== 'tags'
+            ? t('gallery.copy.descFormatPrompt', { format: t(PROMPT_FORMAT_KEYS[format].label) })
+            : isPrompt ? t('gallery.copy.descPrompt') : t('gallery.copy.descTags'),
+        )
       }
       setTimeout(() => setCopiedId(null), 2000)
       return true
@@ -1606,7 +1615,7 @@ export function PromptGallery() {
       toastCopyFailed("copy_to_clipboard", { provider: search.booruProvider, postId, isPrompt })
       return false
     }
-  }, [toast, recordPromptUse, search.booruProvider, isAiConvertMode])
+  }, [toast, recordPromptUse, search.booruProvider, isAiConvertMode, t])
 
   const downloadImage = useCallback(async (post: BooruPost) => {
     try {
@@ -1619,8 +1628,8 @@ export function PromptGallery() {
 
       if (!imageUrl) {
         toastError({
-          title: "Download failed",
-          description: "No image URL available",
+          title: t('errors.downloadFailedTitle'),
+          description: t('errors.noImageUrl'),
           errorSource: "download_image",
           context: { provider: post._provider || search.booruProvider, postId: post.id },
         })
@@ -1674,18 +1683,17 @@ export function PromptGallery() {
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
 
-      toast({ title: "Download started", description: `Downloading ${filename}` })
+      toast({ title: t('errors.downloadStartedTitle'), description: t('errors.downloadStartedBody', { filename }) })
     } catch (error) {
       // "TypeError: Failed to fetch" never reached the server (CORS, ad blocker,
       // DNS/TLS): say so, and open the image so it can still be saved by hand.
       const isNetworkFailure = error instanceof TypeError && /failed to fetch/i.test(error.message)
 
-      console.error('Download error:', error)
       toastError({
-        title: "Download failed",
+        title: t('errors.downloadFailedTitle'),
         description: isNetworkFailure
-          ? "Couldn't reach the image server. An ad blocker or extension may be blocking it. Opening the image in a new tab instead."
-          : "Try again in a moment.",
+          ? t('errors.downloadBlockedBody')
+          : t('errors.downloadFailedBody'),
         errorSource: "download_image",
         context: { provider: post._provider || search.booruProvider, postId: post.id, networkFailure: isNetworkFailure, message: error instanceof Error ? error.message : String(error) },
       })
@@ -1695,7 +1703,7 @@ export function PromptGallery() {
         if (fallbackUrl) window.open(fallbackUrl, '_blank', 'noopener,noreferrer')
       }
     }
-  }, [search.booruProvider, toast])
+  }, [search.booruProvider, toast, t])
 
   useLayoutEffect(() => {
     copyToClipboardRef.current = copyToClipboard
@@ -1703,14 +1711,14 @@ export function PromptGallery() {
     downloadImageRef.current = downloadImage
   })
 
-  const placeholders = useMemo(() => search.isShuffle ? ["Search tag (e.g., cat_girl)..."] : [
-    "Search tags (e.g., cat girl, blue eyes)...",
-    "Try 'frieren, solo'",
-    "eyeshadows, makeup",
-    "disgust, standing",
-    "crossed arms, from below",
-    "large breasts, swimsuit",
-  ], [search.isShuffle])
+  const placeholders = useMemo(() => search.isShuffle ? [t('search.placeholders.shuffle')] : [
+    t('search.placeholders.search'),
+    t('search.placeholders.frieren'),
+    t('search.placeholders.eyeshadows'),
+    t('search.placeholders.disgust'),
+    t('search.placeholders.crossedArms'),
+    t('search.placeholders.largeBreasts'),
+  ], [search.isShuffle, t])
 
   // Toggling an option re-derives every mounted card's prompt, so cards read
   // deferred values: the control repaints first, the cards in a background render.
@@ -1989,12 +1997,16 @@ export function PromptGallery() {
 
                   {(() => {
                     const tagCount = parseInt(search.tagCountFilter) || 5
-                    const scoreLabel = search.scoreTier === "off" ? "Any score" : `${search.scoreTier.charAt(0).toUpperCase()}${search.scoreTier.slice(1)}+ score`
+                    const scoreLabel = search.scoreTier === "off"
+                      ? t('gallery.score.any')
+                      : t('gallery.score.tier', { tier: t(SCORE_TIER_LABEL_KEYS[search.scoreTier]) })
                     const filtersSummary = [
-                      isTagCountSupported ? `Min. ${tagCount} tags` : null,
+                      isTagCountSupported ? t('gallery.filters.minTags', { count: tagCount }) : null,
                       scoreLabel,
-                      includeCharacters && (parseInt(search.characterCountFilter) || 0) > 0 ? `Characters ${search.characterCountFilter}+` : null,
-                      blacklist.length > 0 ? `${blacklist.length} blacklisted` : null,
+                      includeCharacters && (parseInt(search.characterCountFilter) || 0) > 0
+                        ? t('gallery.filters.characters', { count: search.characterCountFilter })
+                        : null,
+                      blacklist.length > 0 ? t('gallery.filters.blacklisted', { count: blacklist.length }) : null,
                     ].filter(Boolean).join(" · ")
 
                     // Names only what differs from the defaults, so a changed
@@ -2005,33 +2017,36 @@ export function PromptGallery() {
                     const tagRuleCount =
                       Math.min(splitCommaSeparatedTags(findInput).length, splitCommaSeparatedTags(replaceInput).length) +
                       (tagAppendRules || []).filter((rule) => rule.find.trim() && rule.append.length > 0).length
-                    const backgroundSummary: Record<string, string | null> = {
+                    const backgroundSummary: Record<string, MessageKey | null> = {
                       keep: null,
-                      remove_all: "no background",
-                      force_simple: "background replaced",
-                      random: "random plain background",
-                      detailed_random: "random scenery",
+                      remove_all: 'gallery.background.noBackground',
+                      force_simple: 'gallery.background.replaced',
+                      random: 'gallery.background.randomPlain',
+                      detailed_random: 'gallery.background.randomScenery',
                     }
-                    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+                    const weightSummary = globalWeightCount > 0
+                      ? `${t(globalWeightCount === 1 ? 'gallery.prompt.weightOne' : 'gallery.prompt.weightOther', { count: globalWeightCount })}${isGlobalWeightsPaused ? t('gallery.prompt.weightPaused') : ''}`
+                      : null
+                    const backgroundKey = backgroundSummary[backgroundMode]
                     const promptSummary = [
                       promptFormat !== 'tags'
-                        ? `${PROMPT_FORMAT_INFO[promptFormat].badge}${hasWordBudget(promptFormat) && promptFullDetail ? " (every detail)" : ""}`
+                        ? `${t(PROMPT_FORMAT_KEYS[promptFormat].badge)}${hasWordBudget(promptFormat) && promptFullDetail ? t('gallery.prompt.everyDetail') : ""}`
                         : null,
-                      addedTagCount > 0 ? `+${plural(addedTagCount, "tag")}` : null,
-                      removedTagCount > 0 ? `−${plural(removedTagCount, "tag")}` : null,
-                      !isAibooruProvider && !includeCharacters ? "no character names" : null,
-                      !isAibooruProvider && prependAnimaArtist ? "@artist" : null,
-                      isAibooruProvider && search.removeLoRaTags ? "no LoRA tags" : null,
-                      isAibooruProvider && search.removeQualityTags ? "no quality tags" : null,
-                      globalWeightCount > 0 ? `${plural(globalWeightCount, "weight")}${isGlobalWeightsPaused ? " paused" : ""}` : null,
-                      !isAibooruProvider && addedTagCount > 0 && !smartTagExclusion ? "keeps every added tag" : null,
-                      !isAibooruProvider && !optimizeTags ? "no tag merging" : null,
-                      !autoAppendSearchTags ? "search tags not added" : null,
-                      !isAibooruProvider && experimentalPromptRules ? "experimental rules" : null,
-                      backgroundSummary[backgroundMode] ?? null,
-                      !isAibooruProvider && outfitMode === "random" ? "random outfit" : null,
-                      tagRuleCount > 0 ? plural(tagRuleCount, "tag rule") : null,
-                    ].filter(Boolean).join(" · ") || "Defaults"
+                      addedTagCount > 0 ? t(addedTagCount === 1 ? 'gallery.prompt.addedOne' : 'gallery.prompt.addedOther', { count: addedTagCount }) : null,
+                      removedTagCount > 0 ? t(removedTagCount === 1 ? 'gallery.prompt.removedOne' : 'gallery.prompt.removedOther', { count: removedTagCount }) : null,
+                      !isAibooruProvider && !includeCharacters ? t('gallery.prompt.noCharacterNames') : null,
+                      !isAibooruProvider && prependAnimaArtist ? t('gallery.prompt.artist') : null,
+                      isAibooruProvider && search.removeLoRaTags ? t('gallery.prompt.noLoraTags') : null,
+                      isAibooruProvider && search.removeQualityTags ? t('gallery.prompt.noQualityTags') : null,
+                      weightSummary,
+                      !isAibooruProvider && addedTagCount > 0 && !smartTagExclusion ? t('gallery.prompt.keepsEveryAdded') : null,
+                      !isAibooruProvider && !optimizeTags ? t('gallery.prompt.noTagMerging') : null,
+                      !autoAppendSearchTags ? t('gallery.prompt.searchTagsNotAdded') : null,
+                      !isAibooruProvider && experimentalPromptRules ? t('gallery.prompt.experimentalRules') : null,
+                      backgroundKey ? t(backgroundKey) : null,
+                      !isAibooruProvider && outfitMode === "random" ? t('gallery.prompt.randomOutfit') : null,
+                      tagRuleCount > 0 ? t(tagRuleCount === 1 ? 'gallery.prompt.tagRuleOne' : 'gallery.prompt.tagRuleOther', { count: tagRuleCount }) : null,
+                    ].filter(Boolean).join(" · ") || t('gallery.prompt.defaults')
 
                     const tagsPanelProps = {
                       addInput,
@@ -2069,7 +2084,7 @@ export function PromptGallery() {
                     return (
                       <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start" data-tour="controls">
                         <ControlSection
-                          title="Search filters"
+                          title={t('gallery.filters.title')}
                           summary={filtersSummary}
                           icon={<SlidersHorizontal />}
                           open={filtersOpen}
@@ -2095,7 +2110,7 @@ export function PromptGallery() {
                         </ControlSection>
 
                         <ControlSection
-                          title="Customize prompt"
+                          title={t('gallery.prompt.title')}
                           summary={promptSummary}
                           icon={<PenLine />}
                           accent
@@ -2109,7 +2124,7 @@ export function PromptGallery() {
                           {/* Two columns on desktop so the section fits without an inner scroll. */}
                           <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
                             <div className="flex flex-col gap-3">
-                            <span className="text-xs font-semibold text-muted-foreground">Tags</span>
+                            <span className="text-xs font-semibold text-muted-foreground">{t('gallery.prompt.tagsSection')}</span>
                             <div>
                               <TagsManagementPanel
                                 embedded
@@ -2121,7 +2136,7 @@ export function PromptGallery() {
                             </div>
                             </div>
                             <div className="flex flex-col gap-1 border-t border-border/60 pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-                            <span className="text-xs font-semibold text-muted-foreground">Output</span>
+                            <span className="text-xs font-semibold text-muted-foreground">{t('gallery.prompt.outputSection')}</span>
                             <div>
                               <PromptGenerationOptionsPanel
                                 variant="embedded"
@@ -2212,13 +2227,13 @@ export function PromptGallery() {
 
           {showHistory && history.length === 0 && (
             <div className="text-center text-muted-foreground py-16">
-              No history yet. Copy a prompt from the gallery to see it here.
+              {t('gallery.history.empty')}
             </div>
           )}
 
           {showHistory && historyTotal > 0 && (isHistoryLoading || isHistoryValidating) && (historyPosts?.length ?? 0) < historyTotal && (
             <LoadingProgress
-              label="Loading history…"
+              label={t('gallery.loading.history')}
               loaded={historyPosts?.length ?? 0}
               total={historyTotal}
               percent={Math.round(((historyPosts?.length ?? 0) / historyTotal) * 100)}
@@ -2233,18 +2248,15 @@ export function PromptGallery() {
             return (
               <div className="text-center text-muted-foreground py-8 px-4 space-y-3">
                 <p>
-                  {likelyTransient ? (
-                    <>
-                      Couldn&apos;t load {missing} of your history{" "}
-                      {missing === 1 ? "prompt" : "prompts"} — the booru may be rate-limiting or
-                      temporarily unavailable. Try again in a moment.
-                    </>
-                  ) : (
-                    <>
-                      {missing} of your history {missing === 1 ? "prompt" : "prompts"} could not be
-                      loaded — the source {missing === 1 ? "post" : "posts"} may have been deleted, or
-                      the booru is temporarily unavailable.
-                    </>
+                  {t(
+                    likelyTransient
+                      ? missing === 1
+                        ? 'gallery.history.loadFailedTransientOne'
+                        : 'gallery.history.loadFailedTransientOther'
+                      : missing === 1
+                        ? 'gallery.history.loadFailedMissingOne'
+                        : 'gallery.history.loadFailedMissingOther',
+                    { count: missing },
                   )}
                 </p>
                 <Button
@@ -2254,7 +2266,7 @@ export function PromptGallery() {
                   className="gap-1.5"
                 >
                   <RefreshCw className="h-4 w-4" />
-                  Retry
+                  {t('gallery.history.retry')}
                 </Button>
               </div>
             )
@@ -2269,14 +2281,14 @@ export function PromptGallery() {
             const pct = total > 0 ? Math.round((loaded / total) * 100) : 0
             return (
               <LoadingProgress
-                label="Loading favorites…"
+                label={t('gallery.loading.favorites')}
                 loaded={loaded}
                 total={total}
                 percent={pct}
                 suffix={<span className="text-xs ml-1">({pct}%)</span>}
               >
                 <p className="mt-0.5 text-[11px] text-faint-foreground text-center">
-                  Fetching from the booru — this can take a moment due to rate limits.
+                  {t('gallery.loading.favoritesHint')}
                 </p>
               </LoadingProgress>
             )
@@ -2463,10 +2475,10 @@ export function PromptGallery() {
       {packModeIsPackMode && packBuilderKind === 'classic' && packBuilderHidden && packMode.hasBase && (
         <PackStatusBar message={keptPackMessage(packUsesScenes ? packScenes.prompts.length : packMode.generatedPrompts.length)}>
           <Button variant="ghost" size="sm" onClick={handleDiscardKeptPack} className="h-9 pointer-coarse:h-11 flex-shrink-0 text-muted-foreground hover:text-foreground">
-            Discard
+            {t("gallery.discard")}
           </Button>
           <Button size="sm" onClick={handleShowPackBuilder} className="h-9 pointer-coarse:h-11 flex-shrink-0 bg-mode-pack hover:bg-mode-pack/90 text-mode-pack-foreground">
-            Open pack
+            {t("gallery.openPack")}
           </Button>
         </PackStatusBar>
       )}
@@ -2501,7 +2513,7 @@ export function PromptGallery() {
       {packModeIsPackMode && packBuilderKind === 'brief' && packPickingCard && (
         <PackStatusBar message={BUILDER_SWITCH_TEXT.pickCard}>
           <Button variant="ghost" size="sm" onClick={handleCancelPickCard} className="h-9 pointer-coarse:h-11 flex-shrink-0 text-muted-foreground hover:text-foreground">
-            {packBrief ? BUILDER_SWITCH_TEXT.backToPack : 'Cancel'}
+            {packBrief ? BUILDER_SWITCH_TEXT.backToPack : t('common.cancel')}
           </Button>
         </PackStatusBar>
       )}

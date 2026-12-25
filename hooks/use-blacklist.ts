@@ -4,6 +4,7 @@ import { usePersistentState } from "@/hooks/use-persistent-state"
 import { userPreferences, STORAGE_KEYS } from "@/lib/storage"
 import { useToast } from "@/hooks/use-toast"
 import { DEFAULT_BLACKLIST } from "@/lib/constants"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export function useBlacklist() {
   const [blacklist, setBlacklist] = usePersistentState<string[]>(
@@ -21,24 +22,24 @@ export function useBlacklist() {
 
     if (blacklist.includes(cleanTag)) {
       toast({
-        title: "Tag already in blacklist",
-        description: `"${cleanTag}" is already being filtered.`,
+        title: tCurrent("blacklist.toast.existsTitle"),
+        description: tCurrent("blacklist.toast.existsBody", { tag: cleanTag }),
       })
       return
     }
 
     setBlacklist(prev => [...prev, cleanTag])
     toast({
-      title: "Tag added to blacklist",
-      description: `Filtering content with "${cleanTag}"`,
+      title: tCurrent("blacklist.toast.addedTitle"),
+      description: tCurrent("blacklist.toast.addedBody", { tag: cleanTag }),
     })
   }
 
   const removeTag = (tag: string) => {
     setBlacklist(prev => prev.filter(t => t !== tag))
     toast({
-      title: "Tag removed from blacklist",
-      description: `No longer filtering "${tag}"`,
+      title: tCurrent("blacklist.toast.removedTitle"),
+      description: tCurrent("blacklist.toast.removedBody", { tag }),
     })
   }
 
@@ -46,8 +47,8 @@ export function useBlacklist() {
     const defaults = [...DEFAULT_BLACKLIST]
     setBlacklist(defaults)
     toast({
-      title: "Blacklist reset",
-      description: "Restored default filters",
+      title: tCurrent("blacklist.toast.resetTitle"),
+      description: tCurrent("blacklist.toast.resetBody"),
     })
   }
 
@@ -56,8 +57,8 @@ export function useBlacklist() {
   const clearBlacklist = () => {
     setBlacklist([])
     toast({
-      title: "Blacklist cleared",
-      description: "No tags are being filtered",
+      title: tCurrent("blacklist.toast.clearedTitle"),
+      description: tCurrent("blacklist.toast.clearedBody"),
     })
   }
 

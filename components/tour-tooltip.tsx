@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import type { TooltipRenderProps } from "react-joyride"
 import { ArrowLeft, ArrowRight, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 
 /** Joyride passes `step.data` through untouched, so a step can set an icon or the primary label. */
@@ -25,9 +26,10 @@ function TourTooltipBase({
   tooltipProps,
   compact,
 }: TooltipRenderProps & { compact?: boolean }) {
+  useI18n()
   const data = (step.data ?? {}) as TourStepData
   const isIntro = index === 0 && step.placement === "center"
-  const primaryLabel = data.primaryLabel ?? (isLastStep ? "Done" : "Next")
+  const primaryLabel = data.primaryLabel ?? tCurrent(isLastStep ? "tour.done" : "tour.next")
 
   return (
     <div
@@ -62,7 +64,7 @@ function TourTooltipBase({
         </div>
         <button
           {...closeProps}
-          aria-label="Close tour"
+          aria-label={tCurrent("tour.close")}
           className="-mr-1.5 -mt-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-4 w-4" />
@@ -77,10 +79,10 @@ function TourTooltipBase({
             size="sm"
             className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            {data.skipLabel ?? "Skip"}
+            {data.skipLabel ?? tCurrent("tour.skip")}
           </Button>
         ) : (
-          <span className="text-xs tabular-nums text-muted-foreground" aria-label={`Step ${index + 1} of ${size}`}>
+          <span className="text-xs tabular-nums text-muted-foreground" aria-label={tCurrent("tour.step", { step: index + 1, total: size })}>
             {index + 1}
             <span className="text-faint-foreground"> / {size}</span>
           </span>
@@ -92,7 +94,7 @@ function TourTooltipBase({
               {...backProps}
               variant="ghost"
               size="icon"
-              aria-label="Previous step"
+              aria-label={tCurrent("tour.previous")}
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" />

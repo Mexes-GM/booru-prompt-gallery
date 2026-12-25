@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { buildWorkflowGraph, NODE_HEADER, NODE_ROW, type GraphInput, type GraphNode } from "@/lib/comfyui/graph-layout"
 import { detectRoles } from "@/lib/comfyui/roles"
 import {
@@ -43,7 +44,7 @@ import {
 } from "@/lib/comfyui/role-choices"
 import type { ApiWorkflow, InputRef, ObjectInfo, Roles, SavedComfyWorkflow } from "@/lib/comfyui/types"
 import { cn } from "@/lib/utils"
-import { ROLE_STYLE } from "./comfyui-role-style"
+import { ROLE_STYLE, roleLabel } from "./comfyui-role-style"
 
 interface ViewerContextValue {
   api: ApiWorkflow
@@ -78,7 +79,7 @@ type GroupFlowNode = Node<{ node: GraphNode }, "subgraph">
 function RoleChip({ role, className }: { role: RoleKey; className?: string }) {
   return (
     <span className={cn("shrink-0 rounded-[4px] px-1.5 py-px text-[10px] font-semibold leading-4", ROLE_STYLE[role].chip, className)}>
-      {ROLE_STYLE[role].label}
+      {roleLabel(role)}
     </span>
   )
 }
@@ -124,7 +125,11 @@ function InputRow({ nodeId, input }: { nodeId: string; input: GraphInput }) {
         <DropdownMenuTrigger
           // The role list beside the graph is the keyboard path; these stay out of the tab order.
           tabIndex={-1}
-          title={hint ? `Suggested ${ROLE_STYLE[hint].label.toLowerCase()}` : undefined}
+          title={
+            hint
+              ? tCurrent("comfy.graph.suggestedTitle", { role: roleLabel(hint) })
+              : undefined
+          }
           className={cn(rowClass, "nodrag nopan cursor-pointer text-left hover:border-border hover:bg-muted/60 data-[state=open]:border-ring")}
         >
           {content}
@@ -137,19 +142,19 @@ function InputRow({ nodeId, input }: { nodeId: string; input: GraphInput }) {
           {canPrompt && (
             <DropdownMenuItem onSelect={() => assign("prompt", ref)} disabled={role === "prompt"}>
               {role === "prompt" ? <Check className="mr-2 h-3.5 w-3.5" /> : <span className="mr-2 w-3.5" />}
-              Write the prompt here
+              {tCurrent("comfy.graph.writePrompt")}
             </DropdownMenuItem>
           )}
           {canSeed && (
             role === "seed" ? (
               <DropdownMenuItem onSelect={() => assign("seed", null)}>
                 <span className="mr-2 w-3.5" />
-                Keep the workflow&apos;s seed
+                {tCurrent("comfy.graph.keepSeed")}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onSelect={() => assign("seed", ref)}>
                 <span className="mr-2 w-3.5" />
-                Write the seed here
+                {tCurrent("comfy.graph.writeSeed")}
               </DropdownMenuItem>
             )
           )}
@@ -157,12 +162,12 @@ function InputRow({ nodeId, input }: { nodeId: string; input: GraphInput }) {
             role === "size" ? (
               <DropdownMenuItem onSelect={() => assign("size", null)}>
                 <span className="mr-2 w-3.5" />
-                Let the workflow set the size
+                {tCurrent("comfy.graph.letWorkflowSize")}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onSelect={() => assign("size", nodeId)}>
                 <span className="mr-2 w-3.5" />
-                Write the width and height here
+                {tCurrent("comfy.graph.writeSize")}
               </DropdownMenuItem>
             )
           )}
@@ -175,6 +180,7 @@ function InputRow({ nodeId, input }: { nodeId: string; input: GraphInput }) {
 const handleClass = "!h-2 !w-2 !min-w-0 !min-h-0 !border !border-background !bg-muted-foreground"
 
 const WorkflowNodeView = memo(function WorkflowNodeView({ data }: NodeProps<WorkflowFlowNode>) {
+  useI18n()
   const { roles, suggestedOutputs, outputNodes, assign } = useViewer()
   const node = data.node
   const isOutput = roles.output === node.id
@@ -208,7 +214,7 @@ const WorkflowNodeView = memo(function WorkflowNodeView({ data }: NodeProps<Work
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => assign("output", node.id)} disabled={isOutput}>
               {isOutput ? <Check className="mr-2 h-3.5 w-3.5" /> : <span className="mr-2 w-3.5" />}
-              Show this node&apos;s image
+              {tCurrent("comfy.graph.showImage")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -320,12 +326,20 @@ function RoleSelect({
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="flex items-center gap-2 text-xs font-medium text-foreground">
         <span aria-hidden className={cn("h-2.5 w-2.5 rounded-[3px]", style.swatch)} />
-        {style.label}
+        {roleLabel(role)}
       </label>
       <Select value={value} onValueChange={onChange} disabled={empty}>
         <SelectTrigger ref={triggerRef} id={id} aria-describedby={description ? `${id}-desc` : undefined} className="h-9 bg-background text-xs">
           {/* Only the name in the trigger; the options also show a preview of the value. */}
-          <SelectValue placeholder={empty ? "Nothing to pick" : "Choose"}>{selectedLabel}</SelectValue>
+          <SelectValue
+            placeholder={
+              empty
+                ? tCurrent("comfy.graph.nothingToPick")
+                : tCurrent("comfy.graph.choose")
+            }
+          >
+            {selectedLabel}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent className="max-w-[min(22rem,calc(100vw-2rem))]">
           {noneLabel && <SelectItem value={NONE}>{noneLabel}</SelectItem>}
@@ -334,7 +348,9 @@ function RoleSelect({
               <span className="flex min-w-0 flex-col">
                 <span className="truncate">
                   {o.label}
-                  {o.suggested && <span className="text-muted-foreground"> · suggested</span>}
+                  {o.suggested && (
+                    <span className="text-muted-foreground">{tCurrent("comfy.graph.suggested")}</span>
+                  )}
                 </span>
                 {o.detail && <span className="truncate text-[11px] text-muted-foreground">{o.detail}</span>}
               </span>
@@ -361,11 +377,15 @@ function RoleList({ onFocusNode, focusPromptRequest }: { onFocusNode: (nodeId: s
 
   const sizeKey = (width: InputRef) => width.nodeId
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label="Roles">
+    <div
+      className="flex flex-col gap-4"
+      role="group"
+      aria-label={tCurrent("comfy.graph.rolesAria")}
+    >
       <RoleSelect
         role="prompt"
         value={roles.prompt ? refKey(roles.prompt) : NONE}
-        noneLabel={roles.prompt ? undefined : "No prompt input"}
+        noneLabel={roles.prompt ? undefined : tCurrent("comfy.graph.noPromptInput")}
         focusRequest={focusPromptRequest}
         onChange={(v) => {
           const choice = prompts.find((c) => refKey(c.ref) === v)
@@ -381,16 +401,16 @@ function RoleList({ onFocusNode, focusPromptRequest }: { onFocusNode: (nodeId: s
         }))}
         description={
           prompts.length === 0
-            ? "This workflow has no text input, so it runs without the card's prompt."
+            ? tCurrent("comfy.graph.noTextInput")
             : focusPromptRequest !== undefined
-              ? "Choose where Send writes the card's prompt."
+              ? tCurrent("comfy.graph.choosePrompt")
               : undefined
         }
       />
       <RoleSelect
         role="seed"
         value={roles.seed ? refKey(roles.seed) : NONE}
-        noneLabel="Keep the workflow's seed"
+        noneLabel={tCurrent("comfy.graph.keepSeed")}
         onChange={(v) => {
           const choice = seeds.find((c) => refKey(c.ref) === v)
           assign("seed", choice ? choice.ref : null)
@@ -405,7 +425,7 @@ function RoleList({ onFocusNode, focusPromptRequest }: { onFocusNode: (nodeId: s
       <RoleSelect
         role="size"
         value={roles.width ? sizeKey(roles.width) : NONE}
-        noneLabel="Set by the workflow"
+        noneLabel={tCurrent("comfy.graph.setByWorkflow")}
         onChange={(v) => {
           const choice = sizes.find((c) => sizeKey(c.width) === v)
           assign("size", choice ? choice.width.nodeId : null)
@@ -417,12 +437,14 @@ function RoleList({ onFocusNode, focusPromptRequest }: { onFocusNode: (nodeId: s
           detail: `${api[c.width.nodeId].inputs.width} × ${api[c.height.nodeId].inputs.height}`,
           suggested: c.suggested,
         }))}
-        description={sizes.length === 0 ? "No node here takes a typed width and height, so the workflow keeps its own size." : undefined}
+        description={
+          sizes.length === 0 ? tCurrent("comfy.graph.noSize") : undefined
+        }
       />
       <RoleSelect
         role="output"
         value={roles.output ?? NONE}
-        noneLabel={roles.output ? undefined : "No image output"}
+        noneLabel={roles.output ? undefined : tCurrent("comfy.graph.noOutput")}
         onChange={(v) => {
           if (v === NONE) return
           assign("output", v)
@@ -572,7 +594,7 @@ function ViewerInner({ workflow, objectInfo, onRolesChange, focusPromptRequest }
             ref={boxRef}
             className="relative h-72 overflow-hidden rounded-xl sm:h-[min(28rem,60dvh)] border border-border bg-muted/20"
             role="img"
-            aria-label={`Graph of ${workflow.name}. Use the role list to change roles with the keyboard.`}
+            aria-label={tCurrent("comfy.graph.aria", { workflow: workflow.name })}
           >
             <ReactFlow
               nodes={nodes}
@@ -609,6 +631,7 @@ function ViewerInner({ workflow, objectInfo, onRolesChange, focusPromptRequest }
 }
 
 export default function ComfyUIWorkflowViewer(props: ViewerProps) {
+  useI18n()
   return (
     <ReactFlowProvider>
       <ViewerInner {...props} />

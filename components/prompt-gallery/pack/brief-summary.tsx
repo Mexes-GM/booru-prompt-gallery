@@ -4,6 +4,7 @@
 import { memo } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { PREVIEW_TEXT } from "./pack-text"
 
 interface BriefSummaryProps {
@@ -15,7 +16,8 @@ interface BriefSummaryProps {
 }
 
 export const BriefSummary = memo(function BriefSummary({ parts, onExpand, expanded = false, className }: BriefSummaryProps) {
-  const line = parts.length ? parts.join(" · ") : "Anything"
+  useI18n()
+  const line = parts.length ? parts.join(" · ") : PREVIEW_TEXT.anything
   return (
     <button
       type="button"
@@ -28,7 +30,7 @@ export const BriefSummary = memo(function BriefSummary({ parts, onExpand, expand
         className,
       )}
     >
-      <span className="sr-only">Edit pack: </span>
+      <span className="sr-only">{tCurrent("pack.brief.editPack")} </span>
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
         {parts.length === 0 ? <span className="text-muted-foreground">{line}</span> : line}
       </span>
@@ -50,6 +52,7 @@ interface PackPreviewProps {
 
 /** The card in one line, to read: on a wide window it heads the prompts' column before the first prompts. */
 export const PackPreview = memo(function PackPreview({ parts, count, className }: PackPreviewProps) {
+  useI18n()
   return (
     <section aria-label={PREVIEW_TEXT.label} className={cn("space-y-1 pb-1", className)}>
       <p className={cn("text-base font-semibold leading-snug text-pretty", parts.length ? "text-foreground" : "text-muted-foreground")}>

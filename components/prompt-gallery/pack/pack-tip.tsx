@@ -5,6 +5,7 @@ import { memo } from "react"
 import { Lightbulb, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TIP_TEXT } from "./pack-text"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface PackTipProps {
   text: string
@@ -13,6 +14,7 @@ interface PackTipProps {
 }
 
 export const PackTip = memo(function PackTip({ text, onDismiss, className }: PackTipProps) {
+  useI18n()
   return (
     <div className={cn("flex items-start gap-2 rounded-lg border border-border bg-muted/40 py-1.5 pl-2.5 pr-1 text-xs text-foreground", className)}>
       <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-info-text" aria-hidden />

@@ -7,6 +7,7 @@ import type { TagResult } from "@/lib/supabase/client-queries"
 import { getCategoryColor, getCategoryLabel, useCursorTagSuggestions } from "@/components/prompt-gallery/cursor-tag-suggestions"
 import { cn } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 interface TagAutocompleteTextareaProps
   extends Omit<React.ComponentProps<"textarea">, "value" | "onChange"> {
   value: string
@@ -20,6 +21,7 @@ export function TagAutocompleteTextarea({
   onBlur,
   ...props
 }: TagAutocompleteTextareaProps) {
+  useI18n()
   const { suggestions, isOpen, setIsOpen, isLoading, searchFailed, activeIndex, setActiveIndex, lookup, dismiss, insert } =
     useCursorTagSuggestions()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -75,7 +77,7 @@ export function TagAutocompleteTextarea({
       />
       {searchFailed && (
         <p role="status" className="absolute top-full left-0 right-0 mt-1 z-50 rounded-md border bg-popover px-2 py-1.5 text-xs text-muted-foreground shadow-lg">
-          Couldn&apos;t search tags. Keep typing to try again.
+          {tCurrent("tags.searchFailed")}
         </p>
       )}
       {isOpen && suggestions.length > 0 && (
@@ -85,7 +87,7 @@ export function TagAutocompleteTextarea({
         >
           {isLoading && (
             <div className="p-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-              <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+              <Loader2 className="h-3 w-3 animate-spin" /> {tCurrent("tags.loading")}
             </div>
           )}
           <ul className="py-1" role="listbox">

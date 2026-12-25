@@ -9,6 +9,7 @@
 import { memo } from "react"
 import { AlertTriangle, Ban, CircleAlert, Plus, Repeat2, RotateCcw, X } from "lucide-react"
 import { DEFAULTS_TEXT } from "./pack-text"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { CATEGORY_CHIP_CLASS } from "../category-chip-styles"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -122,14 +123,14 @@ function OfferedChip({ label, detail, onAccept, className }: Pick<RequestChipPro
 }
 
 /** What Any and Exactly mean on a chip, said as its tooltip. */
-const MODE_HINT = {
+const MODE_HINT: Record<"kind" | "ambience", Record<"any" | "exact", Parameters<typeof tCurrent>[0]>> = {
   kind: {
-    any: "Each prompt has a different kind. Select to use this exact tag",
-    exact: "Every prompt has this exact tag. Select for a different kind in each prompt",
+    any: "pack.chip.mode.anyKind",
+    exact: "pack.chip.mode.exactKind",
   },
   ambience: {
-    any: "Each prompt gets a place that has it. Select to add it to whatever scene each prompt has",
-    exact: "Added to whatever scene each prompt has. Select to get places that have it",
+    any: "pack.chip.mode.anyAmbience",
+    exact: "pack.chip.mode.exactAmbience",
   },
 } as const
 
@@ -152,6 +153,7 @@ function RequestChipInner({
   tone = "plain",
   className,
 }: RequestChipProps) {
+  useI18n()
   if (variant === "offered") return <OfferedChip label={label} detail={detail} onAccept={onAccept} className={className} />
 
   const struck = (variant === "trait" && (removed || replaced)) || !!inactive
@@ -177,8 +179,8 @@ function RequestChipInner({
           type="button"
           onClick={mode.onToggle}
           aria-pressed={mode.exact}
-          aria-label={`Exactly ${label}`}
-          title={MODE_HINT[mode.ambience ? "ambience" : "kind"][mode.exact ? "exact" : "any"]}
+          aria-label={tCurrent("pack.chip.exactlyAria", { label })}
+          title={tCurrent(MODE_HINT[mode.ambience ? "ambience" : "kind"][mode.exact ? "exact" : "any"])}
           className={cn(
             "relative h-6 shrink-0 rounded-[6px] px-1.5 text-[11px] font-medium",
             "pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']",
@@ -187,13 +189,21 @@ function RequestChipInner({
             mode.exact ? "bg-current/15 hover:bg-current/20" : "hover:bg-current/10",
           )}
         >
-          {mode.exact ? "Exactly" : "Any"}
+          {tCurrent(mode.exact ? "pack.chip.exactly" : "pack.chip.any")}
         </button>
       )}
       <span className={cn("truncate py-1", strong ? "font-semibold" : "font-medium", struck && "line-through")}>
-        {variant === "never" && <span className="sr-only">Never: </span>}
+        {variant === "never" && <span className="sr-only">{tCurrent("pack.chip.never")}</span>}
         {label}
-        {struck && <span className="sr-only">{inactive ? ` (${inactive})` : removed ? " (removed)" : " (replaced by Wearing)"}</span>}
+        {struck && (
+          <span className="sr-only">
+            {inactive
+              ? tCurrent("pack.chip.inactive", { reason: inactive })
+              : removed
+                ? tCurrent("pack.chip.removed")
+                : tCurrent("pack.chip.replaced")}
+          </span>
+        )}
       </span>
       {conflict ? <ConflictMark note={conflict} /> : unusual && <ConflictMark note={unusual} quiet />}
       {inDefaults && (
@@ -212,7 +222,9 @@ function RequestChipInner({
           type="button"
           data-chip-action=""
           onClick={action}
-          aria-label={`${restorable ? "Restore" : "Remove"} ${label}`}
+          aria-label={tCurrent(restorable ? "pack.chip.restoreAria" : "pack.chip.removeAria", {
+            label,
+          })}
           className={ICON_BUTTON}
         >
           {restorable ? <RotateCcw className="size-3.5" aria-hidden /> : <X className="size-3.5" aria-hidden />}

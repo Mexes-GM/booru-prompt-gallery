@@ -31,6 +31,7 @@ import { usePathname } from "next/navigation"
 import { track } from "@/lib/analytics"
 import { Turnstile, isTurnstileEnabled } from "@/components/turnstile"
 import { useFeedbackPrefill, clearPrefilledFeedback } from "@/components/feedback-prefill-context"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 const containerVariants: any = {
     hidden: { opacity: 0 },
@@ -59,6 +60,7 @@ const itemVariants: any = {
 import { InfoTooltip } from "@/components/ui/info-tooltip"
 
 const SuccessAnimation = memo(function SuccessAnimation() {
+    const { t } = useI18n()
     return (
         <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
@@ -105,7 +107,7 @@ const SuccessAnimation = memo(function SuccessAnimation() {
                 transition={{ delay: 0.3 }}
                 className="text-2xl font-bold tracking-tight mb-2"
             >
-                Thanks for your feedback
+                {t('feedback.successTitle')}
             </motion.h3>
             <motion.p
                 initial={{ opacity: 0, y: 10 }}
@@ -113,7 +115,7 @@ const SuccessAnimation = memo(function SuccessAnimation() {
                 transition={{ delay: 0.4 }}
                 className="text-muted-foreground max-w-[260px]"
             >
-                It helps us decide what to fix and build next.
+                {t('feedback.successBody')}
             </motion.p>
         </motion.div>
     )
@@ -127,6 +129,7 @@ interface FeedbackDialogProps {
 }
 
 export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpenChange }: FeedbackDialogProps = {}) {
+    const { t } = useI18n()
     const [internalOpen, setInternalOpen] = useState(false)
     const open = openProp ?? internalOpen
     const setOpen = onOpenChange ?? setInternalOpen
@@ -165,8 +168,8 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
         if (turnstileRequired && !turnstileToken) {
             toast({
-                title: "Verification needed",
-                description: "Complete the verification check, then send again.",
+                title: t('feedback.verifyTitle'),
+                description: t('feedback.verifyBody'),
                 variant: "destructive",
             })
             return
@@ -194,7 +197,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
             if (!response.ok) {
                 const data = await response.json()
-                throw new Error(data.message || data.error || "Failed to submit")
+                throw new Error(data.message || data.error || t('feedback.submitFailed'))
             }
 
             track('feedback_submitted', {
@@ -217,8 +220,8 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
         } catch (error) {
             toast({
-                title: "Couldn't send your feedback",
-                description: "Try again in a moment.",
+                title: t('feedback.sendFailedTitle'),
+                description: t('common.tryAgain'),
                 variant: "destructive",
             })
         } finally {
@@ -227,9 +230,9 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
     }
 
     const feedbackTypes = [
-        { id: "bug", label: "Bug report", icon: Bug, color: "text-destructive-text", bg: "bg-destructive-soft", borderColor: "var(--destructive)" },
-        { id: "feature", label: "Feature", icon: Lightbulb, color: "text-warning-text", bg: "bg-warning-soft", borderColor: "var(--warning)" },
-        { id: "general", label: "General", icon: MessageSquare, color: "text-info-text", bg: "bg-info-soft", borderColor: "var(--info)" },
+        { id: "bug", label: t('feedback.type.bug'), icon: Bug, color: "text-destructive-text", bg: "bg-destructive-soft", borderColor: "var(--destructive)" },
+        { id: "feature", label: t('feedback.type.feature'), icon: Lightbulb, color: "text-warning-text", bg: "bg-warning-soft", borderColor: "var(--warning)" },
+        { id: "general", label: t('feedback.type.general'), icon: MessageSquare, color: "text-info-text", bg: "bg-info-soft", borderColor: "var(--info)" },
     ]
 
     return (
@@ -239,13 +242,13 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
             <InfoTooltip
                 hideIcon
                 side="bottom"
-                title="Send feedback"
-                description="Report a bug, suggest a feature, or tell us what you think."
+                title={t('feedback.triggerTitle')}
+                description={t('feedback.triggerDesc')}
             >
                 <Button
                     type="button"
                     onClick={() => setOpen(true)}
-                    aria-label="Feedback"
+                    aria-label={t('feedback.short')}
                     variant={triggerVariant === "header" ? "ghost" : "secondary"}
                     size="sm"
                     className={triggerVariant === "header"
@@ -253,7 +256,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                         : "gap-1 h-9 px-4 transition-all bg-primary/10 text-primary-text hover:bg-primary/20"}
                 >
                     <MessageSquarePlus className="h-4 w-4" />
-                    <span className={cn("font-medium", triggerVariant === "header" && "hidden lg:inline")}>Feedback</span>
+                    <span className={cn("font-medium", triggerVariant === "header" && "hidden lg:inline")}>{t('feedback.short')}</span>
                 </Button>
             </InfoTooltip>
             )}
@@ -270,10 +273,10 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                     <div className="p-2 bg-primary/10 rounded-lg">
                                         <Sparkles className="w-5 h-5 text-primary-text" />
                                     </div>
-                                    <DialogTitle className="text-xl">Send feedback</DialogTitle>
+                                    <DialogTitle className="text-xl">{t('feedback.triggerTitle')}</DialogTitle>
                                 </div>
                                 <DialogDescription className="text-base">
-                                    Report a bug, suggest a feature, or tell us what you think.
+                                    {t('feedback.triggerDesc')}
                                 </DialogDescription>
                             </DialogHeader>
 
@@ -287,7 +290,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                             >
                                 <motion.div variants={itemVariants} className="space-y-3">
                                     <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                        I want to...
+                                        {t('feedback.intent')}
                                     </Label>
                                     <div className="grid grid-cols-3 gap-3">
                                         {feedbackTypes.map((item) => (
@@ -329,14 +332,14 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
 
                                 <motion.div variants={itemVariants} className="space-y-2">
                                     <Label htmlFor="content" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                        Details
+                                        {t('feedback.details')}
                                     </Label>
                                     <Textarea
                                         id="content"
                                         placeholder={
-                                            type === 'bug' ? "What happened? How can we reproduce it?" :
-                                                type === 'feature' ? "What would you like to see added?" :
-                                                    "Tell us what you think…"
+                                            type === 'bug' ? t('feedback.placeholderBug') :
+                                                type === 'feature' ? t('feedback.placeholderFeature') :
+                                                    t('feedback.placeholderGeneral')
                                         }
                                         value={content}
                                         onChange={(e) => setContent(e.target.value)}
@@ -348,13 +351,13 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                 <motion.div variants={itemVariants} className="space-y-2">
                                     <div className="flex justify-between items-center">
                                         <Label htmlFor="contact" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                            Contact
+                                            {t('feedback.contact')}
                                         </Label>
-                                        <span className="text-[10px] text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">Optional</span>
+                                        <span className="text-[10px] text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">{t('feedback.optional')}</span>
                                     </div>
                                     <Input
                                         id="contact"
-                                        placeholder="Discord username, if you want a reply"
+                                        placeholder={t('feedback.contactPlaceholder')}
                                         value={contact}
                                         onChange={(e) => setContact(e.target.value)}
                                         className="h-10 bg-secondary/20 focus:bg-background transition-colors border-transparent focus:border-input focus:ring-1 focus:ring-primary/20"
@@ -378,7 +381,7 @@ export function FeedbackDialog({ triggerVariant = "pill", open: openProp, onOpen
                                         ) : (
                                             <Send className="mr-2 h-4 w-4" />
                                         )}
-                                        Send feedback
+                                        {t('feedback.submit')}
                                     </Button>
                                 </motion.div>
                             </motion.form>

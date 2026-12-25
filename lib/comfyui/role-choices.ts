@@ -3,6 +3,7 @@
  * it, how to name them, and small checks on saved roles. Pure helpers.
  */
 import { isLink, type ApiWorkflow, type InputRef, type RoleCandidates, type Roles } from "./types"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export type RoleKey = "prompt" | "seed" | "size" | "output"
 
@@ -36,7 +37,7 @@ export function refKey(ref: InputRef): string {
 /** "Positive prompt" or "CLIPTextEncode", as ComfyUI titles the node. */
 export function nodeTitle(api: ApiWorkflow, nodeId: string): string {
   const node = api[nodeId]
-  if (!node) return `Node ${nodeId}`
+  if (!node) return tCurrent("comfy.graph.nodeFallback", { id: nodeId })
   const title = node._meta?.title
   return typeof title === "string" && title.trim() ? title.trim() : node.class_type
 }
@@ -116,10 +117,10 @@ export function testSize(api: ApiWorkflow, roles: Roles, longSide = 512): { widt
 export function previewValue(value: unknown, max = 48): string {
   if (typeof value === "string") {
     const flat = value.replace(/\s+/g, " ").trim()
-    if (!flat) return "(empty)"
+    if (!flat) return tCurrent("comfy.value.empty")
     return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
   }
   if (typeof value === "number" || typeof value === "boolean") return String(value)
-  if (value === null || value === undefined) return "none"
+  if (value === null || value === undefined) return tCurrent("comfy.value.none")
   return "…"
 }

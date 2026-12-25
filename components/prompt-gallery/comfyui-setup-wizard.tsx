@@ -14,9 +14,10 @@ import {
   BRIDGE_GIT_COMMAND,
   BRIDGE_INSTALL_URL,
   BRIDGE_MANAGER_NAME,
-  BRIDGE_LOCAL_NOTE,
   BRIDGE_PUBLISH_LABEL,
 } from "@/lib/comfyui/bridge"
+import type { MessageKey } from "@/lib/i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { DEFAULT_COMFY_PORT } from "@/lib/comfyui/url"
 import { checkNodesAgainstObjectInfo } from "@/lib/comfyui/import"
 import { nodeTitle } from "@/lib/comfyui/role-choices"
@@ -62,13 +63,13 @@ const POLL_MS = 3000
 /** How long "Found it" stays before the guide moves on. */
 const FOUND_PAUSE_MS = 1600
 
-const STEP_TITLE: Record<SetupStepId, string> = {
-  start: "Before you start",
-  install: "Install the node",
-  publish: "Add your workflow",
-  prompt: "Check the prompt input",
-  test: "Run a test",
-  done: "You're all set",
+const STEP_TITLE: Record<SetupStepId, MessageKey> = {
+  start: "comfy.wizard.step.start",
+  install: "comfy.wizard.step.install",
+  publish: "comfy.wizard.step.publish",
+  prompt: "comfy.wizard.step.prompt",
+  test: "comfy.wizard.step.test",
+  done: "comfy.wizard.step.done",
 }
 
 function Lead({ children }: { children: ReactNode }) {
@@ -80,14 +81,18 @@ function Progress({ step }: { step: SetupStepId }) {
   const done = step === "done"
   return (
     <div className="flex items-center gap-3">
-      <ol className="flex flex-1 gap-1" aria-label="Setup steps">
+      <ol className="flex flex-1 gap-1" aria-label={tCurrent("comfy.wizard.stepsAria")}>
         {NUMBERED_STEPS.map((s, i) => {
           const state = done || i < index ? "done" : i === index ? "current" : "waiting"
           return (
             <li key={s} aria-current={state === "current" ? "step" : undefined} className="flex-1">
               <span className="sr-only">
-                {STEP_TITLE[s]}
-                {state === "done" ? ", done" : state === "current" ? ", current step" : ""}
+                {tCurrent(STEP_TITLE[s])}
+                {state === "done"
+                  ? tCurrent("comfy.wizard.stepDone")
+                  : state === "current"
+                    ? tCurrent("comfy.wizard.stepCurrent")
+                    : ""}
               </span>
               <span
                 aria-hidden
@@ -101,7 +106,12 @@ function Progress({ step }: { step: SetupStepId }) {
         })}
       </ol>
       <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">
-        {done ? "Done" : `${index + 1} of ${NUMBERED_STEPS.length}`}
+        {done
+          ? tCurrent("comfy.panel.done")
+          : tCurrent("comfy.wizard.stepCounter", {
+              step: index + 1,
+              total: NUMBERED_STEPS.length,
+            })}
       </span>
     </div>
   )
@@ -157,11 +167,21 @@ function CopyCommand({ command, note }: { command: string; note: string }) {
               },
             )
           }}
-          aria-label={copied === "done" ? COPIED_TITLE : copied === "failed" ? COPY_FAILED_TITLE : `Copy: ${command}`}
+          aria-label={
+            copied === "done"
+              ? tCurrent("common.copied")
+              : copied === "failed"
+                ? tCurrent("copyToast.failedTitle")
+                : tCurrent("comfy.wizard.copyAria", { command })
+          }
           className="h-8 shrink-0 gap-1.5 px-2 text-xs"
         >
           {copied === "done" ? <Check aria-hidden className="h-3.5 w-3.5 text-success-text" /> : <Copy aria-hidden className="h-3.5 w-3.5" />}
-          {copied === "done" ? COPIED_TITLE : copied === "failed" ? COPY_FAILED_TITLE : "Copy"}
+          {copied === "done"
+            ? tCurrent("common.copied")
+            : copied === "failed"
+              ? tCurrent("copyToast.failedTitle")
+              : tCurrent("common.copy")}
         </Button>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">{note}</p>
@@ -207,32 +227,32 @@ function Notice({ tone, title, children }: { tone: "problem" | "ok"; title: stri
 function StartStep({ device }: { device: DeviceSupport }) {
   return (
     <div className="flex flex-col gap-5">
-      <Lead>Send to ComfyUI queues a card&apos;s prompt in ComfyUI with one click, instead of copying it. Here&apos;s what it needs.</Lead>
+      <Lead>{tCurrent("comfy.wizard.startLead")}</Lead>
       {device !== "ok" && (
         <div role="alert">
           {device === "mobile" ? (
-            <Notice tone="problem" title="Set this up on your computer">
-              Phones and tablets can&apos;t reach ComfyUI. Open this site in Chrome, Edge or Firefox on the computer that runs ComfyUI.
+            <Notice tone="problem" title={tCurrent("comfy.wizard.mobileTitle")}>
+              {tCurrent("comfy.wizard.mobileBody")}
             </Notice>
           ) : (
-            <Notice tone="problem" title="This browser can't reach ComfyUI">
-              Safari blocks sites from connecting to apps on your computer. Open this page in Chrome, Edge or Firefox.
+            <Notice tone="problem" title={tCurrent("comfy.wizard.browserTitle")}>
+              {tCurrent("comfy.wizard.browserBody")}
             </Notice>
           )}
         </div>
       )}
       <ul className="flex flex-col gap-4">
-        <Need icon={<Monitor className="h-4 w-4" />} title="ComfyUI on this computer">
-          The site connects to ComfyUI at a local address, like http://127.0.0.1:{DEFAULT_COMFY_PORT}. It can&apos;t reach other computers.
+        <Need icon={<Monitor className="h-4 w-4" />} title={tCurrent("comfy.wizard.needComputer")}>
+          {tCurrent("comfy.wizard.needComputerBody", { port: DEFAULT_COMFY_PORT })}
         </Need>
-        <Need icon={<MonitorSmartphone className="h-4 w-4" />} title="Chrome, Edge or Firefox on a desktop">
-          Safari and the browsers on iPhone and iPad can&apos;t connect. Chrome may ask once to connect to devices on your local network. Choose Allow.
+        <Need icon={<MonitorSmartphone className="h-4 w-4" />} title={tCurrent("comfy.wizard.needBrowsers")}>
+          {tCurrent("comfy.wizard.needBrowsersBody")}
         </Need>
-        <Need icon={<Puzzle className="h-4 w-4" />} title="A small node for ComfyUI">
-          ComfyUI blocks other websites by default. The node lets this site through. You&apos;ll install it next.
+        <Need icon={<Puzzle className="h-4 w-4" />} title={tCurrent("comfy.wizard.needNode")}>
+          {tCurrent("comfy.wizard.needNodeBody")}
         </Need>
       </ul>
-      <p className="text-xs leading-relaxed text-muted-foreground">Prompts go straight from your browser to ComfyUI. They don&apos;t pass through the site.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{tCurrent("comfy.wizard.directNote")}</p>
     </div>
   )
 }
@@ -265,19 +285,15 @@ function InstallStatus({ diagnosis, url }: { diagnosis: Diagnosis | null; url: s
         {state.text && <p className="text-pretty text-sm leading-relaxed text-foreground/85">{state.text}</p>}
         {state.poll && !ok && (
           <p className="text-xs text-muted-foreground">
-            Checking <span className="font-mono">{url.replace(/^https?:\/\//, "")}</span> every few seconds.
+            {tCurrent("comfy.wizard.checkingPollBefore")}
+            <span className="font-mono">{url.replace(/^https?:\/\//, "")}</span>
+            {tCurrent("comfy.wizard.checkingPollAfter")}
           </p>
         )}
       </div>
     </div>
   )
 }
-
-const INSTALL_STEPS: { key: string; text: ReactNode }[] = [
-  { key: "open", text: <>Open <strong className="font-semibold">Manager</strong>, then <strong className="font-semibold">Custom Nodes Manager</strong>.</> },
-  { key: "search", text: <>Search for <strong className="font-semibold">{BRIDGE_MANAGER_NAME}</strong> and click <strong className="font-semibold">Install</strong>.</> },
-  { key: "restart", text: <>Restart ComfyUI. Its console then shows “{BRIDGE_CONSOLE_LINE}”.</> },
-]
 
 function InstallStep({
   diagnosis,
@@ -306,13 +322,49 @@ function InstallStep({
   }, [ok, sawProblem])
 
   const unusualAddress = url !== `http://127.0.0.1:${DEFAULT_COMFY_PORT}` || diagnosis?.state === "invalid-url"
+  const installSteps: { key: string; text: ReactNode }[] = [
+    {
+      key: "open",
+      text: (
+        <>
+          {tCurrent("comfy.wizard.installOpenBefore")}
+          <strong className="font-semibold">{tCurrent("comfy.wizard.manager")}</strong>
+          {tCurrent("comfy.wizard.installOpenMiddle")}
+          <strong className="font-semibold">{tCurrent("comfy.wizard.customNodes")}</strong>
+          {tCurrent("comfy.wizard.installOpenAfter")}
+        </>
+      ),
+    },
+    {
+      key: "search",
+      text: (
+        <>
+          {tCurrent("comfy.wizard.installSearchBefore")}
+          <strong className="font-semibold">{BRIDGE_MANAGER_NAME}</strong>
+          {tCurrent("comfy.wizard.installSearchMiddle")}
+          <strong className="font-semibold">{tCurrent("comfy.wizard.installButton")}</strong>
+          {tCurrent("comfy.wizard.installAfter")}
+        </>
+      ),
+    },
+    {
+      key: "restart",
+      text: (
+        <>
+          {tCurrent("comfy.wizard.installRestartBefore")}
+          {BRIDGE_CONSOLE_LINE}
+          {tCurrent("comfy.wizard.installRestartAfter")}
+        </>
+      ),
+    },
+  ]
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <Lead>In ComfyUI:</Lead>
+        <Lead>{tCurrent("comfy.wizard.inComfy")}</Lead>
         <ol className="flex list-none flex-col gap-2.5 text-sm text-foreground">
-          {INSTALL_STEPS.map((step, i) => (
+          {installSteps.map((step, i) => (
             <li key={step.key} className="flex gap-3">
               <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold tabular-nums text-foreground/80">
                 {i + 1}
@@ -325,9 +377,9 @@ function InstallStep({
       <SetupLoop name="install" />
       <InstallStatus diagnosis={diagnosis} url={url} />
       <div className="flex flex-col gap-1 border-t border-border/60 pt-3">
-        <Disclosure label="Other ways to install">
-          <CopyCommand command={BRIDGE_CLI_COMMAND} note="With comfy-cli. Restart ComfyUI afterwards." />
-          <CopyCommand command={BRIDGE_GIT_COMMAND} note="Run it inside ComfyUI/custom_nodes, then restart ComfyUI." />
+        <Disclosure label={tCurrent("comfy.wizard.otherWays")}>
+          <CopyCommand command={BRIDGE_CLI_COMMAND} note={tCurrent("comfy.wizard.cliNote")} />
+          <CopyCommand command={BRIDGE_GIT_COMMAND} note={tCurrent("comfy.wizard.gitNote")} />
           {BRIDGE_INSTALL_URL && (
             <a
               href={BRIDGE_INSTALL_URL}
@@ -335,13 +387,13 @@ function InstallStep({
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 self-start rounded-sm text-sm font-medium text-primary-text underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Install guide on GitHub
+              {tCurrent("comfy.wizard.installGuide")}
               <ExternalLink aria-hidden className="h-3.5 w-3.5" />
-              <span className="sr-only">(opens in a new tab)</span>
+              <span className="sr-only">{tCurrent("comfy.wizard.opensNewTab")}</span>
             </a>
           )}
         </Disclosure>
-        <Disclosure label="ComfyUI isn't at the usual address?" defaultOpen={unusualAddress}>
+        <Disclosure label={tCurrent("comfy.wizard.unusualAddress")} defaultOpen={unusualAddress}>
           {/* Keyed by the saved address, so a change from another tab resets the draft. */}
           <AddressField key={url} url={url} setUrl={setUrl} />
         </Disclosure>
@@ -371,26 +423,32 @@ function PublishedList({
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border/70 px-3 py-3 sm:px-4">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-foreground">From your ComfyUI</span>
+        <span className="text-sm font-medium text-foreground">{tCurrent("comfy.bridge.fromYour")}</span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
-          Watching for new ones
+          {tCurrent("comfy.wizard.watching")}
         </span>
       </div>
       <p role="status" aria-live="polite" className="sr-only">
-        {fresh.length > 0 ? `New from ComfyUI: ${fresh.map((i) => i.name).join(", ")}.` : ""}
+        {fresh.length > 0
+          ? tCurrent("comfy.wizard.newFromComfy", {
+              names: fresh.map((i) => i.name).join(", "),
+            })
+          : ""}
       </p>
       {failed && !items ? (
-        <p className="text-sm text-muted-foreground">Couldn&apos;t load the list from ComfyUI. Trying again…</p>
+        <p className="text-sm text-muted-foreground">{tCurrent("comfy.wizard.bridgeRetry")}</p>
       ) : items === null ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />
-          Loading…
+          {tCurrent("comfy.bridge.loading")}
         </p>
       ) : items.length === 0 ? (
-        <p className="text-pretty text-sm leading-relaxed text-muted-foreground">Nothing yet. Your workflow shows up here as soon as you click {BRIDGE_PUBLISH_LABEL}.</p>
+        <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
+          {tCurrent("comfy.wizard.bridgeEmpty", { command: BRIDGE_PUBLISH_LABEL })}
+        </p>
       ) : (
-        <ul className="flex flex-col" aria-label="Workflows from your ComfyUI">
+        <ul className="flex flex-col" aria-label={tCurrent("comfy.bridge.aria")}>
           {[...items].reverse().map((item) => {
             const isNew = fresh.some((f) => f.id === item.id)
             const inUse = item.id === activeBridgeId
@@ -405,13 +463,15 @@ function PublishedList({
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm text-foreground">{item.name}</span>
                   {isNew && (
-                    <span className="shrink-0 rounded-full bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium text-primary-text">New</span>
+                    <span className="shrink-0 rounded-full bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium text-primary-text">
+                      {tCurrent("comfy.wizard.newBadge")}
+                    </span>
                   )}
                 </span>
                 {inUse ? (
                   <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-success-text">
                     <Check aria-hidden className="h-3.5 w-3.5" />
-                    In use
+                    {tCurrent("comfy.wizard.inUse")}
                   </span>
                 ) : (
                   <Button
@@ -420,10 +480,14 @@ function PublishedList({
                     size="sm"
                     onClick={() => onUse(item)}
                     disabled={busyId !== null}
-                    aria-label={`Use ${item.name}`}
+                    aria-label={tCurrent("comfy.wizard.useAria", { name: item.name })}
                     className="h-8 shrink-0 px-3 text-xs"
                   >
-                    {busyId === item.id ? <Loader2 aria-hidden className="h-3.5 w-3.5 motion-safe:animate-spin" /> : "Use"}
+                    {busyId === item.id ? (
+                      <Loader2 aria-hidden className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                    ) : (
+                      tCurrent("comfy.bridge.use")
+                    )}
                   </Button>
                 )}
               </li>
@@ -458,12 +522,13 @@ function PublishStep({
   return (
     <div className="flex flex-col gap-5">
       <Lead>
-        Open the workflow you want to use in ComfyUI. Then click <strong className="font-semibold text-foreground">{BRIDGE_PUBLISH_LABEL}</strong> in
-        the top bar, next to Run. It&apos;s also in the File menu.
+        {tCurrent("comfy.wizard.publishLeadBefore")}
+        <strong className="font-semibold text-foreground">{BRIDGE_PUBLISH_LABEL}</strong>
+        {tCurrent("comfy.wizard.publishLeadMiddle")}
       </Lead>
       <p className="-mt-2 flex items-start gap-2 text-pretty text-xs leading-relaxed text-muted-foreground">
         <Monitor aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        {BRIDGE_LOCAL_NOTE}
+        {tCurrent("comfy.wizard.localNote")}
       </p>
       <SetupLoop name="publish" />
       {connected ? (
@@ -485,12 +550,12 @@ function PublishStep({
         <p className="flex items-center gap-2 text-sm text-foreground">
           <CheckCircle2 aria-hidden className="h-4 w-4 shrink-0 text-success-text" />
           <span className="min-w-0 truncate">
-            Using <span className="font-medium">{workflow.name}</span>
+            {tCurrent("comfy.wizard.using", { name: workflow.name })}
           </span>
         </p>
       )}
       <div className="flex flex-col gap-2 border-t border-border/60 pt-4">
-        <p className="text-sm font-medium text-foreground">Or add a file</p>
+        <p className="text-sm font-medium text-foreground">{tCurrent("comfy.wizard.orAddFile")}</p>
         <DropZone
           onFile={(file) => {
             void importer.fromFile(file).then((ok) => {
@@ -535,19 +600,20 @@ function PromptStep({
     <div className="flex flex-col gap-5">
       <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
         {certainty === "missing" || !promptRef ? (
-          <Notice tone="problem" title="No prompt input picked yet">
-            Choose the input you type the prompt into in ComfyUI. Send writes the card&apos;s prompt there.
+          <Notice tone="problem" title={tCurrent("comfy.wizard.noPromptTitle")}>
+            {tCurrent("comfy.wizard.noPromptBody")}
           </Notice>
         ) : (
           <>
             <p className="text-pretty text-base leading-relaxed text-foreground">
-              The card&apos;s prompt goes into{" "}
+              {tCurrent("comfy.wizard.promptGoesBefore")}{" "}
               <span className="font-semibold">{nodeTitle(workflow.api, promptRef.nodeId)}</span>{" "}
-              <span className="text-muted-foreground">({promptRef.input})</span>.
+              <span className="text-muted-foreground">({promptRef.input})</span>
+              {tCurrent("comfy.wizard.promptGoesAfter")}
             </p>
             {certainty === "check" && (
               <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
-                This workflow has other text inputs too. If the prompt belongs in another one, change it in the graph.
+                {tCurrent("comfy.wizard.otherInputs")}
               </p>
             )}
           </>
@@ -556,7 +622,7 @@ function PromptStep({
 
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-medium text-foreground">Where the site writes</p>
+          <p className="text-sm font-medium text-foreground">{tCurrent("comfy.wizard.whereWrites")}</p>
           <Button
             type="button"
             variant="outline"
@@ -567,7 +633,9 @@ function PromptStep({
             aria-expanded={showGraph}
             className="h-8 px-3 text-xs"
           >
-            {showGraph ? "Hide graph" : "Change in graph"}
+            {showGraph
+              ? tCurrent("comfy.panel.hideGraph")
+              : tCurrent("comfy.panel.changeInGraph")}
           </Button>
         </div>
         {showGraph && (
@@ -583,7 +651,7 @@ function PromptStep({
       </div>
 
       <div className="flex flex-col gap-1 border-t border-border/60 pt-4">
-        <p className="text-sm font-medium text-foreground">Each time you send</p>
+        <p className="text-sm font-medium text-foreground">{tCurrent("comfy.wizard.eachSend")}</p>
         <OptionList options={settings.options} onChange={(patch) => settings.setOptions(patch)} />
       </div>
     </div>
@@ -593,18 +661,22 @@ function PromptStep({
 function TestStep({ test, workflow, ready, connected }: { test: TestJob; workflow: SavedComfyWorkflow | null; ready: boolean; connected: boolean }) {
   return (
     <div className="flex flex-col gap-5">
-      <Lead>This sends a sample prompt to ComfyUI and shows the image it makes. It&apos;s the last check before you start sending.</Lead>
+      <Lead>{tCurrent("comfy.wizard.testLead")}</Lead>
       <TestRun
         test={test}
         workflow={workflow}
         ready={ready}
-        notReadyReason={!connected ? "Connect to ComfyUI to run a test." : "Go back and choose the Output node to run a test."}
+        notReadyReason={
+          !connected
+            ? tCurrent("comfy.wizard.notReadyConnect")
+            : tCurrent("comfy.wizard.notReadyOutput")
+        }
         finish={null}
       />
       {test.passed && (
         <p role="status" className="flex items-center gap-2 text-sm font-medium text-success-text">
           <CheckCircle2 aria-hidden className="h-4 w-4" />
-          It works. One more screen.
+          {tCurrent("comfy.wizard.itWorks")}
         </p>
       )}
     </div>
@@ -618,10 +690,14 @@ function DoneStep({ workflowName, enabled }: { workflowName: string | null; enab
       <div className="flex items-start gap-3">
         <CheckCircle2 aria-hidden className={cn("mt-0.5 h-6 w-6 shrink-0 text-success-text", !lowMotion && "comfy-found-pop")} />
         <p className="text-pretty text-base leading-relaxed text-foreground">
-          {enabled ? "Send buttons queue prompts in ComfyUI" : "Start sending to turn Copy buttons into Send buttons that queue prompts in ComfyUI"}
+          {enabled
+            ? tCurrent("comfy.wizard.doneQueued")
+            : tCurrent("comfy.wizard.doneStart")}
           {workflowName ? (
             <>
-              {" "}with <span className="font-semibold">{workflowName}</span>.
+              {tCurrent("comfy.wizard.doneWith")}
+              <span className="font-semibold">{workflowName}</span>
+              {tCurrent("comfy.wizard.promptGoesAfter")}
             </>
           ) : (
             "."
@@ -629,9 +705,9 @@ function DoneStep({ workflowName, enabled }: { workflowName: string | null; enab
         </p>
       </div>
       <div className="flex flex-col gap-1.5 rounded-xl bg-muted/40 px-4 py-3">
-        <p className="text-sm font-medium text-foreground">To change things later</p>
+        <p className="text-sm font-medium text-foreground">{tCurrent("comfy.wizard.changeLater")}</p>
         <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
-          Open Customize prompt, then Output, then Send to ComfyUI. While sending is on, the ComfyUI chip at the top of Customize prompt opens the settings too.
+          {tCurrent("comfy.wizard.changeLaterBody")}
         </p>
       </div>
     </div>
@@ -647,6 +723,7 @@ interface ComfyUISetupWizardProps {
 }
 
 export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt }: ComfyUISetupWizardProps) {
+  useI18n()
   const settings = useComfyUISettings()
   const { enabled, url, workflows, activeWorkflow, options } = settings
   const [device] = useState<DeviceSupport>(() => currentDeviceSupport())
@@ -717,14 +794,14 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
 
   const nextLabel =
     current === "start"
-      ? "Start"
+      ? tCurrent("comfy.wizard.start")
       : current === "prompt" && allowed
-        ? "Looks right"
+        ? tCurrent("comfy.wizard.looksRight")
         : current === "done"
           ? enabled
-            ? "Done"
-            : "Start sending"
-          : "Next"
+            ? tCurrent("comfy.panel.done")
+            : tCurrent("comfy.panel.startSending")
+          : tCurrent("comfy.wizard.next")
 
   const wide = current === "prompt" && showGraph && !!activeWorkflow
 
@@ -761,12 +838,17 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
               tabIndex={-1}
               className="text-balance text-xl font-semibold leading-tight tracking-[-0.01em] text-foreground focus:outline-none"
             >
-              {STEP_TITLE[current]}
+              {tCurrent(STEP_TITLE[current])}
             </h2>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Setup for Send to ComfyUI.{" "}
-            {current === "done" ? "Finished." : `Step ${index + 1} of ${NUMBERED_STEPS.length}.`}
+            {tCurrent("comfy.wizard.setupFor")}{" "}
+            {current === "done"
+              ? tCurrent("comfy.wizard.finished")
+              : tCurrent("comfy.wizard.stepOf", {
+                  step: index + 1,
+                  total: NUMBERED_STEPS.length,
+                })}
           </DialogDescription>
         </div>
 
@@ -774,7 +856,7 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
           {step === null ? (
             <p role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />
-              Checking your setup…
+              {tCurrent("comfy.wizard.checkingSetup")}
             </p>
           ) : (
             <div key={current} className="comfy-step-in">
@@ -804,7 +886,7 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
                     onToggleGraph={() => setShowGraph((v) => !v)}
                   />
                 ) : (
-                  <Lead>Go back and choose a workflow first.</Lead>
+                  <Lead>{tCurrent("comfy.wizard.chooseWorkflowFirst")}</Lead>
                 ))}
               {current === "test" && <TestStep test={test} workflow={activeWorkflow} ready={ready} connected={progress.connected} />}
               {current === "done" && <DoneStep workflowName={activeWorkflow?.name ?? null} enabled={enabled} />}
@@ -816,14 +898,14 @@ export function ComfyUISetupWizard({ open, onOpenChange, returnFocusTo, startAt 
           {index > 0 || current === "done" ? (
             <Button type="button" variant="ghost" onClick={back} className="h-10 gap-1.5 px-3">
               <ArrowLeft aria-hidden className="h-4 w-4" />
-              Back
+              {tCurrent("comfy.wizard.back")}
             </Button>
           ) : (
             <span />
           )}
           {current === "start" && device !== "ok" ? (
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="h-10 px-5">
-              Close
+              {tCurrent("comfy.wizard.close")}
             </Button>
           ) : (
             <Button

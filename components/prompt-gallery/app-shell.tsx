@@ -1,6 +1,9 @@
+"use client"
+
 import { SCALE_CONFIG } from "@/components/scale-config"
 import { HeroText } from "@/components/prompt-gallery/hero-text"
 import { HERO_GRID_CLASS } from "@/components/prompt-gallery/hero-layout"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 /**
  * Server-rendered loading shell shown while the client-only PromptGallery loads.
@@ -23,6 +26,7 @@ const SHELL_TIMERS_CSS = `
 const block = "rounded-md border border-border/70 bg-muted/60"
 
 export function AppShell() {
+  const { t } = useI18n()
   return (
     <div className="relative min-h-screen bg-background">
       <style>{SHELL_TIMERS_CSS}</style>
@@ -30,12 +34,13 @@ export function AppShell() {
       {/* Mirrors SiteCornerMenu. */}
       <div aria-hidden="true" className="absolute right-4 top-3 z-30 flex items-center gap-1 sm:right-6 sm:top-4">
         <div className={`h-10 w-[93px] rounded-full ${block}`} />
+        <div className={`h-10 w-10 sm:w-[104px] ${block}`} />
         <div className="h-10 w-10 rounded-md" />
       </div>
 
       <main id="main-content" aria-busy="true" className="container mx-auto px-4 py-4 sm:py-8">
         <p role="status" className="sr-only">
-          Loading the gallery…
+          {t('appShell.loadingAria')}
         </p>
 
         <div className="w-full max-w-6xl mx-auto mb-4 sm:mb-8 space-y-4 sm:space-y-6">
@@ -46,7 +51,7 @@ export function AppShell() {
               <div
                 className={`flex min-h-11 items-center px-4 text-sm text-muted-foreground sm:hidden ${block}`}
               >
-                See what it does
+                {t('hero.showSpecimen')}
               </div>
               <div className={`hidden h-[217px] sm:block ${block}`} />
             </div>
@@ -105,18 +110,18 @@ export function AppShell() {
         <p
           className="shell-slow rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm"
         >
-          Still loading… this is taking longer than usual.
+          {t('appShell.slow')}
         </p>
         <p
           role="alert"
           className="shell-failed pointer-events-auto absolute rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground shadow-sm"
         >
-          Couldn’t load the gallery. Check your connection, then{" "}
+          {t('appShell.failedBefore')}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full reload is the point */}
           <a href="/" className="font-medium underline underline-offset-4">
-            reload the page
+            {t('appShell.failedLink')}
           </a>
-          .
+          {t('appShell.failedAfter')}
         </p>
       </div>
     </div>

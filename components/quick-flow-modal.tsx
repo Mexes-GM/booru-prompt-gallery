@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { motion } from "framer-motion"
 import { BookOpenText, Loader2, PartyPopper, SkipForward, Undo2 } from "lucide-react"
 import { getProviderWikiUrl } from "@/lib/constants"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 
 export type QuickFlowPhase = "welcome" | "playing" | "summary"
@@ -80,6 +81,7 @@ export function QuickFlowWelcomeScreen({
   startLabel: string
   startIcon: React.ComponentType<{ className?: string }>
 }) {
+  useI18n()
   return (
     <div className="flex flex-col items-center text-center p-6 sm:p-8 gap-6">
       <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
@@ -96,9 +98,9 @@ export function QuickFlowWelcomeScreen({
       {middle}
 
       <div className="text-xs text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">Space</kbd> Skip</span>
-        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">Z</kbd> Undo</span>
-        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">Esc</kbd> Finish</span>
+        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">{tCurrent("quickFlow.space")}</kbd> {tCurrent("quickFlow.skip")}</span>
+        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">{tCurrent("quickFlow.z")}</kbd> {tCurrent("quickFlow.undo")}</span>
+        <span className="inline-flex items-center gap-1"><kbd className="font-mono bg-muted rounded px-1.5 py-0.5 border">{tCurrent("quickFlow.esc")}</kbd> {tCurrent("quickFlow.finish")}</span>
       </div>
 
       <Button size="lg" onClick={onStart} className="w-full max-w-xs gap-2 active:scale-[0.96] transition-transform duration-150">
@@ -124,6 +126,7 @@ export function QuickFlowSummaryScreen({
   keepGoingLabel: string
   onDone: () => void
 }) {
+  useI18n()
   return (
     <div className="flex flex-col items-center text-center p-6 sm:p-8 gap-6">
       <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
@@ -146,7 +149,7 @@ export function QuickFlowSummaryScreen({
           {keepGoingLabel}
         </Button>
         <Button onClick={onDone} className="flex-1 active:scale-[0.97] transition-transform duration-150">
-          Done
+          {tCurrent("quickFlow.done")}
         </Button>
       </div>
     </div>
@@ -163,11 +166,12 @@ export function QuickFlowStatBlock({ value, label, highlight }: { value: number;
 }
 
 export function QuickFlowTopBar({ badgesClassName, onFinish, children }: { badgesClassName: string; onFinish: () => void; children: ReactNode }) {
+  useI18n()
   return (
     <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b bg-muted/20 shrink-0">
       <div className={badgesClassName}>{children}</div>
       <Button variant="ghost" size="sm" onClick={onFinish} className="h-7 text-xs text-muted-foreground active:scale-[0.96] transition-transform duration-150">
-        Finish
+        {tCurrent("quickFlow.finish")}
       </Button>
     </div>
   )
@@ -196,6 +200,7 @@ export function QuickFlowEmptyState({ isLoading, error, loadingText, doneText }:
 }
 
 export function QuickFlowWikiLink({ tag, className }: { tag: string; className?: string }) {
+  useI18n()
   return (
     <Button
       asChild
@@ -211,7 +216,7 @@ export function QuickFlowWikiLink({ tag, className }: { tag: string; className?:
         onClick={(e) => e.stopPropagation()}
       >
         <BookOpenText className="w-3.5 h-3.5" />
-        Look up on Booru Wiki
+        {tCurrent("quickFlow.wiki")}
       </a>
     </Button>
   )
@@ -230,17 +235,18 @@ export function QuickFlowSkipUndo({
   onSkip: () => void
   onUndo: () => void
 }) {
+  useI18n()
   return (
     <div className={className}>
       <Button type="button" variant="secondary" size="sm" disabled={skipDisabled} onClick={onSkip} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
         <SkipForward className="w-3.5 h-3.5" />
-        Skip
-        <kbd className="ml-1 text-[10px] font-mono opacity-60">Space</kbd>
+        {tCurrent("quickFlow.skip")}
+        <kbd className="ml-1 text-[10px] font-mono opacity-60">{tCurrent("quickFlow.space")}</kbd>
       </Button>
       <Button type="button" variant="secondary" size="sm" disabled={undoDisabled} onClick={onUndo} className="flex-1 gap-1.5 active:scale-[0.96] transition-transform duration-150">
         <Undo2 className="w-3.5 h-3.5" />
-        Undo
-        <kbd className="ml-1 text-[10px] font-mono opacity-60">Z</kbd>
+        {tCurrent("quickFlow.undo")}
+        <kbd className="ml-1 text-[10px] font-mono opacity-60">{tCurrent("quickFlow.z")}</kbd>
       </Button>
     </div>
   )

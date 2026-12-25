@@ -4,6 +4,7 @@ import { useCallback, useState } from "react"
 import { toast } from "@/hooks/use-toast"
 import { useComfyEnabled } from "@/hooks/use-comfyui-settings"
 import type { ComfySent } from "@/components/prompt-gallery/comfyui-send"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /**
  * Send for one place that shows one job at a time (a footer). Holds the job in
@@ -24,7 +25,7 @@ export function useComfySend() {
         if (sent) setJob(sent)
         return !!sent
       } catch {
-        toast({ description: "Couldn't load Send to ComfyUI. Check your connection and try again.", variant: "destructive", duration: 3000 })
+        toast({ description: tCurrent("comfy.send.loadFailed"), variant: "destructive", duration: 3000 })
         return false
       } finally {
         setSending(false)

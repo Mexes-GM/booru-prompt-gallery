@@ -3,7 +3,9 @@
 import { useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { TagSuggestion, approveSuggestion, rejectSuggestion } from "@/app/actions/admin"
-import { formatSubcategoryLabel } from "@/lib/tag-taxonomy"
+import { isTagCategory } from "@/lib/tag-taxonomy"
+import { categoryLabel, subcategoryLabel } from "@/lib/i18n/tag-labels"
+import { actionMessage } from "@/lib/i18n/action-message"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -24,6 +26,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { Check, X, Filter, Loader2 } from "lucide-react"
 
 interface SuggestionsTableProps {
@@ -39,6 +42,7 @@ export function SuggestionsTable({
   currentPage,
   totalPages
 }: SuggestionsTableProps) {
+  useI18n()
   const router = useRouter()
   const searchParams = useSearchParams()
   const { toast } = useToast()
@@ -50,16 +54,16 @@ export function SuggestionsTable({
     try {
       if (type === 'approve') {
         await approveSuggestion(id)
-        toast({ title: "Suggestion Approved", description: "Tag category has been updated." })
+        toast({ title: tCurrent("admin.suggestions.approvedToast"), description: tCurrent("admin.suggestions.approvedBody") })
       } else {
         await rejectSuggestion(id)
-        toast({ title: "Suggestion Rejected", description: "Suggestion status updated." })
+        toast({ title: tCurrent("admin.suggestions.rejectedToast"), description: tCurrent("admin.suggestions.rejectedBody") })
       }
       router.refresh()
     } catch (error) {
       toastError({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        title: tCurrent("admin.suggestions.error"),
+        description: actionMessage(error instanceof Error ? error.message : null, "admin.suggestions.errorBody"),
         errorSource: "admin_suggestion_update",
       })
     } finally {
@@ -91,7 +95,7 @@ export function SuggestionsTable({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle>Suggestions ({totalCount})</CardTitle>
+            <CardTitle>{tCurrent("admin.suggestions.heading", { count: totalCount })}</CardTitle>
             <div className="flex gap-2">
               <Select 
                 value={statusFilter} 
@@ -99,56 +103,56 @@ export function SuggestionsTable({
               >
                 <SelectTrigger className="w-[180px]">
                   <Filter className="w-4 h-4 mr-2" />
-                  <SelectValue placeholder="Status" />
+                  <SelectValue placeholder={tCurrent("admin.suggestions.status")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="pending">{tCurrent("admin.suggestions.pending")}</SelectItem>
+                  <SelectItem value="approved">{tCurrent("admin.suggestions.approved")}</SelectItem>
+                  <SelectItem value="rejected">{tCurrent("admin.suggestions.rejected")}</SelectItem>
+                  <SelectItem value="all">{tCurrent("admin.suggestions.allStatus")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
-          <CardDescription>Review and manage user submitted tag category changes.</CardDescription>
+          <CardDescription>{tCurrent("admin.suggestions.manageDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tag Name</TableHead>
-                  <TableHead>Current Category</TableHead>
-                  <TableHead>Suggested Category</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{tCurrent("admin.suggestions.tagName")}</TableHead>
+                  <TableHead>{tCurrent("admin.suggestions.currentCategory")}</TableHead>
+                  <TableHead>{tCurrent("admin.suggestions.suggestedCategory")}</TableHead>
+                  <TableHead>{tCurrent("admin.suggestions.status")}</TableHead>
+                  <TableHead>{tCurrent("admin.suggestions.date")}</TableHead>
+                  <TableHead className="text-right">{tCurrent("admin.suggestions.actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {initialSuggestions.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                      No suggestions found.
+                      {tCurrent("admin.suggestions.none")}
                     </TableCell>
                   </TableRow>
                 ) : (
                   initialSuggestions.map((suggestion) => (
                     <TableRow key={suggestion.id}>
                       <TableCell className="font-medium">
-                        {suggestion.tags?.name || 'Unknown Tag'}
+                        {suggestion.tags?.name || tCurrent("admin.suggestions.unknownTag")}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">{suggestion.current_category}</Badge>
+                        <Badge variant="outline">{isTagCategory(suggestion.current_category) ? categoryLabel(suggestion.current_category) : suggestion.current_category}</Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1 items-start">
                           <Badge variant={suggestion.suggested_category === suggestion.current_category ? "outline" : "secondary"} className="bg-info-soft text-info-text hover:bg-info/25">
-                            {suggestion.suggested_category}
+                            {isTagCategory(suggestion.suggested_category) ? categoryLabel(suggestion.suggested_category) : suggestion.suggested_category}
                           </Badge>
                           {suggestion.suggested_subcategory && (
                             <span className="text-[11px] text-muted-foreground font-mono">
-                              › {formatSubcategoryLabel(suggestion.suggested_subcategory)}
+                              › {subcategoryLabel(suggestion.suggested_subcategory)}
                             </span>
                           )}
                         </div>
@@ -161,7 +165,13 @@ export function SuggestionsTable({
                           }
                           className={suggestion.status === 'approved' ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}
                         >
-                          {suggestion.status}
+                          {tCurrent(
+                            suggestion.status === "approved"
+                              ? "admin.suggestions.approved"
+                              : suggestion.status === "rejected"
+                                ? "admin.suggestions.rejected"
+                                : "admin.suggestions.pending",
+                          )}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm">
@@ -206,10 +216,13 @@ export function SuggestionsTable({
                 onClick={() => goToPage(currentPage - 1)}
                 disabled={currentPage <= 1}
               >
-                Previous
+                {tCurrent("admin.suggestions.previous")}
               </Button>
               <div className="text-sm text-muted-foreground">
-                Page {currentPage} of {totalPages}
+                {tCurrent("admin.suggestions.page", {
+                  page: currentPage,
+                  total: totalPages,
+                })}
               </div>
               <Button
                 variant="outline"
@@ -217,7 +230,7 @@ export function SuggestionsTable({
                 onClick={() => goToPage(currentPage + 1)}
                 disabled={currentPage >= totalPages}
               >
-                Next
+                {tCurrent("admin.suggestions.next")}
               </Button>
             </div>
           )}

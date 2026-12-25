@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import { OUTFIT_PICK_TEXT as T, STYLE_TEXT } from "./pack-text"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export interface OutfitPickerStyle {
   style: string
@@ -31,6 +32,7 @@ const SHOWN = 120
 const plain = (tag: string) => tag.replace(/^\((.*):[\d.]+\)$/, "$1").replace(/\\(?=[()])/g, "")
 
 export const OutfitPicker = memo(function OutfitPicker({ styles, onChange }: OutfitPickerProps) {
+  useI18n()
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
   const [query, setQuery] = useState("")

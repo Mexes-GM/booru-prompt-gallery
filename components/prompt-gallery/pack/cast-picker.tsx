@@ -18,6 +18,7 @@ import { listSource, nextListName, type CharacterList } from "@/lib/pack/charact
 import { drawRandomCast } from "@/lib/pack/random-cast"
 import { MAX_TURNS_CAST } from "@/lib/pack/scene/cast"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { generateId } from "@/lib/utils/id-generator"
 import { useCharacterLists } from "@/hooks/use-character-lists"
 import { CharacterListChoice, CharacterListEditor } from "./character-lists"
@@ -43,17 +44,17 @@ const DEFAULT_CAST_COUNT = 6
 type SourceKind = "popular" | "series"
 
 const SOURCE_CHOICES: Choice<SourceKind>[] = [
-  { value: "popular", label: T.popular },
-  { value: "series", label: T.series },
+  { value: "popular", get label() { return T.popular } },
+  { value: "series", get label() { return T.series } },
 ]
 const GENDER_CHOICES: Choice<CastGender>[] = [
-  { value: "girls", label: T.girls },
-  { value: "boys", label: T.boys },
-  { value: "any", label: T.any },
+  { value: "girls", get label() { return T.girls } },
+  { value: "boys", get label() { return T.boys } },
+  { value: "any", get label() { return T.any } },
 ]
 const ORDER_CHOICES: Choice<CastOrder>[] = [
-  { value: "random", label: T.random },
-  { value: "popular", label: T.mostPopular },
+  { value: "random", get label() { return T.random } },
+  { value: "popular", get label() { return T.mostPopular } },
 ]
 
 const newSeed = () => Math.floor(Math.random() * 0x7fffffff)
@@ -81,6 +82,7 @@ interface CastPickerFormProps {
 
 /** The picker itself: where from, gender, how many, the order, the names it will add, and Add. */
 export const CastPickerForm = memo(function CastPickerForm({ provider, exclude = [], room = MAX_TURNS_CAST, onAdd, submitLabel = T.add, className }: CastPickerFormProps) {
+  useI18n()
   const [index, setIndex] = useState<CharacterIndex | null>(null)
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading")
   const [attempt, setAttempt] = useState(0)
@@ -377,6 +379,7 @@ function PickerPopover({ open, onOpenChange, label, trigger, title, titleClass, 
 
 /** "Add several" in Who, closed once the characters are added. */
 export const CastPickerButton = memo(function CastPickerButton({ onAdd, ...form }: Omit<CastPickerFormProps, "className">) {
+  useI18n()
   const [open, setOpen] = useState(false)
   const added = useCallback((members: CastMember[]) => {
     onAdd(members)
@@ -398,13 +401,13 @@ export const CastPickerButton = memo(function CastPickerButton({ onAdd, ...form 
 type RandomGender = RandomCast["gender"]
 type RandomSourceKind = CastSource["kind"]
 
-const RANDOM_SOURCE_CHOICES: Choice<RandomSourceKind>[] = [...SOURCE_CHOICES, { value: "list", label: R.lists }]
+const RANDOM_SOURCE_CHOICES: Choice<RandomSourceKind>[] = [...SOURCE_CHOICES, { value: "list", get label() { return R.lists } }]
 
 const RANDOM_GENDER_CHOICES: Choice<RandomGender>[] = [
-  { value: "auto", label: R.auto },
-  { value: "girls", label: T.girls },
-  { value: "boys", label: T.boys },
-  { value: "any", label: T.any },
+  { value: "auto", get label() { return R.auto } },
+  { value: "girls", get label() { return T.girls } },
+  { value: "boys", get label() { return T.boys } },
+  { value: "any", get label() { return T.any } },
 ]
 
 interface RandomCastFormProps {
@@ -420,6 +423,7 @@ interface RandomCastFormProps {
 
 /** Random characters: where they come from and their gender (a list is used as it is, whoever is in it); Use draws one per prompt. */
 const RandomCastForm = memo(function RandomCastForm({ provider, value, autoGender, promptCount, onSubmit }: RandomCastFormProps) {
+  useI18n()
   const index = useCharacterIndex(true)
   const [source, setSource] = useState<RandomSourceKind>(value?.source.kind ?? "popular")
   const [series, setSeries] = useState<SeriesEntry | null>(() => {
@@ -519,6 +523,7 @@ interface RandomCastButtonProps extends Omit<RandomCastFormProps, "value"> {
 
 /** "Random characters" in an empty Who (or "Change" on its chip). */
 export const RandomCastButton = memo(function RandomCastButton({ onSubmit, label = R.open, value = null, ...form }: RandomCastButtonProps) {
+  useI18n()
   const [open, setOpen] = useState(false)
   const submitted = useCallback((randomCast: RandomCast) => {
     onSubmit(randomCast)

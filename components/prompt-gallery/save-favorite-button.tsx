@@ -29,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FavoriteFolder } from "@/hooks/use-booru-favorites"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 const iconMap: Record<string, LucideIcon> = {
     Folder, Star, Heart, Bookmark, Flame, Zap, Sparkles, Image: ImageIcon, Moon, Sun, Ghost, Cat, Dog, Gamepad2, Music, Camera, Palette
@@ -59,6 +60,7 @@ export function SaveFavoriteButton({
     const [open, setOpen] = useState(false)
     const [isCreating, setIsCreating] = useState(false)
     const lowMotion = useLowMotion()
+    const { t } = useI18n()
 
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [newFolderName, setNewFolderName] = useState("")
@@ -91,7 +93,7 @@ export function SaveFavoriteButton({
                     ? "bg-mode-favorites text-mode-favorites-foreground hover:bg-mode-favorites/90"
                     : "bg-background/80 hover:bg-background/95 text-muted-foreground hover:text-foreground"
                     }`}
-                aria-label={isFavorited ? "Remove from favorites" : "Add to favorites"}
+                aria-label={isFavorited ? t('favorite.remove') : t('favorite.add')}
                 onClick={(e) => {
                     e.stopPropagation()
                     onToggleFavorite(undefined)
@@ -118,7 +120,7 @@ export function SaveFavoriteButton({
                             ? "bg-mode-favorites text-mode-favorites-foreground hover:bg-mode-favorites/90 border-mode-favorites"
                             : "bg-background/80 hover:bg-background/95 text-muted-foreground hover:text-foreground border-border/50"
                             }`}
-                        aria-label="Choose favorite folders"
+                        aria-label={t('favorite.chooseFolders')}
                         onClick={(e) => e.stopPropagation()}
                     >
                         <motion.div
@@ -153,20 +155,20 @@ export function SaveFavoriteButton({
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="sm:max-w-[400px]">
                     <DialogHeader>
-                        <DialogTitle>Create folder</DialogTitle>
+                        <DialogTitle>{t('favorite.createFolder')}</DialogTitle>
                     </DialogHeader>
                     <div className="flex flex-col gap-5 py-4">
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="folder-name">Name</Label>
+                            <Label htmlFor="folder-name">{t('favorite.folderName')}</Label>
                             <Input
                                 id="folder-name"
-                                placeholder="e.g. References"
+                                placeholder={t('favorite.folderNamePlaceholder')}
                                 value={newFolderName}
                                 onChange={e => setNewFolderName(e.target.value)}
                             />
                         </div>
                         <div className="flex flex-col gap-2">
-                            <Label>Icon</Label>
+                            <Label>{t('favorite.icon')}</Label>
                             <div className="grid grid-cols-8 gap-2 mt-1">
                                 {Object.keys(iconMap).map(iconName => (
                                     <motion.div
@@ -194,7 +196,7 @@ export function SaveFavoriteButton({
                             className="bg-mode-favorites hover:bg-mode-favorites/90 text-mode-favorites-foreground"
                         >
                             {isCreating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                            Create
+                            {t('favorite.create')}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -219,6 +221,7 @@ function FolderPopoverContent({
     const [searchQuery, setSearchQuery] = useState("")
     const selectedFolderIdSet = useMemo(() => new Set(selectedFolderIds), [selectedFolderIds])
     const [activeValue, setActiveValue] = useState("")
+    const { t } = useI18n()
 
     return (
         <Command
@@ -227,7 +230,7 @@ function FolderPopoverContent({
             onValueChange={setActiveValue}
         >
             <CommandInput
-                placeholder="Search folders…"
+                placeholder={t('favorite.searchFolders')}
                 value={searchQuery}
                 onValueChange={setSearchQuery}
                 className="border-none focus:ring-0 h-9 text-xs"
@@ -237,12 +240,12 @@ function FolderPopoverContent({
                 onMouseLeave={() => setActiveValue("clear-hover")}
             >
                 <CommandEmpty className="px-2 py-3">
-                    <p className="text-xs text-muted-foreground text-center">No folders found</p>
+                    <p className="text-xs text-muted-foreground text-center">{t('favorite.noFolders')}</p>
                 </CommandEmpty>
                 <CommandItem value="clear-hover" className="hidden" aria-hidden="true" />
-                <CommandGroup heading="All folders">
+                <CommandGroup heading={t('favorite.allFolders')}>
                     <FolderOption
-                        value="Uncategorized"
+                        value={t('favorites.uncategorized')}
                         isSelected={selectedFolderIds.length === 0 && isFavorited}
                         onSelect={() => onSelectFolder(null)}
                     />
@@ -266,7 +269,7 @@ function FolderPopoverContent({
                     onClick={() => onOpenCreateModal(searchQuery)}
                 >
                     <Plus className="h-3 w-3" />
-                    Create folder
+                    {t('favorite.createFolder')}
                 </Button>
             </div>
         </Command>

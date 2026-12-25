@@ -1,4 +1,7 @@
+"use client"
+
 import { SOCIAL_URLS } from "@/lib/constants"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import {
   Card,
   CardContent,
@@ -16,6 +19,7 @@ import { GithubIcon } from "@/components/icons/brand-icons"
  * client hooks, gallery components or Supabase clients, so "/" uses no Fluid CPU.
  */
 export function VercelPauseCurtain() {
+  useI18n()
   return (
     <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background p-4 sm:p-8">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background" />
@@ -40,11 +44,11 @@ export function VercelPauseCurtain() {
             <div className="space-y-3 text-center">
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <CardTitle className="text-2xl font-bold tracking-tight text-foreground">
-                  Deployment Paused
+                  {tCurrent("vercel.title")}
                 </CardTitle>
               </div>
               <CardDescription className="text-sm leading-relaxed mx-auto max-w-[90%]">
-                The primary Vercel deployment has been paused to prevent exceeding free-tier limits.
+                {tCurrent("vercel.desc")}
               </CardDescription>
             </div>
           </CardHeader>
@@ -56,7 +60,9 @@ export function VercelPauseCurtain() {
                 <Globe className="h-5 w-5" />
               </div>
               <p className="text-sm leading-relaxed text-foreground/90">
-                Switch to the <strong className="text-foreground font-semibold">Netlify mirror</strong> to continue using the app.
+                {tCurrent("vercel.switchBefore")}{" "}
+                <strong className="text-foreground font-semibold">{tCurrent("vercel.switchStrong")}</strong>{" "}
+                {tCurrent("vercel.switchAfter")}
               </p>
             </div>
           </CardContent>
@@ -72,7 +78,7 @@ export function VercelPauseCurtain() {
                 rel="noopener noreferrer"
               >
                 <Globe className="h-4 w-4 mr-2" />
-                Open Netlify Mirror
+                {tCurrent("vercel.openMirror")}
                 <ExternalLink className="h-3.5 w-3.5 opacity-60 ml-1.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
             </Button>
@@ -88,7 +94,7 @@ export function VercelPauseCurtain() {
                 rel="noopener noreferrer"
               >
                 <GithubIcon size={16} className="mr-2" />
-                View GitHub
+                {tCurrent("vercel.viewGithub")}
               </a>
             </Button>
           </CardFooter>

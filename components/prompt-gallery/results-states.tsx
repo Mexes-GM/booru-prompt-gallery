@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { InfiniteScrollTrigger } from "@/components/ui/infinite-scroll-trigger"
 import { NoResultsState } from "@/components/prompt-gallery/no-results-state"
 import { AlertTriangle, Loader2, RefreshCw } from "lucide-react"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface FavoritesProgress {
   loaded: number
@@ -88,6 +89,7 @@ export function ResultsStates({
   onClearBlacklist,
   onRetrySearch,
 }: ResultsStatesProps) {
+  const { t } = useI18n()
   const isArtists = activeFavoriteFolder === 'artists'
   const favsBusy = favsIsLoading || favsIsRefreshing
   const favoritesPercent = Math.round((favoritesProgress.loaded / favoritesProgress.total) * 100)
@@ -100,10 +102,10 @@ export function ResultsStates({
           {sessionCapReached ? (
             <div className="space-y-1 max-w-xs mx-auto">
               <p className="text-sm text-warning-text">
-                Session limit reached for this search.
+                {t('results.sessionCapTitle')}
               </p>
               <p className="text-xs text-muted-foreground">
-                Try a new search, provider, or filter to keep browsing.
+                {t('results.sessionCapHint')}
               </p>
             </div>
           ) : !loadMoreError && !imageRateLimited ? (
@@ -113,7 +115,7 @@ export function ResultsStates({
                   <div className="w-1/4 h-full bg-warning rounded-full animate-indeterminate-bar [content-visibility:auto]" />
                 </div>
                 <p className="text-sm text-warning-text">
-                  Scrolling too fast — pausing for 5s.
+                  {t('results.scrollingTooFast')}
                 </p>
               </div>
             ) : (
@@ -127,23 +129,23 @@ export function ResultsStates({
             )
           ) : imageRateLimited ? (
             <RetryNotice
-              message="Many images failed to load, so loading more is paused."
+              message={t('results.imagesFailed')}
               className="text-warning-text"
-              label="Resume loading"
+              label={t('results.resumeLoading')}
               onClick={onResumeScroll}
             />
           ) : (
             <RetryNotice
-              message="Couldn't load more posts."
+              message={t('results.loadMoreFailed')}
               className="text-destructive-text"
-              label="Retry"
+              label={t('results.retry')}
               onClick={loadMore}
             />
           )}
 
           {noMoreResults && !loadMoreError && !imageRateLimited && !sessionCapReached && (
             <p className="text-muted-foreground text-sm py-4">
-              End of results
+              {t('results.endOfResults')}
             </p>
           )}
         </div>
@@ -164,7 +166,7 @@ export function ResultsStates({
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                Loading favorites...{" "}
+                {t('gallery.loading.favorites')}{" "}
                 <span className="font-medium text-foreground">
                   {favoritesProgress.loaded}
                 </span>
@@ -180,7 +182,7 @@ export function ResultsStates({
           ) : (
             <>
               <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary-text" />
-              <p className="mt-4">Loading...</p>
+              <p className="mt-4">{t('common.loading')}</p>
             </>
           )}
         </div>
@@ -191,18 +193,18 @@ export function ResultsStates({
           <AlertTriangle className="w-10 h-10 mx-auto text-warning-text mb-3" />
           {favoritesError ? (
             <>
-              <p className="text-lg font-medium mb-1">Couldn&apos;t load your favorites</p>
-              <p className="text-sm text-muted-foreground mb-4">Check your connection and try again.</p>
+              <p className="text-lg font-medium mb-1">{t('results.favoritesErrorTitle')}</p>
+              <p className="text-sm text-muted-foreground mb-4">{t('results.favoritesErrorHint')}</p>
             </>
           ) : (
             <>
-              <p className="text-lg font-medium mb-1">Couldn&apos;t load your favorite posts</p>
-              <p className="text-sm text-muted-foreground mb-4">The source didn&apos;t return them. Try again.</p>
+              <p className="text-lg font-medium mb-1">{t('results.favoritePostsErrorTitle')}</p>
+              <p className="text-sm text-muted-foreground mb-4">{t('results.favoritePostsErrorHint')}</p>
             </>
           )}
           <Button onClick={retryLoadFavorites} variant="outline" className="gap-2">
             <RefreshCw className="w-4 h-4" />
-            Retry
+            {t('results.retry')}
           </Button>
         </div>
       )}
@@ -211,7 +213,7 @@ export function ResultsStates({
         <>
           {showFavorites ? (
             <div className="text-center py-12 px-4">
-              <p className="text-lg font-medium">No favorites yet</p>
+              <p className="text-lg font-medium">{t('results.noFavorites')}</p>
             </div>
           ) : (
             <NoResultsState

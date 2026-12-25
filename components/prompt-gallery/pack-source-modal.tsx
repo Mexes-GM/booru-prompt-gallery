@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Search, Pencil, Ban, AlertTriangle, SlidersHorizontal } from "lucide-react"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
+import type { MessageKey } from "@/lib/i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { hasMultipleTags, getProviderTagLimit, type BooruProvider } from "@/lib/api-client"
 import { splitRatingFromTags, formatRatingBreakdown, type RatingBreakdown } from "@/lib/pack/source-rating"
 import { PROVIDERS, PROVIDER_LABELS } from "./provider-select"
@@ -41,15 +43,15 @@ export interface PackSourceModalProps {
   open: boolean
 }
 
-const RATING_OPTIONS: { value: "sfw" | "nsfw"; label: string; description: string }[] = [
-  { value: "sfw", label: "SFW", description: "Safe only — no explicit content" },
-  { value: "nsfw", label: "NSFW", description: "Adult content" },
+const RATING_OPTIONS: { value: "sfw" | "nsfw"; label: MessageKey; description: MessageKey }[] = [
+  { value: "sfw", label: "pack.source.safe", description: "pack.source.safeDesc" },
+  { value: "nsfw", label: "pack.source.nsfw", description: "pack.source.nsfwDesc" },
 ]
 
-const NSFW_SUB_OPTIONS: { value: "questionable" | "explicit" | "both"; label: string; description: string }[] = [
-  { value: "questionable", label: "Questionable", description: "Mostly nudity, no explicit acts" },
-  { value: "explicit", label: "Explicit", description: "Fully explicit content" },
-  { value: "both", label: "Both", description: "Half questionable, half explicit" },
+const NSFW_SUB_OPTIONS: { value: "questionable" | "explicit" | "both"; label: MessageKey; description: MessageKey }[] = [
+  { value: "questionable", label: "pack.source.questionable", description: "pack.source.questionableDesc" },
+  { value: "explicit", label: "pack.source.explicit", description: "pack.source.explicitDesc" },
+  { value: "both", label: "pack.source.both", description: "pack.source.bothDesc" },
 ]
 
 /** How many tags a comma-separated string has, so the UI can say how many are over the limit. */
@@ -70,11 +72,22 @@ function recommendProvider(tagCount: number, exclude: BooruProvider): BooruProvi
 
 /** Short label for the trigger chip, e.g. "NSFW · Explicit · Gelbooru". */
 export function summarizePackSourceAnswers(answers: PackSourceAnswers): string {
-  const rating = answers.ratingMode === "sfw" ? "SFW" : answers.ratingMode === "both" ? "NSFW · Both" : `NSFW · ${answers.ratingMode[0].toUpperCase()}${answers.ratingMode.slice(1)}`
+  const rating =
+    answers.ratingMode === "sfw"
+      ? tCurrent("pack.source.summary.sfw")
+      : answers.ratingMode === "both"
+        ? tCurrent("pack.source.summary.both")
+        : tCurrent("pack.source.summary.nsfw", {
+            tier:
+              answers.ratingMode === "questionable"
+                ? tCurrent("pack.source.questionable")
+                : tCurrent("pack.source.explicit"),
+          })
   return `${rating} · ${PROVIDER_LABELS[answers.booruProvider]}`
 }
 
 export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags, postCount, ratingBreakdown, open }: PackSourceModalProps) {
+  useI18n()
   const [ratingTier, setRatingTier] = useState<"sfw" | "nsfw">(answers.ratingMode === "sfw" ? "sfw" : "nsfw")
   const [nsfwSub, setNsfwSub] = useState<"questionable" | "explicit" | "both">(
     answers.ratingMode === "sfw" ? "questionable" : answers.ratingMode
@@ -127,16 +140,21 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-mode-pack-text" />
-            Source of variations
+            {tCurrent("pack.source.title")}
           </DialogTitle>
           <DialogDescription>
-            Where Pack Mode samples the tags that vary between prompts.
-            {' '}{postCount} posts loaded{breakdownText && <> ({breakdownText})</>}.
+            {tCurrent("pack.source.description")}{" "}
+            {tCurrent("pack.source.postsLoaded", {
+              count: postCount,
+              breakdown: breakdownText
+                ? tCurrent("pack.source.postsLoadedBreakdown", { breakdown: breakdownText })
+                : "",
+            })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2">
-          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Content rating</Label>
+          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{tCurrent("pack.source.ratingLabel")}</Label>
           <div className="grid grid-cols-2 gap-1.5">
             {RATING_OPTIONS.map((opt) => {
               const isSelected = shownTier === opt.value
@@ -148,8 +166,8 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
                   disabled={!!searchRating.rating}
                   className={`relative overflow-hidden flex flex-col items-center justify-center gap-0.5 py-2.5 text-xs font-medium rounded-md border transition-all duration-200 disabled:cursor-not-allowed ${isSelected ? 'bg-mode-pack-soft border-mode-pack-border text-mode-pack-text shadow-sm' : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                 >
-                  <span>{opt.label}</span>
-                  <span className="text-xs font-normal">{opt.description}</span>
+                  <span>{tCurrent(opt.label)}</span>
+                  <span className="text-xs font-normal">{tCurrent(opt.description)}</span>
                 </button>
               )
             })}
@@ -167,8 +185,8 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
                     disabled={!!searchRating.rating}
                     className={`relative overflow-hidden flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium rounded-md border transition-all duration-200 disabled:cursor-not-allowed ${isSelected ? 'bg-warning-soft border-warning-border text-warning-text shadow-sm' : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                   >
-                    <span>{opt.label}</span>
-                    <span className="text-xs font-normal leading-tight text-center">{opt.description}</span>
+                    <span>{tCurrent(opt.label)}</span>
+                    <span className="text-xs font-normal leading-tight text-center">{tCurrent(opt.description)}</span>
                   </button>
                 )
               })}
@@ -177,13 +195,13 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
 
           {searchRating.rating && (
             <p className="text-xs text-muted-foreground">
-              Set by the <code className="font-mono">rating:</code> tag in your search tags.
+              {tCurrent("pack.source.ratingTagNote")}
             </p>
           )}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="pack-source-provider" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Sample from</Label>
+          <Label htmlFor="pack-source-provider" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{tCurrent("pack.source.sampleFrom")}</Label>
           <Select value={booruProvider} onValueChange={(v) => setBooruProvider(v as BooruProvider)}>
             <SelectTrigger id="pack-source-provider" className="h-10">
               <SelectValue />
@@ -197,7 +215,7 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
         </div>
 
         <div className="space-y-2">
-          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Posts to sample from</Label>
+          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{tCurrent("pack.source.postsToSample")}</Label>
           <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
@@ -206,7 +224,7 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
               className={`relative overflow-hidden flex items-center justify-center gap-1 py-2 text-xs font-medium rounded-md border transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed ${tagsSource === "current" ? 'bg-mode-pack-soft border-mode-pack-border text-mode-pack-text shadow-sm' : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
             >
               <Search className="w-3 h-3" />
-              Current
+              {tCurrent("pack.source.current")}
             </button>
             <button
               type="button"
@@ -214,7 +232,7 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
               className={`relative overflow-hidden flex items-center justify-center gap-1 py-2 text-xs font-medium rounded-md border transition-all duration-200 ${tagsSource === "custom" ? 'bg-mode-pack-soft border-mode-pack-border text-mode-pack-text shadow-sm' : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
             >
               <Pencil className="w-3 h-3" />
-              Custom
+              {tCurrent("pack.source.custom")}
             </button>
             <button
               type="button"
@@ -222,28 +240,28 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
               className={`relative overflow-hidden flex items-center justify-center gap-1 py-2 text-xs font-medium rounded-md border transition-all duration-200 ${tagsSource === "empty" ? 'bg-mode-pack-soft border-mode-pack-border text-mode-pack-text shadow-sm' : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
             >
               <Ban className="w-3 h-3" />
-              Empty
+              {tCurrent("pack.source.empty")}
             </button>
           </div>
 
           <p className="text-xs text-muted-foreground">
-            {tagsSource === "current" && "Samples only from posts matching your current search tags."}
-            {tagsSource === "custom" && "Samples only from posts matching the tags you type below."}
-            {tagsSource === "empty" && "Samples from general, unfiltered results — the widest pool."}
+            {tagsSource === "current" && tCurrent("pack.source.currentDesc")}
+            {tagsSource === "custom" && tCurrent("pack.source.customDesc")}
+            {tagsSource === "empty" && tCurrent("pack.source.emptyDesc")}
           </p>
 
           {tagsSource === "custom" ? (
             <Textarea
               value={customTags}
               onChange={(e) => setCustomTags(e.target.value)}
-              placeholder="e.g. mona (genshin impact), 1girl"
+              placeholder={tCurrent("pack.source.customPlaceholder")}
               className="text-xs font-mono min-h-[3rem] resize-none"
             />
           ) : (
             <div className="text-xs font-mono min-h-[3rem] rounded-md border border-border/50 bg-muted/30 p-2.5 text-muted-foreground">
               {tagsSource === "empty"
-                ? <span className="italic">No tags — samples from general results</span>
-                : (currentSearchTags.trim() || <span className="italic">No tags in the current search</span>)}
+                ? <span className="italic">{tCurrent("pack.source.noTags")}</span>
+                : (currentSearchTags.trim() || <span className="italic">{tCurrent("pack.source.noCurrentTags")}</span>)}
             </div>
           )}
 
@@ -252,7 +270,16 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
               <AlertTriangle className="w-3.5 h-3.5 text-warning-text flex-shrink-0 mt-0.5" />
               <div className="flex-1 space-y-1.5">
                 <p className="text-xs text-warning-text">
-                  {PROVIDER_LABELS[booruProvider]} only allows {tagLimitWarning.limit} search tag{tagLimitWarning.limit === 1 ? '' : 's'} — you have {tagLimitWarning.tagCount}. The rest will be dropped.
+                  {tCurrent("pack.source.limitWarning", {
+                    provider: PROVIDER_LABELS[booruProvider],
+                    limit:
+                      tagLimitWarning.limit === 1
+                        ? tCurrent("pack.source.tagLimit.one")
+                        : tCurrent("pack.source.tagLimit.many", {
+                            count: tagLimitWarning.limit,
+                          }),
+                    count: tagLimitWarning.tagCount,
+                  })}
                 </p>
                 {tagLimitWarning.recommended && (
                   <Button
@@ -262,7 +289,15 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
                     className="h-6 text-xs px-2 border-warning-border text-warning-text hover:bg-warning-soft"
                     onClick={() => setBooruProvider(tagLimitWarning.recommended!)}
                   >
-                    Switch to {PROVIDER_LABELS[tagLimitWarning.recommended]} ({getProviderTagLimit(tagLimitWarning.recommended) === Infinity ? 'no limit' : `up to ${getProviderTagLimit(tagLimitWarning.recommended)} tags`})
+                    {tCurrent("pack.source.switchTo", {
+                      provider: PROVIDER_LABELS[tagLimitWarning.recommended],
+                      limit:
+                        getProviderTagLimit(tagLimitWarning.recommended) === Infinity
+                          ? tCurrent("pack.source.noLimit")
+                          : tCurrent("pack.source.upTo", {
+                              count: getProviderTagLimit(tagLimitWarning.recommended),
+                            }),
+                    })}
                   </Button>
                 )}
               </div>
@@ -271,8 +306,8 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-          <Button type="button" onClick={handleApply}>Apply</Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>{tCurrent("pack.source.cancel")}</Button>
+          <Button type="button" onClick={handleApply}>{tCurrent("pack.source.apply")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

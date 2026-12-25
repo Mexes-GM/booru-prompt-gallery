@@ -92,8 +92,8 @@ export function prefetchTagCounts(posts: BooruPost[], provider: BooruProvider) {
         }
 
         updateGlobalCache(updates)
-      } catch (e) {
-        console.error('Failed to fetch tag counts chunk:', e)
+      } catch (error) {
+        console.warn("Failed to fetch tag counts chunk:", error)
         chunk.forEach(tag => globalFetchingSet.delete(tag))
       }
     }))

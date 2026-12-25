@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { BooruPost } from "@/lib/api-client"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { SCALE_CONFIG } from "@/components/scale-config"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface MasonryGridProps {
   items: BooruPost[]
@@ -106,6 +107,7 @@ MasonryItem.displayName = "MasonryItem"
 type PositionEntry = { x: number; y: number; width: number; height: number; item: BooruPost; index: number }
 
 export function MasonryGrid({ items, renderItem, scale = "medium", gap = 16, forceColumns, scrollContainerRef, footerHeightOverride, expandedItemId }: MasonryGridProps) {
+  const { t } = useI18n()
   const containerRef = useRef<HTMLUListElement>(null)
   const [containerWidth, setContainerWidth] = useState(0)
   const [windowHeight, setWindowHeight] = useState(0)
@@ -500,7 +502,7 @@ export function MasonryGrid({ items, renderItem, scale = "medium", gap = 16, for
       ref={containerRef}
       className="relative w-full"
       style={{ height: layout.totalHeight }}
-      aria-label={`${items.length} results`}
+      aria-label={t("results.countAria", { count: items.length })}
     >
       {visibleItems.map((pos) => (
         <MasonryItem

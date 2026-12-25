@@ -14,6 +14,7 @@ let _cloudSyncInProgress = false
  * - HISTORY: the generic merge-by-id resurrects items deleted on another device, and it embeds full BooruPost snapshots.
  * - PACK_LEARNING_MODEL: strictly local to this browser (lib/storage.ts).
  * - PACK_SAVED_CURRENT: up to 400,000 characters, which alone would exceed MAX_PREFERENCES_BYTES.
+ * - UI_LOCALE: belongs to this browser, like the theme; synced keys are removed on sign-out, which would reset the language.
  * - COMFYUI_*: large workflow JSON and settings tied to the ComfyUI on this machine.
  */
 export const EXCLUDED_FROM_CLOUD_SYNC: ReadonlySet<string> = new Set([
@@ -22,6 +23,7 @@ export const EXCLUDED_FROM_CLOUD_SYNC: ReadonlySet<string> = new Set([
   STORAGE_KEYS.HISTORY,
   STORAGE_KEYS.PACK_LEARNING_MODEL,
   STORAGE_KEYS.PACK_SAVED_CURRENT,
+  STORAGE_KEYS.UI_LOCALE,
   STORAGE_KEYS.COMFYUI_WORKFLOWS,
   STORAGE_KEYS.COMFYUI_ACTIVE_WORKFLOW,
   STORAGE_KEYS.COMFYUI_URL,

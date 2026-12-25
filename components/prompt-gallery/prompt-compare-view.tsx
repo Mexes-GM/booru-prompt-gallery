@@ -9,6 +9,7 @@ import { copyText } from "@/lib/clipboard"
 import { toastCopyFailed } from "@/lib/copy-toast"
 import { compareTagLists, parseRawPrompt } from "@/lib/reverse-prompt-parser"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface PromptCompareViewProps {
   tagOverrides?: Record<string, string>
@@ -19,6 +20,7 @@ interface PromptCompareViewProps {
 const PARSER_OPTIONS = { removeWeights: true, removeLoras: true }
 
 export function PromptCompareView({ tagOverrides }: PromptCompareViewProps) {
+  const { t } = useI18n()
   const [promptA, setPromptA] = useState("")
   const [promptB, setPromptB] = useState("")
 
@@ -30,15 +32,15 @@ export function PromptCompareView({ tagOverrides }: PromptCompareViewProps) {
   const hasB = tagsB.length > 0
 
   let emptyMessage = ""
-  if (!hasA && !hasB) emptyMessage = "Paste a prompt in A and another in B to see which tags they share."
-  else if (!hasA) emptyMessage = "Paste a prompt in A to compare it with B."
-  else if (!hasB) emptyMessage = "Paste a prompt in B to compare it with A."
+  if (!hasA && !hasB) emptyMessage = t('compare.emptyBoth')
+  else if (!hasA) emptyMessage = t('compare.emptyA')
+  else if (!hasB) emptyMessage = t('compare.emptyB')
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <PromptField id="compare-prompt-a" label="Prompt A" value={promptA} onChange={setPromptA} />
-        <PromptField id="compare-prompt-b" label="Prompt B" value={promptB} onChange={setPromptB} />
+        <PromptField id="compare-prompt-a" label={t('compare.promptA')} value={promptA} onChange={setPromptA} />
+        <PromptField id="compare-prompt-b" label={t('compare.promptB')} value={promptB} onChange={setPromptB} />
       </div>
 
       {emptyMessage ? (
@@ -49,24 +51,24 @@ export function PromptCompareView({ tagOverrides }: PromptCompareViewProps) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <TagList
-            title="Only in A"
-            copyLabel="Copy tags only in A"
+            title={t('compare.onlyA')}
+            copyLabel={t('compare.copyOnlyA')}
             tags={comparison.onlyA}
-            emptyText="Every tag in A is also in B."
+            emptyText={t('compare.emptyOnlyA')}
             badgeClass="bg-muted text-foreground"
           />
           <TagList
-            title="In both"
-            copyLabel="Copy shared tags"
+            title={t('compare.both')}
+            copyLabel={t('compare.copyShared')}
             tags={comparison.both}
-            emptyText="These prompts share no tags."
+            emptyText={t('compare.emptyShared')}
             badgeClass="bg-mode-reverse-soft text-mode-reverse-text"
           />
           <TagList
-            title="Only in B"
-            copyLabel="Copy tags only in B"
+            title={t('compare.onlyB')}
+            copyLabel={t('compare.copyOnlyB')}
             tags={comparison.onlyB}
-            emptyText="Every tag in B is also in A."
+            emptyText={t('compare.emptyOnlyB')}
             badgeClass="bg-muted text-foreground"
           />
         </div>
@@ -76,6 +78,7 @@ export function PromptCompareView({ tagOverrides }: PromptCompareViewProps) {
 }
 
 function PromptField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-semibold">
@@ -85,7 +88,7 @@ function PromptField({ id, label, value, onChange }: { id: string; label: string
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Paste a prompt"
+        placeholder={t('compare.pastePlaceholder')}
         spellCheck={false}
         className="font-mono text-sm min-h-[7rem] sm:min-h-[9rem] resize-y"
       />
@@ -94,6 +97,7 @@ function PromptField({ id, label, value, onChange }: { id: string; label: string
 }
 
 function TagList({ title, copyLabel, tags, emptyText, badgeClass }: { title: string; copyLabel: string; tags: string[]; emptyText: string; badgeClass: string }) {
+  const { t } = useI18n()
   const [copied, triggerCopyFeedback] = useCopyFeedback()
 
   const handleCopy = async () => {
@@ -107,7 +111,10 @@ function TagList({ title, copyLabel, tags, emptyText, badgeClass }: { title: str
   }
 
   return (
-    <section aria-label={`${title}, ${tags.length} ${tags.length === 1 ? "tag" : "tags"}`} className="flex flex-col rounded-lg border bg-muted/30 p-3 gap-2 min-w-0">
+    <section
+      aria-label={t(tags.length === 1 ? 'compare.listAriaOne' : 'compare.listAriaOther', { title, count: tags.length })}
+      className="flex flex-col rounded-lg border bg-muted/30 p-3 gap-2 min-w-0"
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-muted-foreground">
           {title} ({tags.length})
@@ -116,14 +123,14 @@ function TagList({ title, copyLabel, tags, emptyText, badgeClass }: { title: str
           type="button"
           onClick={handleCopy}
           disabled={tags.length === 0}
-          aria-label={copied ? "Copied" : copyLabel}
+          aria-label={copied ? t('common.copied') : copyLabel}
           className={cn(
             "relative inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:pointer-events-none",
             copied ? "bg-success-soft text-success-text" : "bg-primary text-primary-foreground hover:bg-primary/90"
           )}
         >
           {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? t('common.copied') : t('common.copy')}
         </button>
       </div>
       {tags.length > 0 ? (

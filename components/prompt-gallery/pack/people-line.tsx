@@ -7,6 +7,7 @@
 import { memo, useId, useMemo } from "react"
 import { Check, Users } from "lucide-react"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 import { ChoiceGroup, type Choice } from "./choice-group"
 import { RowFlash, SLOT_LABEL_CELL, SLOT_ROW, SlotLabel, slotContentCell } from "./brief-slot"
@@ -52,6 +53,7 @@ export const PeopleLine = memo(function PeopleLine({
   blocked = [],
   note,
 }: PeopleLineProps) {
+  const { locale } = useI18n()
   const labelId = useId()
   const reasonId = useId()
   const choices = useMemo<Choice<string>[]>(
@@ -62,7 +64,8 @@ export const PeopleLine = memo(function PeopleLine({
         count: o.scenes,
         disabled: o.scenes === 0,
       })),
-    [options, cast],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the labels follow the language
+    [options, cast, locale],
   )
   const needsCompany = poseNeeds !== undefined && poseNeeds >= 2
   if (!needsCompany && options.length < 2) return null
@@ -73,7 +76,7 @@ export const PeopleLine = memo(function PeopleLine({
   return (
     <div className={`${SLOT_ROW} relative py-2`}>
       {flashKey ? <RowFlash key={flashKey} /> : null}
-      <SlotLabel id={labelId} label="People" className={SLOT_LABEL_CELL} icon={<Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />} />
+      <SlotLabel id={labelId} label={tCurrent("pack.people.label")} className={SLOT_LABEL_CELL} icon={<Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />} />
       <div className={cn(slotContentCell(), "space-y-2")}>
         {onToggle && selected ? (
           <div role="group" aria-labelledby={labelId} aria-describedby={described} className="flex flex-wrap items-center gap-1.5">
@@ -173,7 +176,9 @@ function ToggleOption({
       <span className={cn("tabular-nums", on ? "text-mode-pack-text" : "text-muted-foreground")}>
         <span aria-hidden>· </span>
         {scenes}
-        <span className="sr-only">{scenes === 1 ? " scene" : " scenes"}</span>
+        <span className="sr-only">
+          {` ${tCurrent(scenes === 1 ? "pack.people.sceneOne" : "pack.people.sceneMany")}`}
+        </span>
       </span>
       {reason && <span className="sr-only">, {reason}</span>}
     </button>

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
 import { useGalleryPaused } from "@/components/prompt-gallery/gallery-paused"
 import { getCategoryColor, getCategoryLabel, useCursorTagSuggestions } from "@/components/prompt-gallery/cursor-tag-suggestions"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface SearchWithAutocompleteProps {
   value: string
@@ -28,6 +29,7 @@ export function SearchWithAutocomplete({
   className,
   "aria-label": ariaLabel
 }: SearchWithAutocompleteProps) {
+  const { t } = useI18n()
   // Its placeholder stops rotating while a layer over the gallery (the pack builder) has it paused.
   const galleryPaused = useGalleryPaused()
   const { suggestions, isOpen, setIsOpen, isLoading, searchFailed, activeIndex, setActiveIndex, lookup, dismiss, insert } =
@@ -87,7 +89,7 @@ export function SearchWithAutocomplete({
         value={value}
         setValue={setValue}
         onChange={handleInputChange}
-        aria-label={ariaLabel || "Search tags"}
+        aria-label={ariaLabel || t('search.defaultAria')}
         onSubmit={(e) => {
             e.preventDefault()
             onSearch()
@@ -98,7 +100,7 @@ export function SearchWithAutocomplete({
       
       {searchFailed && (
         <p role="status" className="absolute top-full left-0 right-0 mt-2 z-50 rounded-md border bg-popover px-2 py-1.5 text-xs text-muted-foreground shadow-lg">
-          Couldn&apos;t search tags. Keep typing to try again.
+          {t('search.tagsSearchFailed')}
         </p>
       )}
       {isOpen && suggestions.length > 0 && (
@@ -108,7 +110,7 @@ export function SearchWithAutocomplete({
         >
           {isLoading && (
               <div className="p-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                  <Loader2 className="h-3 w-3 animate-spin"/> Loading...
+                  <Loader2 className="h-3 w-3 animate-spin"/> {t('common.loading')}
               </div>
           )}
           <ul className="py-1" role="listbox">
@@ -137,7 +139,7 @@ export function SearchWithAutocomplete({
                       )}
                     </span>
                     {suggestion.matchedAlias && (
-                        <span className="text-xs text-muted-foreground">alias, resolves to this tag</span>
+                        <span className="text-xs text-muted-foreground">{t('search.aliasNote')}</span>
                     )}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">

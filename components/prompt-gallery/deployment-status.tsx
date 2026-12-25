@@ -12,6 +12,8 @@ import {
 import { SOCIAL_URLS } from "@/lib/constants"
 import { trackExternalLink } from "@/lib/analytics"
 import { PANEL_TAB_CLASS } from "@/components/prompt-gallery/panel-tab-styles"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 type DeploymentStatus = "up" | "down" | "paused" | "unknown"
 
@@ -28,12 +30,12 @@ const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
 const STATUS_META: Record<
   DeploymentStatus,
-  { dot: string; label: string; ping: boolean }
+  { dot: string; labelKey: MessageKey; ping: boolean }
 > = {
-  up: { dot: "bg-success", label: "Operational", ping: true },
-  down: { dot: "bg-destructive", label: "Down", ping: false },
-  paused: { dot: "bg-warning", label: "Paused", ping: false },
-  unknown: { dot: "bg-muted-foreground/50", label: "Checking…", ping: false },
+  up: { dot: "bg-success", labelKey: "status.operational", ping: true },
+  down: { dot: "bg-destructive", labelKey: "status.down", ping: false },
+  paused: { dot: "bg-warning", labelKey: "status.paused", ping: false },
+  unknown: { dot: "bg-muted-foreground/50", labelKey: "status.checking", ping: false },
 }
 
 function StatusPill({
@@ -47,7 +49,9 @@ function StatusPill({
   status: DeploymentStatus
   icon: React.ReactNode
 }) {
+  const { t } = useI18n()
   const meta = STATUS_META[status]
+  const statusLabel = t(meta.labelKey)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -57,7 +61,7 @@ function StatusPill({
           rel="noopener noreferrer"
           onClick={() => trackExternalLink(href, "status")}
           className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-muted/30 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-          aria-label={`${name} deployment status: ${meta.label}`}
+          aria-label={t('status.deploymentAria', { name, status: statusLabel })}
         >
           <span className="relative flex h-2 w-2">
             {meta.ping && (
@@ -72,7 +76,7 @@ function StatusPill({
         </a>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-xs">
-        <span className="font-semibold">{name}</span>: {meta.label}
+        {t('status.pill', { name, status: statusLabel })}
       </TooltipContent>
     </Tooltip>
   )
@@ -80,6 +84,7 @@ function StatusPill({
 
 /** Live status badges for the Vercel and Netlify deployments, from the CDN-cached /api/status. */
 export function DeploymentStatusBadges() {
+  const { t } = useI18n()
   const { data } = useSWR<StatusResponse>("/api/status", fetcher, {
     refreshInterval: 60_000,
     revalidateOnFocus: false,
@@ -95,7 +100,7 @@ export function DeploymentStatusBadges() {
         <div className="inline-flex items-center gap-2 rounded-full border border-border/40 bg-muted/20 py-1 pl-3 pr-1.5">
           <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
             <Activity className="h-3 w-3" />
-            Server Status
+            {t('status.serverStatus')}
           </span>
           <StatusPill
             name="Vercel"
@@ -120,29 +125,27 @@ export function DeploymentStatusBadges() {
  * matching the primary (Vercel) deployment.
  */
 export function MirrorLink() {
-  const [mirror, setMirror] = useState<{ label: string; href: string }>({
-    label: "Netlify Mirror",
-    href: SOCIAL_URLS.NETLIFY,
-  })
+  const { t } = useI18n()
+  const [mirror, setMirror] = useState<"netlify" | "vercel">("netlify")
 
   useEffect(() => {
-    setMirror(window.location.hostname.includes("netlify")
-      ? { label: "Vercel Mirror", href: SOCIAL_URLS.VERCEL }
-      : { label: "Netlify Mirror", href: SOCIAL_URLS.NETLIFY })
+    setMirror(window.location.hostname.includes("netlify") ? "vercel" : "netlify")
   }, [])
+  const label = t(mirror === "vercel" ? "panel.mirror.vercel" : "panel.mirror.netlify")
+  const href = mirror === "vercel" ? SOCIAL_URLS.VERCEL : SOCIAL_URLS.NETLIFY
 
   return (
     <a
       id="deployment-mirror"
-      href={mirror.href}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={() => trackExternalLink(mirror.href, "mirror")}
-      aria-label={mirror.label}
+      onClick={() => trackExternalLink(href, "mirror")}
+      aria-label={label}
       className={PANEL_TAB_CLASS}
     >
       <Globe className="h-3.5 w-3.5 text-info-text" aria-hidden="true" />
-      <span className="hidden sm:inline">{mirror.label}</span>
+      <span className="hidden sm:inline">{label}</span>
     </a>
   )
 }

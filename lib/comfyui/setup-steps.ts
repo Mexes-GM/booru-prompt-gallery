@@ -5,6 +5,7 @@
  */
 import { BRIDGE_MANAGER_NAME } from "./bridge"
 import type { Diagnosis, SavedComfyWorkflow } from "./types"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /** The guide's screens, in order. "done" is the closing screen, not a numbered step. */
 export const SETUP_STEPS = ["start", "install", "publish", "prompt", "test", "done"] as const
@@ -124,66 +125,71 @@ export interface InstallState {
 
 /** What the install step says about the connection, and whether it keeps checking. */
 export function installState(d: Diagnosis | null): InstallState {
-  if (!d) return { tone: "checking", title: "Looking for ComfyUI…", text: null, poll: true }
+  if (!d) return { tone: "checking", title: tCurrent("comfy.install.looking"), text: null, poll: true }
   switch (d.state) {
     case "ok":
       return {
         tone: "ok",
-        title: "Found it",
-        text: d.comfyVersion ? `ComfyUI ${d.comfyVersion} is connected and the node is ready.` : "ComfyUI is connected and the node is ready.",
+        title: tCurrent("comfy.install.found"),
+        text: d.comfyVersion
+          ? tCurrent("comfy.install.foundVersion", { version: d.comfyVersion })
+          : tCurrent("comfy.install.foundReady"),
         poll: false,
       }
     case "unreachable":
       return {
         tone: "waiting",
-        title: "ComfyUI isn't answering",
+        title: tCurrent("comfy.install.notAnswering"),
         text: d.localNetworkPrompt
-          ? "Start ComfyUI on this computer. If the browser asks to connect to devices on your local network, choose Allow."
-          : "Start ComfyUI on this computer. If it's already running, check its address below.",
+          ? tCurrent("comfy.install.startWithPrompt")
+          : tCurrent("comfy.install.start"),
         poll: true,
       }
     case "bridge-missing":
       return {
         tone: "waiting",
-        title: "ComfyUI is running, but the node isn't installed",
+        title: tCurrent("comfy.install.bridgeMissing"),
         text: d.localNetworkPrompt
-          ? "Install it with the steps above, then restart ComfyUI. If the browser asks to connect to devices on your local network, choose Allow."
-          : "Install it with the steps above, then restart ComfyUI.",
+          ? tCurrent("comfy.install.bridgeMissingPrompt")
+          : tCurrent("comfy.install.bridgeMissingText"),
         poll: true,
       }
     case "bridge-outdated":
       return {
         tone: "waiting",
-        title: "The node needs an update",
-        text: `You have version ${d.version}. Update ${BRIDGE_MANAGER_NAME} in Manager, then restart ComfyUI.`,
+        title: tCurrent("comfy.install.needsUpdate"),
+        text: tCurrent("comfy.install.outdated", {
+          version: d.version,
+          manager: BRIDGE_MANAGER_NAME,
+        }),
         poll: true,
       }
     case "bridge-inactive":
       return {
         tone: "waiting",
-        title: "The node needs an update",
-        text: `This version doesn't work with your ComfyUI. Update ${BRIDGE_MANAGER_NAME} in Manager, then restart ComfyUI.`,
+        title: tCurrent("comfy.install.needsUpdate"),
+        text: tCurrent("comfy.install.inactive", { manager: BRIDGE_MANAGER_NAME }),
         poll: true,
       }
     case "local-network-denied":
       return {
         tone: "blocked",
-        title: "The browser blocks your local network",
-        text: "Click the icon left of the address bar, allow local network access, then reload this page.",
+        title: tCurrent("comfy.install.blocked"),
+        text: tCurrent("comfy.install.blockedText"),
         poll: true,
       }
     case "invalid-url":
       return {
         tone: "blocked",
-        title: "That address isn't on this computer",
-        text: "Use localhost or 127.0.0.1 with ComfyUI's port, like http://127.0.0.1:8188.",
+        title: tCurrent("comfy.install.invalidAddress"),
+        text: tCurrent("comfy.install.invalidAddressText"),
         poll: false,
       }
     case "unsupported-browser":
       return {
         tone: "blocked",
-        title: "This browser can't reach ComfyUI",
-        text: "Use Chrome, Edge or Firefox on a desktop.",
+        title: tCurrent("comfy.install.unsupportedBrowser"),
+        text: tCurrent("comfy.install.unsupportedBrowserText"),
         poll: false,
       }
   }

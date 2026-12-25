@@ -12,6 +12,7 @@ import {
 } from "@/lib/api-client"
 import { toast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { trackFavorite, safeTrack } from "@/lib/analytics"
 import { useUser } from "@/hooks/use-user"
 import { createClient } from "@/lib/supabase/client"
@@ -67,6 +68,7 @@ export function useBooruFavorites(
   const supabase = createClient()
 
   const core = useFavoritesCore()
+  const { t } = useI18n()
 
   const [showFavorites, setShowFavorites] = useState(false)
   const [favoritesError, setFavoritesError] = useState<string | null>(null)
@@ -104,8 +106,8 @@ export function useBooruFavorites(
 
       if (core.folders.some((f) => f.name.toLowerCase() === trimmed.toLowerCase())) {
         toast({
-          title: "Category exists",
-          description: "You already have a category with this name.",
+          title: t('favorite.toast.categoryExistsTitle'),
+          description: t('favorite.toast.categoryExistsBody'),
           variant: "destructive",
         })
         return null
@@ -122,8 +124,8 @@ export function useBooruFavorites(
 
         if (error || !data) {
           toastError({
-            title: "Couldn't create the folder",
-            description: "Try again in a moment.",
+            title: t('favorite.toast.createFailedTitle'),
+            description: t('common.tryAgain'),
             errorSource: "create_favorite_folder",
             context: { message: error?.message ?? "no data returned" },
           })
@@ -135,10 +137,10 @@ export function useBooruFavorites(
       }
 
       core.setFolders((prev) => [...prev, newFolder])
-      toast({ title: "Category created", description: `"${trimmed}" is now available.` })
+      toast({ title: t('favorite.toast.createdTitle'), description: t('favorite.toast.createdBody', { name: trimmed }) })
       return newFolder
     },
-    [core.folders, user, supabase, core.setFolders],
+    [core.folders, user, supabase, core.setFolders, t],
   )
 
   const deleteFolder = useCallback(
@@ -180,8 +182,8 @@ export function useBooruFavorites(
           core.setFolders(prevFolders)
           core.setFolderMap(prevMap)
           toastError({
-            title: "Couldn't delete the folder",
-            description: "Try again in a moment.",
+            title: t('favorite.toast.deleteFailedTitle'),
+            description: t('common.tryAgain'),
             errorSource: "delete_favorite_folder",
             context: { folderId, message: e?.message ?? "unknown error" },
           })
@@ -189,9 +191,9 @@ export function useBooruFavorites(
         }
       }
 
-      toast({ title: "Category deleted", description: "Items moved to Uncategorized" })
+      toast({ title: t('favorite.toast.deletedTitle'), description: t('favorite.toast.deletedBody') })
     },
-    [core.folders, core.folderMap, user, supabase, core.setFolders, core.setFolderMap],
+    [core.folders, core.folderMap, user, supabase, core.setFolders, core.setFolderMap, t],
   )
 
   const toggleFavorite = useCallback(
@@ -217,17 +219,17 @@ export function useBooruFavorites(
           isRemovingEntirely = true
           newFavorites.delete(uniqueKey)
           delete newMap[uniqueKey]
-          toast({ title: "Removed from favorites", description: "Image removed from your favorites" })
+          toast({ title: t('favorite.toast.removedTitle'), description: t('favorite.toast.removedBody') })
           trackFavorite(postId, "remove")
         } else {
           newMap[uniqueKey] = []
-          toast({ title: "Saved to favorites", description: "Saved to Uncategorized" })
+          toast({ title: t('favorite.toast.savedTitle'), description: t('favorite.toast.savedBody') })
           trackFavorite(postId, "add")
         }
       } else if (folderId === null) {
         // Uncategorized: clear all folders, keep favorited
         newMap[uniqueKey] = []
-        toast({ title: "Saved to favorites", description: "Saved to Uncategorized" })
+        toast({ title: t('favorite.toast.savedTitle'), description: t('favorite.toast.savedBody') })
       } else {
         newMap[uniqueKey] = currentlyInFolders.includes(folderId)
           ? currentlyInFolders.filter((id) => id !== folderId)
@@ -314,10 +316,9 @@ export function useBooruFavorites(
             if (error) throw error
           }
         } catch (dbError: any) {
-          console.error("[toggleFavorite] DB operation failed, rolling back:", dbError)
           toastError({
-            title: "Couldn't save the favorite",
-            description: "Try again in a moment.",
+            title: t('favorite.toast.saveFailedTitle'),
+            description: t('common.tryAgain'),
             errorSource: "toggle_favorite",
             context: { message: dbError?.message ?? "unknown error" },
           })
@@ -338,7 +339,7 @@ export function useBooruFavorites(
         if (typeof window !== "undefined") saveLocalFavorites(core.folders, newMap)
       }
     },
-    [booruProvider, user, supabase, core.folders, core.notifyLocalMutation, core.setFavorites, core.setFolderMap],
+    [booruProvider, user, supabase, core.folders, core.notifyLocalMutation, core.setFavorites, core.setFolderMap, t],
   )
 
   const toggleShowFavorites = useCallback(() => {

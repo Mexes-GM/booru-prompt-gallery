@@ -3,6 +3,7 @@
 /** A radio group drawn as a segmented track or a row of pills; only the checked option is in the tab order. */
 import { memo, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export interface Choice<T extends string> {
   value: T
@@ -38,6 +39,7 @@ function ChoiceGroupInner<T extends string>({
   size = "md",
   className,
 }: ChoiceGroupProps<T>) {
+  const { t } = useI18n()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const enabled = choices.map((c, i) => (c.disabled ? -1 : i)).filter((i) => i >= 0)
   const checkedIndex = choices.findIndex((c) => c.value === value)
@@ -138,7 +140,7 @@ function ChoiceGroupInner<T extends string>({
               <span className={cn("tabular-nums", checked ? "text-mode-pack-text" : "text-muted-foreground")}>
                 <span aria-hidden>· </span>
                 {choice.count}
-                <span className="sr-only">{choice.count === 1 ? " scene" : " scenes"}</span>
+                <span className="sr-only">{" "}{t(choice.count === 1 ? "pack.choice.sceneOne" : "pack.choice.sceneMany")}</span>
               </span>
             )}
           </button>

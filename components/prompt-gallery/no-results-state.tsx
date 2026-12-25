@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import { Search, Shield, Ban, Zap, Ghost, Clock } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface NoResultsStateProps {
   className?: string;
@@ -34,59 +35,60 @@ export function NoResultsState({
   onClearBlacklist,
   onRetry,
 }: NoResultsStateProps) {
+  const { t } = useI18n()
   const reasons: Reason[] = [
     {
       type: 'nsfw',
-      title: isSafeFilterActive ? 'Safe mode is on' : 'Content rating',
+      title: isSafeFilterActive ? t('noResults.safeTitle') : t('noResults.ratingTitle'),
       description: isSafeFilterActive
-        ? 'Adult content is hidden, which can leave some searches empty.'
-        : "Your content rating might be hiding the posts you're looking for.",
+        ? t('noResults.safeDescription')
+        : t('noResults.ratingDescription'),
       icon: Shield,
       colorClass: 'text-success-text',
       bgClass: 'bg-success-soft border-success-border',
       action: isSafeFilterActive && onToggleRatingFilter
-        ? { label: 'Show NSFW content', onClick: onToggleRatingFilter }
+        ? { label: t('noResults.showNsfw'), onClick: onToggleRatingFilter }
         : undefined,
     },
     {
       type: 'blacklist',
-      title: 'Blacklist',
+      title: t('noResults.blacklistTitle'),
       description: blacklistCount > 0
-        ? `Your blacklist (${blacklistCount} ${blacklistCount === 1 ? 'tag' : 'tags'}) might be hiding the posts you're looking for.`
-        : 'Tags in your blacklist can hide the posts you\'re looking for.',
+        ? t(blacklistCount === 1 ? 'noResults.blacklistDescriptionOne' : 'noResults.blacklistDescriptionOther', { count: blacklistCount })
+        : t('noResults.blacklistDescriptionEmpty'),
       icon: Ban,
       colorClass: 'text-destructive-text',
       bgClass: 'bg-destructive-soft border-destructive-border',
       action: blacklistCount > 0 && onClearBlacklist
-        ? { label: 'Clear blacklist', onClick: onClearBlacklist }
+        ? { label: t('noResults.clearBlacklist'), onClick: onClearBlacklist }
         : undefined,
     },
     {
       type: 'opposites',
-      title: 'Conflicting tags',
-      description: 'Your search might have tags that rule each other out, like 1girl and 2girls.',
+      title: t('noResults.conflictsTitle'),
+      description: t('noResults.conflictsDescription'),
       icon: Zap,
       colorClass: 'text-warning-text',
       bgClass: 'bg-warning-soft border-warning-border',
     },
     {
       type: 'missing',
-      title: 'Unknown tag',
-      description: 'A tag might be misspelled, or it doesn\'t exist on the selected source.',
+      title: t('noResults.unknownTitle'),
+      description: t('noResults.unknownDescription'),
       icon: Ghost,
       colorClass: 'text-muted-foreground',
       bgClass: 'bg-muted/50 border-border',
     },
     {
       type: 'ratelimit',
-      title: 'Source is busy',
+      title: t('noResults.busyTitle'),
       description: onRetry
-        ? 'The source is limiting requests for a moment.'
-        : 'The source is limiting requests for a moment. Wait a few seconds and search again.',
+        ? t('noResults.busyDescriptionRetry')
+        : t('noResults.busyDescription'),
       icon: Clock,
       colorClass: 'text-warning-text',
       bgClass: 'bg-warning-soft border-warning-border',
-      action: onRetry ? { label: 'Retry', onClick: onRetry } : undefined,
+      action: onRetry ? { label: t('noResults.retry'), onClick: onRetry } : undefined,
     },
   ]
   const containerVariants = {
@@ -124,10 +126,10 @@ export function NoResultsState({
           </div>
         </div>
         <h2 className="text-2xl sm:text-3xl font-bold mb-3 text-foreground">
-          No results
+          {t('noResults.title')}
         </h2>
         <p className="text-base sm:text-lg text-muted-foreground max-w-xl mx-auto">
-          No posts match this search. These are the most common reasons:
+          {t('noResults.intro')}
         </p>
       </motion.div>
 

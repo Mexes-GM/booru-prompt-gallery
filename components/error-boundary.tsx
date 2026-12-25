@@ -7,6 +7,7 @@ import { isChunkLoadError, reloadForChunkError } from '@/lib/chunk-reload'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { tCurrent } from '@/lib/i18n/use-i18n'
 
 interface ErrorBoundaryState {
   hasError: boolean
@@ -149,8 +150,8 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
                 {isRenderLoop
-                  ? 'This screen stopped working and was reset. Reloading usually fixes it. If it keeps happening, send us the report code below.'
-                  : 'This part of the page stopped working. Try again or reload the page. If it keeps happening, send us the report code below.'
+                  ? tCurrent("error.renderLoop")
+                  : tCurrent("error.partStopped")
                 }
               </AlertDescription>
             </Alert>
@@ -169,12 +170,12 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
                   className="w-full"
                 >
                   <RefreshCw className="h-4 w-4 mr-2" />
-                  Clear cache and reload
+                  {tCurrent("error.clearReload")}
                 </Button>
               )}
               <Button onClick={this.resetError} className="w-full"{...(isRenderLoop ? { variant: 'outline' as const } : {})}>
                 <RefreshCw className="h-4 w-4 mr-2" />
-                Try again
+                {tCurrent("error.tryAgain")}
               </Button>
               
               <Button 
@@ -182,20 +183,20 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
                 onClick={() => window.location.reload()} 
                 className="w-full"
               >
-                Reload page
+                {tCurrent("error.reloadPage")}
               </Button>
             </div>
             
             {this.state.eventId && (
               <p className="text-xs text-center text-muted-foreground">
-                Report code: <code className="font-mono select-all">{this.state.eventId}</code>
+                {tCurrent("error.reportCode")} <code className="font-mono select-all">{this.state.eventId}</code>
               </p>
             )}
 
             {this.state.error && (
               <details className="text-xs text-muted-foreground">
                 <summary className="cursor-pointer hover:text-foreground">
-                  Technical details
+                  {tCurrent("error.technical")}
                 </summary>
                 <pre className="mt-2 p-2 bg-muted rounded text-xs overflow-auto">
                   {this.state.error.message}

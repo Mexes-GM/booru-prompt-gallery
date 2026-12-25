@@ -4,7 +4,8 @@
 import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
-import { BRIDGE_INSTALL_STEP, BRIDGE_NAME } from "@/lib/comfyui/bridge"
+import { tCurrent } from "@/lib/i18n/use-i18n"
+import { BRIDGE_MANAGER_NAME, BRIDGE_NAME } from "@/lib/comfyui/bridge"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { negativeRoleOf, randomSeed } from "@/lib/comfyui/roles"
 import { getComfySession } from "@/lib/comfyui/session"
@@ -51,37 +52,39 @@ export function resendLast(): Promise<ComfySent | null> {
 function reasonFor(d: Diagnosis): string {
   switch (d.state) {
     case "unsupported-browser":
-      return "This browser can't reach ComfyUI on your computer."
+      return tCurrent("comfy.send.failedReasonUnsupported")
     case "invalid-url":
-      return "The ComfyUI address isn't a local one."
+      return tCurrent("comfy.send.failedReasonInvalidUrl")
     case "local-network-denied":
-      return "Your browser blocks this site from your local network."
+      return tCurrent("comfy.send.failedReasonLocalDenied")
     case "unreachable":
-      return "ComfyUI isn't answering. Check that it's running."
+      return tCurrent("comfy.send.failedReasonUnreachable")
     case "bridge-missing":
-      return `ComfyUI blocks this site. ${BRIDGE_INSTALL_STEP}`
+      return tCurrent("comfy.send.failedReasonBridgeMissing", {
+        step: tCurrent("comfy.bridge.installStep", { manager: BRIDGE_MANAGER_NAME }),
+      })
     case "bridge-outdated":
     case "bridge-inactive":
-      return `${BRIDGE_NAME} needs an update.`
+      return tCurrent("comfy.send.failedReasonBridgeUpdate", { bridge: BRIDGE_NAME })
     case "ok":
-      return "ComfyUI didn't take the prompt. Try again."
+      return tCurrent("comfy.send.failedReasonServer")
   }
 }
 
 function showFailure(description: string, onCopyInstead?: () => void) {
   toast({
-    title: "Couldn't send to ComfyUI",
+    title: tCurrent("comfy.send.failedTitle"),
     description,
     variant: "destructive",
     duration: 8000,
     action: (
       <div className="flex shrink-0 flex-col gap-1.5">
-        <ToastAction altText="Open the ComfyUI settings" onClick={() => openComfyPanel()}>
-          Open settings
+        <ToastAction altText={tCurrent("comfy.send.openSettingsAria")} onClick={() => openComfyPanel()}>
+          {tCurrent("comfy.send.openSettings")}
         </ToastAction>
         {onCopyInstead && (
-          <ToastAction altText="Copy the prompt instead" onClick={onCopyInstead}>
-            Copy prompt
+          <ToastAction altText={tCurrent("comfy.send.copyInsteadAria")} onClick={onCopyInstead}>
+            {tCurrent("comfy.send.copyInstead")}
           </ToastAction>
         )}
       </div>
@@ -160,7 +163,7 @@ export async function sendToComfy(req: ComfySendRequest): Promise<ComfySent | nu
   } catch (error) {
     if (!(error instanceof ComfyError)) {
       // applyRoles refuses roles that no longer point at a typed input.
-      showFailure("The workflow's roles no longer match it. Check them in the ComfyUI settings.")
+      showFailure(tCurrent("comfy.send.failedRoles"))
       return null
     }
     const diagnosis = await refreshComfyStatus(url)

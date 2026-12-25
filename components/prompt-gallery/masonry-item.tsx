@@ -28,11 +28,13 @@ import { type OutfitSettings } from "@/lib/outfit-swap"
 import { type TagCategory } from "@/lib/tag-classifier"
 import { PACK_AXES } from "@/lib/tag-taxonomy"
 import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 import type { ConvertMeta } from "./ai-convert-sticky-footer"
 import { useCardPrompt } from "@/hooks/use-card-prompt"
 import { useNaturalPrompt, usePromptFormat } from "@/hooks/use-natural-prompt"
 import { convertPromptOnce } from "@/lib/prompt/natural-prompt-loader"
-import { PROMPT_FORMAT_INFO, type PromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMAT_KEYS, type PromptFormat } from "@/lib/prompt/prompt-format"
 import { NaturalPromptBody } from "./natural-prompt-body"
 import { cardJobKey, getCardJob, setCardJob, type CardJob } from "@/lib/comfyui/card-jobs"
 import { SendGlyph } from "./comfyui-motion"
@@ -64,11 +66,21 @@ const IMAGE_RETRY_BASE_MS = 10_000
 
 // Per-category breakdown shown inside the tag-count chip's tooltip.
 const CATEGORY_BREAKDOWN = [
-    { key: "appearance", label: "Appearance", Icon: Smile, className: "text-cat-appearance-text" },
-    { key: "clothing", label: "Outfit", Icon: Shirt, className: "text-cat-clothing-text" },
-    { key: "pose", label: "Pose", Icon: User, className: "text-cat-pose-text" },
-    { key: "scenery", label: "Scene", Icon: Mountain, className: "text-cat-scenery-text" },
+    { key: "appearance", labelKey: "category.appearance", Icon: Smile, className: "text-cat-appearance-text" },
+    { key: "clothing", labelKey: "category.clothing", Icon: Shirt, className: "text-cat-clothing-text" },
+    { key: "pose", labelKey: "category.pose", Icon: User, className: "text-cat-pose-text" },
+    { key: "scenery", labelKey: "category.scenery", Icon: Mountain, className: "text-cat-scenery-text" },
 ] as const
+
+const CATEGORY_LABEL_KEYS: Record<TagCategory, MessageKey> = {
+    appearance: "category.appearance",
+    clothing: "category.clothing",
+    equipment: "category.equipment",
+    pose: "category.pose",
+    scenery: "category.scenery",
+    creature: "category.creature",
+    other: "category.other",
+}
 
 import { InteractivePrompt } from "@/components/prompt-gallery/interactive-prompt"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
@@ -85,6 +97,7 @@ const PARTICLES = Array.from({ length: 12 })
 
 const SuccessOverlay = memo(({ onSkip }: { onSkip?: () => void }) => {
     const lowMotion = useLowMotion()
+    const { t } = useI18n()
     return (
         <motion.div
             initial={{ opacity: 0 }}
@@ -93,7 +106,7 @@ const SuccessOverlay = memo(({ onSkip }: { onSkip?: () => void }) => {
             // Touch: taps pass through so users can reach "Copy options" underneath.
             className="absolute inset-0 z-50 flex items-center justify-center bg-overlay/60 backdrop-blur-[2px] rounded-xl cursor-pointer pointer-coarse:pointer-events-none"
             role="button"
-            aria-label="Close success overlay"
+            aria-label={t('card.closeSuccessOverlay')}
             tabIndex={0}
             onClick={(e) => {
                 e.stopPropagation()
@@ -137,7 +150,7 @@ const SuccessOverlay = memo(({ onSkip }: { onSkip?: () => void }) => {
                     transition={lowMotion ? { duration: 0 } : { delay: 0.1 }}
                     className="mt-3 text-overlay-foreground font-bold tracking-widest text-sm uppercase drop-shadow-lg"
                 >
-                    Copied
+                    {t('common.copied')}
                 </motion.span>
             </div>
         </motion.div>
@@ -284,6 +297,7 @@ export const MasonryItem = memo(function MasonryItem({
     comfyMode = false,
 }: MasonryItemProps) {
     const lowMotion = useLowMotion()
+    const { t } = useI18n()
 
     const [modifiedContent, setModifiedContent] = useState<string | null>(null)
 
@@ -423,7 +437,7 @@ export const MasonryItem = memo(function MasonryItem({
             return (await convertPromptOnce(format, naturalSource, tagOverrides, fullDetail)).text
         } catch {
             toast({
-                description: "Couldn't load the prompt converter. Check your connection and try again.",
+                description: t('card.promptConverterFailed'),
                 variant: "destructive",
                 duration: 3000,
             })
@@ -454,7 +468,7 @@ export const MasonryItem = memo(function MasonryItem({
                 recordPromptUse(post.id)
             }
         } catch {
-            toast({ description: "Couldn't load Send to ComfyUI. Check your connection and try again.", variant: "destructive", duration: 3000 })
+            toast({ description: t('card.comfyLoadFailed'), variant: "destructive", duration: 3000 })
         } finally {
             setComfySending(false)
         }
@@ -501,7 +515,7 @@ export const MasonryItem = memo(function MasonryItem({
             await copyToClipboard(subset.join(', '), post.id, false, post.preview_file_url)
         } else {
             toast({
-                description: `No ${category} tags found`,
+                description: t('card.noCategoryTags', { category: t(CATEGORY_LABEL_KEYS[category]) }),
                 variant: "destructive",
                 duration: 2000
             })
@@ -581,7 +595,7 @@ export const MasonryItem = memo(function MasonryItem({
                 role="button"
                 tabIndex={0}
                 aria-expanded={isExpanded}
-                aria-label={isExpanded ? "Collapse prompt" : "Expand to see full prompt"}
+                aria-label={isExpanded ? t('card.collapsePrompt') : t('card.expandPrompt')}
                 onKeyDown={(e) => {
                     if ((e.key === "Enter" || e.key === " ") && !isMergeMode) {
                         e.preventDefault()
@@ -590,7 +604,7 @@ export const MasonryItem = memo(function MasonryItem({
                 }}
             >
                 {isPreviouslyCopied && !showComfyStage && (
-                    <div className="absolute top-2 left-2 z-20 pointer-events-none" aria-label="Previously copied or sent">
+                    <div className="absolute top-2 left-2 z-20 pointer-events-none" aria-label={t('card.previouslyCopied')}>
                         <motion.div
                             initial={{ opacity: 0, scale: 0.8 }}
                             animate={{ opacity: 1, scale: 1 }}
@@ -640,7 +654,9 @@ export const MasonryItem = memo(function MasonryItem({
                                                             e.stopPropagation()
                                                             if (hasTags) onTogglePart?.(post, part)
                                                         }}
-                                                        aria-label={isChecked ? `Deselect ${part} tags` : `Select ${part} tags`}
+                                                        aria-label={isChecked
+                                                            ? t('card.deselectCategory', { category: t(CATEGORY_LABEL_KEYS[part]) })
+                                                            : t('card.selectCategory', { category: t(CATEGORY_LABEL_KEYS[part]) })}
                                                         className={`
                                                           relative flex-1 min-w-0 h-8 sm:h-9 flex items-center justify-center rounded-xl transition-all duration-300
                                                           ${!hasTags
@@ -673,7 +689,9 @@ export const MasonryItem = memo(function MasonryItem({
                                                 </span>
                                             </TooltipTrigger>
                                             <TooltipContent side="top" className="text-[10px] capitalize font-medium">
-                                                {hasTags ? part : `No ${part} tags`}
+                                                {hasTags
+                                                    ? t(CATEGORY_LABEL_KEYS[part])
+                                                    : t('card.noCategoryTagsShort', { category: t(CATEGORY_LABEL_KEYS[part]) })}
                                             </TooltipContent>
                                         </Tooltip>
                                     )
@@ -687,7 +705,11 @@ export const MasonryItem = memo(function MasonryItem({
                 <img
                     key={retryKey}
                     src={displayFileUrl || ''}
-                    alt={`${itemProvider} post ${post.id} - ${post.tag_string ? post.tag_string.slice(0, 150) : 'anime art'}`}
+                    alt={t('card.imageAlt', {
+                        provider: itemProvider,
+                        id: post.id,
+                        tags: post.tag_string ? post.tag_string.slice(0, 150) : t('card.imageAltFallback'),
+                    })}
                     className="absolute inset-0 w-full h-full object-cover object-top"
                     sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 20vw"
                     loading={index < 8 ? "eager" : "lazy"}
@@ -718,7 +740,7 @@ export const MasonryItem = memo(function MasonryItem({
                 {imageError && (
                     <div className="absolute inset-0 flex items-center justify-center bg-muted z-10">
                         {imageGaveUp ? (
-                            <ImageOff className="w-6 h-6 text-muted-foreground" aria-label="Image unavailable" />
+                            <ImageOff className="w-6 h-6 text-muted-foreground" aria-label={t('card.imageUnavailable')} />
                         ) : (
                             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                         )}
@@ -733,18 +755,18 @@ export const MasonryItem = memo(function MasonryItem({
                                     type="button"
                                     className="flex h-5 w-5 items-center justify-center rounded-full bg-overlay/60 shadow-sm cursor-help focus-ring"
                                     aria-label={[
-                                        "Prompt adjusted",
-                                        hasActiveOptions ? "Skipped added tags that don't fit" : null,
-                                        hasReplacements ? `Tag rules: ${replacedTags.map(r => `${r.from} → ${r.to}`).join(', ')}` : null,
-                                    ].filter(Boolean).join(". ")}
+                                        t('card.promptAdjusted'),
+                                        hasActiveOptions ? t('card.skippedAddedTags') : null,
+                                        hasReplacements ? t('card.tagRulesLabel', { rules: replacedTags.map(r => `${r.from} → ${r.to}`).join(', ') }) : null,
+                                    ].filter(Boolean).join(t('card.ariaJoin'))}
                                 >
                                     <span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
                                 <div className="flex flex-col gap-0.5">
-                                    <span className="font-medium">Prompt adjusted</span>
-                                    {hasActiveOptions && <span className="text-muted-foreground">Skipped added tags that don&apos;t fit</span>}
+                                    <span className="font-medium">{t('card.promptAdjusted')}</span>
+                                    {hasActiveOptions && <span className="text-muted-foreground">{t('card.skippedAddedTags')}</span>}
                                     {hasReplacements && replacedTags.map(r => (
                                         <span key={`${r.from}-${r.to}`} className="text-muted-foreground">
                                             {r.from} → {r.to}
@@ -764,7 +786,7 @@ export const MasonryItem = memo(function MasonryItem({
                                 <button
                                     type="button"
                                     className="px-1.5 py-0.5 rounded-md bg-overlay/60 text-overlay-foreground/90 text-xs font-medium tabular-nums flex items-center gap-1 shadow-sm cursor-help focus-ring"
-                                    aria-label={`${totalTagsCount} tags`}
+                                    aria-label={t(totalTagsCount === 1 ? 'card.tagCountAriaOne' : 'card.tagCountAriaOther', { count: totalTagsCount })}
                                 >
                                     <Tag className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
                                     {totalTagsCount}
@@ -772,13 +794,13 @@ export const MasonryItem = memo(function MasonryItem({
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
                                 <div className="flex flex-col gap-1 min-w-[8.5rem]">
-                                    <span className="font-medium">{totalTagsCount} tags</span>
+                                    <span className="font-medium">{t(totalTagsCount === 1 ? 'card.tagCountAriaOne' : 'card.tagCountAriaOther', { count: totalTagsCount })}</span>
                                     {showCategoryTagBadges && (
                                         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-1.5 gap-y-0.5">
-                                            {CATEGORY_BREAKDOWN.map(({ key, label, Icon, className }) => (
+                                            {CATEGORY_BREAKDOWN.map(({ key, labelKey, Icon, className }) => (
                                                 <Fragment key={key}>
                                                     <Icon className={`w-3 h-3 ${className}`} aria-hidden="true" />
-                                                    <span className="text-muted-foreground">{label}</span>
+                                                    <span className="text-muted-foreground">{t(labelKey)}</span>
                                                     <span className="tabular-nums text-right">{classifiedTags[key].length}</span>
                                                 </Fragment>
                                             ))}
@@ -787,7 +809,7 @@ export const MasonryItem = memo(function MasonryItem({
                                     {tagCountIndicator && includeCharacters && (
                                         <span className="flex items-center gap-1.5 border-t border-border pt-1 text-muted-foreground">
                                             <Users className="w-3 h-3" aria-hidden="true" />
-                                            Character posts: <span className="text-popover-foreground tabular-nums">{tagCountIndicator}</span>
+                                            {t('card.characterPosts')} <span className="text-popover-foreground tabular-nums">{tagCountIndicator}</span>
                                         </span>
                                     )}
                                 </div>
@@ -825,7 +847,7 @@ export const MasonryItem = memo(function MasonryItem({
                     <div className="absolute inset-x-0 bottom-2 flex justify-center pointer-events-none z-10">
                         <div className={`flex items-center gap-1 rounded-full bg-overlay/65 text-overlay-foreground/95 px-2 py-0.5 text-xs font-medium shadow-sm backdrop-blur-sm transition-opacity duration-200 ${isExpanded ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
                             <ChevronDown className={`w-3 h-3 transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}`} />
-                            {isExpanded ? "Collapse" : "Full prompt"}
+                            {isExpanded ? t('card.collapse') : t('card.fullPrompt')}
                         </div>
                     </div>
                 )}
@@ -874,10 +896,10 @@ export const MasonryItem = memo(function MasonryItem({
                             onClick={() => onSetAsPackBase?.(post)}
                             className={`flex-1 focus-ring h-auto rounded-r-none border-r-0 border-mode-pack text-mode-pack-text ${isPackBase ? "" : "hover:bg-mode-pack-soft"}`}
                             variant={isPackBase ? "secondary" : "outline"}
-                            aria-label={isPackBase ? "In pack, this card started the pack" : "Use as base"}
+                            aria-label={isPackBase ? t('card.packBaseAria') : t('card.useAsBaseAria')}
                         >
                             <Package className={`${iconClass} mr-1.5`} />
-                            {isPackBase ? "In pack ✓" : "Use as base"}
+                            {isPackBase ? t('card.packBase') : t('card.useAsBase')}
                         </Button>
                     ) : isNaturalLanguageMode ? (
                         <Button
@@ -885,10 +907,10 @@ export const MasonryItem = memo(function MasonryItem({
                             className="flex-1 focus-ring h-auto rounded-r-none border-r-0"
                             variant="default"
                             disabled={!displayContent}
-                            aria-label="Convert to natural language"
+                            aria-label={t('card.convertToNaturalAria')}
                         >
                             <Sparkles className={`${iconClass} mr-1.5 text-primary-foreground`} />
-                            Convert
+                            {t('card.convert')}
                         </Button>
                     ) : comfyMode ? (
                         <Button
@@ -900,10 +922,12 @@ export const MasonryItem = memo(function MasonryItem({
                             variant="secondary"
                             disabled={!copyText}
                             aria-busy={comfySending || natural.status === "loading" || undefined}
-                            aria-label={showsNatural ? `Send ${PROMPT_FORMAT_INFO[promptFormat].label} prompt to ComfyUI` : "Send prompt to ComfyUI"}
+                            aria-label={showsNatural
+                                ? t('card.sendFormatToComfy', { format: t(PROMPT_FORMAT_KEYS[promptFormat].label) })
+                                : t('card.sendToComfy')}
                         >
                             <SendGlyph sending={comfySending} className={`${iconClass} mr-1 [&_svg]:size-full!`} />
-                            Send
+                            {t('card.send')}
                         </Button>
                     ) : (
                         <Button
@@ -913,18 +937,18 @@ export const MasonryItem = memo(function MasonryItem({
                             disabled={!copyText}
                             aria-busy={natural.status === "loading" || undefined}
                             aria-label={isCopied
-                                ? "Copied prompt"
-                                : showsNatural ? `Copy ${PROMPT_FORMAT_INFO[promptFormat].label} prompt` : "Copy prompt"}
+                                ? t('card.copiedPrompt')
+                                : showsNatural ? t('card.copyFormatPrompt', { format: t(PROMPT_FORMAT_KEYS[promptFormat].label) }) : t('card.copyPrompt')}
                         >
                             {isCopied ? (
                                 <>
                                     <Check className={`${iconClass} mr-1`} />
-                                    {effectiveScale === "small" ? "OK" : "Copied"}
+                                    {effectiveScale === "small" ? t('card.copiedShort') : t('common.copied')}
                                 </>
                             ) : (
                                 <>
                                     <Copy className={`${iconClass} mr-1`} />
-                                    {effectiveScale === "small" ? "Copy" : (isPreviouslyCopied ? "Copy again" : "Copy")}
+                                    {effectiveScale === "small" ? t('common.copy') : (isPreviouslyCopied ? t('card.copyAgain') : t('common.copy'))}
                                 </>
                             )}
                         </Button>
@@ -943,7 +967,7 @@ export const MasonryItem = memo(function MasonryItem({
                                 variant={isPackMode ? "outline" : (isNaturalLanguageMode || (!comfyMode && isCopied) ? "default" : "secondary")}
                                 className={`px-2 pointer-coarse:min-w-11 focus-ring h-auto rounded-l-none ${isPackMode ? "" : "border-l border-foreground/10"}`}
                                 disabled={!displayContent}
-                                aria-label={canSendAs ? "Send and copy options" : "Copy options"}
+                                aria-label={canSendAs ? t('card.sendAndCopyOptions') : t('copy.options')}
                             >
                                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
                             </Button>

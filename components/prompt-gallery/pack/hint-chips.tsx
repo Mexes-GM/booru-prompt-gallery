@@ -6,6 +6,7 @@ import { Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { HINT_TEXT } from "./pack-text"
 import { showTag } from "./slots"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 interface HintChipsProps {
   tags: readonly string[]
@@ -15,6 +16,7 @@ interface HintChipsProps {
 }
 
 export const HintChips = memo(function HintChips({ tags, row, onAdd }: HintChipsProps) {
+  useI18n()
   if (tags.length === 0) return null
   return (
     <ul aria-label={HINT_TEXT.suggestions(row)} className="flex min-w-0 flex-wrap items-center gap-0.5">

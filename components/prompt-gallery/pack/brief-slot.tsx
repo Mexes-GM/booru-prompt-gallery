@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { afterUpdate, CHIP_ACTION } from "./focus"
 import { SLOTS, type SlotId } from "./slots"
 import { TagEntry, type TagEntryProps } from "./tag-entry"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export type SlotEntryProps = Omit<TagEntryProps, "labelledBy" | "describedBy" | "placeholder" | "empty" | "slotId">
 
@@ -73,6 +74,7 @@ export const BriefSlot = memo(function BriefSlot({
   flashKey,
   className,
 }: BriefSlotProps) {
+  useI18n()
   const labelId = useId()
   const helpId = useId()
   const rowRef = useRef<HTMLDivElement>(null)
