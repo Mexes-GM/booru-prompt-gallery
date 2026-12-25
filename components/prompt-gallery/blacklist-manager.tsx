@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, memo } from "react"
+import { useState } from "react"
 import { motion, AnimatePresence, Variants } from "framer-motion"
 import { Tag, Plus, X, RotateCcw, AlertOctagon, Ghost, AlertCircle, Info } from "lucide-react"
 import { cn } from "@/lib/utils"

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { fetchTeachQueue, type TeachQueueItem } from "@/app/actions/teach-queue"
+import { fetchTeachQueue } from "@/app/actions/teach-queue"
 import type { TagCategory } from "@/lib/tag-taxonomy"
 
 /** One classified candidate tag waiting to be reviewed in the Quick Teach loop. */

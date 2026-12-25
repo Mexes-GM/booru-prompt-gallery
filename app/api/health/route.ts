@@ -13,7 +13,7 @@ export async function GET() {
   const startTime = Date.now()
 
   try {
-    const { data, error } = await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from('booru_posts_cache')
       .select('post_id')
       .limit(1)

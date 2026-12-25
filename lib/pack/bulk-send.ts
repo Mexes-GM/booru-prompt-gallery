@@ -3,7 +3,7 @@
  * locked and the other axes varying, then runs each through the same cleaner pipeline real cards use.
  */
 import { BooruPost } from "../booru/types"
-import { TagCategory, classifyTags } from "../tag-classifier"
+import { TagCategory } from "../tag-classifier"
 import { cleanPrompt, type CleanPromptOptions } from "../cleanPrompt"
 import { applyWeights } from "../weight-utils"
 import { resolveTagConflicts } from "../tag-conflicts"

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
+import React, { useState, useEffect, useRef, useMemo } from "react"
 import { BooruPost } from "@/lib/api-client"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { SCALE_CONFIG } from "@/components/scale-config"

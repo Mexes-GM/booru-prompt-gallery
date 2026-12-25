@@ -248,7 +248,6 @@ function CharacterBlock({
   onToggleRemovedTag: (tag: string) => void
   onSetRole: (character: string, role: CastRole) => void
 }) {
-  const addId = useId()
   const roleId = useId()
   const [showMore, setShowMore] = useState(false)
   const [adding, setAdding] = useState(false)

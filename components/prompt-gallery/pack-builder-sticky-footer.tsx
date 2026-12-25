@@ -34,7 +34,6 @@ import { ToastAction } from '@/components/ui/toast'
 import Image from 'next/image'
 import { getPostThumbnailUrl } from "@/lib/proxy-url"
 import { withResolutionPrefix } from '@/lib/pack/prompt-resolution'
-import { userPreferences } from '@/lib/storage'
 import { MAX_MIN_TOTAL_TAGS, type ClassicChipControls, type PackCategoryState, type PackSlotState, type SceneIdeaControls } from '@/hooks/use-pack-mode'
 import type { PackRatingMode } from '@/hooks/use-pack-seed-search'
 import { summarizePackSourceAnswers, type PackSourceAnswers } from './pack-source-modal'

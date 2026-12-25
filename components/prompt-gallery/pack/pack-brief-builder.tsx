@@ -63,7 +63,6 @@ import { DEFAULT_ROWS, briefFromCharacters, rowDefaults, rowMatchesDefaults, typ
 import type { CastRole } from "@/lib/pack/scene/cast"
 import type { Permanence } from "@/lib/pack/scene/permanence"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
-import { getTagSlotFromOverrides } from "@/lib/tag-taxonomy"
 import { normalizeTagForPack } from "@/lib/pack/pack-generator"
 import { landsIn, suggestedKindFor } from "./typed-tag"
 import { splitTags } from "@/lib/utils/tag-utils"

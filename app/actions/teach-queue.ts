@@ -135,7 +135,7 @@ export async function submitTeachClassification(
       return { success: false, message: `Invalid subcategory '${subcategory}' for category '${category}'` }
     }
 
-    // Same write guard as submitTagSuggestions (lets through on lookup failure).
+    // The write guard lets through on lookup failure.
     const guard = await filterWritableTagNames(supabaseAdmin, [tagName])
     if (guard.rejected.length > 0) {
       return {

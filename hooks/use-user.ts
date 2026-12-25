@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { reportError } from "@/lib/error-reporting"
 import { capture, withPostHog } from '@/lib/posthog-queue'
 
