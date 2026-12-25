@@ -25,7 +25,7 @@ type Translator = (key: MessageKey, params?: MessageParams) => string
 function listOf(words: string[], t: Translator): string {
   if (words.length <= 1) return words.join("")
   return t("comfy.sync.listAnd", {
-    first: words.slice(0, -1).join(", "),
+    first: words.slice(0, -1).join(t("common.listJoin")),
     last: words[words.length - 1],
   })
 }
@@ -33,7 +33,7 @@ function listOf(words: string[], t: Translator): string {
 /** "radblack 0.6 → 0.9, Model: x" plus what the quick bar still decides. */
 function describe(update: AppliedUpdate, t: Translator): string {
   const parts: string[] = []
-  parts.push(update.summary.length ? update.summary.join(", ") : t("comfy.sync.layoutOnly"))
+  parts.push(update.summary.length ? update.summary.join(t("common.listJoin")) : t("comfy.sync.layoutOnly"))
   if (update.conflicts.length) {
     const names = listOf(
       [...new Set(update.conflicts.map((o) => (o.kind === "lora" ? loraDisplayName(o.file) : o.input)))],
@@ -43,7 +43,7 @@ function describe(update: AppliedUpdate, t: Translator): string {
   }
   if (update.droppedOverrides === 1) parts.push(t("comfy.sync.removedOne"))
   else if (update.droppedOverrides > 1) parts.push(t("comfy.sync.removedMany", { count: update.droppedOverrides }))
-  return `${parts.join(". ")}.`
+  return parts.join(t("common.sentenceJoin")) + t("common.sentenceEnd")
 }
 
 /** Updates applied while this tab was in the background, told when it comes back (the newest per workflow). */

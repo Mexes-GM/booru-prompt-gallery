@@ -1,8 +1,7 @@
 /**
- * UI copy catalogs stay in lockstep: every English key has a message in
- * each language,
- * no stray keys, the same `{placeholders}`, and every `t('key')` in the app
- * points at a key that exists.
+ * UI copy catalogs stay in lockstep: every English key has a message in each
+ * language, no stray keys, the same `{placeholders}`, and every `t('key')` in
+ * the app points at a key that exists. Also which language a browser gets.
  *
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/i18n-catalog.verify.ts
  */
@@ -11,17 +10,21 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { en } from '../lib/i18n/messages/en'
 import { es } from '../lib/i18n/messages/es'
+import { ja } from '../lib/i18n/messages/ja'
+import { ru } from '../lib/i18n/messages/ru'
 import { zhCN } from '../lib/i18n/messages/zh-CN'
-import { addCatalog, formatMessage, isLocale, LOCALE_NAMES, LOCALES, translate, type MessageKey } from '../lib/i18n'
+import { addCatalog, detectLocale, formatMessage, isLocale, LOCALE_NAMES, LOCALES, translate, type MessageKey } from '../lib/i18n'
 
 let passed = 0
 const check = (fn: () => void) => { fn(); passed++ }
 
 const enKeys = Object.keys(en) as MessageKey[]
-const translations = { es, 'zh-CN': zhCN }
+const translations = { es, 'zh-CN': zhCN, ja, ru }
 
+/** `{count|one|few|many}` is a word chosen by a number, not another placeholder. */
+const PLURAL = /\{(\w+)\|([^{}]*)\}/g
 const placeholders = (text: string) =>
-  [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',')
+  [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort().join(',')
 
 for (const [language, catalog] of Object.entries(translations)) {
   check(() => {
@@ -30,6 +33,10 @@ for (const [language, catalog] of Object.entries(translations)) {
       assert.ok(en[key].trim().length > 0, `empty English message: ${key}`)
       assert.ok(catalog[key].trim().length > 0, `empty ${language} message: ${key}`)
       assert.equal(placeholders(catalog[key]), placeholders(en[key]), `${language} placeholder mismatch: ${key}`)
+      for (const [plural, name, forms] of catalog[key].matchAll(PLURAL)) {
+        assert.ok(en[key].includes(`{${name}}`), `${language} unknown number in ${plural}: ${key}`)
+        assert.equal(forms.split('|').length, new Intl.PluralRules(language).resolvedOptions().pluralCategories.length - 1, `${language} plural forms: ${key}`)
+      }
     }
   })
 }
@@ -43,6 +50,20 @@ check(() => {
   assert.equal(translate('zh-CN', 'query.sendingTo', { provider: 'Gelbooru' }), '发送到 Gelbooru：')
   assert.equal(formatMessage('{a} + {b}', { a: 1, b: 2 }), '1 + 2')
   assert.equal(formatMessage('{missing} stays', {}), '{missing} stays')
+})
+
+check(() => {
+  const posts = (count: number | string) => formatMessage('{count} {count|пост|поста|постов}', { count }, 'ru')
+  assert.deepEqual([1, 3, 5, 11, 21, 22, '100'].map(posts), ['1 пост', '3 поста', '5 постов', '11 постов', '21 пост', '22 поста', '100 постов'])
+})
+
+check(() => {
+  assert.equal(detectLocale(['ja-JP', 'en-US']), 'ja')
+  assert.equal(detectLocale(['de-DE', 'ru']), 'ru')
+  assert.equal(detectLocale(['en-GB', 'es']), 'en')
+  assert.equal(detectLocale(['zh-CN', 'zh']), 'zh-CN')
+  assert.equal(detectLocale(['zh-TW', 'zh', 'en']), 'en')
+  assert.equal(detectLocale([]), 'en')
 })
 
 check(() => {

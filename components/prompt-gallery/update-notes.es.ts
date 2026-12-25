@@ -2,6 +2,18 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Spanish release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ES: LocalizedNotes = {
+  "10.20.0": [
+    {
+      kind: "new",
+      title: "En japonés y en ruso",
+      body: "Ahora la galería también está en japonés y en ruso, además de en español y en chino simplificado. Elige tu idioma en el menú del globo, arriba a la derecha.",
+    },
+    {
+      kind: "improved",
+      title: "Se abre en tu idioma",
+      body: "En tu primera visita, la web se abre en el idioma de tu navegador si lo tiene. Si ya la usabas en inglés, te pregunta una vez si quieres cambiar.",
+    },
+  ],
   "10.19.0": [
     {
       kind: "new",
@@ -53,23 +65,6 @@ export const UPDATE_NOTES_ES: LocalizedNotes = {
       kind: "fixed",
       title: "Reglas de tags en prompts con frases",
       body: "Con una regla como girl a woman, los prompts escritos con frases ahora describen “a woman”. Antes decían “a figure” y añadían 1woman al final como un detalle más. El conjunto aleatorio también vuelve a funcionar en esos prompts.",
-    },
-  ],
-  "10.16.0": [
-    {
-      kind: "new",
-      title: "Flujos de trabajo sincronizados con ComfyUI",
-      body: "Guarda un flujo de trabajo en ComfyUI y la galería recoge el cambio sola, con la opción de deshacer y una lista breve de lo que cambió. Los nodos que elegiste se conservan. Para tenerlo, actualiza el nodo Booru Prompt Gallery en ComfyUI; con un nodo más antiguo, los ajustes rápidos avisan del cambio y lo traes con un clic.",
-    },
-    {
-      kind: "new",
-      title: "Ajustes rápidos junto a Enviar",
-      body: "El botón de controles junto al indicador de ComfyUI cambia la fuerza de los LoRA, el modelo, los pasos, el CFG, el sampler, el scheduler, la semilla y el prompt negativo de tus próximos envíos, sin tocar el flujo de trabajo. Puedes crear hasta 8 imágenes por envío, cada una con su semilla. Tus valores se conservan cuando el flujo se actualiza y puedes guardarlos como preajustes.",
-    },
-    {
-      kind: "improved",
-      title: "Comprobaciones de ComfyUI más rápidas",
-      body: "Ctrl+Shift+Enter vuelve a enviar el último prompt. La imagen a tamaño completo muestra los ajustes que usó ComfyUI. Los ajustes rápidos avisan si a tu ComfyUI le falta un modelo o un LoRA del flujo de trabajo, y señalan el ajuste en el que ComfyUI se detuvo con un error.",
     },
   ],
 }

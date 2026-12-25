@@ -3,8 +3,10 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { STORAGE_EVENT_NAME, storage, STORAGE_KEYS } from "@/lib/storage"
 import { onSettingsChange } from "@/lib/settings-bridge"
+import { hasVisitedBefore } from "@/lib/onboarding"
 import {
   DEFAULT_LOCALE,
+  detectLocale,
   isLocale,
   loadCatalog,
   translate,
@@ -42,12 +44,32 @@ async function activate(locale: Locale): Promise<void> {
 
 const followStorage = () => activate(readStoredLocale())
 
+/** The browser's language, while nobody has chosen one here. */
+function unchosenLocale(): Locale | null {
+  if (storage.get<unknown>(STORAGE_KEYS.UI_LOCALE, null) !== null) return null
+  return detectLocale(navigator.languages ?? [navigator.language])
+}
+
 /**
- * Loads the stored language and shows it. The app's entry points wait for it next to
- * their own code, so they open in that language instead of switching to it.
+ * Shows the stored language or, on a first visit, the browser's. The app's entry points wait
+ * for it next to their own code, so they open in that language instead of switching to it.
  */
 export function loadStoredLocale(): Promise<void> {
-  return typeof window === "undefined" ? Promise.resolve() : followStorage()
+  if (typeof window === "undefined") return Promise.resolve()
+  const detected = unchosenLocale()
+  // Saved, so later visits don't depend on the browser's settings.
+  if (detected && detected !== DEFAULT_LOCALE && !hasVisitedBefore()) return setLocale(detected)
+  return followStorage()
+}
+
+/**
+ * A language to offer to someone who already used the site in English and never chose one:
+ * switching it under them would be a surprise. Null when there is nothing to offer.
+ */
+export function suggestedLocale(): Locale | null {
+  if (typeof window === "undefined" || active !== DEFAULT_LOCALE || !hasVisitedBefore()) return null
+  const detected = unchosenLocale()
+  return detected === DEFAULT_LOCALE ? null : detected
 }
 
 function startListening() {
@@ -62,7 +84,7 @@ function startListening() {
   onSettingsChange((key) => {
     if (key === STORAGE_KEYS.UI_LOCALE) void followStorage()
   })
-  void followStorage()
+  void loadStoredLocale()
 }
 
 export function subscribeLocale(listener: () => void): () => void {

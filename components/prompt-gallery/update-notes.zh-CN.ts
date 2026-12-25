@@ -2,6 +2,18 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
+  "10.20.0": [
+    {
+      kind: "new",
+      title: "日语和俄语界面",
+      body: "除西班牙语和简体中文外，画廊现在还提供日语和俄语界面。在右上角的地球图标菜单中选择语言即可。",
+    },
+    {
+      kind: "improved",
+      title: "以你的语言打开",
+      body: "首次访问时，如果网站支持你的浏览器语言，就会直接以该语言打开。如果你之前一直使用英文界面，网站会询问一次是否切换。",
+    },
+  ],
   "10.19.0": [
     {
       kind: "new",
@@ -53,23 +65,6 @@ export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
       kind: "fixed",
       title: "句子式提示词中的标签规则",
       body: "应用 girl 到 woman 这类规则后，句子式提示词现在会写成 “a woman”。以前它会写成 “a figure”，再在末尾把 1woman 当作额外细节列出。随机服装在这些提示词上也恢复正常了。",
-    },
-  ],
-  "10.16.0": [
-    {
-      kind: "new",
-      title: "工作流与 ComfyUI 保持同步",
-      body: "在 ComfyUI 中保存工作流后，画廊会自动获取变更，并提供撤销和简短的变更列表。你的节点选择会保留下来。更新 ComfyUI 里的 Booru Prompt Gallery 节点即可启用；如果节点较旧，「快速设置」会显示「ComfyUI 中已更改」，点一下就能同步进来。",
-    },
-    {
-      kind: "new",
-      title: "发送按钮旁的快速设置",
-      body: "ComfyUI 按钮旁的滑块按钮可以修改下一次发送的 LoRA 强度、模型、步数、CFG、采样器、调度器、种子和负面提示词，而不会改动工作流。「每次发送的图像数」最多可一次生成 8 张图，每张使用独立种子。工作流更新时你的数值会保留，也可以保存为预设。",
-    },
-    {
-      kind: "improved",
-      title: "更快的 ComfyUI 检查",
-      body: "Ctrl+Shift+Enter 可以再次发送上一条提示词。全尺寸图像会显示「运行参数」，即 ComfyUI 实际使用的设置。「快速设置」会在工作流所需的模型或 LoRA 缺失时发出提醒，并指出 ComfyUI 报错停在了哪个设置上。",
     },
   ],
 }

@@ -20,6 +20,7 @@ import { CARD_SCALE_STEPS } from "@/components/prompt-gallery/card-scale-control
 import { preloadMainTour } from "@/components/prompt-gallery/main-tour-loader"
 import { useFeedbackPrefill } from "@/components/feedback-prefill-context"
 import { LanguageMenu } from "@/components/i18n/language-menu"
+import { LanguageSuggestion } from "@/components/i18n/language-suggestion"
 import { useI18n } from "@/lib/i18n/use-i18n"
 
 const loadFeedbackDialog = () => import("@/components/feedback-dialog")
@@ -117,6 +118,8 @@ export function SiteCornerMenu({ scaleValue, setScaleValue, onOpenTour }: SiteCo
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <LanguageSuggestion />
 
       {/* Stays mounted: toastError() "Report" buttons open it pre-filled. */}
       {feedbackMounted && <FeedbackDialog triggerVariant="none" open={feedbackOpen} onOpenChange={setFeedbackOpen} />}

@@ -34,14 +34,29 @@ const HOST_COPY = {
     errorBody: "请检查网络连接，应用也可能暂时不可用。",
     retry: "重试",
   },
+  ja: {
+    loading: "Booru Prompt Galleryを読み込み中…",
+    switching: "予備サーバーに切り替え中…",
+    errorTitle: "Booru Prompt Galleryに接続できません",
+    errorBody: "接続を確認してください。アプリが一時的に停止している可能性もあります。",
+    retry: "再試行",
+  },
+  ru: {
+    loading: "Загрузка Booru Prompt Gallery…",
+    switching: "Переключение на резервный сервер…",
+    errorTitle: "Не удалось подключиться к Booru Prompt Gallery",
+    errorBody: "Проверьте подключение. Возможно, приложение временно недоступно.",
+    retry: "Повторить",
+  },
 };
 let hostLocale = (() => {
   try {
     const saved = localStorage.getItem(HOST_LOCALE_KEY);
     if (Object.hasOwn(HOST_COPY, saved)) return saved;
   } catch (_) {}
-  const language = String(navigator.language || "").toLowerCase();
-  return language.startsWith("zh") ? "zh-CN" : language.startsWith("es") ? "es" : "en";
+  const language = String(navigator.language || "").toLowerCase().split("-")[0];
+  if (language === "zh") return "zh-CN";
+  return Object.hasOwn(HOST_COPY, language) ? language : "en";
 })();
 function hostCopy(key) {
   return (HOST_COPY[hostLocale] || HOST_COPY.en)[key] || HOST_COPY.en[key];

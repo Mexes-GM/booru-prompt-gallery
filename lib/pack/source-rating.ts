@@ -85,11 +85,14 @@ export function countPostRatings(posts: BooruPost[]): RatingBreakdown {
 }
 
 /** "92% explicit · 8% questionable" — largest share first, empty buckets left out. */
-export function formatRatingBreakdown(breakdown: RatingBreakdown): string {
+export function formatRatingBreakdown(
+  breakdown: RatingBreakdown,
+  names = { explicit: "explicit", questionable: "questionable" },
+): string {
   if (breakdown.total === 0) return ""
   const entries: [string, number][] = [
-    ["explicit", breakdown.explicit],
-    ["questionable", breakdown.questionable],
+    [names.explicit, breakdown.explicit],
+    [names.questionable, breakdown.questionable],
     ["SFW", breakdown.sfw],
   ]
   return entries

@@ -3,6 +3,8 @@ import { Metadata } from "next"
 import Link from "next/link"
 import { LocalizedContent } from "@/components/i18n/locale-only"
 import { PrivacyEs } from "./privacy-es"
+import { PrivacyJa } from "./privacy-ja"
+import { PrivacyRu } from "./privacy-ru"
 import { PrivacyZh } from "./privacy-zh"
 
 export const metadata: Metadata = {
@@ -15,7 +17,7 @@ export default function PrivacyPage() {
   const lastUpdated = "July 11, 2026"
 
   return (
-    <LocalizedContent translations={{ es: <PrivacyEs />, "zh-CN": <PrivacyZh /> }}>
+    <LocalizedContent translations={{ es: <PrivacyEs />, "zh-CN": <PrivacyZh />, ja: <PrivacyJa />, ru: <PrivacyRu /> }}>
     <main className="container mx-auto px-4 py-8 max-w-4xl">
       <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
       <p className="text-muted-foreground mb-6">Last updated: {lastUpdated}</p>

@@ -128,7 +128,10 @@ export function PackSourceModal({ answers, onApply, onCancel, currentSearchTags,
   }, [tagsSource, customTags, booruProvider])
 
   const ratingMode: PackRatingMode = searchRating.rating ?? (ratingTier === "sfw" ? "sfw" : nsfwSub)
-  const breakdownText = ratingBreakdown ? formatRatingBreakdown(ratingBreakdown) : ""
+  const breakdownText = ratingBreakdown ? formatRatingBreakdown(ratingBreakdown, {
+    explicit: tCurrent("pack.source.explicit").toLowerCase(),
+    questionable: tCurrent("pack.source.questionable").toLowerCase(),
+  }) : ""
 
   const handleApply = () => {
     onApply({ ratingMode, tagsSource, searchTags: searchRating.tags, booruProvider })

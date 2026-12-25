@@ -14,7 +14,13 @@ export const zhCN: Record<MessageKey, string> = {
   ...siteZhCN,
 
   // 语言选择与通用词
+  "common.sentenceJoin": "。",
+  "common.sentenceEnd": "。",
+  "common.listJoin": "、",
   "language.label": "语言",
+  "language.suggestion": "本站也提供简体中文。",
+  "language.switchTo": "切换到简体中文",
+  "language.keepEnglish": "继续使用英文",
   "common.cancel": "取消",
   "common.loading": "加载中...",
   "common.dismiss": "关闭",
@@ -660,7 +666,6 @@ export const zhCN: Record<MessageKey, string> = {
   "card.promptAdjusted": "提示词已调整",
   "card.skippedAddedTags": "已跳过与画面不符的添加标签",
   "card.tagRulesLabel": "标签规则：{rules}",
-  "card.ariaJoin": "；",
   "card.tagCountAriaOne": "1 个标签",
   "card.tagCountAriaOther": "{count} 个标签",
   "card.characterPosts": "角色帖子：",

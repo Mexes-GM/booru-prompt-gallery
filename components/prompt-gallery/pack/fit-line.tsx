@@ -69,7 +69,7 @@ export const FitLine = memo(function FitLine({ state, announce = true, onInclude
         <span className={cn("min-w-0 text-pretty tabular-nums text-foreground", lead && "font-medium")}>
           <span aria-hidden>{text}</span>
           {/* Goes on the sentence ("76 scenes fit from 240 posts…"), or follows it as its own. */}
-          {loaded && <span className="font-normal text-muted-foreground"> {/[.!?…]$/.test(text) ? `${loaded.text.charAt(0).toUpperCase()}${loaded.text.slice(1)}.` : loaded.text}</span>}
+          {loaded && <span className="font-normal text-muted-foreground"> {/[.!?…。！？]$/.test(text) ? `${loaded.text.charAt(0).toUpperCase()}${loaded.text.slice(1)}${tCurrent("common.sentenceEnd")}` : loaded.text}</span>}
         </span>
       </span>
       {searches && (

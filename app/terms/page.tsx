@@ -3,6 +3,8 @@ import { Metadata } from "next"
 import Link from "next/link"
 import { LocalizedContent } from "@/components/i18n/locale-only"
 import { TermsEs } from "./terms-es"
+import { TermsJa } from "./terms-ja"
+import { TermsRu } from "./terms-ru"
 import { TermsZh } from "./terms-zh"
 
 export const metadata: Metadata = {
@@ -15,7 +17,7 @@ export default function TermsPage() {
   const lastUpdated = "September 28, 2026"
 
   return (
-    <LocalizedContent translations={{ es: <TermsEs />, "zh-CN": <TermsZh /> }}>
+    <LocalizedContent translations={{ es: <TermsEs />, "zh-CN": <TermsZh />, ja: <TermsJa />, ru: <TermsRu /> }}>
     <main className="container mx-auto px-4 py-8 max-w-4xl">
       <h1 className="text-3xl font-bold mb-2">Terms of Service</h1>
       <p className="text-muted-foreground mb-6">Last updated: {lastUpdated}</p>

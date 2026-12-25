@@ -758,7 +758,7 @@ export const MasonryItem = memo(function MasonryItem({
                                         t('card.promptAdjusted'),
                                         hasActiveOptions ? t('card.skippedAddedTags') : null,
                                         hasReplacements ? t('card.tagRulesLabel', { rules: replacedTags.map(r => `${r.from} → ${r.to}`).join(', ') }) : null,
-                                    ].filter(Boolean).join(t('card.ariaJoin'))}
+                                    ].filter(Boolean).join(t('common.sentenceJoin'))}
                                 >
                                     <span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />
                                 </button>
