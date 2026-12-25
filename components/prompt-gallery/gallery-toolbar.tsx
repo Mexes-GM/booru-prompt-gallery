@@ -159,7 +159,7 @@ export function GalleryToolbar({
         <span className="text-center text-xs text-muted-foreground sm:text-left">{modeHint}</span>
       </div>
 
-      <div className="grid grid-cols-3 items-center gap-1 sm:flex">
+      <div className="flex items-center justify-between gap-1 sm:justify-start">
         <Button
           type="button"
           variant="ghost"
@@ -168,7 +168,7 @@ export function GalleryToolbar({
             toggleFavorites()
             track('favorites_panel_toggled', { action: showFavorites ? 'close' : 'open' })
           }}
-          className={cn("h-11 gap-2 px-2 sm:h-10 sm:px-3", showFavorites && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
+          className={cn("h-11 gap-1.5 px-1.5 sm:h-10 sm:gap-2 sm:px-3", showFavorites && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
         >
           <Heart className={cn("h-4 w-4", showFavorites && "fill-current")} />
           {t('toolbar.favorites')}
@@ -182,7 +182,7 @@ export function GalleryToolbar({
             toggleHistory()
             track('history_panel_toggled', { action: showHistory ? 'close' : 'open' })
           }}
-          className={cn("h-11 gap-2 px-2 sm:h-10 sm:px-3", showHistory && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
+          className={cn("h-11 gap-1.5 px-1.5 sm:h-10 sm:gap-2 sm:px-3", showHistory && "bg-primary/10 text-primary-text hover:bg-primary/15 hover:text-primary-text")}
         >
           <History className="h-4 w-4" />
           {t('toolbar.history')}
@@ -193,10 +193,10 @@ export function GalleryToolbar({
 
         <DropdownMenu onOpenChange={(open) => { if (open) preloadToolDialogs() }}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" className="h-11 gap-2 px-3 sm:h-10">
+            <Button type="button" variant="outline" className="h-11 gap-1.5 px-2 sm:h-10 sm:gap-2 sm:px-3">
               <Wrench className="h-4 w-4" />
               {t('toolbar.tools')}
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground min-[380px]:block" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">

@@ -180,6 +180,7 @@ function InputRow({ nodeId, input }: { nodeId: string; input: GraphInput }) {
 const handleClass = "!h-2 !w-2 !min-w-0 !min-h-0 !border !border-background !bg-muted-foreground"
 
 const WorkflowNodeView = memo(function WorkflowNodeView({ data }: NodeProps<WorkflowFlowNode>) {
+  useI18n()
   const { roles, suggestedOutputs, outputNodes, assign } = useViewer()
   const node = data.node
   const isOutput = roles.output === node.id

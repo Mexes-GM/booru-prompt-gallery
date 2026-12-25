@@ -259,7 +259,7 @@ export const uiEs: Record<keyof typeof uiEn, string> = {
   "tour.main.controlsTitle": "Ajusta los resultados",
   "tour.main.controlsBody": "Los filtros deciden qué posts se cargan. Personalizar añade, quita o reescribe tags en todos los prompts.",
   "tour.main.modesTitle": "Elige un modo",
-  "tour.main.modesBody": "Explora uno a uno, combina varias tarjetas o usa Pack para exportar un lote. Los extras están en Herramientas.",
+  "tour.main.modesBody": "Explora uno a uno, combina varias tarjetas o usa Pack para exportar un lote. En Extras tienes el resto.",
   "tour.main.endTitle": "Eso es todo",
   "tour.main.endBody": "Desde este menú puedes repetir el recorrido, enviar comentarios o cambiar el tema cuando quieras.",
   "tour.main.start": "Empezar a explorar",

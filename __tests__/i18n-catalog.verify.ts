@@ -79,4 +79,18 @@ check(() => {
   assert.deepEqual(missing, [], `unknown message keys: ${missing.join('; ')}`)
 })
 
+// A memoized component skips its parent's re-render on a language change, so one that reads
+// texts must subscribe with useI18n() or it keeps the previous language.
+check(() => {
+  const root = join(__dirname, '..')
+  const stale: string[] = []
+  for (const file of ['app', 'components'].flatMap((dir) => sourceFiles(join(root, dir)))) {
+    const source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+    for (const match of source.matchAll(/^(?:export )?const (\w+) = memo\([\s\S]*?^\}\)/gm)) {
+      if (/\btCurrent\(|\b[A-Z_]+_TEXT\b/.test(match[0]) && !/\buseI18n\(\)/.test(match[0])) stale.push(`${file}: ${match[1]}`)
+    }
+  }
+  assert.deepEqual(stale, [], `memoized components without useI18n(): ${stale.join('; ')}`)
+})
+
 console.log(`i18n-catalog: ${passed} checks passed (${enKeys.length} keys)`)

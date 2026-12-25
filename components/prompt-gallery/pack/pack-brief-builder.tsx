@@ -518,6 +518,7 @@ const PackHeader = memo(function PackHeader({
   onOpenClassic?: () => void
   onExit: () => void
 }) {
+  useI18n()
   return (
     <header className="flex-shrink-0 border-b border-border/60">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
@@ -595,6 +596,7 @@ const ProviderMenu = memo(function ProviderMenu({
   rating: PackRatingMode
   onChange: (provider: BooruProvider) => void
 }) {
+  useI18n()
   // The gallery's adult-content confirmation, read when the menu opens.
 
   const [adultAcknowledged, setAdultAcknowledged] = useState(false)
@@ -632,6 +634,7 @@ const ProviderMenu = memo(function ProviderMenu({
 })
 
 const RatingMenu = memo(function RatingMenu({ value, onChange }: { value: PackRatingMode; onChange: (rating: PackRatingMode) => void }) {
+  useI18n()
   const label = RATING_OPTIONS.find((o) => o.value === value)?.label ?? RATING_OPTIONS[0].label
   return (
     <DropdownMenu modal={false}>
