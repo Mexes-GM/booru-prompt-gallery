@@ -2,6 +2,13 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
+  "10.20.1": [
+    {
+      kind: "improved",
+      title: "更容易选择语言",
+      body: "如果网站支持你的浏览器语言，现在会在屏幕中央询问，而不是在角落里提示。",
+    },
+  ],
   "10.20.0": [
     {
       kind: "new",
@@ -58,13 +65,6 @@ export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
       kind: "fixed",
       title: "存疑与露骨内容的批量",
       body: "当角色穿默认服装或你挑选的服装时，每条提示词现在都会保留场景本身的内容，姿势和衣服不再互相矛盾。站点没有把同伴计入人数的场景，现在会归到正确的「人数」选项下，而不再以「独自一人」出现却残留同伴的标签。",
-    },
-  ],
-  "10.16.1": [
-    {
-      kind: "fixed",
-      title: "句子式提示词中的标签规则",
-      body: "应用 girl 到 woman 这类规则后，句子式提示词现在会写成 “a woman”。以前它会写成 “a figure”，再在末尾把 1woman 当作额外细节列出。随机服装在这些提示词上也恢复正常了。",
     },
   ],
 }

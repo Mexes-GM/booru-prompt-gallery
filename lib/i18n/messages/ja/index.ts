@@ -18,6 +18,7 @@ export const ja: Record<MessageKey, string> = {
   "common.listJoin": "、",
   "language.label": "言語",
   "language.suggestion": "このサイトは日本語でも利用できます。",
+  "language.changeLater": "言語は、右上の地球アイコンのメニューからいつでも変更できます。",
   "language.switchTo": "日本語に切り替え",
   "language.keepEnglish": "英語のまま",
   "common.cancel": "キャンセル",
