@@ -18,6 +18,7 @@ export const ru: Record<MessageKey, string> = {
   "common.listJoin": ", ",
   "language.label": "Язык",
   "language.suggestion": "Этот сайт есть и на русском.",
+  "language.changeLater": "Язык можно в любой момент сменить в меню с глобусом справа вверху.",
   "language.switchTo": "Перейти на русский",
   "language.keepEnglish": "Оставить английский",
   "common.cancel": "Отмена",

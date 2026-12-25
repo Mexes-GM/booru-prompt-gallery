@@ -26,7 +26,14 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.20.1',
+    notes: [
+      { kind: 'improved', title: "Easier to choose your language", body: "If the site is available in your browser's language, it now asks in the middle of the screen instead of in a corner." },
+    ],
+  },
+  {
     version: '10.20.0',
+    highlight: true,
     notes: [
       { kind: 'new', title: "In Japanese and Russian", body: "The gallery can now be read in Japanese or Russian too, next to Spanish and Simplified Chinese. Choose your language in the globe menu at the top right." },
       { kind: 'improved', title: "Opens in your language", body: "On your first visit the site opens in your browser's language when it has it. If you were already using it in English, it asks once whether you want to switch." },
@@ -55,12 +62,6 @@ export const RELEASES: Release[] = [
       { kind: 'improved', title: 'Cleaner pack prompts', body: 'Scene prompts leave out what image models tend to draw badly: tiny props like cups or phones, hands pressed together, earrings and rings in full-body shots, and two-person adult content in prompts of one person unless you ask for it. A standing full-body shot on a tall picture becomes a cowboy shot so the figure isn\'t squashed.' },
       { kind: 'fixed', title: 'Characters in their own outfit', body: 'With the usual outfit chosen, many popular characters used to keep the clothes of each scene because the site didn\'t know their outfit. Many more characters now have one, and packs of random characters wait for each new character\'s outfit before making the prompts. Random draws also no longer pick a costume or companion of a character as if it were someone else.' },
       { kind: 'fixed', title: 'Questionable and explicit packs', body: 'With your character in their usual outfit or one you picked, each prompt now keeps what its scene shows, so the pose and the clothes no longer contradict each other. Scenes where the site leaves a partner uncounted now go under the right People choice, instead of showing up as Alone with the partner\'s tags left in.' },
-    ],
-  },
-  {
-    version: '10.16.1',
-    notes: [
-      { kind: 'fixed', title: 'Tag rules in sentence prompts', body: 'With a rule such as girl to woman, prompts written as sentences now describe "a woman". They used to say "a figure" and list 1woman at the end as an extra detail. Random outfit also works again on those prompts.' },
     ],
   },
 ]

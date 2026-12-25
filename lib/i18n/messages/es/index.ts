@@ -18,6 +18,7 @@ export const es: Record<MessageKey, string> = {
   "common.listJoin": ", ",
   "language.label": "Idioma",
   "language.suggestion": "Esta web también está en español.",
+  "language.changeLater": "Puedes cambiarlo cuando quieras en el menú del globo, arriba a la derecha.",
   "language.switchTo": "Cambiar a español",
   "language.keepEnglish": "Seguir en inglés",
   "common.cancel": "Cancelar",

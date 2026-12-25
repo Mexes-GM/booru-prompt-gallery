@@ -2,6 +2,13 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Spanish release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ES: LocalizedNotes = {
+  "10.20.1": [
+    {
+      kind: "improved",
+      title: "Más fácil elegir tu idioma",
+      body: "Si la web está en el idioma de tu navegador, ahora te lo pregunta en el centro de la pantalla y no en una esquina.",
+    },
+  ],
   "10.20.0": [
     {
       kind: "new",
@@ -58,13 +65,6 @@ export const UPDATE_NOTES_ES: LocalizedNotes = {
       kind: "fixed",
       title: "Packs cuestionables y explícitos",
       body: "Con tu personaje en su conjunto habitual o en uno que hayas elegido, cada prompt conserva lo que muestra su escena, así que la pose y la ropa ya no se contradicen. Las escenas en las que el sitio no cuenta a la pareja aparecen ahora en la opción correcta de Personas, en lugar de salir como A solas con los tags de la pareja dentro.",
-    },
-  ],
-  "10.16.1": [
-    {
-      kind: "fixed",
-      title: "Reglas de tags en prompts con frases",
-      body: "Con una regla como girl a woman, los prompts escritos con frases ahora describen “a woman”. Antes decían “a figure” y añadían 1woman al final como un detalle más. El conjunto aleatorio también vuelve a funcionar en esos prompts.",
     },
   ],
 }

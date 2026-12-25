@@ -19,6 +19,7 @@ export const zhCN: Record<MessageKey, string> = {
   "common.listJoin": "、",
   "language.label": "语言",
   "language.suggestion": "本站也提供简体中文。",
+  "language.changeLater": "你可以随时在右上角的地球图标菜单中更改。",
   "language.switchTo": "切换到简体中文",
   "language.keepEnglish": "继续使用英文",
   "common.cancel": "取消",

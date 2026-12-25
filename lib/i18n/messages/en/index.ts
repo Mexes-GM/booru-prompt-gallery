@@ -24,6 +24,7 @@ export const en = {
   "common.listJoin": ", ",
   'language.label': 'Language',
   "language.suggestion": "This site is also available in English.",
+  "language.changeLater": "You can change it at any time in the globe menu at the top right.",
   "language.switchTo": "Switch to English",
   "language.keepEnglish": "Keep English",
   'common.cancel': 'Cancel',

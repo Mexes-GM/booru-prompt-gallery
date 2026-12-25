@@ -2,6 +2,13 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Japanese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_JA: LocalizedNotes = {
+  "10.20.1": [
+    {
+      kind: "improved",
+      title: "言語を選びやすく",
+      body: "ブラウザの言語に対応している場合、画面の隅ではなく中央で確認するようになりました。",
+    },
+  ],
   "10.20.0": [
     {
       kind: "new",
@@ -58,13 +65,6 @@ export const UPDATE_NOTES_JA: LocalizedNotes = {
       kind: "fixed",
       title: "きわどい・露骨のパック",
       body: "いつもの衣装か自分で選んだ衣装を使う場合、各プロンプトはシーンの内容を保つようになり、ポーズと服装が矛盾しなくなりました。サイトが相手を人数に数えていないシーンは、相手のタグが残ったまま「1人」に表示されるのではなく、正しい「人数」の選択肢に入ります。",
-    },
-  ],
-  "10.16.1": [
-    {
-      kind: "fixed",
-      title: "文章形式のプロンプトのタグルール",
-      body: "girlをwomanにするようなルールがある場合、文章形式のプロンプトで「a woman」と書かれるようになりました。以前は「a figure」となり、末尾に1womanが追加の要素として並んでいました。これらのプロンプトで衣装のランダム化も再び使えます。",
     },
   ],
 }
