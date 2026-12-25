@@ -41,19 +41,20 @@ export function resetRedisHealth(): void {
   redisDownUntil = 0
 }
 
-async function redisRequest(
-  env: Env,
-  path: string,
-  init?: RequestInit
-): Promise<Response> {
-  const url = `${makeUpstashUrl(env)}${path}`
+/**
+ * Sends one command as a JSON array POSTed to the REST root. Never as a URL path
+ * (`/get/<key>`): keys carry the user's search, and there a tag's `/` splits the
+ * key into extra arguments while `?` or `#` cuts it short.
+ */
+async function redisCommand(env: Env, command: string[]): Promise<Response> {
   try {
-    const resp = await fetch(url, {
-      ...init,
+    const resp = await fetch(makeUpstashUrl(env), {
+      method: 'POST',
       headers: {
         Authorization: `Bearer ${makeUpstashToken(env)}`,
-        ...(init?.headers || {}),
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify(command),
       signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
     })
     if (!resp.ok) markRedisDown(`status ${resp.status}`)
@@ -142,35 +143,29 @@ class UpstashRedis implements Redis {
   constructor(private env: Env) {}
 
   async get(key: string): Promise<string | null> {
-    const resp = await redisRequest(this.env, `/get/${key}`)
+    const resp = await redisCommand(this.env, ['GET', key])
     if (!resp.ok) return null
     const data = await resp.json() as any
     return data.result
   }
 
   async set(key: string, value: string, opts?: { ex?: number; nx?: boolean }): Promise<boolean> {
-    // The value goes in the request body: a cached page of posts is too long
-    // for a URL, and Upstash answers those with 431.
     const command = ['SET', key, value]
     if (opts?.ex) command.push('EX', String(opts.ex))
     if (opts?.nx) command.push('NX')
 
-    const resp = await redisRequest(this.env, '', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
-    })
+    const resp = await redisCommand(this.env, command)
     if (!resp.ok) return false
     const data = await resp.json() as any
     return data.result === 'OK'
   }
 
   async del(key: string): Promise<void> {
-    await redisRequest(this.env, `/del/${key}`)
+    await redisCommand(this.env, ['DEL', key])
   }
 
   async incr(key: string): Promise<number> {
-    const resp = await redisRequest(this.env, `/incr/${key}`)
+    const resp = await redisCommand(this.env, ['INCR', key])
     if (!resp.ok) return 0
     const data = await resp.json() as any
     return data.result || 0
@@ -184,17 +179,11 @@ class UpstashRedis implements Redis {
   }
 
   async expire(key: string, seconds: number): Promise<void> {
-    await redisRequest(this.env, `/expire/${key}/${seconds}`)
+    await redisCommand(this.env, ['EXPIRE', key, String(seconds)])
   }
 
   async eval(script: string, keys: string[], args: string[]): Promise<unknown> {
-    // Upstash's REST API takes a command as a JSON array POSTed to the root.
-    const body = JSON.stringify(['EVAL', script, String(keys.length), ...keys, ...args])
-    const resp = await redisRequest(this.env, '', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-    })
+    const resp = await redisCommand(this.env, ['EVAL', script, String(keys.length), ...keys, ...args])
     if (!resp.ok) return null
     const data = await resp.json() as any
     return data.result

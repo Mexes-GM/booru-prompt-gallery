@@ -71,6 +71,8 @@ check("the source and the page-range hook wire it so", () => {
   assert.match(sources, /const autoRequestCap = autoPageCap \+ rangeSpent/)
   // The session cap stays on every request sent.
   assert.match(sources, /spent \+ Math\.max\(1, targetRequests\) > sessionRequestCap/)
+  // Both places that send a page check it (the count is what fails when one of them stops doing it).
+  assert.equal(sources.match(/if \(!targetKey \|\| spent \+ targetRequests > sessionRequestCap\) return false/g)?.length, 2)
   const range = readFileSync(join(__dirname, "../hooks/use-random-page-order.ts"), "utf8")
   assert.match(range, /await sitePacer\(provider\)\.acquire\(\)\s*\n\s*budget\?\.record\(1, "range"\)/)
 })
