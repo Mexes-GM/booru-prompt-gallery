@@ -42,7 +42,7 @@ function createSidepanel() {
   const posted: any[] = []
   const saved: Record<string, any> = {}
   const started = { count: 0 }
-  const appWindow = { postMessage: (msg: unknown) => { posted.push(JSON.parse(JSON.stringify(msg))) } }
+  const appWindow = { postMessage: (msg: unknown) => { posted.push(structuredClone(msg)) } }
   let onMessage: (e: unknown) => void = () => {}
   const ctx: any = {
     console: quiet,
@@ -53,7 +53,7 @@ function createSidepanel() {
     appFrame: { src: "https://app.example/extension", contentWindow: appWindow },
     window: { addEventListener: (_type: string, fn: typeof onMessage) => { onMessage = fn } },
     chrome: {
-      storage: { local: { set: (values: object) => { Object.assign(saved, JSON.parse(JSON.stringify(values))) }, get() {} } },
+      storage: { local: { set: (values: object) => { Object.assign(saved, structuredClone(values)) }, get() {} } },
       runtime: { onMessage: { addListener() {} } },
     },
   }
