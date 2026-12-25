@@ -40,7 +40,6 @@ export const extensionEs: Record<keyof typeof extensionEn, string> = {
   "ext.search.many": "Buscar tags (p. ej., cat girl)…",
   "ext.search.exampleFrieren": "frieren, solo",
   "ext.search.exampleSwimsuit": "swimsuit, wet hair",
-  "ext.search.overridesFailed": "No se pudieron cargar los cambios de tags:",
   "ext.generate.noPrompts": "No se generó ningún prompt",
   "ext.generate.noPromptsBody": "Esta búsqueda no tiene suficientes posts para crear prompts.",
   "ext.generate.fewer": "Esta búsqueda dio menos posts o variaciones de los pedidos.",
@@ -197,6 +196,4 @@ export const extensionEs: Record<keyof typeof extensionEn, string> = {
   "ext.bulk.findingPage": "Buscando más posts distintos… (página {page})",
   "ext.bulk.generating": "Generando variaciones…",
   "ext.pocket.postAlt": "Post {id} de {provider}",
-  "ext.meta.title": "Booru Prompt Gallery - Extensión Pocket",
-  "ext.meta.description": "Versión de bolsillo de Booru Prompt Gallery optimizada para el panel lateral del navegador.",
 }

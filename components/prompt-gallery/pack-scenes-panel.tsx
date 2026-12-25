@@ -6,7 +6,7 @@ import Image from "next/image"
 import { AlertTriangle, ChevronDown, Database, Loader2, Pin, Plus, RefreshCw, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { getPostThumbnailUrl } from "@/lib/proxy-url"
 import type { MessageKey } from "@/lib/i18n"
@@ -254,7 +254,6 @@ function CharacterBlock({
   onToggleRemovedTag: (tag: string) => void
   onSetRole: (character: string, role: CastRole) => void
 }) {
-  const addId = useId()
   const roleId = useId()
   const [showMore, setShowMore] = useState(false)
   const [adding, setAdding] = useState(false)

@@ -40,7 +40,6 @@ export const extensionZhCN: Record<keyof typeof extensionEn, string> = {
   "ext.search.many": "搜索标签（例如 cat girl）…",
   "ext.search.exampleFrieren": "frieren, solo",
   "ext.search.exampleSwimsuit": "swimsuit, wet hair",
-  "ext.search.overridesFailed": "无法加载标签覆盖设置：",
   "ext.generate.noPrompts": "没有生成提示词",
   "ext.generate.noPromptsBody": "没有为此次搜索找到足够的帖子来构建提示词。",
   "ext.generate.fewer": "此次搜索可用的帖子/变体少于请求数量。",
@@ -197,6 +196,4 @@ export const extensionZhCN: Record<keyof typeof extensionEn, string> = {
   "ext.bulk.findingPage": "正在寻找更多不同帖子…（第 {page} 页）",
   "ext.bulk.generating": "正在生成变体…",
   "ext.pocket.postAlt": "{provider} 帖子 {id}",
-  "ext.meta.title": "Booru Prompt Gallery - Pocket 扩展",
-  "ext.meta.description": "为浏览器侧边栏优化的 Booru Prompt Gallery 便携版。",
 }

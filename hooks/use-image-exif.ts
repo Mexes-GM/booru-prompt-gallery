@@ -76,15 +76,13 @@ function extractPNGMetadata(uint8Array: Uint8Array): Record<string, string> {
           try {
             const data = JSON.parse(text)
 
-            // Find the positive/negative nodes via KSampler
+            // Find the positive node via KSampler
             let posNodeId = null
-            let negNodeId = null
 
             for (const key in data) {
               const node = data[key]
               if (node.class_type && node.class_type.startsWith('KSampler')) {
                 if (Array.isArray(node.inputs?.positive)) posNodeId = node.inputs.positive[0]
-                if (Array.isArray(node.inputs?.negative)) negNodeId = node.inputs.negative[0]
               }
             }
 

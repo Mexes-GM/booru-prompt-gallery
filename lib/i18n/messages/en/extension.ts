@@ -38,7 +38,6 @@ export const extensionEn = {
   "ext.search.many": "Search tags (e.g., cat girl)…",
   "ext.search.exampleFrieren": "frieren, solo",
   "ext.search.exampleSwimsuit": "swimsuit, wet hair",
-  "ext.search.overridesFailed": "Failed to load tag overrides:",
   "ext.generate.noPrompts": "No prompts generated",
   "ext.generate.noPromptsBody": "Couldn't find enough posts for this search to build any prompts.",
   "ext.generate.fewer": "Fewer posts/variations were available for this search than requested.",
@@ -195,6 +194,4 @@ export const extensionEn = {
   "ext.bulk.findingPage": "Finding more distinct posts… (page {page})",
   "ext.bulk.generating": "Generating variations…",
   "ext.pocket.postAlt": "{provider} post {id}",
-  "ext.meta.title": "Booru Prompt Gallery - Pocket Extension",
-  "ext.meta.description": "A pocket version of Booru Prompt Gallery optimized for browser sidebars.",
 } as const

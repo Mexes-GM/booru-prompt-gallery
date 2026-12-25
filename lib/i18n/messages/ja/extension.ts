@@ -40,7 +40,6 @@ export const extensionJa: Record<keyof typeof extensionEn, string> = {
   "ext.search.many": "タグを検索（例：cat girl）…",
   "ext.search.exampleFrieren": "frieren, solo",
   "ext.search.exampleSwimsuit": "swimsuit, wet hair",
-  "ext.search.overridesFailed": "タグの上書き設定を読み込めませんでした：",
   "ext.generate.noPrompts": "プロンプトを生成できませんでした",
   "ext.generate.noPromptsBody": "この検索では、プロンプトを作るのに十分な投稿が見つかりませんでした。",
   "ext.generate.fewer": "この検索では、投稿やバリエーションが指定数に足りませんでした。",
@@ -197,6 +196,4 @@ export const extensionJa: Record<keyof typeof extensionEn, string> = {
   "ext.bulk.findingPage": "重複しない投稿を追加で検索中…（{page}ページ目）",
   "ext.bulk.generating": "バリエーションを生成中…",
   "ext.pocket.postAlt": "{provider}の投稿{id}",
-  "ext.meta.title": "Booru Prompt Gallery - Pocket拡張機能",
-  "ext.meta.description": "ブラウザのサイドバー向けに最適化した、Booru Prompt Galleryのポケット版です。",
 }

@@ -91,7 +91,6 @@ export const uiZhCN: Record<keyof typeof uiEn, string> = {
   "target.status.notConfigured": "尚未为此站点配置",
   "target.badgeTitle": "配置此站点中提示词的输入位置",
   "target.err.select": "无法选择页面上的元素，请重试。",
-  "target.err.busy": "学习忙碌信号时出现问题。",
   "target.capture.idleSaved": "已保存空闲状态快照。现在请在页面上触发生成，然后再次捕获。",
   "target.capture.learned": "已从页面学习忙碌信号。队列现在会自动监视它。",
   "target.title": "设置此站点",
@@ -276,8 +275,6 @@ export const uiZhCN: Record<keyof typeof uiEn, string> = {
   "tour.ext.gotIt": "知道了",
 
   // 通用控件与提示
-  "common.sceneOne": "个场景",
-  "common.sceneMany": "个场景",
   "results.countAria": "{count} 条结果",
   "tags.addPlaceholder": "例如 red scarf, glasses",
   "review.unclassified": "未分类",
@@ -353,7 +350,6 @@ export const uiZhCN: Record<keyof typeof uiEn, string> = {
   "action.invalidSubcategory": "类别“{category}”下没有子类别“{subcategory}”",
   "action.invalidCategoryValue": "类别无效：{category}",
   "action.tagNotDescriptive": "“{tag}”是{reason}标签，不是对画面的描述。",
-  "action.genericFailure": "出现了问题，请重试。",
   "slider.presetsAria": "{label}预设",
   "slider.inputAria": "{label}输入框",
   "removableTag.inPosts": "出现在 {count} 篇帖子中",

@@ -141,13 +141,6 @@ export const zhCN: Record<MessageKey, string> = {
   "panel.githubAria": "在 GitHub 上查看",
   "panel.mirror.netlify": "Netlify 镜像",
   "panel.mirror.vercel": "Vercel 镜像",
-  "status.serverStatus": "服务器状态",
-  "status.operational": "运行正常",
-  "status.down": "离线",
-  "status.paused": "已暂停",
-  "status.checking": "检测中...",
-  "status.deploymentAria": "{name} 部署状态：{status}",
-  "status.pill": "{name}：{status}",
 
   // 页脚（gallery-footer.tsx）
   "footer.about": "关于",

@@ -89,7 +89,6 @@ export const uiEn = {
   "target.status.notConfigured": "Not configured for this site",
   "target.badgeTitle": "Configure where prompts go on this site",
   "target.err.select": "Could not select an element on the page. Try again.",
-  "target.err.busy": "Something went wrong while learning the busy signal.",
   "target.capture.idleSaved": "Idle snapshot saved. Now trigger a generation on the page, then capture again.",
   "target.capture.learned": "Busy signal learned from the page. The queue will now watch for it automatically.",
   "target.title": "Set up this site",
@@ -274,8 +273,6 @@ export const uiEn = {
   "tour.ext.gotIt": "Got it",
 
   // Shared controls and notices
-  "common.sceneOne": "scene",
-  "common.sceneMany": "scenes",
   "results.countAria": "{count} results",
   "tags.addPlaceholder": "e.g. red scarf, glasses",
   "review.unclassified": "Unclassified",
@@ -351,7 +348,6 @@ export const uiEn = {
   "action.invalidSubcategory": "Invalid subcategory '{subcategory}' for category '{category}'",
   "action.invalidCategoryValue": "Invalid category: {category}",
   "action.tagNotDescriptive": "\"{tag}\" is a {reason} tag, not a description of the image.",
-  "action.genericFailure": "Something went wrong. Please try again.",
   "slider.presetsAria": "{label} presets",
   "slider.inputAria": "{label} input",
   "removableTag.inPosts": "in {count} posts",

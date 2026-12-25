@@ -40,7 +40,6 @@ export const extensionRu: Record<keyof typeof extensionEn, string> = {
   "ext.search.many": "Поиск тегов (напр. cat girl)…",
   "ext.search.exampleFrieren": "frieren, solo",
   "ext.search.exampleSwimsuit": "swimsuit, wet hair",
-  "ext.search.overridesFailed": "Не удалось загрузить замены тегов:",
   "ext.generate.noPrompts": "Промпты не созданы",
   "ext.generate.noPromptsBody": "По этому запросу не нашлось достаточно постов, чтобы составить промпты.",
   "ext.generate.fewer": "По этому запросу доступно меньше постов или вариаций, чем запрошено.",
@@ -197,6 +196,4 @@ export const extensionRu: Record<keyof typeof extensionEn, string> = {
   "ext.bulk.findingPage": "Ищем ещё разные посты… (стр. {page})",
   "ext.bulk.generating": "Создание вариаций…",
   "ext.pocket.postAlt": "Пост {provider} {id}",
-  "ext.meta.title": "Booru Prompt Gallery — расширение Pocket",
-  "ext.meta.description": "Компактная версия Booru Prompt Gallery для боковой панели браузера.",
 }

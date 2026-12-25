@@ -8,7 +8,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { AlertTriangle, Ban, Check, ChevronDown, ChevronRight, Lock, Package, Pin, Plus, RefreshCw, RotateCcw, Shirt, Shuffle, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
@@ -23,7 +22,7 @@ import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
 import { TagCategory } from "@/lib/tag-classifier"
 import { MAX_MIN_TAGS_SLIDER, MAX_MIN_PACKS_SLIDER, type AxisTagMode, type SlotGroup } from "@/lib/pack/pack-generator"
 import { poolEntriesFromInput, withoutKeptValues } from "@/lib/pack/classic-chips"
-import { TAG_CATEGORIES, getTagSlotFromOverrides, slotsOf } from "@/lib/tag-taxonomy"
+import { getTagSlotFromOverrides, slotsOf } from "@/lib/tag-taxonomy"
 import { categoryLabel, subcategoryLabel } from "@/lib/i18n/tag-labels"
 import { conflictReasonLabel } from "@/lib/i18n/conflict-labels"
 import { DEFAULT_MIN_SET_TAGS, MAX_MIN_SET_TAGS, type ClassicChipControls, type PackCategoryState, type PackSlotState } from "@/hooks/use-pack-mode"
@@ -281,7 +280,6 @@ const CategoryRow = memo(function CategoryRow({
     return () => window.removeEventListener(PACK_TOUR_OPEN_PARTS_EVENT, open)
   }, [tourPool])
   const Icon = TAG_CATEGORY_ICONS[category]
-  const def = TAG_CATEGORIES[category]
   const label = category === "appearance" ? tCurrent("pack.category.character") : categoryLabel(category)
   const isOpen = expanded && state !== "off"
   const bodyId = `pack-category-${category}`

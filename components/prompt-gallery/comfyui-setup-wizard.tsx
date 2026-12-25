@@ -22,7 +22,7 @@ import { DEFAULT_COMFY_PORT } from "@/lib/comfyui/url"
 import { checkNodesAgainstObjectInfo } from "@/lib/comfyui/import"
 import { nodeTitle } from "@/lib/comfyui/role-choices"
 import { detectRoles } from "@/lib/comfyui/roles"
-import { copyText, COPIED_TITLE, COPY_FAILED_TITLE } from "@/lib/clipboard"
+import { copyText } from "@/lib/clipboard"
 import { toastCopyFailed } from "@/lib/copy-toast"
 import {
   NUMBERED_STEPS,

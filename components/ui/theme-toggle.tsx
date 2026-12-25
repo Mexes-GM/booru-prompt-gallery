@@ -10,7 +10,7 @@ import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 
 export function ThemeToggle() {
   useI18n()
-  const { setTheme, theme } = useTheme()
+  const { setTheme } = useTheme()
 
   return (
     <TooltipProvider>

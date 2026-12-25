@@ -27,7 +27,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { useToast } from "@/hooks/use-toast"
 import { toastError } from "@/lib/toast-error"
 import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
-import { Check, X, Filter, Loader2 } from "lucide-react"
+import { Check, X, Filter } from "lucide-react"
 
 interface SuggestionsTableProps {
   initialSuggestions: TagSuggestion[]

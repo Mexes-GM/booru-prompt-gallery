@@ -13,7 +13,7 @@
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/pack-config-migration.verify.ts
  */
 import type { PackModeConfig, PackModeConfigByKind, PackModeConfigV2 } from "../lib/storage"
-import { migratePackConfig, packEngineConfig } from "../lib/pack/pack-config-migration"
+import { migratePackConfig } from "../lib/pack/pack-config-migration"
 
 let passed = 0
 let failed = 0

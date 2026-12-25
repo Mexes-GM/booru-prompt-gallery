@@ -3,7 +3,7 @@
 /** The classic builder's Variety presets; reads "Custom" once a manual edit has left every preset. */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
-import { VARIETY_LABELS, type VarietyLevel, type VarietySetting } from "@/lib/pack/variety-presets"
+import { type VarietyLevel, type VarietySetting } from "@/lib/pack/variety-presets"
 
 interface PackVarietySelectProps {
   value: VarietySetting

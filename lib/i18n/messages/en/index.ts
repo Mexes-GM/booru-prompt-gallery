@@ -146,13 +146,6 @@ export const en = {
   'panel.githubAria': 'View on GitHub',
   'panel.mirror.netlify': 'Netlify Mirror',
   'panel.mirror.vercel': 'Vercel Mirror',
-  'status.serverStatus': 'Server Status',
-  'status.operational': 'Operational',
-  'status.down': 'Down',
-  'status.paused': 'Paused',
-  'status.checking': 'Checking…',
-  'status.deploymentAria': '{name} deployment status: {status}',
-  'status.pill': '{name}: {status}',
 
   // Footer (gallery-footer.tsx)
   'footer.about': 'About',
