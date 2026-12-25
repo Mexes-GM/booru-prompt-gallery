@@ -12,13 +12,6 @@ const configBar = document.getElementById("config-bar");
 
 const LOCAL_STORAGE_KEY = "booru_sidebar_env";
 const HOST_LOCALE_KEY = "booru_sidebar_locale";
-let hostLocale = (() => {
-  try {
-    const saved = localStorage.getItem(HOST_LOCALE_KEY);
-    if (saved === "en" || saved === "zh-CN") return saved;
-  } catch (_) {}
-  return String(navigator.language || "").toLowerCase().startsWith("zh") ? "zh-CN" : "en";
-})();
 const HOST_COPY = {
   en: {
     loading: "Loading Booru Prompt Gallery…",
@@ -26,6 +19,13 @@ const HOST_COPY = {
     errorTitle: "Couldn't reach Booru Prompt Gallery",
     errorBody: "Check your connection. The app may also be temporarily down.",
     retry: "Retry",
+  },
+  es: {
+    loading: "Cargando Booru Prompt Gallery…",
+    switching: "Cambiando al servidor de respaldo…",
+    errorTitle: "No se pudo conectar con Booru Prompt Gallery",
+    errorBody: "Revisa tu conexión. También puede que la aplicación no esté disponible en este momento.",
+    retry: "Reintentar",
   },
   "zh-CN": {
     loading: "正在加载 Booru Prompt Gallery…",
@@ -35,6 +35,14 @@ const HOST_COPY = {
     retry: "重试",
   },
 };
+let hostLocale = (() => {
+  try {
+    const saved = localStorage.getItem(HOST_LOCALE_KEY);
+    if (Object.hasOwn(HOST_COPY, saved)) return saved;
+  } catch (_) {}
+  const language = String(navigator.language || "").toLowerCase();
+  return language.startsWith("zh") ? "zh-CN" : language.startsWith("es") ? "es" : "en";
+})();
 function hostCopy(key) {
   return (HOST_COPY[hostLocale] || HOST_COPY.en)[key] || HOST_COPY.en[key];
 }
@@ -112,7 +120,7 @@ let bootReady = false;
 let bootUrl = null;
 
 function applyHostLocale(locale) {
-  if (locale === "en" || locale === "zh-CN") {
+  if (Object.hasOwn(HOST_COPY, locale)) {
     hostLocale = locale;
     try { localStorage.setItem(HOST_LOCALE_KEY, locale); } catch (_) {}
   }

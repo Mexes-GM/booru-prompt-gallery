@@ -1193,6 +1193,8 @@ export const zhCN: Record<MessageKey, string> = {
   "comfy.bridge.loadFailed": "无法从 ComfyUI 加载列表，请刷新后重试。",
   "comfy.bridge.loading": "正在加载…",
   "comfy.bridge.empty": "还没有工作流。{step}",
+  "comfy.bridge.installStep": "请从 ComfyUI Manager 安装 {manager}，然后重启 ComfyUI。",
+  "comfy.bridge.publishStep": "在 ComfyUI 顶栏中点击 Run 旁边的 {label}，或在 File 菜单中找到它。",
   "comfy.bridge.aria": "来自你的 ComfyUI 的工作流",
   "comfy.bridge.updateAria": "从 ComfyUI 更新 {name}",
   "comfy.bridge.useAria": "使用 {name}",

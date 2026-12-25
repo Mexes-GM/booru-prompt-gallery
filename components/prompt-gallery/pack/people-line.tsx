@@ -53,7 +53,7 @@ export const PeopleLine = memo(function PeopleLine({
   blocked = [],
   note,
 }: PeopleLineProps) {
-  useI18n()
+  const { locale } = useI18n()
   const labelId = useId()
   const reasonId = useId()
   const choices = useMemo<Choice<string>[]>(
@@ -64,7 +64,8 @@ export const PeopleLine = memo(function PeopleLine({
         count: o.scenes,
         disabled: o.scenes === 0,
       })),
-    [options, cast],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the labels follow the language
+    [options, cast, locale],
   )
   const needsCompany = poseNeeds !== undefined && poseNeeds >= 2
   if (!needsCompany && options.length < 2) return null

@@ -724,6 +724,7 @@ function BriefWorkspace({
   start,
   startNote,
 }: PackBriefBuilderProps & WorkspaceEnv & { pack: UsePackBriefResult; startNote: StartNote }) {
+  const { locale } = useI18n()
   const { brief, preferences } = pack
   // Random characters: the engine works from the brief with the drawn ones in Who.
   const engineBrief = useMemo(() => castBrief(brief), [brief])
@@ -886,7 +887,8 @@ function BriefWorkspace({
             onFindMore: loadedMore ? loadOnePage : undefined,
           }
         : null,
-    [loadedPosts, loadedAll, loadedMore, provider, loadOnePage, donorPosts.length]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+    [loadedPosts, loadedAll, loadedMore, provider, loadOnePage, donorPosts.length, locale]
   )
   const searchesId = useId()
   const [searchesOpen, setSearchesOpen] = useState(false)
@@ -1247,7 +1249,8 @@ function BriefWorkspace({
       out.push({ id: "card-pose", slot: "doing", label: BUILDER_TEXT.cardPose, detail: pose.map(showTag).join(", "), onAccept: () => addTags(pose, "doing") })
     }
     return out
-  }, [startNote, has, addTags])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+  }, [startNote, has, addTags, locale])
   // Said until the first change.
   const startText = pack.canUndo ? null : startNoteText(startNote, engine.poolPending)
   // A restored pack's note stays in view with the brief folded: it explains the prompts.
@@ -1331,7 +1334,8 @@ function BriefWorkspace({
         detail: STYLE_TEXT.count(engine.styleCounts[style] ?? 0),
         onPick: () => addStyle(style, STYLE_TEXT.chip(style)),
       })),
-    [engine.allowedStyles, engine.styleCounts, chosenStyles, addStyle]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+    [engine.allowedStyles, engine.styleCounts, chosenStyles, addStyle, locale]
   )
   const picks = brief.outfitPicks
   const styleChips = useMemo(
@@ -1341,7 +1345,8 @@ function BriefWorkspace({
       inactive: engine.allowedStyles.includes(style) ? undefined : style === POSTS_OUTFIT_STYLE ? STYLE_TEXT.noPostsOutfits : STYLE_TEXT.notAtRating,
       onRemove: () => removeStyle(style, STYLE_TEXT.chip(style)),
     })),
-    [chosenStyles, engine.allowedStyles, removeStyle, picks]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+    [chosenStyles, engine.allowedStyles, removeStyle, picks, locale]
   )
   const { setOutfitPicks } = pack
   const outfitPicker = useMemo(() => ({
@@ -1379,7 +1384,8 @@ function BriefWorkspace({
     const changes = CHANGES_OPTIONS.find((o) => o.value === brief.changes)
     const withTurns = castTurns(brief) ? [...parts, CAST_MODE_TEXT.turns.toLowerCase()] : parts
     return axis && changes ? [...withTurns, changes.label.toLowerCase()] : withTurns
-  }, [brief, identity.cast, characterInfo, axis])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+  }, [brief, identity.cast, characterInfo, axis, locale])
   // Each character's name as the card shows it, by brief tag.
   const characterNames = useMemo(() => {
     const out: Record<string, string> = {}
@@ -1397,7 +1403,8 @@ function BriefWorkspace({
   const showExamples = showBrief && !result && briefAsksNothing(brief)
   const examples = useMemo<ExampleBrief[]>(
     () => BRIEF_EXAMPLES.map((ex) => ({ id: ex.id, parts: [EXAMPLE_TEXT[ex.id]?.title ?? ex.id, EXAMPLE_TEXT[ex.id]?.detail ?? ""] })),
-    []
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
+    [locale]
   )
   const pickExample = useCallback((id: string) => {
     const ex = BRIEF_EXAMPLES.find((e) => e.id === id)

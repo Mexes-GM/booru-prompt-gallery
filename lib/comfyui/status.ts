@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useSyncExternalStore } from "react"
 import { tCurrent } from "@/lib/i18n/use-i18n"
-import { BRIDGE_INSTALL_STEP, BRIDGE_MANAGER_NAME, BRIDGE_NAME, MIN_BRIDGE_VERSION } from "./bridge"
+import { BRIDGE_MANAGER_NAME, BRIDGE_NAME, MIN_BRIDGE_VERSION } from "./bridge"
 import type { Diagnosis } from "./types"
 
 /** How long a result counts as current. */
@@ -189,7 +189,9 @@ export function statusCopy(d: Diagnosis): { tone: "ok" | "problem"; text: string
     case "bridge-missing":
       return {
         tone: "problem",
-        text: tCurrent("comfy.status.bridgeMissingLong", { step: BRIDGE_INSTALL_STEP }),
+        text: tCurrent("comfy.status.bridgeMissingLong", {
+          step: tCurrent("comfy.bridge.installStep", { manager: BRIDGE_MANAGER_NAME }),
+        }),
       }
     case "bridge-outdated":
       return {

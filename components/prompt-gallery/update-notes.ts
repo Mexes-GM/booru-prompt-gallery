@@ -26,10 +26,11 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
-    version: '10.18.1',
+    version: '10.19.0',
+    highlight: true,
     notes: [
-      { kind: 'new', title: 'Simplified Chinese interface', body: 'The gallery, cards, filters, settings, favorites, Pack Mode, ComfyUI and extension can now be switched to Simplified Chinese from the language menu. Choose English or 简体中文 at any time, and the Update Notes follow the selected language too.' },
-      { kind: 'improved', title: 'Clearer search errors', body: 'A failed search now shows a short localized message in an in-page toast instead of a development error overlay, and provider authentication failures explain that the site needs API credentials.' },
+      { kind: 'new', title: 'In Spanish and Chinese', body: 'The gallery can now be read in Spanish or Simplified Chinese. Choose your language in the globe menu at the top right. Tags and prompts stay in English, because that is what the sites and the image models understand.' },
+      { kind: 'improved', title: 'Clearer search errors', body: 'When a search fails, the message now says why in plain words, for example that the source is slow, is limiting requests or can\'t be reached.' },
     ],
   },
   {

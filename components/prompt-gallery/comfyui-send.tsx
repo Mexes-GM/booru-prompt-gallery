@@ -5,7 +5,7 @@ import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { tCurrent } from "@/lib/i18n/use-i18n"
-import { BRIDGE_INSTALL_STEP, BRIDGE_NAME } from "@/lib/comfyui/bridge"
+import { BRIDGE_MANAGER_NAME, BRIDGE_NAME } from "@/lib/comfyui/bridge"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { negativeRoleOf, randomSeed } from "@/lib/comfyui/roles"
 import { getComfySession } from "@/lib/comfyui/session"
@@ -60,7 +60,9 @@ function reasonFor(d: Diagnosis): string {
     case "unreachable":
       return tCurrent("comfy.send.failedReasonUnreachable")
     case "bridge-missing":
-      return tCurrent("comfy.send.failedReasonBridgeMissing", { step: BRIDGE_INSTALL_STEP })
+      return tCurrent("comfy.send.failedReasonBridgeMissing", {
+        step: tCurrent("comfy.bridge.installStep", { manager: BRIDGE_MANAGER_NAME }),
+      })
     case "bridge-outdated":
     case "bridge-inactive":
       return tCurrent("comfy.send.failedReasonBridgeUpdate", { bridge: BRIDGE_NAME })

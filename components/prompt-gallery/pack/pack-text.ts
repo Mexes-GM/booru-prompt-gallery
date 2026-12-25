@@ -293,8 +293,16 @@ const styleName = (style: string) =>
     : STYLE_NAME_KEYS[style]
       ? tCurrent(STYLE_NAME_KEYS[style])
       : style
-const listOf = (items: readonly string[]) =>
-  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")}${tCurrent("pack.people.and")}${items[items.length - 1]}`
+/** "a, b and c" in the interface language (Spanish "y" becomes "e" before an i sound: "Asuka e Illya"). */
+export function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("")
+  const last = items[items.length - 1]
+  const and = tCurrent("pack.people.and")
+  return `${items.slice(0, -1).join(", ")}${and === " y " && /^h?i(?![ae])/i.test(last) ? " e " : and}${last}`
+}
+/** The styles of a fit note ("summer and winter", the engine's English) as the interface names them. */
+const stylesWords = (what: string) =>
+  what && listOf(what.split(/, | and /).map((style) => styleName(style).toLowerCase()))
 
 /** The outfit library's styles as Wearing offers them, and the posts' outfits as one more: a whole outfit of the style per prompt. */
 export const STYLE_TEXT = {
@@ -626,16 +634,13 @@ const styledOutfit = (what: string, fromPosts?: boolean) =>
       : tCurrent("pack.style.postsOutfit")
 /** `n` of them: "3 summer outfits", "3 outfits from the posts", "3 summer outfits or ones from the posts". */
 const styledOutfits = (n: number, what: string, fromPosts?: boolean) =>
-  !fromPosts
-    ? tCurrent(n === 1 ? "pack.style.pickedStyleOne" : "pack.style.pickedStyleMany", {
-        count: n,
-        style: what,
-      })
-    : what
-      ? tCurrent("pack.style.outfitsOrPosts", { outfits: countText(n, "outfit") })
-      : tCurrent(n === 1 ? "pack.style.pickedPostsOne" : "pack.style.pickedPostsMany", {
-          count: n,
-        })
+{
+  if (!what && fromPosts) {
+    return tCurrent(n === 1 ? "pack.style.pickedPostsOne" : "pack.style.pickedPostsMany", { count: n })
+  }
+  const outfits = tCurrent(n === 1 ? "pack.style.pickedStyleOne" : "pack.style.pickedStyleMany", { count: n, style: what })
+  return fromPosts ? tCurrent("pack.style.outfitsOrPosts", { outfits }) : outfits
+}
 
 const AXIS_UNIT: Record<string, PackUnit> = {
   scene: "scene",
@@ -747,7 +752,7 @@ function fitSentence(state: FitState): string {
     }
     case "few-variations": {
       const variations = countText(state.variations, AXIS_UNIT[state.axis] ?? "kind")
-      const what = state.kept?.length ? `${variations} with ${state.kept.join(", ")}` : variations
+      const what = state.kept?.length ? tCurrent("pack.fit.withKept", { variations, tags: state.kept.join(", ") }) : variations
       return tCurrent("pack.fit.fewVariations", {
         made: state.made,
         asked: state.asked,
@@ -758,7 +763,7 @@ function fitSentence(state: FitState): string {
     case "waiting":
       return tCurrent("pack.fit.waiting")
     case "variety": {
-      const kind = state.styles ? styledOutfit(state.what, state.fromPosts) : state.what
+      const kind = state.styles ? styledOutfit(stylesWords(state.what), state.fromPosts) : state.what
       if (state.variants >= state.prompts) {
         return tCurrent(state.role === "where" ? "pack.fit.varietyWhere" : "pack.fit.varietyWears", {
           kind,
@@ -766,7 +771,7 @@ function fitSentence(state: FitState): string {
       }
       return state.styles
         ? tCurrent("pack.fit.varietyStyles", {
-            outfits: styledOutfits(state.variants, state.what, state.fromPosts),
+            outfits: styledOutfits(state.variants, stylesWords(state.what), state.fromPosts),
             prompts: countText(state.prompts, "prompt"),
           })
         : tCurrent("pack.fit.varietyKinds", {
@@ -785,7 +790,7 @@ function fitSentence(state: FitState): string {
         return tCurrent("pack.fit.asWrittenNoStyles", {
           prompts: countText(state.prompts, "prompt"),
           verb: tCurrent(state.prompts === 1 ? "pack.fit.hasVerbOneLower" : "pack.fit.hasVerbManyLower"),
-          outfit: styledOutfit(state.what, state.fromPosts),
+          outfit: styledOutfit(stylesWords(state.what), state.fromPosts),
           source,
         })
       }
@@ -804,16 +809,16 @@ function fitSentence(state: FitState): string {
       if (state.styles) {
         if (state.variants > 0) {
           return tCurrent("pack.fit.conditionOnly", {
-            outfits: styledOutfits(state.variants, state.what, state.fromPosts),
+            outfits: styledOutfits(state.variants, stylesWords(state.what), state.fromPosts),
             prompts: countText(state.asked, "prompt"),
           })
         }
         if (!state.fromPosts) {
-          return tCurrent("pack.fit.conditionLibraryNone", { what: state.what })
+          return tCurrent("pack.fit.conditionLibraryNone", { what: stylesWords(state.what) })
         }
         return state.what
           ? tCurrent("pack.fit.conditionPostsNone", {
-              outfit: styledOutfit(state.what, true),
+              outfit: styledOutfit(stylesWords(state.what), true),
             })
           : tCurrent("pack.fit.conditionPostsNone", {
               outfit: tCurrent("pack.style.postsOutfit"),
@@ -979,7 +984,9 @@ export const RANDOM_CAST_TEXT = {
   autoHint: (gender: "girls" | "boys" | "any") =>
     gender === "any"
       ? tCurrent("pack.randomCast.autoAny")
-      : tCurrent("pack.randomCast.autoGender", { gender }),
+      : tCurrent("pack.randomCast.autoGender", {
+          gender: tCurrent(gender === "girls" ? "pack.gender.girls" : "pack.gender.boys"),
+        }),
   get use() { return tCurrent("pack.randomCast.use") },
   get update() { return tCurrent("pack.randomCast.update") },
   /** The chip in Who, and where they come from after it. */
@@ -994,7 +1001,7 @@ export const RANDOM_CAST_TEXT = {
   get lists() { return tCurrent("pack.randomCast.lists") },
   get listIntro() { return tCurrent("pack.randomCast.listIntro") },
   listDetail: (name: string, count: number) =>
-    `${name}, ${tCurrent(count === 1 ? "pack.randomCast.listOne" : "pack.randomCast.listMany", { count })}`,
+    tCurrent("pack.randomCast.listDetail", { name, count: countText(count, "character") }),
   listFew: (n: number) =>
     tCurrent(n === 1 ? "pack.randomCast.listOne" : "pack.randomCast.listMany", { count: n }),
   get listEmpty() { return tCurrent("pack.randomCast.listEmpty") },

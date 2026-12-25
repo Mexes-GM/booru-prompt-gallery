@@ -72,6 +72,7 @@ export function UserNav() {
       clearCloudSyncedPreferences()
       window.location.assign("/")
     } catch (error) {
+      console.warn("Logout error:", error)
       toastError({
         title: t('auth.signOutFailedTitle'),
         description: t('common.tryAgain'),

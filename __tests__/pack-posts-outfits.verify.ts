@@ -23,7 +23,7 @@ import { pickedLibrary, POSTS_OUTFIT_ID_BASE, POSTS_OUTFIT_STYLE, postsOutfits }
 import { DEFAULT_SCENE_SETTINGS, generateScenePack, tagKindsFromPosts, type ScenePackArgs } from "../lib/pack/scene-pack"
 import type { Scene } from "../lib/pack/scene/scene"
 import { makeAssert, makePost } from "./fixtures/pack-scene-data"
-import { fitText, isPostsStyle, STYLE_TEXT } from "../components/prompt-gallery/pack/pack-text"
+import { fitText, isPostsStyle, RANDOM_CAST_TEXT, STYLE_TEXT } from "../components/prompt-gallery/pack/pack-text"
 
 const { assert, done } = makeAssert()
 const root = path.join(__dirname, "..")
@@ -135,6 +135,13 @@ const byId = new Map(outfits.map((o) => [o.outfitId, o]))
   assert(picked.length === 1 && picked[0].outfitId === POSTS_OUTFIT_ID_BASE + 902, "E3: picking by hand narrows the posts' outfits")
   const result = generateScenePack(pool, args({ outfitLibrary: [...picked], requests: requests({ outfitStyles: [POSTS_OUTFIT_STYLE] }) }))
   assert(result.prompts.length > 0 && result.prompts.every((p) => p.outfitId === POSTS_OUTFIT_ID_BASE + 902), `E3: every prompt wears the one picked (${result.prompts.map((p) => p.outfitId).join(",")})`)
+}
+
+{
+  const mixed = fitText({ kind: "variety", role: "wearing", what: "summer", styles: true, fromPosts: true, variants: 3, prompts: 10 }).text
+  assert(mixed === "3 summer outfits or ones from the posts across 10 prompts", `T: mixed with a library style, the line names the style (${mixed})`)
+  const list = RANDOM_CAST_TEXT.listDetail("Favs", 3)
+  assert(list === "Favs, 3 characters", `T: a character list shows its size (${list})`)
 }
 
 done()

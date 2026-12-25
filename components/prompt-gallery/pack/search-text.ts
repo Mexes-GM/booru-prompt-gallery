@@ -4,14 +4,9 @@ import { tCurrent } from "@/lib/i18n/use-i18n"
 import type { SceneSearch, SourcePlan } from "@/lib/pack/source-plan"
 import type { PackPeople } from "@/lib/pack/scene/scene-pool"
 import { peopleWords, showTag } from "./slots"
-import { countText } from "./pack-text"
+import { countText, listOf } from "./pack-text"
 
-const listNames = (names: readonly string[]) =>
-  names.length <= 1
-    ? names.join("")
-    : `${names.slice(0, -1).join(", ")}${tCurrent("pack.people.and")}${names[names.length - 1]}`
-
-const listWords = (tags: readonly string[]) => listNames(tags.map(showTag))
+const listWords = (tags: readonly string[]) => listOf(tags.map(showTag))
 
 export function searchDescription(
   search: Pick<SceneSearch, "kind" | "poses"> & {
@@ -72,7 +67,7 @@ export function ratingsSentence(ratings: readonly string[]): string {
   const words = ratings.map((r) =>
     RATING_KEYS[r] ? tCurrent(RATING_KEYS[r]) : r.replace(/^rating:/, ""),
   )
-  return tCurrent("pack.search.ratings", { ratings: listNames(words) })
+  return tCurrent("pack.search.ratings", { ratings: listOf(words) })
 }
 
 export function searchRule(): string {
@@ -110,7 +105,7 @@ export const searchCount = (
       ? tCurrent("pack.search.newOf", { adds, posts: countText(posts, "post") })
       : countText(adds, "post")
   return `${count}${
-    earlier > 0 ? ` ${tCurrent("pack.search.earlier", { count: earlier })}` : ""
+    earlier > 0 ? tCurrent("pack.search.earlier", { count: earlier }) : ""
   }${ended && posts > 0 ? tCurrent("pack.search.allThere") : ""}`
 }
 
@@ -140,6 +135,6 @@ export const lookDescription = (character: string) =>
 export const profileLookDescription = (characters: readonly string[]) =>
   characters.length === 1
     ? tCurrent("pack.search.profileLookOne", { character: characters[0] })
-    : tCurrent("pack.search.profileLookMany", { characters: listNames(characters) })
+    : tCurrent("pack.search.profileLookMany", { characters: listOf(characters) })
 
 export const searchTagsText = (search: Pick<SceneSearch, "tags">) => search.tags.join(" ")

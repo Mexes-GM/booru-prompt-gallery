@@ -3,7 +3,7 @@
 /** Before there is a character: a few example cards that fill the pack in one tap. */
 import { memo, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
-import { tCurrent } from "@/lib/i18n/use-i18n"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 export interface ExampleBrief {
   id: string
@@ -25,15 +25,16 @@ interface PackEmptyStateProps {
 
 export const PackEmptyState = memo(function PackEmptyState({
   examples,
-  heading = tCurrent("pack.empty.heading"),
+  heading,
   onPick,
   children,
   footer,
   className,
 }: PackEmptyStateProps) {
+  const { t } = useI18n()
   return (
     <div className={cn("@container space-y-3", className)}>
-      <p className="text-[15px] font-medium text-foreground text-balance">{heading}</p>
+      <p className="text-[15px] font-medium text-foreground text-balance">{heading ?? t("pack.empty.heading")}</p>
       {children}
       {examples.length > 0 && (
         <ul className="grid gap-2 @md:grid-cols-2">

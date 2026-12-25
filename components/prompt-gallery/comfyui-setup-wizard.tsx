@@ -14,7 +14,6 @@ import {
   BRIDGE_GIT_COMMAND,
   BRIDGE_INSTALL_URL,
   BRIDGE_MANAGER_NAME,
-  BRIDGE_LOCAL_NOTE,
   BRIDGE_PUBLISH_LABEL,
 } from "@/lib/comfyui/bridge"
 import type { MessageKey } from "@/lib/i18n"

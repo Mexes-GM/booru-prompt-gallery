@@ -1198,6 +1198,8 @@ export const en = {
   'comfy.bridge.loadFailed': "Couldn't load the list from ComfyUI. Refresh to try again.",
   'comfy.bridge.loading': 'Loading…',
   'comfy.bridge.empty': 'No workflows yet. {step}',
+  "comfy.bridge.installStep": "Install {manager} from ComfyUI Manager, then restart ComfyUI.",
+  "comfy.bridge.publishStep": "In ComfyUI, click {label} in the top bar, next to Run, or find it in the File menu.",
   'comfy.bridge.aria': 'Workflows from your ComfyUI',
   'comfy.bridge.updateAria': 'Update {name} from ComfyUI',
   'comfy.bridge.useAria': 'Use {name}',

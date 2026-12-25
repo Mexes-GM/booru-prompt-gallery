@@ -1,14 +1,17 @@
 "use client"
 
 import type { ReactNode } from "react"
+import type { Locale } from "@/lib/i18n"
 import { useI18n } from "@/lib/i18n/use-i18n"
 
-export function DefaultLocale({ children }: { children: ReactNode }) {
-  const { locale } = useI18n()
-  return locale === "zh-CN" ? null : <>{children}</>
+interface LocalizedContentProps {
+  /** The English version, shown in every language without one of its own. */
+  children: ReactNode
+  translations: Partial<Record<Locale, ReactNode>>
 }
 
-export function ZhCNOnly({ children }: { children: ReactNode }) {
+/** A long text (a legal page) written apart in each language instead of in the message catalogs. */
+export function LocalizedContent({ children, translations }: LocalizedContentProps) {
   const { locale } = useI18n()
-  return locale === "zh-CN" ? <>{children}</> : null
+  return <>{translations[locale] ?? children}</>
 }

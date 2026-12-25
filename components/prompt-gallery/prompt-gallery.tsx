@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { UpdateNotesTab } from "@/components/prompt-gallery/update-notes-tab"
 import { PanelLinkTabs } from "@/components/prompt-gallery/panel-link-tabs"
 import { SCORE_TIER_LABEL_KEYS } from "@/components/prompt-gallery/score-tier-control"
-import { useI18n } from "@/lib/i18n/use-i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import type { MessageKey } from "@/lib/i18n"
 import { getDanbooruCdnUrl } from "@/lib/proxy-url"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -1451,8 +1451,9 @@ export function PromptGallery() {
     try {
       const overrides = await getCachedTagOverrides()
       setTagOverrides(overrides)
-    } catch {
+    } catch (error) {
       // Optional cached overrides: keep the current ones when the network fails.
+      console.warn("Failed to refresh tag overrides:", error)
     }
   }, [])
 
@@ -1518,22 +1519,26 @@ export function PromptGallery() {
     }
   }, [])
 
+  const hasMounted = useRef(false)
   useEffect(() => {
-    if (!search.error) return
+    const isFirstRun = !hasMounted.current
+    hasMounted.current = true
+    if (isFirstRun || !search.error) return
     // useBooruSearch moves the user to Gelbooru and shows its own toast.
     if (search.booruProvider === 'danbooru' && isProviderDownError(search.error)) return
     const is403 = search.error.status === 403 || search.error.statusCode === 403
     const isAibooruError = search.booruProvider === 'aibooru' && is403
 
+    // tCurrent, not t: a language change must not report the same error again.
     toastError({
-      title: isAibooruError ? t('errors.aibooruBlockedTitle') : t('errors.connection'),
+      title: isAibooruError ? tCurrent('errors.aibooruBlockedTitle') : tCurrent('errors.connection'),
       description: isAibooruError
-        ? t('errors.aibooruBlockedBody')
-        : t(searchErrorBodyKey(search.error)),
+        ? tCurrent('errors.aibooruBlockedBody')
+        : tCurrent(searchErrorBodyKey(search.error)),
       errorSource: "booru_search",
       context: { provider: search.booruProvider, ...describeSearchError(search.error) },
     })
-  }, [search.error, search.booruProvider, toast, t])
+  }, [search.error, search.booruProvider])
 
   const handleImportRawPrompt = useCallback((prompt: string) => {
     search.setSearchTags(prompt)

@@ -95,7 +95,7 @@ function RoleLine({ icon, name, text }: { icon: ReactNode; name: string; text: s
     <li className="flex items-start gap-2">
       <span className="mt-0.5 text-muted-foreground [&_svg]:w-3.5 [&_svg]:h-3.5">{icon}</span>
       <span>
-        <span className="font-semibold text-foreground">{name}</span> — {text}
+        <span className="font-semibold text-foreground">{name}:</span> {text}
       </span>
     </li>
   )

@@ -14,7 +14,7 @@ import { useComfyJob } from "@/hooks/use-comfyui-job"
 import { useLowMotion } from "@/hooks/use-low-motion"
 import type { MessageKey } from "@/lib/i18n"
 import { getLocaleSnapshot, tCurrent, useI18n } from "@/lib/i18n/use-i18n"
-import { BRIDGE_INSTALL_URL, BRIDGE_PUBLISH_STEP } from "@/lib/comfyui/bridge"
+import { BRIDGE_INSTALL_URL, BRIDGE_PUBLISH_LABEL } from "@/lib/comfyui/bridge"
 import { createComfyClient, normalizeComfyUrl } from "@/lib/comfyui/client"
 import { importBridgeRecord, importWorkflowFile, type ImportError, type ImportedWorkflow } from "@/lib/comfyui/import"
 import { nodeTitle, rolesFit, testSize } from "@/lib/comfyui/role-choices"
@@ -64,6 +64,10 @@ const IMPORT_ERRORS: Record<ImportError, MessageKey> = {
   "invalid-json": "comfy.import.invalidJson",
   "unsupported-file": "comfy.import.unsupportedFile",
 }
+
+/** Where people find the command that sends a workflow from ComfyUI to the site. */
+const publishStep = () => tCurrent("comfy.bridge.publishStep", { label: BRIDGE_PUBLISH_LABEL })
+const importErrorText = (error: keyof typeof IMPORT_ERRORS) => tCurrent(IMPORT_ERRORS[error], { step: publishStep() })
 
 /** Ends ComfyUI's messages with a period, so they read as sentences. */
 function sentence(text: string): string {
@@ -278,7 +282,7 @@ export function BridgeList({
         <p className="text-xs text-muted-foreground">{tCurrent("comfy.bridge.loading")}</p>
       ) : items.length === 0 ? (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {tCurrent("comfy.bridge.empty", { step: BRIDGE_PUBLISH_STEP })}
+          {tCurrent("comfy.bridge.empty", { step: publishStep() })}
         </p>
       ) : (
         <ul className="flex flex-col" aria-label={tCurrent("comfy.bridge.aria")}>
@@ -840,7 +844,7 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
       const record = await createComfyClient(settings.url).getBridgeWorkflow(item.id)
       const result = importBridgeRecord(record)
       if (!result.ok) {
-        setError(tCurrent(IMPORT_ERRORS[result.error]))
+        setError(importErrorText(result.error))
         return false
       }
       const previous = settings.workflows.find((w) => w.bridgeId === item.id)
@@ -857,7 +861,7 @@ export function useWorkflowImport(settings: Settings, objectInfo: ObjectInfo | n
     setNotice(null)
     const result = await importWorkflowFile({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
     if (!result.ok) {
-      setError(tCurrent(IMPORT_ERRORS[result.error]))
+      setError(importErrorText(result.error))
       return false
     }
     return adopt(toSaved(result.workflow, objectInfo), false)

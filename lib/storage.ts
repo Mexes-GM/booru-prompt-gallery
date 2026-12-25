@@ -66,7 +66,7 @@ export const storage = {
 
 // Every value here is also a synced preference key (hooks/use-preferences-sync.ts).
 export const STORAGE_KEYS = {
-  // Interface language (lib/i18n): 'en' or 'zh-CN'.
+  // Interface language: one of LOCALES in lib/i18n.
   UI_LOCALE: 'ui-locale',
   BOORU_PROVIDER: 'booru-provider',
   REMOVE_LORA_TAGS: 'remove-lora-tags',

@@ -65,6 +65,7 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
         .range(from, to)
     )
     if (error) {
+      console.warn("[useSavedArtists] fetch error:", error)
       return []
     }
     // Newest first: an artist saved on both e6ai and floofgens before the data moved keeps one entry.
@@ -100,6 +101,8 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
 
     if (!error) {
       userPreferences.clearSavedArtists()
+    } else {
+      console.warn("[useSavedArtists] migration error:", error)
     }
     _migrationCompleted = true
   }, [userId, supabase])
@@ -118,8 +121,9 @@ function useSavedArtistsInternal(): UseSavedArtistsReturn {
           if (isMounted) setSavedArtists(userPreferences.getSavedArtists())
         }
         if (isMounted) setLoaded(true)
-      } catch {
+      } catch (error) {
         // Keep the current list; the next load can retry.
+        console.warn("[useSavedArtists] load error:", error)
       } finally {
         if (isMounted) setIsLoading(false)
       }

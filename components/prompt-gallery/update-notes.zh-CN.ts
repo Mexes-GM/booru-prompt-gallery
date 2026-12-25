@@ -1,22 +1,17 @@
-import type { NoteKind } from "./update-notes"
+import type { LocalizedNotes } from "./localized-update-notes"
 
-export type LocalizedNote = { kind: NoteKind; title: string; body: string }
-
-/**
- * Chinese translations of the release notes, keyed by version. Note order matches
- * `RELEASES` in update-notes.ts; a version missing here falls back to English.
- */
-export const UPDATE_NOTES_ZH_CN: Record<string, LocalizedNote[]> = {
-  "10.18.1": [
+/** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
+export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
+  "10.19.0": [
     {
       kind: "new",
-      title: "简体中文界面",
-      body: "画廊、卡片、筛选器、设置、收藏、批量模式、ComfyUI 和扩展现在都可以通过语言菜单切换到简体中文。你可以随时选择 English 或简体中文，更新说明也会跟随所选语言。",
+      title: "西班牙语和中文界面",
+      body: "画廊现在提供西班牙语和简体中文界面。在右上角的地球图标菜单中选择语言即可。标签和提示词仍为英文，因为图站和图像模型使用的就是英文。",
     },
     {
       kind: "improved",
       title: "更清晰的搜索错误提示",
-      body: "搜索失败时现在会显示简短的本地化页面内 toast，而不是开发错误浮层；图站认证失败也会明确提示需要配置 API 凭据。",
+      body: "搜索失败时，提示会用简单的话说明原因，例如图站响应缓慢、正在限制请求或无法连接。",
     },
   ],
   "10.18.0": [

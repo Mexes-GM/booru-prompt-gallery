@@ -1,19 +1,20 @@
 import { en, type MessageKey } from "./messages/en"
-import { zhCN } from "./messages/zh-CN"
 
 export type { MessageKey }
 export type MessageParams = Record<string, string | number>
 export type MessageCatalog = Record<MessageKey, string>
 
 /**
- * Every supported language lives here: its own display name (shown in the
- * language menu whatever the current locale is) and its catalog. Adding a
- * language = add its messages file, then add one entry below.
+ * Every supported language: its own display name (shown in the language menu
+ * whatever the current locale is) and how to load its messages. English ships
+ * with the app because everything falls back to it; the others are downloaded
+ * only by the people who use them.
  */
 const LOCALE_META = {
-  en: { name: "English", catalog: en },
-  "zh-CN": { name: "简体中文", catalog: zhCN },
-} satisfies Record<string, { name: string; catalog: MessageCatalog }>
+  en: { name: "English", load: async () => en },
+  es: { name: "Español", load: () => import("./messages/es").then((m) => m.es) },
+  "zh-CN": { name: "简体中文", load: () => import("./messages/zh-CN").then((m) => m.zhCN) },
+} satisfies Record<string, { name: string; load: () => Promise<MessageCatalog> }>
 
 export type Locale = keyof typeof LOCALE_META
 /** Language menu order follows the key order of LOCALE_META. */
@@ -28,6 +29,18 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value)
 }
 
+const catalogs: Partial<Record<Locale, MessageCatalog>> = { en }
+
+/** Makes a language available to `translate`. */
+export function addCatalog(locale: Locale, catalog: MessageCatalog): void {
+  catalogs[locale] = catalog
+}
+
+/** Downloads a language's messages once; rejects when they can't be loaded, so a later call tries again. */
+export async function loadCatalog(locale: Locale): Promise<void> {
+  if (!catalogs[locale]) addCatalog(locale, await LOCALE_META[locale].load())
+}
+
 /** Replaces `{name}` placeholders; unknown placeholders are left as-is. */
 export function formatMessage(template: string, params?: MessageParams): string {
   if (!params) return template
@@ -37,9 +50,7 @@ export function formatMessage(template: string, params?: MessageParams): string 
   })
 }
 
-/** Message in `locale`, falling back to English and then the key itself. */
+/** Message in `locale`, falling back to English (also while its catalog isn't loaded) and then the key itself. */
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {
-  const catalog = LOCALE_META[locale]?.catalog ?? LOCALE_META[DEFAULT_LOCALE].catalog
-  const template = catalog[key] ?? LOCALE_META[DEFAULT_LOCALE].catalog[key] ?? key
-  return formatMessage(template, params)
+  return formatMessage(catalogs[locale]?.[key] ?? en[key] ?? key, params)
 }

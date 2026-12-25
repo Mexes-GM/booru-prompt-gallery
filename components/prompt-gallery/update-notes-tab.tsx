@@ -10,7 +10,7 @@ import { trackExternalLink } from "@/lib/analytics"
 import { SOCIAL_URLS } from "@/lib/constants"
 import { ArrowUpRight, ChevronRight, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react"
 import { earlierReleases, releasesToShow, type NoteKind, type UpdateNote } from "./update-notes"
-import { getReleasesForLocale } from "./localized-update-notes"
+import { useLocalizedReleases } from "./localized-update-notes"
 import { useI18n } from "@/lib/i18n/use-i18n"
 import type { MessageKey, MessageParams } from "@/lib/i18n"
 
@@ -141,7 +141,7 @@ export function UpdateNotesTab({ version }: { version: string }) {
   const [open, setOpen] = useState(false)
   const seenVersion = useSyncExternalStore(subscribeSeen, readSeenVersion, () => version)
   const seen = seenVersion === version
-  const releases = useMemo(() => getReleasesForLocale(locale), [locale])
+  const releases = useLocalizedReleases(locale)
   // The version seen before this visit's first opening: what the panel lists stays the same when it is reopened.
   const [seenBefore, setSeenBefore] = useState<string | null | undefined>(undefined)
   const shown = useMemo(() => releasesToShow(releases, seenBefore === undefined ? seenVersion : seenBefore), [releases, seenBefore, seenVersion])
