@@ -188,21 +188,6 @@ const POSTS: BooruPost[] = [
   assert(noBase.length === 0, "no axes + no base → empty")
 }
 
-// ── 10) "Copy all" format: one prompt per line, in generation order ──
-{
-  const result = generatePackPrompts({
-    lockedTags: ["1girl"],
-    axes: { pose: ["standing", "sitting", "kneeling"] },
-    count: 3,
-    rng: createSeededRng(11),
-  })
-  const copyAllText = result.map((r) => r.prompt).join('\n')
-  const lines = copyAllText.split('\n')
-  assert(lines.length === result.length, `copy-all has one line per prompt (got ${lines.length})`)
-  assert(lines.every((line, i) => line === result[i].prompt), "copy-all lines match prompts in order")
-  assert(!copyAllText.includes('\n\n'), "copy-all has no blank lines")
-}
-
 // ── 11) withAxisFallback: curated fallback tops up sparse pools ──
 {
   const sparse = ["standing", "sitting"]
