@@ -13,6 +13,8 @@ export type LocalizedNotes = Record<string, { kind: NoteKind; title: string; bod
 const LOADERS: Partial<Record<Locale, () => Promise<LocalizedNotes>>> = {
   es: () => import("./update-notes.es").then((m) => m.UPDATE_NOTES_ES),
   "zh-CN": () => import("./update-notes.zh-CN").then((m) => m.UPDATE_NOTES_ZH_CN),
+  ja: () => import("./update-notes.ja").then((m) => m.UPDATE_NOTES_JA),
+  ru: () => import("./update-notes.ru").then((m) => m.UPDATE_NOTES_RU),
 }
 
 export function localizeReleases(notes: LocalizedNotes | undefined, releases: readonly Release[] = RELEASES): Release[] {

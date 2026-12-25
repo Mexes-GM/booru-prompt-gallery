@@ -124,7 +124,7 @@ export const PeopleLine = memo(function PeopleLine({
         )}
         {(reason || note) && (
           <p id={reasonId} className="text-xs text-muted-foreground">
-            {[reason, note].filter(Boolean).join(". ")}
+            {[reason, note].filter(Boolean).join(tCurrent("common.sentenceJoin"))}
           </p>
         )}
       </div>

@@ -19,7 +19,13 @@ export const en = {
   ...siteEn,
 
   // Language picker and shared words
+  "common.sentenceJoin": ". ",
+  "common.sentenceEnd": ".",
+  "common.listJoin": ", ",
   'language.label': 'Language',
+  "language.suggestion": "This site is also available in English.",
+  "language.switchTo": "Switch to English",
+  "language.keepEnglish": "Keep English",
   'common.cancel': 'Cancel',
   'common.loading': 'Loading...',
   'common.dismiss': 'Dismiss',
@@ -665,7 +671,6 @@ export const en = {
   'card.promptAdjusted': 'Prompt adjusted',
   'card.skippedAddedTags': "Skipped added tags that don't fit",
   'card.tagRulesLabel': 'Tag rules: {rules}',
-  'card.ariaJoin': '. ',
   'card.tagCountAriaOne': '1 tag',
   'card.tagCountAriaOther': '{count} tags',
   'card.characterPosts': 'Character posts:',

@@ -702,7 +702,7 @@ function useClearAfterUndo(value: object | null, set: (value: null) => void) {
 const SAVE_DELAY_MS = 600
 
 /** A sentence that ends with its stop, once. */
-const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+const sentence = (text: string) => (/[.!?…。！？]$/.test(text) ? text : text + tCurrent("common.sentenceEnd"))
 
 /** A prompt's tag without weight or brackets ("kashima (kancolle)" keeps its qualifier). */
 const bareToken = (token: string) => readWeightedTag(token).tag
@@ -1164,7 +1164,7 @@ function BriefWorkspace({
         if (locked > 0) parts.push(CORRECTION_TEXT.lockedKeep(locked))
         if (older > 0) parts.push(CORRECTION_TEXT.olderKeep(older))
       }
-      setCorrection((cur) => (cur?.id === id ? { ...cur, status: "done", message: parts.join(". ") } : cur))
+      setCorrection((cur) => (cur?.id === id ? { ...cur, status: "done", message: parts.join(tCurrent("common.sentenceJoin")) } : cur))
     })
   }, [correction, brief, recompose])
   const undoCorrection = useCallback(() => {

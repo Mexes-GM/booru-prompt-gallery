@@ -718,7 +718,7 @@ export function ComfyQuickControls({ className }: { className?: string }) {
     state ? t(SYNC_COPY[state].text) : null,
   ]
     .filter(Boolean)
-    .join(". ")
+    .join(tCurrent("common.sentenceJoin"))
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

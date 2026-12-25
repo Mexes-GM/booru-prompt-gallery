@@ -91,7 +91,7 @@ function StatusChip({ placement }: { placement: ChipPlacement }) {
     busy > 0 ? jobsLine(running, waiting, t) : null,
   ]
     .filter(Boolean)
-    .join(". ")
+    .join(t("common.sentenceJoin"))
 
   const openSettings = () => {
     setOpen(false)

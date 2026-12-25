@@ -49,6 +49,25 @@ void (async () => {
   assert.equal(i18n.getLocaleSnapshot(), "es")
   storageBlocked = false
 
+  // Nobody has chosen: a first visit opens in the browser's language and keeps it...
+  const browse = (...languages: string[]) => Object.defineProperty(navigator, "languages", { value: languages, configurable: true })
+  await i18n.setLocale("en")
+  store.clear()
+  browse("es-MX", "en")
+  assert.equal(i18n.suggestedLocale(), null)
+  await i18n.loadStoredLocale()
+  assert.equal(i18n.getLocaleSnapshot(), "es")
+  assert.equal(store.get("ui-locale"), '"es"')
+  // ...while someone who already used the site in English is only offered it, until they answer.
+  await i18n.setLocale("en")
+  store.clear()
+  store.set("booru_main_tour_done", "1")
+  await i18n.loadStoredLocale()
+  assert.equal(i18n.getLocaleSnapshot(), "en")
+  assert.equal(i18n.suggestedLocale(), "es")
+  await i18n.setLocale("en")
+  assert.equal(i18n.suggestedLocale(), null)
+
   // The stored language is the one shown at start; an unknown value means English.
   store.set("ui-locale", '"zh-CN"')
   await i18n.loadStoredLocale()
@@ -58,6 +77,6 @@ void (async () => {
   assert.equal(i18n.getLocaleSnapshot(), "en")
 
   off()
-  console.log("i18n-locale: 9 checks passed")
+  console.log("i18n-locale: 16 checks passed")
   process.exit(0)
 })().catch((error) => { console.error(error); process.exit(1) })

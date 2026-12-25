@@ -298,8 +298,13 @@ export function listOf(items: readonly string[]): string {
   if (items.length <= 1) return items.join("")
   const last = items[items.length - 1]
   const and = tCurrent("pack.people.and")
-  return `${items.slice(0, -1).join(", ")}${and === " y " && /^h?i(?![ae])/i.test(last) ? " e " : and}${last}`
+  return `${items.slice(0, -1).join(tCurrent("common.listJoin"))}${and === " y " && /^h?i(?![ae])/i.test(last) ? " e " : and}${last}`
 }
+/** The tags of a fit note ("beach and night") or its "this pose": the engine writes the joining words in English. */
+const tagsWords = (what: string) =>
+  what === "this pose" || what === "these poses"
+    ? tCurrent(what === "this pose" ? "pack.fit.thisPose" : "pack.fit.thesePoses")
+    : listOf(what.split(/, | and /))
 /** The styles of a fit note ("summer and winter", the engine's English) as the interface names them. */
 const stylesWords = (what: string) =>
   what && listOf(what.split(/, | and /).map((style) => styleName(style).toLowerCase()))
@@ -508,7 +513,7 @@ export function sendAllAnnouncement(state: SendAllState): string {
         : state.sent === 0
           ? tCurrent("pack.send.announceNone")
           : tCurrent("pack.send.announcePartial", { sent: state.sent, total: state.total })
-      return note ? `${head}. ${note}` : head
+      return note ? `${head}${tCurrent("common.sentenceJoin")}${note}` : head
     }
   }
 }
@@ -654,7 +659,7 @@ const axisWords = (axis: string, n = 2) => unitWords(n, AXIS_UNIT[axis] ?? "kind
 function shortText(state: Extract<FitState, { kind: "short" }>): string {
   if (state.scenes === 0) {
     return state.what
-      ? tCurrent("pack.fit.shortNoWhat", { what: state.what })
+      ? tCurrent("pack.fit.shortNoWhat", { what: tagsWords(state.what) })
       : tCurrent("pack.fit.shortNone")
   }
   if (!state.what) {
@@ -669,7 +674,7 @@ function shortText(state: Extract<FitState, { kind: "short" }>): string {
     asked: state.asked,
     scenes: countText(state.scenes, "scene"),
     verb: tCurrent(state.scenes === 1 ? "pack.fit.hasVerbOne" : "pack.fit.hasVerbMany"),
-    what: state.what,
+    what: tagsWords(state.what),
   })
 }
 
@@ -712,7 +717,7 @@ function fitSentence(state: FitState): string {
               count: state.scenes,
             })
           : ""
-      return tCurrent("pack.fit.noPose", { who, what: state.what, others })
+      return tCurrent("pack.fit.noPose", { who, what: tagsWords(state.what), others })
     }
     case "needs-company":
       return tCurrent("pack.fit.needsCompany", {
@@ -763,7 +768,7 @@ function fitSentence(state: FitState): string {
     case "waiting":
       return tCurrent("pack.fit.waiting")
     case "variety": {
-      const kind = state.styles ? styledOutfit(stylesWords(state.what), state.fromPosts) : state.what
+      const kind = state.styles ? styledOutfit(stylesWords(state.what), state.fromPosts) : tagsWords(state.what)
       if (state.variants >= state.prompts) {
         return tCurrent(state.role === "where" ? "pack.fit.varietyWhere" : "pack.fit.varietyWears", {
           kind,
@@ -776,7 +781,7 @@ function fitSentence(state: FitState): string {
           })
         : tCurrent("pack.fit.varietyKinds", {
             kinds: countText(state.variants, "kind"),
-            what: state.what,
+            what: tagsWords(state.what),
             prompts: countText(state.prompts, "prompt"),
           })
     }
@@ -798,12 +803,12 @@ function fitSentence(state: FitState): string {
         ? tCurrent("pack.fit.asWrittenPartial", {
             prompts: countText(state.prompts, "prompt"),
             verb: tCurrent(state.prompts === 1 ? "pack.fit.hasVerbOneLower" : "pack.fit.hasVerbManyLower"),
-            what: state.what,
+            what: tagsWords(state.what),
           })
         : tCurrent("pack.fit.asWrittenTyped", {
             prompts: countText(state.prompts, "prompt"),
             verb: tCurrent(state.prompts === 1 ? "pack.fit.hasVerbOneLower" : "pack.fit.hasVerbManyLower"),
-            what: state.what,
+            what: tagsWords(state.what),
           })
     case "condition-supply":
       if (state.styles) {
@@ -825,10 +830,10 @@ function fitSentence(state: FitState): string {
             })
       }
       return state.variants === 0
-        ? tCurrent("pack.fit.conditionNoLoaded", { what: state.what })
+        ? tCurrent("pack.fit.conditionNoLoaded", { what: tagsWords(state.what) })
         : tCurrent("pack.fit.conditionKinds", {
             kinds: countText(state.variants, "kind"),
-            what: state.what,
+            what: tagsWords(state.what),
             prompts: countText(state.asked, "prompt"),
           })
     case "no-new":
@@ -1027,11 +1032,11 @@ export const CHARACTER_LIST_TEXT = {
   get noMatch() { return tCurrent("pack.characterList.noMatch") },
   /** Pasted names that match no character. */
   unknown: (names: readonly string[]) =>
-    `${tCurrent("pack.characterList.unknownPrefix", { names: names.slice(0, 5).join(", ") })}${
+    `${tCurrent("pack.characterList.unknownPrefix", { names: names.slice(0, 5).join(tCurrent("common.listJoin")) })}${
       names.length > 5
         ? tCurrent("pack.characterList.unknownMore", { count: names.length - 5 })
         : ""
-    }.`,
+    }${tCurrent("common.sentenceEnd")}`,
   listFull: (max: number) => tCurrent("pack.characterList.full", { max }),
   get saveFailed() { return tCurrent("pack.characterList.saveFailed") },
   get done() { return tCurrent("pack.characterList.done") },

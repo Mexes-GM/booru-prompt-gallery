@@ -1,12 +1,12 @@
 "use client"
 
+import { EXTENSION_TOUR_STORAGE_KEY as TOUR_STORAGE_KEY } from "@/lib/onboarding"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useJoyride, STATUS, type Status, type Step } from "react-joyride"
 import { Crosshair, Send, Zap, Settings2 } from "lucide-react"
 import { CompactTourTooltip, TOUR_OPTIONS, type TourStepData } from "@/components/tour-tooltip"
 import { useI18n } from "@/lib/i18n/use-i18n"
 
-const TOUR_STORAGE_KEY = "booru_extension_tour_done"
 
 interface ExtensionTourProps {
   /** Bump to (re)start the tour. */

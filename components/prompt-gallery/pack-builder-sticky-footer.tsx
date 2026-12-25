@@ -592,8 +592,9 @@ const PackResultsList = memo(({
                                 {sceneMode
                                     ? tCurrent("pack.footer.emptyScene")
                                     : tCurrent("pack.footer.emptyClassic")}
-                                {tCurrent("pack.footer.emptyThen")}{" "}
-                                <span className="font-semibold text-foreground">{tCurrent("pack.footer.generate")}</span>.
+                                {tCurrent("pack.footer.emptyThen")}
+                                <span className="font-semibold text-foreground">{tCurrent("pack.footer.generate")}</span>
+                                {tCurrent("pack.footer.emptyAfter")}
                             </p>
                         </>
                     )}
@@ -1050,8 +1051,8 @@ const PackBuilderStickyFooterComponent = (props: PackBuilderStickyFooterProps) =
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <Package className="w-5 h-5 text-mode-pack-text flex-shrink-0" />
                             <p className="text-sm text-muted-foreground min-w-0">
-                                {tCurrent("pack.footer.pickCard")}{" "}
-                                <span className="font-medium text-foreground">{tCurrent("pack.footer.useAsBase")}</span>{" "}
+                                {tCurrent("pack.footer.pickCard")}
+                                <span className="font-medium text-foreground">{tCurrent("pack.footer.useAsBase")}</span>
                                 {tCurrent("pack.footer.pickCardAfter")}
                             </p>
                         </div>

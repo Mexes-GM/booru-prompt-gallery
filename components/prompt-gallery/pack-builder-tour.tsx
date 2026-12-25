@@ -108,7 +108,7 @@ function classicSteps(): TourStep[] {
     title: tCurrent("pack.tour.packTitle"),
     body: (
       <>
-        {tCurrent("pack.tour.packBodyBefore")}{" "}
+        {tCurrent("pack.tour.packBodyBefore")}
         <span className="font-medium text-foreground">{tCurrent("pack.tour.packBodyStrong")}</span>
         {tCurrent("pack.tour.packBodyAfter")}
         <PackExample />
@@ -153,8 +153,8 @@ function classicSteps(): TourStep[] {
           <RoleLine icon={<Ban />} name={tCurrent("pack.category.off")} text={tCurrent("pack.tour.partsOff")} />
         </ul>
         <p className="mt-2">
-          {tCurrent("pack.tour.partsExampleBefore")}{" "}
-          <span className="font-medium text-foreground">{tCurrent("pack.tour.partsExampleStrong")}</span>{" "}
+          {tCurrent("pack.tour.partsExampleBefore")}
+          <span className="font-medium text-foreground">{tCurrent("pack.tour.partsExampleStrong")}</span>
           {tCurrent("pack.tour.partsExampleAfter")}
         </p>
       </>

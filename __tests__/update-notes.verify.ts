@@ -9,6 +9,8 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { compareVersions, earlierReleases, KEPT_RELEASES, RELEASES, releasesToShow, type Release } from "../components/prompt-gallery/update-notes"
+import { UPDATE_NOTES_JA } from "../components/prompt-gallery/update-notes.ja"
+import { UPDATE_NOTES_RU } from "../components/prompt-gallery/update-notes.ru"
 import { UPDATE_NOTES_ZH_CN } from "../components/prompt-gallery/update-notes.zh-CN"
 import { UPDATE_NOTES_ES } from "../components/prompt-gallery/update-notes.es"
 import { localizeReleases } from "../components/prompt-gallery/localized-update-notes"
@@ -78,7 +80,7 @@ check("a major release stays open under Earlier updates", () => {
 })
 
 check("translated notes match the English release shape and fall back cleanly", () => {
-  for (const [language, notes] of Object.entries({ es: UPDATE_NOTES_ES, "zh-CN": UPDATE_NOTES_ZH_CN })) {
+  for (const [language, notes] of Object.entries({ es: UPDATE_NOTES_ES, "zh-CN": UPDATE_NOTES_ZH_CN, ja: UPDATE_NOTES_JA, ru: UPDATE_NOTES_RU })) {
     for (const version of Object.keys(notes)) {
       assert.ok(RELEASES.some((r) => r.version === version), `stale ${language} notes for ${version}`)
     }

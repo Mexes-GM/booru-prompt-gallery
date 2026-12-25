@@ -314,7 +314,7 @@ const PromptTag = React.memo(function PromptTag({ tag, index, isTabStop, onFocus
           }}
           title={[isGlobal ? t('promptTag.globalApplied') : null, fromImage ? t('promptTag.imageHint') : null, copyHint].filter(Boolean).join(" · ") || undefined}
           aria-label={t(isGlobal ? 'promptTag.editAriaGlobal' : 'promptTag.editAria', { tag: spokenText })}
-          aria-description={[fromImage ? t('promptTag.imageHint') : null, copyHint].filter(Boolean).join(". ") || undefined}
+          aria-description={[fromImage ? t('promptTag.imageHint') : null, copyHint].filter(Boolean).join(t('common.sentenceJoin')) || undefined}
         >
           {displayText}
           {isGlobal && (

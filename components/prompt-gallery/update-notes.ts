@@ -26,6 +26,13 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.20.0',
+    notes: [
+      { kind: 'new', title: "In Japanese and Russian", body: "The gallery can now be read in Japanese or Russian too, next to Spanish and Simplified Chinese. Choose your language in the globe menu at the top right." },
+      { kind: 'improved', title: "Opens in your language", body: "On your first visit the site opens in your browser's language when it has it. If you were already using it in English, it asks once whether you want to switch." },
+    ],
+  },
+  {
     version: '10.19.0',
     highlight: true,
     notes: [
@@ -54,15 +61,6 @@ export const RELEASES: Release[] = [
     version: '10.16.1',
     notes: [
       { kind: 'fixed', title: 'Tag rules in sentence prompts', body: 'With a rule such as girl to woman, prompts written as sentences now describe "a woman". They used to say "a figure" and list 1woman at the end as an extra detail. Random outfit also works again on those prompts.' },
-    ],
-  },
-  {
-    version: '10.16.0',
-    highlight: true,
-    notes: [
-      { kind: 'new', title: 'Workflows stay in sync with ComfyUI', body: 'Save a workflow in ComfyUI and the gallery picks up the change on its own, with Undo and a short list of what changed. Your node choices carry over. Update the Booru Prompt Gallery node in ComfyUI to get this; with an older node, Quick settings shows Changed in ComfyUI and one click brings it in.' },
-      { kind: 'new', title: 'Quick settings next to Send', body: 'The sliders button beside the ComfyUI chip changes LoRA strength, model, steps, CFG, sampler, scheduler, seed and the negative prompt for your next sends, without touching the workflow. Images per Send makes up to 8 images, each with its own seed. Your values stay when the workflow updates, and you can save them as presets.' },
-      { kind: 'improved', title: 'Faster ComfyUI checks', body: 'Ctrl+Shift+Enter sends the last prompt again. The full-size image shows What ran, the settings ComfyUI used. Quick settings warns when your ComfyUI is missing a model or LoRA from the workflow, and points at the setting where ComfyUI stopped with an error.' },
     ],
   },
 ]

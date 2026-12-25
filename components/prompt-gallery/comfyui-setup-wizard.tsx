@@ -700,7 +700,7 @@ function DoneStep({ workflowName, enabled }: { workflowName: string | null; enab
               {tCurrent("comfy.wizard.promptGoesAfter")}
             </>
           ) : (
-            "."
+            tCurrent("common.sentenceEnd")
           )}
         </p>
       </div>
