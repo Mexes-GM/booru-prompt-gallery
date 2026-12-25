@@ -5,6 +5,7 @@ import { usePersistentState } from "@/hooks/use-persistent-state"
 import { userPreferences, STORAGE_KEYS } from "@/lib/storage"
 import { ToastAction } from "@/components/ui/toast"
 import type { useToast } from "@/hooks/use-toast"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 type ToastFn = ReturnType<typeof useToast>["toast"]
 
@@ -52,16 +53,16 @@ export function useGlobalWeights(toast: ToastFn) {
     const snapshot = { weights: globalWeights, enabled: isGlobalWeightsEnabled }
     setGlobalWeights({})
     toast({
-      title: "Tag weights cleared",
+      title: tCurrent("globalWeights.toast.clearedTitle"),
       action: (
         <ToastAction
-          altText="Undo clearing tag weights"
+          altText={tCurrent("globalWeights.toast.undoAria")}
           onClick={() => {
             setGlobalWeights(snapshot.weights)
             setIsGlobalWeightsEnabled(snapshot.enabled)
           }}
         >
-          Undo
+          {tCurrent("common.undo")}
         </ToastAction>
       ),
     })

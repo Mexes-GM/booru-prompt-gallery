@@ -6,11 +6,12 @@ import { AlertTriangle, Check, ChevronDown, Copy, Info, Minus, Plus } from "luci
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { SendAllState } from "@/lib/pack/pack-comfy-send"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 import { SendGlyph } from "../comfyui-motion"
 import { ComfyQuickControls } from "../comfyui-quick-controls"
 import { ChoiceGroup, type Choice } from "./choice-group"
-import { COPY_FAILED, MAX_PROMPTS, MIN_PROMPTS, SEND_TEXT, SIZE_TEXT, generateLabel, sendAllAnnouncement, sendAllLabel, sendAllNote } from "./pack-text"
+import { MAX_PROMPTS, MIN_PROMPTS, SEND_TEXT, SIZE_TEXT, copyFailed, generateLabel, sendAllAnnouncement, sendAllLabel, sendAllNote } from "./pack-text"
 import { useCopyResult } from "./use-copy-result"
 
 const clamp = (n: number) => Math.min(MAX_PROMPTS, Math.max(MIN_PROMPTS, Math.round(n)))
@@ -29,7 +30,8 @@ interface CountStepperProps {
 }
 
 /** A number field between minus and plus. Typing is free; the value settles on blur or Enter. */
-const CountStepper = memo(function CountStepper({ value, onChange, label = "Prompts", disabled }: CountStepperProps) {
+const CountStepper = memo(function CountStepper({ value, onChange, label, disabled }: CountStepperProps) {
+  useI18n()
   const id = useId()
   const [draft, setDraft] = useState(String(value))
   // A new value from outside (a step button, a preset) replaces whatever was being typed.
@@ -49,7 +51,7 @@ const CountStepper = memo(function CountStepper({ value, onChange, label = "Prom
   return (
     <div className="flex items-center gap-2">
       <label htmlFor={id} className="text-[13px] font-medium text-muted-foreground max-sm:sr-only">
-        {label}
+        {label ?? tCurrent("pack.builder.resultsLabel")}
       </label>
       <div
         className={cn(
@@ -61,7 +63,7 @@ const CountStepper = memo(function CountStepper({ value, onChange, label = "Prom
         <button
           type="button"
           tabIndex={-1}
-          aria-label="One fewer prompt"
+          aria-label={tCurrent("pack.generate.oneFewer")}
           disabled={disabled || value <= MIN_PROMPTS}
           onClick={() => onChange(clamp(value - 1))}
           className={STEP}
@@ -95,7 +97,7 @@ const CountStepper = memo(function CountStepper({ value, onChange, label = "Prom
         <button
           type="button"
           tabIndex={-1}
-          aria-label="One more prompt"
+          aria-label={tCurrent("pack.generate.oneMore")}
           disabled={disabled || value >= MAX_PROMPTS}
           onClick={() => onChange(clamp(value + 1))}
           className={STEP}
@@ -131,6 +133,7 @@ export const GenerateBar = memo(function GenerateBar({
   locked = 0,
   className,
 }: GenerateBarProps) {
+  useI18n()
   const reasonId = useId()
   const blocked = !!blockedReason && !generating
   return (
@@ -143,7 +146,10 @@ export const GenerateBar = memo(function GenerateBar({
       ) : (
         locked > 0 && (
           <p className="mr-auto min-w-0 text-[13px] text-muted-foreground text-pretty max-sm:basis-full">
-            {`${locked} locked ${locked === 1 ? "prompt stays" : "prompts stay"} as ${locked === 1 ? "it is" : "they are"}`}
+            {tCurrent(
+              locked === 1 ? "pack.generate.lockedOne" : "pack.generate.lockedMany",
+              { count: locked },
+            )}
           </p>
         )
       )}
@@ -198,6 +204,7 @@ function ResultsToolbarInner<F extends string>({
   children,
   className,
 }: ResultsToolbarProps<F>) {
+  useI18n()
   const [result, reportCopy] = useCopyResult(2000, 5000)
   const copied = result === "copied"
   const failed = result === "failed"
@@ -212,7 +219,7 @@ function ResultsToolbarInner<F extends string>({
   }
   return (
     <div className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
-      <ChoiceGroup size="sm" choices={formats} value={format} onChange={onFormatChange} label="Prompt format" />
+      <ChoiceGroup size="sm" choices={formats} value={format} onChange={onFormatChange} label={tCurrent("promptFormat.title")} />
       <div className="flex items-center gap-1.5">
         {children}
         {send && <ComfyQuickControls className="pointer-coarse:h-11" />}
@@ -233,10 +240,18 @@ function ResultsToolbarInner<F extends string>({
           >
             {copied ? <Check aria-hidden /> : failed ? <AlertTriangle aria-hidden /> : <Copy aria-hidden />}
             {copied
-              ? `Copied ${count}${withSize?.value ? " with size" : ""}`
+              ? withSize?.value
+                ? tCurrent(count === 1 ? "pack.results.withItsSize" : "pack.results.withTheirSize", {
+                    text: tCurrent(count === 1 ? "pack.results.copiedOne" : "pack.results.copiedMany", {
+                      count,
+                    }),
+                  })
+                : tCurrent(count === 1 ? "pack.results.copiedOne" : "pack.results.copiedMany", {
+                    count,
+                  })
               : failed
-                ? "Couldn't copy"
-                : withSize?.value ? SIZE_TEXT.copyAll : "Copy all"}
+                ? tCurrent("pack.results.copyFailed")
+                : withSize?.value ? SIZE_TEXT.copyAll : tCurrent("pack.results.copyAll")}
           </Button>
           {withSize && (
             <DropdownMenu modal={false}>
@@ -269,8 +284,20 @@ function ResultsToolbarInner<F extends string>({
         </div>
         <span className="sr-only" role="status" aria-live="polite">
           {copied
-            ? `Copied ${count} ${count === 1 ? "prompt" : "prompts"}${withSize?.value ? ` with ${count === 1 ? "its" : "their"} size` : ""}${copyNote ? `. ${copyNote}` : ""}`
-            : failed ? COPY_FAILED : ""}
+            ? `${
+                withSize?.value
+                  ? tCurrent(count === 1 ? "pack.results.withItsSize" : "pack.results.withTheirSize", {
+                      text: tCurrent(
+                        count === 1 ? "pack.results.srCopiedOne" : "pack.results.srCopiedMany",
+                        { count },
+                      ),
+                    })
+                  : tCurrent(
+                      count === 1 ? "pack.results.srCopiedOne" : "pack.results.srCopiedMany",
+                      { count },
+                    )
+              }${copyNote ? `. ${copyNote}` : ""}`
+            : failed ? copyFailed() : ""}
         </span>
       </div>
       {copied && copyNote && (
@@ -282,7 +309,7 @@ function ResultsToolbarInner<F extends string>({
       {failed && (
         <p className="flex basis-full items-start gap-1.5 text-xs text-destructive-text" aria-hidden>
           <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-          {COPY_FAILED}
+          {copyFailed()}
         </p>
       )}
       {send && sendAllNote(send.state) && (

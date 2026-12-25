@@ -21,6 +21,8 @@ import { RemovableTagChip } from './removable-tag-chip'
 import { Stepper } from './count-stepper'
 import { CATEGORY_TEXT_CLASS, CATEGORY_BORDER_CLASS, CATEGORY_ACTIVE_CLASS } from './category-chip-styles'
 import { PACK_AXES, TAG_CATEGORY_IDS } from '@/lib/tag-taxonomy'
+import { useI18n } from '@/lib/i18n/use-i18n'
+import type { MessageKey } from '@/lib/i18n'
 
 interface MergeStickyFooterProps {
     isOpen: boolean
@@ -133,13 +135,23 @@ const SwapLabel = ({ active, done, idle }: { active: boolean; done: ReactNode; i
 )
 
 const PART_DOTS = [
-    { part: 'appearance', key: 'app', className: 'w-1.5 h-1.5 rounded-full bg-cat-appearance', title: 'Appearance' },
-    { part: 'clothing', key: 'clo', className: 'w-1.5 h-1.5 rounded-full bg-cat-clothing', title: 'Attire' },
-    { part: 'equipment', key: 'eqp', className: 'w-1.5 h-1.5 rounded-full bg-cat-equipment', title: 'Equipment' },
-    { part: 'pose', key: 'pos', className: 'w-1.5 h-1.5 rounded-full bg-cat-pose', title: 'Pose' },
-    { part: 'scenery', key: 'sce', className: 'w-1.5 h-1.5 rounded-full bg-cat-scenery', title: 'Scene' },
-    { part: 'creature', key: 'cre', className: 'w-1.5 h-1.5 rounded-full bg-cat-creature', title: 'Creature' },
+    { part: 'appearance', key: 'app', className: 'w-1.5 h-1.5 rounded-full bg-cat-appearance', titleKey: 'category.appearance' },
+    { part: 'clothing', key: 'clo', className: 'w-1.5 h-1.5 rounded-full bg-cat-clothing', titleKey: 'category.clothing' },
+    { part: 'equipment', key: 'eqp', className: 'w-1.5 h-1.5 rounded-full bg-cat-equipment', titleKey: 'category.equipment' },
+    { part: 'pose', key: 'pos', className: 'w-1.5 h-1.5 rounded-full bg-cat-pose', titleKey: 'category.pose' },
+    { part: 'scenery', key: 'sce', className: 'w-1.5 h-1.5 rounded-full bg-cat-scenery', titleKey: 'category.scenery' },
+    { part: 'creature', key: 'cre', className: 'w-1.5 h-1.5 rounded-full bg-cat-creature', titleKey: 'category.creature' },
 ] as const
+
+const CATEGORY_LABEL_KEYS: Record<TagCategory, MessageKey> = {
+    appearance: 'category.appearance',
+    clothing: 'category.clothing',
+    equipment: 'category.equipment',
+    pose: 'category.pose',
+    scenery: 'category.scenery',
+    creature: 'category.creature',
+    other: 'category.other',
+}
 
 const MergeStickyFooterComponent = ({
     isOpen,
@@ -163,6 +175,7 @@ const MergeStickyFooterComponent = ({
 }: MergeStickyFooterProps) => {
 
     const lowMotion = useLowMotion()
+    const { t } = useI18n()
     const [isCopied, triggerCopyFeedback] = useCopyFeedback()
     const [isCleared, setIsCleared] = useState(false)
     const comfy = useComfySend()
@@ -251,10 +264,10 @@ const MergeStickyFooterComponent = ({
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-2">
                                 <span className="font-bold text-sm sm:text-base">
-                                    {mergeModeType === 'merge' ? 'Merge' : 'Variations'}
+                                    {mergeModeType === 'merge' ? t('toolbar.modes.merge') : t('merge.variations')}
                                 </span>
                                 <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                                    {selectedPosts.size} posts
+                                    {t('merge.postsCount', { count: selectedPosts.size })}
                                 </span>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
@@ -265,16 +278,16 @@ const MergeStickyFooterComponent = ({
                                             className="ml-2 h-7 px-2 text-xs font-medium"
                                         >
                                             {mergeModeType === 'merge' ? (
-                                                <><Shuffle className="w-3 h-3 mr-1" /> To Variations</>
+                                                <><Shuffle className="w-3 h-3 mr-1" /> {t('merge.toVariations')}</>
                                             ) : (
-                                                <><Type className="w-3 h-3 mr-1" /> To Merge</>
+                                                <><Type className="w-3 h-3 mr-1" /> {t('merge.toMerge')}</>
                                             )}
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>
                                         {mergeModeType === 'merge'
-                                            ? 'Switch to Variations ({ tagA | tagB })'
-                                            : 'Switch to Merge (combines tags into one prompt)'}
+                                            ? t('merge.switchToVariations')
+                                            : t('merge.switchToMerge')}
                                     </TooltipContent>
                                 </Tooltip>
                             </div>
@@ -285,10 +298,10 @@ const MergeStickyFooterComponent = ({
                                         size="sm"
                                         onClick={onRandomize}
                                         className="relative overflow-visible h-8 text-xs font-medium bg-primary/10 text-primary-text hover:bg-primary/20 border-primary/20 rounded-r-none border-r-0"
-                                        title="Randomize selections from visible posts"
+                                        title={t('merge.randomizeTitle')}
                                     >
                                         <Dices className="w-3.5 h-3.5 mr-1.5" />
-                                        Random
+                                        {t('merge.random')}
                                     </Button>
                                     {/* closeOnScroll off: the footer is fixed, so the trigger never moves with the page. */}
                                     <Popover closeOnScroll={false}>
@@ -297,7 +310,7 @@ const MergeStickyFooterComponent = ({
                                                 variant="outline"
                                                 size="sm"
                                                 className="h-8 px-2 rounded-l-none bg-primary/5 hover:bg-primary/10 border-primary/20 text-primary-text"
-                                                aria-label="Randomizer settings"
+                                                aria-label={t('merge.randomizerSettings')}
                                             >
                                                 <Settings2 className="w-3.5 h-3.5" />
                                             </Button>
@@ -305,13 +318,13 @@ const MergeStickyFooterComponent = ({
                                         <PopoverContent className="w-72 p-0 overflow-hidden border-primary/20 shadow-2xl" align="end" sideOffset={8}>
                                             <div className="bg-gradient-to-r from-primary/10 to-transparent p-3 border-b border-primary/10 flex items-center gap-2">
                                                 <Dices className="w-4 h-4 text-primary-text" />
-                                                <span className="text-sm font-semibold text-primary-text">Randomizer settings</span>
+                                                <span className="text-sm font-semibold text-primary-text">{t('merge.randomizerSettings')}</span>
                                             </div>
 
                                             <div className="p-4 space-y-6">
                                                 <div className="space-y-4">
                                                     <div className="flex items-center justify-between">
-                                                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Posts to combine</Label>
+                                                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('merge.postsToCombine')}</Label>
                                                         <motion.span
                                                             key={randomSettings.postCount}
                                                             initial={{ scale: 0.8, opacity: 0 }}
@@ -338,7 +351,7 @@ const MergeStickyFooterComponent = ({
                                                 </div>
 
                                                 <div className="space-y-3">
-                                                    <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Categories to roll</Label>
+                                                    <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('merge.categoriesToRoll')}</Label>
                                                     <div className="grid grid-cols-2 gap-2">
                                                         {PACK_AXES.map(cat => {
                                                             const isSelected = randomSettings.allowedCategories.includes(cat);
@@ -363,7 +376,7 @@ const MergeStickyFooterComponent = ({
                                                                 >
                                                                     <span className="capitalize z-10 flex items-center gap-1.5">
                                                                         {isSelected && <Check className="w-3 h-3" />}
-                                                                        {cat}
+                                                                        {t(CATEGORY_LABEL_KEYS[cat])}
                                                                     </span>
                                                                 </button>
                                                             );
@@ -386,11 +399,11 @@ const MergeStickyFooterComponent = ({
                                     </AnimatePresence>
                                     <SwapLabel
                                         active={isCleared}
-                                        done={<><Check className="w-4 h-4 mr-2 stroke-[3px]" />Cleared!</>}
-                                        idle={<><Trash2 className="w-4 h-4 mr-2" /><span className="hidden sm:inline">Clear</span></>}
+                                        done={<><Check className="w-4 h-4 mr-2 stroke-[3px]" />{t('merge.cleared')}</>}
+                                        idle={<><Trash2 className="w-4 h-4 mr-2" /><span className="hidden sm:inline">{t('merge.clear')}</span></>}
                                     />
                                 </Button>
-                                <Button variant="ghost" size="icon" onClick={onExit} className="h-8 w-8 rounded-full hover:bg-muted" aria-label="Exit Merge mode">
+                                <Button variant="ghost" size="icon" onClick={onExit} className="h-8 w-8 rounded-full hover:bg-muted" aria-label={t('merge.exit')}>
                                     <X className="w-4 h-4" />
                                 </Button>
                             </div>
@@ -412,7 +425,7 @@ const MergeStickyFooterComponent = ({
                                             >
                                                 <Image
                                                     src={getPostThumbnailUrl(post.preview_file_url || post.file_url)}
-                                                    alt={`Selected post ${post.id}`}
+                                                    alt={t('merge.selectedPostAlt', { id: post.id })}
                                                     fill
                                                     className="object-cover opacity-90 group-hover:opacity-100 transition-opacity duration-300"
                                                     unoptimized
@@ -427,7 +440,7 @@ const MergeStickyFooterComponent = ({
                                                 </motion.button>
                                                 <div className="absolute bottom-0 left-0 right-0 flex gap-0.5 dark justify-center p-1 bg-gradient-to-t from-overlay/80 to-transparent">
                                                     {PART_DOTS.map((dot) => parts.has(dot.part) && (
-                                                        <motion.span key={dot.key} layoutId={`dot-${dot.key}-${post.id}`} className={dot.className} title={dot.title} />
+                                                        <motion.span key={dot.key} layoutId={`dot-${dot.key}-${post.id}`} className={dot.className} title={t(dot.titleKey)} />
                                                     ))}
                                                 </div>
                                             </motion.div>
@@ -441,17 +454,17 @@ const MergeStickyFooterComponent = ({
                         {/* Shared-tags filter: only useful with more than one post. */}
                         {mergeModeType === 'merge' && selectedPosts.size > 1 && (
                             <div className="flex items-center gap-2 text-xs text-muted-foreground -mt-1 sm:-mt-2">
-                                <span>Tags in at least</span>
+                                <span>{t('merge.tagsInAtLeast')}</span>
                                 <Stepper
                                     value={minSharedPosts}
                                     min={1}
                                     max={maxSharedPosts}
                                     onChange={onMinSharedPostsChange}
-                                    ariaLabel="minimum posts per tag"
+                                    ariaLabel={t('merge.minPostsAria')}
                                 />
-                                <span>of {selectedPosts.size} posts</span>
+                                <span>{t('merge.ofPosts', { count: selectedPosts.size })}</span>
                                 <span className="sr-only" aria-live="polite">
-                                    {hiddenTagCount > 0 ? `${hiddenTagCount} ${hiddenTagCount === 1 ? 'tag' : 'tags'} hidden` : ''}
+                                    {hiddenTagCount > 0 ? t(hiddenTagCount === 1 ? 'merge.hiddenAriaOne' : 'merge.hiddenAriaOther', { count: hiddenTagCount }) : ''}
                                 </span>
                             </div>
                         )}
@@ -517,7 +530,7 @@ const MergeStickyFooterComponent = ({
                                                 exit={{ opacity: 0 }}
                                                 className="text-muted-foreground italic block mt-1"
                                             >
-                                                Select posts to generate dynamic variations...
+                                                {t('merge.selectForVariations')}
                                             </motion.span>
                                         )}
                                     </div>
@@ -538,10 +551,10 @@ const MergeStickyFooterComponent = ({
                                             {hiddenTagCount > 0 && (
                                                 <span
                                                     className="inline-flex items-center px-1.5 py-1.5 sm:py-0.5 rounded border border-dashed border-border text-xs text-muted-foreground tabular-nums select-none"
-                                                    title="Tags in fewer posts than the minimum. They're left out of the copied prompt."
+                                                    title={t('merge.hiddenTitle')}
                                                     aria-hidden="true"
                                                 >
-                                                    +{hiddenTagCount} hidden
+                                                    {t('merge.hiddenBadge', { count: hiddenTagCount })}
                                                 </span>
                                             )}
                                         </div>
@@ -553,8 +566,8 @@ const MergeStickyFooterComponent = ({
                                             className="text-muted-foreground italic block mt-1"
                                         >
                                             {hiddenTagCount > 0
-                                                ? 'No tag is in that many posts. Lower the minimum to see tags.'
-                                                : 'Select posts to merge prompt parts...'}
+                                                ? t('merge.noneAtMinimum')
+                                                : t('merge.selectForMerge')}
                                         </motion.span>
                                     )
                                 )}
@@ -578,11 +591,11 @@ const MergeStickyFooterComponent = ({
                                         onClick={() => void handleSend(mergedPrompt)}
                                         disabled={!mergedPrompt}
                                         aria-busy={comfy.sending || undefined}
-                                        aria-label="Send prompt to ComfyUI"
+                                        aria-label={t('card.sendToComfy')}
                                         className="shrink-0 shadow-sm"
                                     >
                                         <SendGlyph sending={comfy.sending} className="w-4 h-4 mr-2 [&_svg]:size-full!" />
-                                        Send
+                                        {t('card.send')}
                                     </Button>
                                 ) : (
                                     <Button
@@ -593,8 +606,8 @@ const MergeStickyFooterComponent = ({
                                     >
                                         <SwapLabel
                                             active={isCopied}
-                                            done={<><Check className="w-4 h-4 mr-2 stroke-[3px]" />Copied!</>}
-                                            idle={<><Copy className="w-4 h-4 mr-2" />Copy</>}
+                                            done={<><Check className="w-4 h-4 mr-2 stroke-[3px]" />{t('merge.copied')}</>}
+                                            idle={<><Copy className="w-4 h-4 mr-2" />{t('common.copy')}</>}
                                         />
                                         <AnimatePresence>
                                             {isCopied && <Particles color="green" />}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { useReducedMotion } from "framer-motion"
 import { ChevronDown, Pause, Play } from "lucide-react"
 import { trackExternalLink } from "@/lib/analytics"
@@ -12,6 +12,8 @@ import { derivePostPrompt, type DerivePostPromptOptions } from "@/lib/prompt/der
 import { parseTagString } from "@/lib/weight-utils"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import type { BooruPost } from "@/lib/booru/types"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey, MessageParams } from "@/lib/i18n"
 
 /**
  * Hero above the search panel, with a rotating before → after specimen of the
@@ -87,61 +89,64 @@ function promptRow(options: Partial<DerivePostPromptOptions>, baseline: Set<stri
 
 const CLEAN_SET = new Set(promptTags({}).map((t) => t.text))
 
-const POST_ROW: Row = {
-  label: "Post",
-  sep: " ",
-  tokens: RAW_TAGS.map((raw): Tok => (CLEAN_SET.has(spaced(raw)) ? raw : drop(raw))),
-}
+type Translator = (key: MessageKey, params?: MessageParams) => string
 
-const EXAMPLES: Example[] = [
-  {
-    id: "clean",
-    tab: "Clean",
-    before: [POST_ROW],
-    // Compared against the raw post, so merged tags read as new.
-    after: [promptRow({}, new Set(RAW_TAGS.map(spaced)))],
-    note: "Adjectives merge; artist and metadata stay out.",
-  },
-  {
-    id: "tweak",
-    tab: "Add & exclude",
-    before: [{ label: "Edit", sep: ", ", tokens: [add("sunset"), add("red scarf"), drop("smile")] }],
-    // Compared against the cleaned prompt, so only this tab's change stands out.
-    after: [promptRow({ addInput: "sunset, red scarf", excludeInput: "smile" }, CLEAN_SET)],
-    note: "Your tags go first; excluded ones never appear.",
-  },
-  {
-    id: "weights",
-    tab: "Weights",
-    before: [{ label: "Weights", sep: ", ", tokens: [["twintails 1.3", "up"], ["smile 0.8", "down"]] }],
-    after: [promptRow({ isGlobalWeightsEnabled: true, globalWeights: { twintails: 1.3, smile: 0.8 } }, CLEAN_SET)],
-    note: "Set once, applied to every card.",
-  },
-  {
-    id: "merge",
-    tab: "Merge",
-    before: [
-      { label: "Post A", sep: " ", tokens: ["1girl", "silver_hair", "kimono"] },
-      { label: "Post B", sep: " ", tokens: [drop("1girl"), "night", "paper_lantern"] },
-    ],
-    after: [{ sep: ", ", tokens: ["1girl", "silver hair", "kimono", "night", "paper lantern"] }],
-    note: "Several posts, one prompt, no duplicates.",
-  },
-  {
-    id: "pack",
-    tab: "Pack",
-    before: [
-      { label: "Fixed", sep: " ", tokens: ["1girl", "silver_hair"] },
-      { label: "Vary", sep: ", ", tokens: ["kimono", "yukata", "maid dress"] },
-    ],
-    after: [
-      { sep: ", ", tokens: ["1girl", "silver hair", add("kimono")] },
-      { sep: ", ", tokens: ["1girl", "silver hair", add("yukata")] },
-      { sep: ", ", tokens: ["1girl", "silver hair", add("maid dress")] },
-    ],
-    note: "Fix some tags, vary the rest, export the batch.",
-  },
-]
+function buildExamples(t: Translator): Example[] {
+  const postRow: Row = {
+    label: t("hero.postLabel"),
+    sep: " ",
+    tokens: RAW_TAGS.map((raw): Tok => (CLEAN_SET.has(spaced(raw)) ? raw : drop(raw))),
+  }
+  return [
+    {
+      id: "clean",
+      tab: t("hero.tabs.clean"),
+      before: [postRow],
+      // Compared against the raw post, so merged tags read as new.
+      after: [promptRow({}, new Set(RAW_TAGS.map(spaced)))],
+      note: t("hero.notes.clean"),
+    },
+    {
+      id: "tweak",
+      tab: t("hero.tabs.tweak"),
+      before: [{ label: t("hero.editLabel"), sep: ", ", tokens: [add("sunset"), add("red scarf"), drop("smile")] }],
+      // Compared against the cleaned prompt, so only this tab's change stands out.
+      after: [promptRow({ addInput: "sunset, red scarf", excludeInput: "smile" }, CLEAN_SET)],
+      note: t("hero.notes.tweak"),
+    },
+    {
+      id: "weights",
+      tab: t("hero.tabs.weights"),
+      before: [{ label: t("hero.weightsLabel"), sep: ", ", tokens: [["twintails 1.3", "up"], ["smile 0.8", "down"]] }],
+      after: [promptRow({ isGlobalWeightsEnabled: true, globalWeights: { twintails: 1.3, smile: 0.8 } }, CLEAN_SET)],
+      note: t("hero.notes.weights"),
+    },
+    {
+      id: "merge",
+      tab: t("hero.tabs.merge"),
+      before: [
+        { label: t("hero.postALabel"), sep: " ", tokens: ["1girl", "silver_hair", "kimono"] },
+        { label: t("hero.postBLabel"), sep: " ", tokens: [drop("1girl"), "night", "paper_lantern"] },
+      ],
+      after: [{ sep: ", ", tokens: ["1girl", "silver hair", "kimono", "night", "paper lantern"] }],
+      note: t("hero.notes.merge"),
+    },
+    {
+      id: "pack",
+      tab: t("hero.tabs.pack"),
+      before: [
+        { label: t("hero.fixedLabel"), sep: " ", tokens: ["1girl", "silver_hair"] },
+        { label: t("hero.varyLabel"), sep: ", ", tokens: ["kimono", "yukata", "maid dress"] },
+      ],
+      after: [
+        { sep: ", ", tokens: ["1girl", "silver hair", add("kimono")] },
+        { sep: ", ", tokens: ["1girl", "silver hair", add("yukata")] },
+        { sep: ", ", tokens: ["1girl", "silver hair", add("maid dress")] },
+      ],
+      note: t("hero.notes.pack"),
+    },
+  ]
+}
 
 const ROTATE_MS = 6000
 
@@ -175,6 +180,8 @@ function Line({ row, gutter }: { row: Row; gutter: string }) {
 
 function Specimen() {
   const reduceMotion = useReducedMotion()
+  const { t } = useI18n()
+  const examples = useMemo(() => buildExamples(t), [t])
   const [active, setActive] = useState(0)
   const [paused, setPaused] = useState(false)
   const [userPaused, setUserPaused] = useState(false)
@@ -182,9 +189,9 @@ function Specimen() {
 
   useEffect(() => {
     if (reduceMotion || paused || userPaused || galleryPaused) return
-    const id = window.setInterval(() => setActive((i) => (i + 1) % EXAMPLES.length), ROTATE_MS)
+    const id = window.setInterval(() => setActive((i) => (i + 1) % examples.length), ROTATE_MS)
     return () => window.clearInterval(id)
-  }, [reduceMotion, paused, userPaused, galleryPaused, active])
+  }, [reduceMotion, paused, userPaused, galleryPaused, active, examples.length])
 
   return (
     <div
@@ -195,8 +202,8 @@ function Specimen() {
       onBlur={() => setPaused(false)}
     >
       <div className="flex items-start justify-between gap-1 border-b border-border/70 px-2 py-1.5">
-      <div role="group" aria-label="Examples" className="flex flex-wrap gap-1">
-        {EXAMPLES.map((ex, i) => (
+      <div role="group" aria-label={t("hero.examplesAria")} className="flex flex-wrap gap-1">
+        {examples.map((ex, i) => (
           <button
             key={ex.id}
             type="button"
@@ -217,7 +224,7 @@ function Specimen() {
         <button
           type="button"
           aria-pressed={userPaused}
-          aria-label={userPaused ? "Resume example rotation" : "Pause example rotation"}
+          aria-label={userPaused ? t("hero.resumeRotation") : t("hero.pauseRotation")}
           onClick={() => setUserPaused((v) => !v)}
           className="relative flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-2 hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -227,7 +234,7 @@ function Specimen() {
       </div>
 
       <div className="grid">
-        {EXAMPLES.map((ex, i) => {
+        {examples.map((ex, i) => {
           const isActive = i === active
           return (
             <div
@@ -258,6 +265,7 @@ function Specimen() {
 }
 
 export function GalleryHero() {
+  const { t } = useI18n()
   const [specimenOpen, setSpecimenOpen] = useState(false)
   const specimenId = useId()
 
@@ -273,7 +281,7 @@ export function GalleryHero() {
           onClick={() => setSpecimenOpen((o) => !o)}
           className="flex min-h-11 w-full items-center justify-between rounded-lg border border-border/70 bg-card/40 px-4 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
         >
-          See what it does
+          {t('hero.showSpecimen')}
           <ChevronDown
             aria-hidden="true"
             className={cn("h-4 w-4 transition-transform duration-200", specimenOpen && "rotate-180")}

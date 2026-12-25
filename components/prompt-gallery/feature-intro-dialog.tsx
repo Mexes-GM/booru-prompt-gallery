@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { safeTrack } from "@/lib/analytics"
 import { FEATURE_VIDEOS, chapterAt, chapterProgress, stepActions, tabAfterKey, type FeatureVideoId } from "@/lib/feature-intro-videos"
 import { cn } from "@/lib/utils"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { FEATURE_INTRO_RELEASE } from "@/components/prompt-gallery/feature-intro"
 
 type CloseMethod = "close_button" | "x_button" | "escape" | "outside" | "try"
@@ -43,6 +44,7 @@ export function FeatureIntroDialog({
   /** The feature button pressed on the last step, run once the dialog has closed. */
   onTry: (video: FeatureVideoId) => void
 }) {
+  useI18n()
   const reduceMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -157,7 +159,13 @@ export function FeatureIntroDialog({
     selectAndFocus(index)
   }
 
-  const playLabel = state === "playing" ? "Pause video" : state === "ended" ? "Replay video" : "Play video"
+  const playLabel = tCurrent(
+    state === "playing"
+      ? "feature.pause"
+      : state === "ended"
+        ? "feature.replay"
+        : "feature.play",
+  )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -241,12 +249,12 @@ export function FeatureIntroDialog({
 
         <div className="flex min-w-0 flex-col p-5 pb-0 sm:p-6 sm:pb-0 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-6">
           <DialogTitle className={cn(RISE, "pr-10 text-lg text-balance")} style={delay(0)}>
-            New in v{FEATURE_INTRO_RELEASE}
+            {tCurrent("feature.newIn", { version: FEATURE_INTRO_RELEASE })}
           </DialogTitle>
 
           <div
             role="tablist"
-            aria-label="Features"
+            aria-label={tCurrent("feature.featuresAria")}
             className={cn(RISE, "mt-3 flex gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5")}
             style={delay(1)}
           >
@@ -301,7 +309,7 @@ export function FeatureIntroDialog({
               {video.description}
             </DialogDescription>
 
-            <ol aria-label="Video chapters" className="-mx-2 mt-4 flex flex-col gap-0.5">
+            <ol aria-label={tCurrent("feature.videoChapters")} className="-mx-2 mt-4 flex flex-col gap-0.5">
               {chapters.map((c, i) => {
                 const current = i === chapter && state !== "idle"
                 return (
@@ -350,16 +358,16 @@ export function FeatureIntroDialog({
             )}
           >
             <Button type="button" variant="ghost" onClick={() => close("close_button")}>
-              Close
+              {tCurrent("feature.close")}
             </Button>
             {actions.kind === "next" ? (
               <Button
                 key="next"
                 type="button"
                 onClick={() => goNext(actions.next)}
-                aria-label={`Next: ${videoById(actions.next).label}`}
+                aria-label={tCurrent("feature.nextLabel", { label: videoById(actions.next).label })}
               >
-                Next
+                {tCurrent("feature.next")}
                 <ArrowRight aria-hidden="true" />
               </Button>
             ) : (
@@ -389,7 +397,7 @@ export function FeatureIntroDialog({
           className="touch-hit absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-overlay/65 text-overlay-foreground transition-colors duration-150 ease-out hover:bg-overlay/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:bg-transparent lg:text-muted-foreground lg:hover:bg-muted lg:hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">{tCurrent("feature.close")}</span>
         </DialogPrimitive.Close>
       </DialogContent>
     </Dialog>

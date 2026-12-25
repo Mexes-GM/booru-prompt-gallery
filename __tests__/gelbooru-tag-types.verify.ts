@@ -93,7 +93,8 @@ async function main() {
   }
 
   console.log(`\n${passed} passed, ${failed} failed`)
-  if (failed > 0) process.exit(1)
+  // Exit now: fetchUpstream leaves its 12 s timeout running after a successful response.
+  process.exit(failed > 0 ? 1 : 0)
 }
 
 main().catch((e) => {

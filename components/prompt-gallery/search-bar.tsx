@@ -20,6 +20,7 @@ import { EASE_OUT_STRONG_CSS } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { track } from '@/lib/analytics'
 import { useReducedMotion } from "framer-motion"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 /** For the ↻ button next to Shuffle and the NSFW switch thumb. */
 const SHUFFLE_EASE = `220ms ${EASE_OUT_STRONG_CSS}`
@@ -60,6 +61,7 @@ export function SearchBar({
   leading,
 }: SearchBarProps) {
   const reduceMotion = useReducedMotion()
+  const { t } = useI18n()
 
   // First-time confirmation before enabling NSFW; turning it back off never prompts.
   const [nsfwDialogOpen, setNsfwDialogOpen] = useState(false)
@@ -114,14 +116,14 @@ export function SearchBar({
               "pl-10 pr-10 h-12 text-base z-10 relative bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
               leading ? "rounded-l-none rounded-r-lg" : "rounded-lg"
             )}
-            aria-label="Search tags input"
+            aria-label={t('search.inputAria')}
           />
           {searchTags && (
             <button
               type="button"
               onClick={clearSearch}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1 z-20"
-              aria-label="Clear search"
+              aria-label={t('search.clear')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -138,8 +140,8 @@ export function SearchBar({
             disabled={isRule34}
             onClick={handleToggleRating}
             data-tour="safety-controls"
-            title={isRule34 ? "Always on for Rule34" : undefined}
-            aria-label="Show NSFW content"
+            title={isRule34 ? t('search.nsfwRule34') : undefined}
+            aria-label={t('search.nsfwShow')}
             className="flex h-12 items-center gap-2.5 rounded-lg border border-input bg-background px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
           >
             <CensorLabel revealed={nsfwOn} />
@@ -175,13 +177,13 @@ export function SearchBar({
               toggleShuffle()
             }}
             aria-pressed={isShuffle}
-            title={isShuffle ? "Disable shuffle" : "Enable shuffle"}
+            title={isShuffle ? t('search.disableShuffle') : t('search.enableShuffle')}
             className={cn(
               "flex items-center gap-2 px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               isShuffle ? "text-primary-text" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <ShuffleLabel playKey={shuffleFx} />
+            <ShuffleLabel label={t('search.shuffle')} playKey={shuffleFx} />
           </button>
           {/* Always mounted so it can animate; `inert` keeps it out of tab order and clicks while hidden. */}
           <button
@@ -193,8 +195,8 @@ export function SearchBar({
             disabled={isValidating}
             inert={!isShuffle}
             aria-hidden={!isShuffle}
-            title="Reshuffle results"
-            aria-label="Reshuffle results"
+            title={t('search.reshuffle')}
+            aria-label={t('search.reshuffle')}
             style={{
               width: isShuffle ? 44 : 0,
               opacity: isShuffle ? 1 : 0,
@@ -220,17 +222,15 @@ export function SearchBar({
       <AlertDialog open={nsfwDialogOpen} onOpenChange={setNsfwDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Show adult (NSFW) content?</AlertDialogTitle>
+            <AlertDialogTitle>{t('search.nsfw.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              This turns off Safe mode, so results can include explicit adult
-              (18+) content. Only continue if you&apos;re of legal age. You can
-              turn Safe mode back on at any time.
+              {t('search.nsfw.body')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel type="button">Stay in Safe mode</AlertDialogCancel>
+            <AlertDialogCancel type="button">{t('search.nsfw.staySafe')}</AlertDialogCancel>
             <AlertDialogAction type="button" onClick={confirmEnableNsfw}>
-              Show NSFW
+              {t('search.nsfw.show')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

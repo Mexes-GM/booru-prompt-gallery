@@ -13,6 +13,7 @@ import {
 } from '@/lib/analytics'
 import { useToast } from "@/hooks/use-toast"
 import { useScrollRateLimiter, MAX_SESSION_PAGE_LOADS } from "@/hooks/use-scroll-rate-limiter"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 // History watchdog + circuit breaker for the ?tags= URL sync: an iOS Safari
 // session once flapped the URL ~1,200 times with an unidentified writer.
@@ -262,21 +263,22 @@ export function useBooruSearch() {
   const forcedRule34RatingRef = useRef<string | null>(null)
 
   const { toast } = useToast()
+  const { t } = useI18n()
 
   // Client-side guard for every provider (direct-fetch providers never reach
   // our server limiters); shared with Pack Mode's seeding fetch.
   const rateLimiter = useScrollRateLimiter({
     onSessionCapReached: () => {
       toast({
-        title: "Page limit reached",
-        description: `You've loaded ${MAX_SESSION_PAGE_LOADS} pages for this search. Try a new search or filter to keep browsing.`,
+        title: t('errors.sessionLimitTitle'),
+        description: t('errors.sessionLimitBody', { max: MAX_SESSION_PAGE_LOADS }),
         variant: "default",
       })
     },
     onScrollLimited: () => {
       toast({
-        title: "Loading paused",
-        description: "More posts will load in 5 seconds, to stay within the source's request limit.",
+        title: t('errors.loadingPausedTitle'),
+        description: t('errors.loadingPausedBody'),
         variant: "default",
       })
     },
@@ -328,10 +330,10 @@ export function useBooruSearch() {
     setBooruProvider('gelbooru')
     track('provider_auto_switched', { from: 'danbooru', to: 'gelbooru', status: typeof status === 'number' ? status : null })
     toast({
-      title: "Switched to Gelbooru",
-      description: "Danbooru isn't responding right now. You can switch back from the source menu next to the search bar.",
+      title: t('errors.switchedToGelbooruTitle'),
+      description: t('errors.switchedToGelbooruBody'),
     })
-  }, [error, booruProvider, pages, setBooruProvider, toast])
+  }, [error, booruProvider, pages, setBooruProvider, toast, t])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -537,15 +539,15 @@ export function useBooruSearch() {
 
         toast({
           title: isCircuitOpen
-            ? "Danbooru Saturated"
+            ? t('errors.saturatedTitle')
             : isRateLimit
-            ? "Service Temporarily Busy"
-            : "Error Loading More Posts",
+            ? t('errors.temporarilyBusyTitle')
+            : t('errors.loadMoreTitle'),
           description: isCircuitOpen
-            ? "Danbooru is saturated. Requests are paused for 60 seconds to avoid a block."
+            ? t('errors.saturatedRetryBody')
             : isRateLimit
-            ? "The image provider is limiting requests right now. Please wait a moment before loading more."
-            : "There was an error loading more posts. Click 'Retry' to try again.",
+            ? t('errors.temporarilyBusyBody')
+            : t('errors.loadMoreBody'),
           variant: isCircuitOpen || isRateLimit ? "default" : "destructive",
         })
         setLastLoadAttempt(0)
@@ -587,7 +589,7 @@ export function useBooruSearch() {
     return () => {
       if (timeoutId) clearTimeout(timeoutId)
     }
-  }, [allPosts.length, isLoadingMore, lastLoadAttempt, isReachingEnd, error, toast, pages, size])
+  }, [allPosts.length, isLoadingMore, lastLoadAttempt, isReachingEnd, error, toast, pages, size, t])
 
   return {
     searchTags, setSearchTags,

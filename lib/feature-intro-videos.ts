@@ -6,6 +6,7 @@
  * chapter file in video/src (frames / 30). The chapter list doubles as the text version
  * of a video, which has no audio.
  */
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export type FeatureVideoId = "pack" | "comfyui"
 
@@ -33,33 +34,32 @@ export interface FeatureVideo {
 /** Mirrors video/src/pack-chapters.ts. */
 const PACK: FeatureVideo = {
   id: "pack",
-  label: "Pack Mode",
+  get label() { return tCurrent("feature.pack.label") },
   src: "/whats-new/10.9.0-pack-mode",
   poster: "/whats-new/10.9.0-pack-mode-poster.jpg",
-  description:
-    "Pack Mode now opens on a screen of its own. Say who you want, and what they wear, do and where, and the pack finds scenes that fit and writes a batch of prompts you can fix and copy at once.",
-  videoLabel: "Demo of Pack Mode, described in the chapter list",
-  action: "Open Pack Mode",
+  get description() { return tCurrent("feature.pack.desc") },
+  get videoLabel() { return tCurrent("feature.pack.video") },
+  get action() { return tCurrent("feature.pack.action") },
   chapters: [
     {
       at: 0,
-      title: "Start from a character",
-      body: "Type a name in Who. With two or more, show them together or one per prompt. Add several and Random characters pick them for you.",
+      get title() { return tCurrent("feature.pack.c1.title") },
+      get body() { return tCurrent("feature.pack.c1.body") },
     },
     {
       at: 8,
-      title: "Ask for what you want",
-      body: "Add what they wear, what they do and where, each in its row. Any gives each prompt its own kind; Exactly uses that tag. Weights like (smile:1.2) work in any row. Then press Generate.",
+      get title() { return tCurrent("feature.pack.c2.title") },
+      get body() { return tCurrent("feature.pack.c2.body") },
     },
     {
       at: 16,
-      title: "Fix it from the results",
-      body: "Select a tag to keep it in every prompt or out of all of them. Re-roll a prompt, or lock one so it stays.",
+      get title() { return tCurrent("feature.pack.c3.title") },
+      get body() { return tCurrent("feature.pack.c3.body") },
     },
     {
       at: 24,
-      title: "Copy them all",
-      body: "Pick a prompt format and copy every prompt at once, with its suggested size if you want it.",
+      get title() { return tCurrent("feature.pack.c4.title") },
+      get body() { return tCurrent("feature.pack.c4.body") },
     },
   ],
 }
@@ -67,27 +67,26 @@ const PACK: FeatureVideo = {
 /** Mirrors video/src/send-to-comfy-chapters.ts. */
 const COMFYUI: FeatureVideo = {
   id: "comfyui",
-  label: "Send to ComfyUI",
+  get label() { return tCurrent("feature.comfy.label") },
   src: "/whats-new/10.9.0-send-to-comfyui",
   poster: "/whats-new/10.9.0-send-to-comfyui-poster.jpg",
-  description:
-    "Send a card's prompt straight to ComfyUI on your computer and watch the image generate on the card. It needs a free node for ComfyUI, and the setup guide shows how to add it.",
-  videoLabel: "Demo of Send to ComfyUI, described in the chapter list",
-  action: "Set up ComfyUI",
+  get description() { return tCurrent("feature.comfy.desc") },
+  get videoLabel() { return tCurrent("feature.comfy.video") },
+  get action() { return tCurrent("feature.comfy.action") },
   chapters: [
-    { at: 0, title: "Install the node", body: "In ComfyUI Manager, search for Booru Prompt Gallery and install it. Then restart ComfyUI." },
+    { at: 0, get title() { return tCurrent("feature.comfy.c1.title") }, get body() { return tCurrent("feature.comfy.c1.body") } },
     {
       at: 6.5,
-      title: "Add your workflow",
-      body: "In ComfyUI, click Use in Booru Prompt Gallery next to Run. The workflow stays on your computer and shows up in the setup guide.",
+      get title() { return tCurrent("feature.comfy.c2.title") },
+      get body() { return tCurrent("feature.comfy.c2.body") },
     },
-    { at: 14, title: "Turn on Send to ComfyUI", body: "It's in Customize prompt. Copy buttons on the cards become Send." },
+    { at: 14, get title() { return tCurrent("feature.comfy.c3.title") }, get body() { return tCurrent("feature.comfy.c3.body") } },
     {
       at: 18,
-      title: "Send from any card",
-      body: "The card shows the queue, the steps and a live preview. The post moves to a corner thumbnail you can switch to.",
+      get title() { return tCurrent("feature.comfy.c4.title") },
+      get body() { return tCurrent("feature.comfy.c4.body") },
     },
-    { at: 28, title: "Send as another format", body: "The ▾ menu next to Send sends the card once in another prompt format." },
+    { at: 28, get title() { return tCurrent("feature.comfy.c5.title") }, get body() { return tCurrent("feature.comfy.c5.body") } },
   ],
 }
 

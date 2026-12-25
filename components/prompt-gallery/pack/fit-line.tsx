@@ -5,6 +5,7 @@ import { memo } from "react"
 import { AlertTriangle, Check, ChevronDown, Hourglass, Info, Pause, Repeat2, RotateCcw, Search, Shuffle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { BUILDER_TEXT, INVENTED_TEXT, fitText, type FitState } from "./pack-text"
 
 const TONE: Record<FitState["kind"], { icon: typeof Check; className: string }> = {
@@ -53,6 +54,7 @@ interface FitLineProps {
 }
 
 export const FitLine = memo(function FitLine({ state, announce = true, onIncludeSensitive, onInvent, loaded, searches, putBack, lead = false, className }: FitLineProps) {
+  useI18n()
   const offer = (state.kind === "short" || state.kind === "few-variations") && state.offerSensitive ? onIncludeSensitive : undefined
   // Invented scenes have the brief's poses, garments and places, so they fill any of these shortages
   // (not a short library style: they add no library outfit).
@@ -67,7 +69,7 @@ export const FitLine = memo(function FitLine({ state, announce = true, onInclude
         <span className={cn("min-w-0 text-pretty tabular-nums text-foreground", lead && "font-medium")}>
           <span aria-hidden>{text}</span>
           {/* Goes on the sentence ("76 scenes fit from 240 posts…"), or follows it as its own. */}
-          {loaded && <span className="font-normal text-muted-foreground"> {/[.!?…]$/.test(text) ? `${loaded.text.charAt(0).toUpperCase()}${loaded.text.slice(1)}.` : loaded.text}</span>}
+          {loaded && <span className="font-normal text-muted-foreground"> {/[.!?…。！？]$/.test(text) ? `${loaded.text.charAt(0).toUpperCase()}${loaded.text.slice(1)}${tCurrent("common.sentenceEnd")}` : loaded.text}</span>}
         </span>
       </span>
       {searches && (
@@ -99,12 +101,12 @@ export const FitLine = memo(function FitLine({ state, announce = true, onInclude
       )}
       {state.kind === "few-rated" && (
         <Button type="button" variant="outline" size="sm" onClick={state.onInclude} className="h-7 px-2.5 text-xs pointer-coarse:h-11">
-          Include sensitive
+          {tCurrent("pack.fit.includeSensitive")}
         </Button>
       )}
       {offer && (
         <Button type="button" variant="outline" size="sm" onClick={offer} className="h-7 px-2.5 text-xs pointer-coarse:h-11">
-          Include sensitive
+          {tCurrent("pack.fit.includeSensitive")}
         </Button>
       )}
       {invent && (

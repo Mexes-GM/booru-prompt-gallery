@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react"
 import { ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 
 interface InfiniteScrollTriggerProps {
  onIntersect: () => void
@@ -21,6 +22,7 @@ export function InfiniteScrollTrigger({
  error = false,
  loadedCount = 0,
 }: InfiniteScrollTriggerProps) {
+ useI18n()
  const triggerRef = useRef<HTMLDivElement>(null)
  const isLoadingRef = useRef(isLoading)
  // The observer reads these refs so it is never recreated on isLoading/onIntersect changes.
@@ -87,9 +89,9 @@ export function InfiniteScrollTrigger({
  <div className="w-1/4 h-full bg-primary rounded-full animate-indeterminate-bar [content-visibility:auto]" />
  </div>
  <p className="text-sm text-muted-foreground">
- Loading page {currentPage}...
+ {tCurrent("scroll.loadingPage", { page: currentPage })}
  <span className="text-xs ml-1 text-faint-foreground">
- ({loadedCount} posts loaded)
+ {tCurrent("scroll.postsLoaded", { count: loadedCount })}
  </span>
  </p>
  </div>
@@ -97,9 +99,9 @@ export function InfiniteScrollTrigger({
  <div className="flex flex-col items-center gap-3">
  <Button onClick={onIntersect} variant="outline" size="sm" className="gap-2 pointer-coarse:h-11">
  <ChevronDown className="w-4 h-4" />
- Load More
+ {tCurrent("scroll.loadMore")}
  </Button>
- <p className="text-xs text-faint-foreground">or scroll down</p>
+ <p className="text-xs text-faint-foreground">{tCurrent("scroll.orScroll")}</p>
  </div>
  )}
  </div>

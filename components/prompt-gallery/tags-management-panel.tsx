@@ -34,18 +34,13 @@ import { formatReplaceFind, parseReplaceFind, type TagAppendRule } from "@/lib/c
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import type { ScoreTier } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey, MessageParams } from "@/lib/i18n"
+
+type Translator = (key: MessageKey, params?: MessageParams) => string
 
 /** What "Reset" returns the tag-count filter to. */
 const DEFAULT_TAG_COUNT = Number(DEFAULT_MINIMUM_TAG_COUNT)
-
-/** Character post counts are heavy-tailed, so quick picks beat a linear 0–10k slider. */
-const CHARACTER_COUNT_PRESETS = [
-  { label: "Off", value: 0 },
-  { label: "100", value: 100 },
-  { label: "500", value: 500 },
-  { label: "1k", value: 1000 },
-  { label: "5k", value: 5000 },
-]
 
 interface PanelSectionProps extends React.HTMLAttributes<HTMLElement> {
   title: string
@@ -58,6 +53,7 @@ interface PanelSectionProps extends React.HTMLAttributes<HTMLElement> {
 
 /** One titled group of the panel; Reset only appears when something is set. */
 function PanelSection({ title, hint, activeCount, onReset, resetLabel, compact, children, className, ...rest }: PanelSectionProps) {
+  const { t } = useI18n()
   return (
     <section className={cn(compact ? "py-3 first:pt-0 last:pb-0" : "py-4 first:pt-0 last:pb-0", className)} {...rest}>
       <div className={cn("flex min-h-6 items-center gap-2", compact ? "mb-2" : "mb-3")}>
@@ -68,7 +64,7 @@ function PanelSection({ title, hint, activeCount, onReset, resetLabel, compact, 
         {activeCount > 0 && (
           <div className="ml-auto flex shrink-0 items-center gap-1">
             <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
-              {activeCount} active
+              {t(activeCount === 1 ? 'tags.activeOne' : 'tags.activeOther', { count: activeCount })}
             </Badge>
             <Button
               type="button"
@@ -79,7 +75,7 @@ function PanelSection({ title, hint, activeCount, onReset, resetLabel, compact, 
               className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
             >
               <RotateCcw className="mr-1 h-3 w-3" />
-              Reset
+              {t('common.reset')}
             </Button>
           </div>
         )}
@@ -113,19 +109,20 @@ function TagDemo({ fields, children }: {
 }
 
 function DemoResult({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center gap-2 mt-1 px-1">
-      <span className={DEMO_LABEL_CLASS}>Result:</span>
+      <span className={DEMO_LABEL_CLASS}>{t('tags.demo.result')}</span>
       <div className="flex flex-wrap gap-1">{children}</div>
     </div>
   )
 }
 
-const ADD_TAGS_VISUAL = (
+const addTagsVisual = (t: Translator) => (
   <TagDemo
     fields={[
-      ["Input:", "bg-success-soft text-success-text border border-success-border px-1.5 py-0.5 rounded", "masterpiece, best quality"],
-      ["Original:", DEMO_TAG_CLASS, "1girl, solo, looking at viewer"],
+      [t('tags.demo.input'), "bg-success-soft text-success-text border border-success-border px-1.5 py-0.5 rounded", "masterpiece, best quality"],
+      [t('tags.demo.original'), DEMO_TAG_CLASS, "1girl, solo, looking at viewer"],
     ]}
   >
     <DemoResult>
@@ -135,11 +132,11 @@ const ADD_TAGS_VISUAL = (
   </TagDemo>
 )
 
-const EXCLUDE_TAGS_VISUAL = (
+const excludeTagsVisual = (t: Translator) => (
   <TagDemo
     fields={[
-      ["Input:", "bg-destructive-soft text-destructive-text border border-destructive-border px-1.5 py-0.5 rounded", "realistic, 3d"],
-      ["Original:", DEMO_TAG_CLASS, "1girl, solo, realistic, 3d, hat"],
+      [t('tags.demo.input'), "bg-destructive-soft text-destructive-text border border-destructive-border px-1.5 py-0.5 rounded", "realistic, 3d"],
+      [t('tags.demo.original'), DEMO_TAG_CLASS, "1girl, solo, realistic, 3d, hat"],
     ]}
   >
     <DemoResult>
@@ -152,12 +149,12 @@ const EXCLUDE_TAGS_VISUAL = (
 const WARNING_TAG_CLASS = "bg-warning-soft text-warning-text border border-warning-border px-1.5 py-0.5 rounded"
 const REPLACED_TAG_CLASS = "bg-warning-soft border border-warning-border text-warning-text px-1.5 py-0.5 rounded flex items-center gap-0.5"
 
-const FIND_REPLACE_VISUAL = (
+const findReplaceVisual = (t: Translator) => (
   <TagDemo
     fields={[
-      ["Find:", WARNING_TAG_CLASS, "league, long hair"],
-      ["Replace:", WARNING_TAG_CLASS, "league of legends, short hair"],
-      ["Original:", DEMO_TAG_CLASS, "jinx (league), long hair"],
+      [t('tags.demo.find'), WARNING_TAG_CLASS, "league, long hair"],
+      [t('tags.demo.replace'), WARNING_TAG_CLASS, "league of legends, short hair"],
+      [t('tags.demo.original'), DEMO_TAG_CLASS, "jinx (league), long hair"],
     ]}
   >
     <DemoResult>
@@ -165,22 +162,22 @@ const FIND_REPLACE_VISUAL = (
       <span className={REPLACED_TAG_CLASS}><Replace className="w-3 h-3" /> short hair</span>
     </DemoResult>
     <div className="flex items-center gap-2 px-1">
-      <span className={DEMO_LABEL_CLASS}>Untouched:</span>
+      <span className={DEMO_LABEL_CLASS}>{t('tags.demo.untouched')}</span>
       <span className={DEMO_TAG_CLASS}>league of champions, very long hair</span>
     </div>
   </TagDemo>
 )
 
-const TAG_COUNT_VISUAL = (
-  <TagDemo fields={[["Config:", "bg-info-soft text-info-text border border-info-border px-1.5 py-0.5 rounded font-mono", "> 20 Tags"]]}>
+const tagCountVisual = (t: Translator) => (
+  <TagDemo fields={[[t('tags.demo.config'), "bg-info-soft text-info-text border border-info-border px-1.5 py-0.5 rounded font-mono", "> 20 Tags"]]}>
     <div className="flex flex-col gap-2 mt-1 px-1">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2 bg-primary/5 rounded border border-border gap-2">
         <span className="text-foreground line-clamp-1 flex-1">1girl, solo, short hair...</span>
-        <Badge variant="destructive" className="shrink-0 whitespace-nowrap">15 Tags (Hidden)</Badge>
+        <Badge variant="destructive" className="shrink-0 whitespace-nowrap">{t('tags.demo.hiddenExample')}</Badge>
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between p-2 bg-primary/10 rounded border border-primary/20 gap-2">
         <span className="text-foreground line-clamp-1 flex-1 font-medium">1girl, solo, detailed face, green eyes...</span>
-        <Badge className="bg-info hover:bg-info text-info-foreground shrink-0 whitespace-nowrap">42 Tags (Visible)</Badge>
+        <Badge className="bg-info hover:bg-info text-info-foreground shrink-0 whitespace-nowrap">{t('tags.demo.visibleExample')}</Badge>
       </div>
     </div>
   </TagDemo>
@@ -188,12 +185,12 @@ const TAG_COUNT_VISUAL = (
 
 const APPEND_TAG_CLASS = "bg-primary/10 text-primary-text border border-primary/20 px-1.5 py-0.5 rounded"
 
-const APPEND_VISUAL = (
+const appendVisual = (t: Translator) => (
   <TagDemo
     fields={[
-      ["Find:", APPEND_TAG_CLASS, "neko"],
-      ["Append:", APPEND_TAG_CLASS, "animal ears, cat ears, cat tail"],
-      ["Original:", DEMO_TAG_CLASS, "1girl, solo, neko"],
+      [t('tags.demo.find'), APPEND_TAG_CLASS, "neko"],
+      [t('tags.demo.append'), APPEND_TAG_CLASS, "animal ears, cat ears, cat tail"],
+      [t('tags.demo.original'), DEMO_TAG_CLASS, "1girl, solo, neko"],
     ]}
   >
     <DemoResult>
@@ -204,12 +201,12 @@ const APPEND_VISUAL = (
 )
 
 /** Both rule kinds in one tooltip, in the order the pipeline applies them. */
-const TAG_RULES_VISUAL = (
+const tagRulesVisual = (t: Translator) => (
   <div className="w-full flex flex-col gap-1">
-    <span className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Replace</span>
-    {FIND_REPLACE_VISUAL}
-    <span className="px-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Append</span>
-    {APPEND_VISUAL}
+    <span className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('tags.group.replace')}</span>
+    {findReplaceVisual(t)}
+    <span className="px-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('tags.group.append')}</span>
+    {appendVisual(t)}
   </div>
 )
 
@@ -239,9 +236,9 @@ function parseReplaceRows(findInput: string, replaceInput: string): ReplaceRow[]
 /** Commas are the pair-list separator, so a comma inside one side would shift every later pair. */
 const hasComma = (value: string) => value.includes(",")
 
-function getReplaceRowIssue(row: ReplaceRow): string | null {
-  if (hasComma(row.find) || hasComma(row.replace)) return "One tag per side — commas aren't allowed here."
-  if (!row.find.trim() || !row.replace.trim()) return "Complete both fields before this rule can apply."
+function getReplaceRowIssue(row: ReplaceRow): MessageKey | null {
+  if (hasComma(row.find) || hasComma(row.replace)) return "tags.rules.commaIssue"
+  if (!row.find.trim() || !row.replace.trim()) return "tags.rules.incompleteIssue"
   return null
 }
 
@@ -276,6 +273,7 @@ function TagRulesEditor({
   embedded = false,
   withAppend = true,
 }: TagRulesEditorProps) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [replaceRows, setReplaceRows] = useState<ReplaceRow[]>([])
   const safeAppendRules = appendRules || []
@@ -314,26 +312,26 @@ function TagRulesEditor({
   }
 
   const summary = [
-    replaceCount > 0 && `${replaceCount} replace`,
-    appendCount > 0 && `${appendCount} append`,
+    replaceCount > 0 && t('tags.rules.summaryReplace', { count: replaceCount }),
+    appendCount > 0 && t('tags.rules.summaryAppend', { count: appendCount }),
   ].filter(Boolean).join(" · ")
 
   return (
     <div className={compact ? "flex flex-col gap-1" : "space-y-2"}>
       {compact ? (
-        <Label className="text-xs font-semibold">Tag rules</Label>
+        <Label className="text-xs font-semibold">{t('tags.rules.title')}</Label>
       ) : embedded ? (
-        <span className="text-sm font-medium text-foreground">Tag rules</span>
+        <span className="text-sm font-medium text-foreground">{t('tags.rules.title')}</span>
       ) : (
         <span className="text-xs font-medium text-muted-foreground flex items-center gap-2">
           <InfoTooltip
-            title="Tag rules"
-            description="Rewrite specific tags in every prompt. Replace swaps a tag for another — handy for outdated booru renames (Danbooru changed 'jinx (league of legends)' to 'jinx (league)', but models were trained on the old tag) or swaps like 'long hair' → 'short hair'. Append keeps a tag and adds extra tags right after it. Matching is EXACT by default — the full plain tag or the full content inside parentheses — so 'league of champions' or 'very long hair' are never touched. Parentheses are optional: 'league' and '(league)' both work. Turn on 'Match part of a tag' on a replace rule to change the text wherever it appears: 'girl' → 'woman' then turns '1girl' into '1woman'. Replace rules run first; rules never chain."
-            visual={TAG_RULES_VISUAL}
+            title={t('tags.rules.title')}
+            description={t('tags.rules.description')}
+            visual={tagRulesVisual(t)}
           >
-            Tag rules
+            {t('tags.rules.title')}
           </InfoTooltip>
-          <span className="text-[10px] font-normal text-faint-foreground">(Replace or append exact tags)</span>
+          <span className="text-[10px] font-normal text-faint-foreground">{t('tags.rules.shortHint')}</span>
         </span>
       )}
 
@@ -342,12 +340,12 @@ function TagRulesEditor({
           <Button
             type="button"
             variant="outline"
-            aria-label={summary ? `Manage tag rules (${summary})` : "Manage tag rules"}
+            aria-label={summary ? t('tags.rules.manageAriaWithSummary', { summary }) : t('tags.rules.manageAria')}
             className={compact ? "h-8 w-full justify-between px-2.5 text-xs bg-background/50" : "h-9 w-full justify-between px-3 text-sm bg-background/50"}
           >
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <ListPlus className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
-              Manage rules
+              {t('tags.rules.manage')}
             </span>
             {summary && (
               <span className={cn("text-muted-foreground", compact ? "text-[10px]" : "text-xs")}>{summary}</span>
@@ -356,11 +354,11 @@ function TagRulesEditor({
         </DialogTrigger>
         <DialogContent className="sm:max-w-[540px] p-0 gap-0 overflow-hidden">
           <DialogHeader className="p-5 pb-3">
-            <DialogTitle className="text-base font-semibold">Tag rules</DialogTitle>
+            <DialogTitle className="text-base font-semibold">{t('tags.rules.title')}</DialogTitle>
             <DialogDescription className="text-xs">
               {withAppend
-                ? "Rules match whole tags unless you turn on Match part of a tag. Replace rules run first, then append rules; rules never chain."
-                : "Rules match whole tags unless you turn on Match part of a tag. Rules never chain."}
+                ? t('tags.rules.dialogDescWithAppend')
+                : t('tags.rules.dialogDescReplaceOnly')}
             </DialogDescription>
           </DialogHeader>
 
@@ -368,11 +366,11 @@ function TagRulesEditor({
             <div className="px-5 py-4 flex flex-col gap-5">
               <TagRulesGroup
                 icon={<Replace className="h-3.5 w-3.5" />}
-                title="Replace"
-                description="Swap a tag for another."
-                addLabel="Add replace rule"
+                title={t('tags.group.replace')}
+                description={t('tags.group.replaceDesc')}
+                addLabel={t('tags.rules.addReplace')}
                 onAdd={addReplaceRow}
-                emptyText="No replace rules yet."
+                emptyText={t('tags.rules.emptyReplace')}
               >
                 {replaceRows.map((row, index) => {
                   const issue = getReplaceRowIssue(row)
@@ -380,26 +378,26 @@ function TagRulesEditor({
                     <TagRuleRow
                       key={row.id}
                       onRemove={() => removeReplaceRow(row.id)}
-                      removeLabel={`Delete replace rule ${index + 1}`}
-                      issue={issue}
+                      removeLabel={t('tags.rules.deleteReplace', { index: index + 1 })}
+                      issue={issue ? t(issue) : null}
                     >
                       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
                         <RuleField
                           id={`replace-find-${row.id}`}
-                          label="Find tag"
+                          label={t('tags.rules.findTag')}
                           value={row.find}
                           onChange={(find) => updateReplaceRow(row.id, { find })}
                           placeholder="league"
-                          ariaLabel={`Tag to find for replace rule ${index + 1}`}
+                          ariaLabel={t('tags.rules.findReplaceAria', { index: index + 1 })}
                         />
                         <span className="pb-2.5 text-muted-foreground" aria-hidden>→</span>
                         <RuleField
                           id={`replace-with-${row.id}`}
-                          label="Replace with"
+                          label={t('tags.rules.replaceWith')}
                           value={row.replace}
                           onChange={(replace) => updateReplaceRow(row.id, { replace })}
                           placeholder="league of legends"
-                          ariaLabel={`Replacement tag for replace rule ${index + 1}`}
+                          ariaLabel={t('tags.rules.replaceAria', { index: index + 1 })}
                         />
                       </div>
                       <div className="mt-2 flex items-center gap-2">
@@ -411,12 +409,12 @@ function TagRulesEditor({
                           className="scale-75 origin-left"
                         />
                         <Label htmlFor={`replace-partial-${row.id}`} className="-ml-2 cursor-pointer text-[11px] font-medium">
-                          Match part of a tag
+                          {t('tags.rules.matchPart')}
                         </Label>
                         <span id={`replace-partial-hint-${row.id}`} className="min-w-0 truncate text-[10px] text-muted-foreground">
                           {row.partial
-                            ? `Changes "${row.find.trim() || "text"}" inside any tag`
-                            : "Off: whole tags only"}
+                            ? t('tags.rules.partialOn', { text: row.find.trim() || t('tags.rules.partialDefaultText') })
+                            : t('tags.rules.partialOff')}
                         </span>
                       </div>
                     </TagRuleRow>
@@ -426,35 +424,35 @@ function TagRulesEditor({
 
               {withAppend && <TagRulesGroup
                 icon={<Plus className="h-3.5 w-3.5" />}
-                title="Append"
-                description="Keep a tag and add more right after it."
-                addLabel="Add append rule"
+                title={t('tags.group.append')}
+                description={t('tags.group.appendDesc')}
+                addLabel={t('tags.rules.addAppend')}
                 onAdd={addAppendRule}
-                emptyText="No append rules yet."
+                emptyText={t('tags.rules.emptyAppend')}
               >
                 {safeAppendRules.map((rule, index) => (
                   <TagRuleRow
                     key={rule.id}
                     onRemove={() => removeAppendRule(rule.id)}
-                    removeLabel={`Delete append rule ${index + 1}`}
-                    issue={isCompleteAppendRule(rule) ? null : "Complete both fields before this rule can apply."}
+                    removeLabel={t('tags.rules.deleteAppend', { index: index + 1 })}
+                    issue={isCompleteAppendRule(rule) ? null : t('tags.rules.incompleteIssue')}
                   >
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.5fr)]">
                       <RuleField
                         id={`append-find-${rule.id}`}
-                        label="Find tag"
+                        label={t('tags.rules.findTag')}
                         value={rule.find}
                         onChange={(find) => updateAppendRule(rule.id, { find })}
                         placeholder="neko"
-                        ariaLabel={`Source tag for append rule ${index + 1}`}
+                        ariaLabel={t('tags.rules.appendSourceAria', { index: index + 1 })}
                       />
                       <RuleField
                         id={`append-tags-${rule.id}`}
-                        label="Tags to append"
+                        label={t('tags.rules.tagsToAppend')}
                         value={rule.append.join(", ")}
                         onChange={(value) => updateAppendRule(rule.id, { append: splitCommaSeparatedTags(value) })}
                         placeholder="animal ears, cat ears, cat tail"
-                        ariaLabel={`Tags to append for rule ${index + 1}`}
+                        ariaLabel={t('tags.rules.appendTagsAria', { index: index + 1 })}
                       />
                     </div>
                   </TagRuleRow>
@@ -465,7 +463,7 @@ function TagRulesEditor({
 
           <DialogFooter className="p-4 bg-secondary/20 border-t border-border/50 flex-row justify-end">
             <Button size="sm" onClick={() => handleOpenChange(false)} className="px-6">
-              Done
+              {t('common.done')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -668,6 +666,7 @@ export function TagsManagementPanel({
   appendRules = true,
   idPrefix = "",
 }: TagsManagementPanelProps) {
+  const { t } = useI18n()
   const isCompact = variant === "compact"
   const isEmbedded = embedded && !isCompact
 
@@ -704,10 +703,10 @@ export function TagsManagementPanel({
     setReplaceInput("")
     if (appendRules) setTagAppendRules([])
     toast({
-      title: "Prompt edits cleared",
+      title: t('tags.toast.cleared'),
       action: (
         <ToastAction
-          altText="Undo clearing prompt edits"
+          altText={t('tags.toast.undoAria')}
           onClick={() => {
             setAddInput(snapshot.addInput)
             setExcludeInput(snapshot.excludeInput)
@@ -716,11 +715,20 @@ export function TagsManagementPanel({
             if (appendRules) setTagAppendRules(snapshot.tagAppendRules)
           }}
         >
-          Undo
+          {t('common.undo')}
         </ToastAction>
       ),
     })
   }
+
+  // Character post counts are heavy-tailed, so quick picks beat a linear 0–10k slider.
+  const characterCountPresets = [
+    { label: t('scoreTier.off'), value: 0 },
+    { label: "100", value: 100 },
+    { label: "500", value: 500 },
+    { label: "1k", value: 1000 },
+    { label: "5k", value: 5000 },
+  ]
 
   const filtersBody = (
       <>
@@ -731,27 +739,27 @@ export function TagsManagementPanel({
           step={1}
           presets={isEmbedded ? TAG_COUNT_PRESETS : undefined}
           hideInput={isEmbedded}
-          hint={isEmbedded ? "More tags, richer prompts" : undefined}
+          hint={isEmbedded ? t('tags.filter.tagCountHint') : undefined}
           value={tagCountFilter}
           onChange={setTagCountFilter}
           onCommit={setAppliedTagCountFilter}
           disabled={!isTagCountSupported}
-          labelPrefix={isEmbedded ? "Minimum tags per post" : isCompact ? "Minimum Tags" : "Minimum Tag Count"}
-          tooltipTitle="Minimum Tag Count"
+          labelPrefix={isEmbedded ? t('tags.filter.minTagsPerPost') : isCompact ? t('tags.filter.minTags') : t('tags.filter.minTagCount')}
+          tooltipTitle={t('tags.filter.minTagCount')}
           tooltipDescription={isCompact
-            ? "Only shows prompts that have at least this number of tags. Recommended between 20 and 30 for detailed prompts."
-            : "This option ensures that only prompts with more than a certain amount of tags appear. The higher the number, the more detailed prompts you get; recommended around 20-30."}
-          tooltipVisual={isCompact ? undefined : TAG_COUNT_VISUAL}
+            ? t('tags.filter.minTagsDescCompact')
+            : t('tags.filter.minTagsDesc')}
+          tooltipVisual={isCompact ? undefined : tagCountVisual(t)}
           inputId="tag-count"
           isInputValid={isTagCountValid}
           maxInput={1000}
-          ariaLabel={isCompact ? "Minimum tags" : "Minimum tag count"}
-          disabledReason="This source can't filter by tag count"
+          ariaLabel={isCompact ? t('tags.filter.minTagsAria') : t('tags.filter.minTagCountAria')}
+          disabledReason={t('tags.filter.minTagsDisabled')}
         />
         <ScoreTierControl
           variant={isCompact ? "compact" : undefined}
-          label={isEmbedded ? "Post quality" : undefined}
-          hint={isEmbedded ? "Higher score, better tagged" : undefined}
+          label={isEmbedded ? t('tags.filter.postQuality') : undefined}
+          hint={isEmbedded ? t('tags.filter.postQualityHint') : undefined}
           value={scoreTier}
           onChange={setScoreTier}
           onCommit={setAppliedScoreTier}
@@ -761,23 +769,23 @@ export function TagsManagementPanel({
           min={0}
           max={10000}
           step={100}
-          presets={CHARACTER_COUNT_PRESETS}
+          presets={characterCountPresets}
           hideInput={isEmbedded}
-          hint={isEmbedded ? "Min. posts per character" : undefined}
+          hint={isEmbedded ? t('tags.filter.charCountHint') : undefined}
           value={characterCountFilter}
           onChange={setCharacterCountFilter}
           onCommit={setAppliedCharacterCountFilter}
           disabled={!includeCharacters}
-          labelPrefix={isEmbedded ? "Only known characters" : isCompact ? "Minimum Character Posts" : "Minimum Character Post Count"}
-          tooltipTitle={isCompact ? "Minimum Character Posts" : "Minimum Character Post Count"}
+          labelPrefix={isEmbedded ? t('tags.filter.onlyKnown') : isCompact ? t('tags.filter.charMinPostsCompact') : t('tags.filter.charMinPosts')}
+          tooltipTitle={isCompact ? t('tags.filter.charMinPostsCompact') : t('tags.filter.charMinPosts')}
           tooltipDescription={isCompact
-            ? "Filters images to only include characters with more posts accumulated in the booru database, avoiding obscure characters."
-            : "This option ensures that only posts containing characters with a minimum amount of booru posts appear. Useful for filtering out obscure characters."}
+            ? t('tags.filter.charDescCompact')
+            : t('tags.filter.charDesc')}
           inputId="character-count"
           isInputValid={!!characterCountFilter && /^\d+$/.test(characterCountFilter)}
           maxInput={1000000}
-          ariaLabel={isCompact ? "Minimum character posts" : "Minimum character post count"}
-          disabledReason={isEmbedded ? "Turn on Include character names to use it" : "Turn on Character Tags to use it"}
+          ariaLabel={isCompact ? t('tags.filter.charAriaCompact') : t('tags.filter.charAria')}
+          disabledReason={isEmbedded ? t('tags.filter.charDisabledEmbedded') : t('tags.filter.charDisabled')}
         />
       </>
   )
@@ -792,8 +800,8 @@ export function TagsManagementPanel({
             className={isCompact
               ? "h-6 w-6 text-muted-foreground hover:text-foreground"
               : "relative h-7 w-7 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:-left-1 pointer-coarse:after:right-0 text-muted-foreground hover:text-foreground rounded-r-none"}
-            title={isCompact ? "Save Tag Preset" : "Save as tag preset"}
-            aria-label={isCompact ? undefined : "Save these tags as a tag preset"}
+            title={isCompact ? t('tags.preset.saveTitleCompact') : t('tags.preset.save')}
+            aria-label={isCompact ? undefined : t('tags.preset.saveAria')}
           >
             <Save className={isCompact ? "h-3 w-3" : "h-3.5 w-3.5"} />
           </Button>
@@ -801,38 +809,38 @@ export function TagsManagementPanel({
         <DialogContent className={isCompact ? "sm:max-w-[350px]" : undefined}>
           <DialogHeader>
             <DialogTitle className={isCompact ? "text-sm font-bold" : undefined}>
-              {isCompact ? "Save Tag Preset" : "Save tag preset"}
+              {isCompact ? t('tags.preset.saveDialogCompact') : t('tags.preset.saveDialog')}
             </DialogTitle>
             <DialogDescription className={isCompact ? "text-xs" : undefined}>
               {isCompact
-                ? <>Enter a name to save this list of &quot;Tags to Add&quot; — a tag preset only stores this one field, not the rest of your options.</>
-                : "Saves only the tags added to every prompt, not your other options."}
+                ? t('tags.preset.saveDescCompact')
+                : t('tags.preset.saveDesc')}
             </DialogDescription>
           </DialogHeader>
           <div className={isCompact ? "space-y-3 py-2 text-xs" : "space-y-4 py-4"}>
             <div className={isCompact ? "space-y-1" : "space-y-2"}>
-              <Label className={isCompact ? "text-xs font-medium" : undefined}>{isCompact ? "Preset Name" : "Preset name"}</Label>
+              <Label className={isCompact ? "text-xs font-medium" : undefined}>{isCompact ? t('tags.preset.nameCompact') : t('tags.preset.name')}</Label>
               <DebouncedInput
                 value={presetName}
                 onChange={setPresetName}
                 debounceTime={300}
-                placeholder={isCompact ? "My awesome preset" : "e.g. Watercolor style"}
+                placeholder={isCompact ? t('tags.preset.placeholderCompact') : t('tags.preset.placeholder')}
                 className={isCompact ? "h-8 text-xs" : undefined}
               />
             </div>
             <div className={isCompact ? "space-y-1" : "space-y-2"}>
-              <Label className={isCompact ? "text-xs font-medium" : undefined}>Tags</Label>
+              <Label className={isCompact ? "text-xs font-medium" : undefined}>{t('gallery.prompt.tagsSection')}</Label>
               <div className={isCompact
                 ? "p-2 bg-muted rounded text-[10px] font-mono wrap-anywhere max-h-20 overflow-y-auto"
                 : "p-2 bg-muted rounded-md text-sm font-mono wrap-anywhere max-h-32 overflow-y-auto"}
               >
-                {addInput || <span className="text-muted-foreground italic">No tags entered</span>}
+                {addInput || <span className="text-muted-foreground italic">{t('tags.preset.noTags')}</span>}
               </div>
             </div>
           </div>
           <DialogFooter className={isCompact ? "flex-row gap-1 justify-end" : undefined}>
-            <Button variant="outline" size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={() => setIsPresetDialogOpen(false)}>Cancel</Button>
-            <Button size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={savePreset} disabled={!presetName.trim() || !addInput.trim()}>Save</Button>
+            <Button variant="outline" size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={() => setIsPresetDialogOpen(false)}>{t('common.cancel')}</Button>
+            <Button size={isCompact ? "sm" : undefined} className={isCompact ? "h-8 text-xs" : undefined} onClick={savePreset} disabled={!presetName.trim() || !addInput.trim()}>{t('common.save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -845,20 +853,20 @@ export function TagsManagementPanel({
             className={isCompact
               ? "h-6 w-6 text-muted-foreground hover:text-foreground"
               : "relative h-7 w-6 min-w-[1.5rem] pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:left-0 pointer-coarse:after:-right-1 text-muted-foreground hover:text-foreground rounded-l-none"}
-            title={isCompact ? "Load Tag Preset" : "Load a tag preset"}
-            aria-label={isCompact ? undefined : "Load a tag preset"}
+            title={isCompact ? t('tags.preset.loadTitleCompact') : t('tags.preset.load')}
+            aria-label={isCompact ? undefined : t('tags.preset.loadAria')}
           >
             <ChevronDown className={isCompact ? "h-3 w-3" : "h-3.5 w-3.5"} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={isCompact ? "w-[180px] text-xs" : "w-[240px]"}>
           <DropdownMenuLabel className={isCompact ? "text-[10px]" : undefined}>
-            {isCompact ? "Saved Tag Presets" : "Saved tag presets"}
+            {isCompact ? t('tags.preset.savedCompact') : t('tags.preset.saved')}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {presets.length === 0 ? (
             <div className={isCompact ? "p-2 text-center text-muted-foreground text-[10px]" : "p-2 text-sm text-center text-muted-foreground"}>
-              No saved tag presets
+              {t('tags.preset.empty')}
             </div>
           ) : (
             presets.map(preset => (
@@ -875,7 +883,7 @@ export function TagsManagementPanel({
                     ? "h-5 w-5 text-destructive-text hover:text-destructive-text hover:bg-destructive/10 shrink-0"
                     : "h-8 w-8 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-destructive-text hover:text-destructive-text hover:bg-destructive/10"}
                   onClick={(e) => deletePreset(preset.id, e)}
-                  aria-label={isCompact ? undefined : `Delete tag preset ${preset.name}`}
+                  aria-label={isCompact ? undefined : t('tags.preset.deleteAria', { name: preset.name })}
                 >
                   <Trash2 className={isCompact ? "h-3 w-3" : "h-4 w-4"} />
                 </Button>
@@ -892,18 +900,18 @@ export function TagsManagementPanel({
         <div className={isCompact ? "flex flex-col gap-1" : "space-y-2"}>
           {isCompact ? (
             <div className="flex items-center justify-between">
-              <Label htmlFor="add-tags-input" className="text-xs font-semibold">Tags to Add</Label>
+              <Label htmlFor="add-tags-input" className="text-xs font-semibold">{t('tags.edits.add')}</Label>
             </div>
           ) : isEmbedded ? (
-            <label htmlFor={`${idPrefix}add-tags`} className="text-sm font-medium text-foreground">Add to every prompt</label>
+            <label htmlFor={`${idPrefix}add-tags`} className="text-sm font-medium text-foreground">{t('tags.edits.addEmbedded')}</label>
           ) : (
             <label htmlFor={`${idPrefix}add-tags`} className="text-xs font-medium text-muted-foreground flex items-center gap-2">
               <InfoTooltip
-                title="Tags to Add"
-                description="An option to add whatever tags you want to all prompts. Useful if you use LoRAs with trigger words or want to apply styles (realistic, photorealistic, sketch, etc.)."
-                visual={ADD_TAGS_VISUAL}
+                title={t('tags.edits.add')}
+                description={t('tags.edits.addDesc')}
+                visual={addTagsVisual(t)}
               >
-                Tags to Add
+                {t('tags.edits.add')}
               </InfoTooltip>
             </label>
           )}
@@ -917,7 +925,7 @@ export function TagsManagementPanel({
               onChange={setAddInput}
               debounceTime={400}
               placeholder="masterpiece, best quality..."
-              aria-label={isEmbedded ? "Add to every prompt" : "Tags to add"}
+              aria-label={isEmbedded ? t('tags.edits.addEmbedded') : t('tags.edits.addAria')}
               className="flex-1 bg-transparent border-none p-0 placeholder:text-muted-foreground focus:outline-none h-full min-w-0"
             />
             <div className={isCompact ? "flex items-center gap-0.5 shrink-0 ml-1" : "flex items-center gap-0.5 ml-1.5 shrink-0"}>
@@ -928,7 +936,7 @@ export function TagsManagementPanel({
                   size="icon"
                   onClick={() => setAddInput("")}
                   className={cn("text-muted-foreground hover:text-foreground rounded-full", isCompact ? "h-5 w-5" : "h-6 w-6")}
-                  aria-label="Clear added tags"
+                  aria-label={t('tags.edits.clearAddAria')}
                 >
                   <X className={isCompact ? "h-2.5 w-2.5" : "h-3 w-3"} />
                 </Button>
@@ -944,8 +952,8 @@ export function TagsManagementPanel({
         {isEmbedded && setSmartTagExclusion && (
           <div className="-mt-1 flex items-center justify-between gap-3">
             <label htmlFor={`${idPrefix}smart-exclusion-embedded`} className="flex cursor-pointer flex-col gap-0.5">
-              <span className="text-sm text-foreground">Skip added tags that don&apos;t fit the image</span>
-              <span className="text-xs text-muted-foreground">e.g. no face tags when the post is a back view</span>
+              <span className="text-sm text-foreground">{t('tags.edits.smartExclusion')}</span>
+              <span className="text-xs text-muted-foreground">{t('tags.edits.smartExclusionHint')}</span>
             </label>
             <Switch
               id={`${idPrefix}smart-exclusion-embedded`}
@@ -959,18 +967,18 @@ export function TagsManagementPanel({
         <div className={isCompact ? "flex flex-col gap-1" : "space-y-2"}>
           {isCompact ? (
             <div className="flex items-center justify-between">
-              <Label htmlFor="exclude-tags-input" className="text-xs font-semibold">Tags to Exclude</Label>
+              <Label htmlFor="exclude-tags-input" className="text-xs font-semibold">{t('tags.edits.exclude')}</Label>
             </div>
           ) : isEmbedded ? (
-            <label htmlFor={`${idPrefix}exclude-tags`} className="text-sm font-medium text-foreground">Remove from every prompt</label>
+            <label htmlFor={`${idPrefix}exclude-tags`} className="text-sm font-medium text-foreground">{t('tags.edits.excludeEmbedded')}</label>
           ) : (
             <label htmlFor={`${idPrefix}exclude-tags`} className="text-xs font-medium text-muted-foreground flex items-center gap-2">
               <InfoTooltip
-                title="Tags to Exclude"
-                description="Removes tags from the final prompt text, but keeps the post visible. For example, tags like 'solo' or 'realistic' which are sometimes found in prompts and might not be desired. Different from -tag in search (server-side, hides the post entirely from results) or Blacklist (client-side, also hides the whole post)."
-                visual={EXCLUDE_TAGS_VISUAL}
+                title={t('tags.edits.exclude')}
+                description={t('tags.edits.excludeDesc')}
+                visual={excludeTagsVisual(t)}
               >
-                Tags to Exclude
+                {t('tags.edits.exclude')}
               </InfoTooltip>
             </label>
           )}
@@ -982,13 +990,13 @@ export function TagsManagementPanel({
               debounceTime={400}
               placeholder={isCompact ? "bad quality, watermark, signature..." : "bad quality, watermark..."}
               className={isCompact ? "h-8 text-xs bg-background/50 pr-7" : "h-9 text-sm bg-background/50"}
-              aria-label={isEmbedded ? "Remove from every prompt" : "Tags to exclude"}
+              aria-label={isEmbedded ? t('tags.edits.excludeEmbedded') : t('tags.edits.excludeAria')}
             />
             {excludeInput && (
               <button
                 type="button"
                 onClick={() => setExcludeInput("")}
-                aria-label="Clear excluded tags"
+                aria-label={t('tags.edits.clearExcludeAria')}
                 className={cn(
                   "absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground flex items-center justify-center rounded-full hover:bg-muted",
                   isCompact ? "h-5 w-5" : "h-6 w-6"
@@ -1023,7 +1031,7 @@ export function TagsManagementPanel({
         </Button>
       </div>
     )
-    const blacklistHint = `Posts with these tags are never shown${blacklistCount > 0 ? ` · ${blacklistCount} tag${blacklistCount === 1 ? "" : "s"}` : ""}`
+    const blacklistHint = `${t('tags.blacklist.hint')}${blacklistCount > 0 ? ` · ${t(blacklistCount === 1 ? 'tags.blacklist.countOne' : 'tags.blacklist.countOther', { count: blacklistCount })}` : ""}`
     return (
       <div className="flex flex-col gap-5">
         {section !== "edits" && (
@@ -1035,7 +1043,7 @@ export function TagsManagementPanel({
               <div className="flex items-stretch">
                 <div className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/40 px-3 py-2.5">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium text-foreground">Blacklist</span>
+                    <span className="text-sm font-medium text-foreground">{t('tags.blacklist.title')}</span>
                     <span className="truncate text-xs text-muted-foreground" title={blacklistHint}>
                       {blacklistHint}
                     </span>
@@ -1056,19 +1064,19 @@ export function TagsManagementPanel({
                     className="ml-2 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border/60 bg-background/40 px-3 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    Reset filters
+                    {t('tags.resetFilters')}
                   </button>
                 </div>
               </div>
             ) : (
-              activeFilterCount > 0 && resetLink("Reset filters", resetFilters)
+              activeFilterCount > 0 && resetLink(t('tags.resetFilters'), resetFilters)
             )}
           </>
         )}
         {section !== "filters" && (
           <>
             {editsBody}
-            {activeEditCount > 0 && resetLink("Clear tag edits", resetEdits)}
+            {activeEditCount > 0 && resetLink(t('tags.resetEdits'), resetEdits)}
           </>
         )}
       </div>
@@ -1078,22 +1086,22 @@ export function TagsManagementPanel({
   return (
     <div className={cn("flex flex-col divide-y divide-border/60", !isCompact && "bg-muted/30 border rounded-xl p-4")}>
       <PanelSection
-        title="Search filters"
-        hint="Changes what's fetched"
+        title={t('gallery.filters.title')}
+        hint={t('tags.section.filtersHint')}
         activeCount={activeFilterCount}
         onReset={resetFilters}
-        resetLabel="Reset search filters to defaults"
+        resetLabel={t('tags.section.filtersResetAria')}
         compact={isCompact}
       >
         {filtersBody}
       </PanelSection>
 
       <PanelSection
-        title="Prompt edits"
-        hint="Only the final prompt text"
+        title={t('tags.section.editsTitle')}
+        hint={t('tags.section.editsHint')}
         activeCount={activeEditCount}
         onReset={resetEdits}
-        resetLabel="Clear all prompt edits"
+        resetLabel={t('tags.section.editsResetAria')}
         compact={isCompact}
         data-tour={isCompact ? undefined : "tags-to-add"}
       >

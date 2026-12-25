@@ -83,7 +83,10 @@ export async function postsHandler(
   }
 
   // A cache hit never reaches the origin, so it skips the Redis protections.
-  const cachedPosts = await peekCache<BooruPost[]>(redis, `posts:${cacheKey}`)
+  // A seeded page is one visitor's own shuffle: nobody else asks for that key, so
+  // storing it in Redis only costs commands (the edge cache above covers repeats).
+  const sharedCache = seed ? null : redis
+  const cachedPosts = await peekCache<BooruPost[]>(sharedCache, `posts:${cacheKey}`)
   if (cachedPosts) {
     return respondAndCache(cachedPosts)
   }
@@ -151,9 +154,7 @@ export async function postsHandler(
     const provider = BooruFactory.getProvider(providerType, providerEnv(env), getSupabase(env))
 
     const fetcher = () => provider.search({ tags, page, order })
-    const posts = redis
-      ? await coalesce(redis, `posts:${cacheKey}`, fetcher, cacheDuration)
-      : await fetcher()
+    const posts = await coalesce(sharedCache, `posts:${cacheKey}`, fetcher, cacheDuration)
 
     if (providerType === 'danbooru' && redis) {
       await recordOutcome(redis, 'danbooru-api', observedCircuitState)

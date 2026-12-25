@@ -4,6 +4,7 @@
 import { memo } from "react"
 import { X } from "lucide-react"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 
 interface UndoNoticeProps {
@@ -14,6 +15,7 @@ interface UndoNoticeProps {
 }
 
 export const UndoNotice = memo(function UndoNotice({ message, onUndo, onDismiss, className }: UndoNoticeProps) {
+  useI18n()
   const lowMotion = useLowMotion()
   return (
     // The message is the live region; the buttons stay outside it.
@@ -40,13 +42,13 @@ export const UndoNotice = memo(function UndoNotice({ message, onUndo, onDismiss,
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
-        Undo
+        {tCurrent("common.undo")}
       </button>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={tCurrent("common.dismiss")}
           className={cn(
             "grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground pointer-coarse:size-11",
             "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",

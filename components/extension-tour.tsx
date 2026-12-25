@@ -1,42 +1,12 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { EXTENSION_TOUR_STORAGE_KEY as TOUR_STORAGE_KEY } from "@/lib/onboarding"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useJoyride, STATUS, type Status, type Step } from "react-joyride"
 import { Crosshair, Send, Zap, Settings2 } from "lucide-react"
 import { CompactTourTooltip, TOUR_OPTIONS, type TourStepData } from "@/components/tour-tooltip"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
-const TOUR_STORAGE_KEY = "booru_extension_tour_done"
-
-const STEPS: Step[] = [
-  {
-    target: "#extension-target-btn",
-    title: "Pick a target",
-    content: "Click this, then click the prompt box on the generator page.",
-    placement: "top",
-    data: { icon: <Crosshair /> } satisfies TourStepData,
-  },
-  {
-    target: ".pocket-card-send-btn",
-    title: "Send a prompt",
-    content: "Send drops a card's prompt into that box. Double-click a card works too.",
-    placement: "top",
-    data: { icon: <Send /> } satisfies TourStepData,
-  },
-  {
-    target: "#extension-bulk-send",
-    title: "Bulk Send",
-    content: "Queue many prompts for your current search in one click.",
-    placement: "top",
-    data: { icon: <Zap /> } satisfies TourStepData,
-  },
-  {
-    target: "#extension-settings-btn",
-    title: "Fine-tune",
-    content: "Tags to add or remove here apply to everything you send.",
-    placement: "bottom",
-    data: { icon: <Settings2 />, primaryLabel: "Got it" } satisfies TourStepData,
-  },
-]
 
 interface ExtensionTourProps {
   /** Bump to (re)start the tour. */
@@ -44,7 +14,38 @@ interface ExtensionTourProps {
 }
 
 export function ExtensionTour({ runSignal }: ExtensionTourProps) {
+  const { t } = useI18n()
   const [run, setRun] = useState(false)
+  const steps = useMemo<Step[]>(() => [
+    {
+      target: "#extension-target-btn",
+      title: t("tour.ext.targetTitle"),
+      content: t("tour.ext.targetBody"),
+      placement: "top",
+      data: { icon: <Crosshair /> } satisfies TourStepData,
+    },
+    {
+      target: ".pocket-card-send-btn",
+      title: t("tour.ext.sendTitle"),
+      content: t("tour.ext.sendBody"),
+      placement: "top",
+      data: { icon: <Send /> } satisfies TourStepData,
+    },
+    {
+      target: "#extension-bulk-send",
+      title: t("tour.ext.bulkTitle"),
+      content: t("tour.ext.bulkBody"),
+      placement: "top",
+      data: { icon: <Zap /> } satisfies TourStepData,
+    },
+    {
+      target: "#extension-settings-btn",
+      title: t("tour.ext.settingsTitle"),
+      content: t("tour.ext.settingsBody"),
+      placement: "bottom",
+      data: { icon: <Settings2 />, primaryLabel: t("tour.ext.gotIt") } satisfies TourStepData,
+    },
+  ], [t])
 
   // Auto-start on first visit only.
   useEffect(() => {
@@ -69,7 +70,7 @@ export function ExtensionTour({ runSignal }: ExtensionTourProps) {
     scrollToFirstStep: true,
     tooltipComponent: CompactTourTooltip,
     options: TOUR_OPTIONS,
-    steps: STEPS,
+    steps,
     onEvent: ({ status }) => {
       if (([STATUS.FINISHED, STATUS.SKIPPED] as Status[]).includes(status)) {
         markDone()

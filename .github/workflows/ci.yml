@@ -18,26 +18,56 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One runner per check, so the run takes as long as the slowest one, not the sum.
   app:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Type-check
+            run: npm run typecheck
+          - name: Verification suite
+            run: npm test
+          - name: Build
+            run: npm run build
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
 
-      - run: npm ci
+      # The lockfile also holds the app's own version, so hashing the whole file
+      # would drop the cache on every release. Hash the dependencies only.
+      - name: Dependency hash
+        id: deps
+        run: |
+          hash=$(jq -cS 'del(.version, .packages[""].version)' package-lock.json | sha256sum | cut -d' ' -f1)
+          echo "key=node-modules-${{ runner.os }}-${{ runner.arch }}-$(node -v)-$hash" >> "$GITHUB_OUTPUT"
 
-      - name: Type-check
-        run: npm run typecheck
+      - uses: actions/cache/restore@v6
+        id: modules
+        with:
+          path: node_modules
+          key: ${{ steps.deps.outputs.key }}
 
-      - name: Verification suite
-        run: npm test
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
 
-      - name: Build
-        run: npm run build
+      # Saved before the check runs, so its own output never ends up in the cache.
+      - if: steps.modules.outputs.cache-hit != 'true' && matrix.name == 'Build'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules
+          key: ${{ steps.deps.outputs.key }}
+
+      - if: matrix.name != 'Build'
+        run: ${{ matrix.run }}
+
+      - if: matrix.name == 'Build'
+        run: ${{ matrix.run }}
         env:
           # Public, non-secret placeholders: prerendering /admin/login creates a
           # Supabase client, which throws without a URL + key. Nothing is fetched

@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { SLOT_LABEL_CELL, SLOT_ROW, SlotLabel, slotContentCell } from "./brief-slot"
 import { CHANGES_OPTIONS } from "./pack-text"
 
@@ -23,13 +24,14 @@ interface ChangesSelectProps {
 }
 
 export const ChangesSelect = memo(function ChangesSelect({ value, onChange, unavailable = [] }: ChangesSelectProps) {
+  useI18n()
   const labelId = useId()
   const explainId = useId()
   const triggerId = useId()
   const current = CHANGES_OPTIONS.find((o) => o.value === value) ?? CHANGES_OPTIONS[0]
   return (
     <div className={`${SLOT_ROW} py-2`}>
-      <SlotLabel id={labelId} label="Changes" className={SLOT_LABEL_CELL} icon={<Shuffle className="size-4 shrink-0 text-muted-foreground" aria-hidden />} />
+      <SlotLabel id={labelId} label={tCurrent("pack.changes.label")} className={SLOT_LABEL_CELL} icon={<Shuffle className="size-4 shrink-0 text-muted-foreground" aria-hidden />} />
       <div className={slotContentCell()}>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger

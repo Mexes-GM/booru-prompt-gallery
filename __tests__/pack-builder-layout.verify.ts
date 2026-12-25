@@ -6,17 +6,12 @@
  * Run with: npx ts-node --project __tests__/tsconfig.json __tests__/pack-builder-layout.verify.ts
  */
 import assert from "node:assert/strict"
-import { COLUMNS_MIN_WIDTH, LINE_BELOW_WIDTH, briefShown, builderLayoutFor, summaryLineShown } from "../components/prompt-gallery/pack/builder-layout"
+import { briefShown, builderLayoutFor, summaryLineShown } from "../components/prompt-gallery/pack/builder-layout"
 
 let passed = 0
 const check = (name: string, fn: () => void) => {
   try { fn(); passed++ } catch (err) { console.error(`FAIL: ${name}`); throw err }
 }
-
-check("breakpoints: Tailwind's lg for the columns, the app's phone breakpoint for the line", () => {
-  assert.equal(COLUMNS_MIN_WIDTH, 1024)
-  assert.equal(LINE_BELOW_WIDTH, 768)
-})
 
 check("layout by width", () => {
   assert.equal(builderLayoutFor(375), "line")

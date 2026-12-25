@@ -16,6 +16,7 @@ import type { CastMember } from "@/lib/pack/brief"
 import { CastPickerForm } from "./pack/cast-picker"
 import { CAST_PICKER_TEXT } from "./pack/pack-text"
 import { MAX_CAST, castFromNames } from "@/lib/pack/scene/cast"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { PackCharacterSearch } from "./pack-character-search"
 import { TagAutocompleteTextarea } from "./tag-autocomplete-textarea"
 
@@ -44,6 +45,7 @@ export interface PackEntryModalProps {
 }
 
 export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = false, onChooseCard, onSubmitPrompt, onCancel, searchCharacter, searchTags = [], onChooseSearch, onSubmitCharacters, classic = false, onClassicChange, onSubmitCast, provider = "danbooru" }: PackEntryModalProps) {
+  useI18n()
   const [view, setView] = useState<"choose" | "prompt" | "character" | "cast">("choose")
   const castOffered = !!onSubmitCast && !classic
   const [promptText, setPromptText] = useState(initialPrompt)
@@ -99,9 +101,9 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
         {view === "choose" ? (
           <>
             <DialogHeader>
-              <DialogTitle>Make a pack</DialogTitle>
+              <DialogTitle>{tCurrent("pack.entry.title")}</DialogTitle>
               <DialogDescription>
-                Pick a base to build variations from — its identity stays fixed, everything else varies.
+                {tCurrent("pack.entry.description")}
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2">
@@ -114,12 +116,14 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                   <Search className="w-6 h-6 flex-shrink-0 text-mode-pack-text" aria-hidden="true" />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">
-                      From my search: <span className="font-mono">{searchCharacter ?? searchTags.slice(0, 3).join(", ")}</span>
+                      {tCurrent("pack.entry.fromSearch", {
+                        value: searchCharacter ?? searchTags.slice(0, 3).join(", "),
+                      })}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {searchCharacter
-                        ? "No card needed. Their look comes from what most of your results show."
-                        : "No card needed. Your search's tags go to the rows they belong in."}
+                        ? tCurrent("pack.entry.fromSearchCharacterHint")
+                        : tCurrent("pack.entry.fromSearchTagsHint")}
                     </span>
                   </span>
                 </button>
@@ -131,9 +135,9 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
               >
                 <UserRound className="w-6 h-6 flex-shrink-0 text-mode-pack-text" aria-hidden="true" />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">From a character</span>
+                  <span className="block text-sm font-medium">{tCurrent("pack.entry.fromCharacter")}</span>
                   <span className="block text-xs text-muted-foreground">
-                    Type a name, or several for a group. No search or card needed.
+                    {tCurrent("pack.entry.fromCharacterHint")}
                   </span>
                 </span>
               </button>
@@ -143,9 +147,9 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                 className="flex flex-col items-center gap-2 rounded-lg border border-border/50 bg-muted/30 p-5 text-center transition-all duration-200 hover:bg-mode-pack-soft hover:border-mode-pack-border"
               >
                 <ImageIcon className="w-6 h-6 text-mode-pack-text" />
-                <span className="text-sm font-medium">From a card</span>
+                <span className="text-sm font-medium">{tCurrent("pack.entry.fromCard")}</span>
                 <span className="text-xs text-muted-foreground">
-                  Choose a post from the gallery; its character (and anything else you keep) becomes the base.
+                  {tCurrent("pack.entry.fromCardHint")}
                 </span>
               </button>
               <button
@@ -154,9 +158,9 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                 className="flex flex-col items-center gap-2 rounded-lg border border-border/50 bg-muted/30 p-5 text-center transition-all duration-200 hover:bg-mode-pack-soft hover:border-mode-pack-border"
               >
                 <PenLine className="w-6 h-6 text-mode-pack-text" />
-                <span className="text-sm font-medium">From my prompt</span>
+                <span className="text-sm font-medium">{tCurrent("pack.entry.fromPrompt")}</span>
                 <span className="text-xs text-muted-foreground">
-                  Already have your character or OC&apos;s prompt? Paste it and vary everything else without searching.
+                  {tCurrent("pack.entry.fromPromptHint")}
                 </span>
               </button>
             </div>
@@ -171,20 +175,20 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                   </span>
                 </label>
               )}
-              <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>{tCurrent("pack.entry.cancel")}</Button>
             </DialogFooter>
           </>
         ) : view === "character" ? (
           <>
             <DialogHeader>
-              <DialogTitle>From a character</DialogTitle>
+              <DialogTitle>{tCurrent("pack.entry.characterTitle")}</DialogTitle>
               <DialogDescription>
-                Type a character&apos;s name, or several for a group. Their look comes from what most of their posts show.
+                {tCurrent("pack.entry.characterDescription")}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2 py-2">
               {characters.length > 0 && (
-                <ul className="space-y-1.5" aria-label="Characters in this pack">
+                <ul className="space-y-1.5" aria-label={tCurrent("pack.entry.charactersAria")}>
                   {characters.map((character) => (
                     <li key={character} className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 py-1 pl-2.5 pr-1">
                       <UserRound className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -192,7 +196,7 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                       <button
                         type="button"
                         onClick={() => removeCharacter(character)}
-                        aria-label={`Remove ${character}`}
+                        aria-label={tCurrent("pack.entry.removeCharacter", { name: character })}
                         className="inline-flex h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-ring"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -206,10 +210,10 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
               ) : characters.length < MAX_CAST ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => setAddingCharacter(true)} className="pointer-coarse:h-11">
                   <Plus className="w-3.5 h-3.5 mr-1.5" />
-                  Add a character
+                  {tCurrent("pack.entry.addCharacter")}
                 </Button>
               ) : null}
-              <p className="text-xs text-muted-foreground">A group pack takes up to {MAX_CAST} characters.</p>
+              <p className="text-xs text-muted-foreground">{tCurrent("pack.entry.groupLimit", { max: MAX_CAST })}</p>
               {castOffered && characters.length === 0 && (
                 <button
                   type="button"
@@ -224,10 +228,10 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
             <DialogFooter className="flex items-center justify-between sm:justify-between">
               <Button type="button" variant="ghost" onClick={() => setView("choose")}>
                 <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
-                Back
+                {tCurrent("pack.entry.back")}
               </Button>
               <Button type="button" onClick={() => onSubmitCharacters(characters)} disabled={characters.length === 0}>
-                Continue
+                {tCurrent("pack.entry.continue")}
               </Button>
             </DialogFooter>
           </>
@@ -241,23 +245,23 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
             <DialogFooter className="flex items-center justify-between sm:justify-between">
               <Button type="button" variant="ghost" onClick={() => setView("character")}>
                 <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
-                Back
+                {tCurrent("pack.entry.back")}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>From my prompt</DialogTitle>
+              <DialogTitle>{tCurrent("pack.entry.promptTitle")}</DialogTitle>
               <DialogDescription>
-                Paste your character&apos;s prompt — it stays fixed while everything else varies.
+                {tCurrent("pack.entry.promptDescription")}
               </DialogDescription>
             </DialogHeader>
             <div className="py-2">
               <TagAutocompleteTextarea
                 value={promptText}
                 onValueChange={setPromptText}
-                placeholder="e.g. 1girl, mona (genshin impact), long hair, red eyes, masterpiece..."
+                placeholder={tCurrent("pack.entry.promptPlaceholder")}
                 className="text-xs font-mono min-h-[7rem] max-h-56 resize-y"
                 autoFocus
               />
@@ -265,10 +269,10 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
             <DialogFooter className="flex items-center justify-between sm:justify-between">
               <Button type="button" variant="ghost" onClick={startInPromptView ? onCancel : () => setView("choose")}>
                 <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
-                {startInPromptView ? "Cancel" : "Back"}
+                {startInPromptView ? tCurrent("pack.entry.cancel") : tCurrent("pack.entry.back")}
               </Button>
               <Button type="button" onClick={handleContinue} disabled={!promptText.trim()}>
-                Continue
+                {tCurrent("pack.entry.continue")}
               </Button>
             </DialogFooter>
           </>

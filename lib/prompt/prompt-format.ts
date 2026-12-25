@@ -3,6 +3,8 @@
  * itself (lib/prompt/natural-format.ts) is loaded on demand, so the tag format
  * costs no extra download.
  */
+import type { MessageKey } from "../i18n"
+
 export type PromptFormat = "tags" | "anima" | "flux2" | "moss"
 export type NaturalPromptFormat = Exclude<PromptFormat, "tags">
 
@@ -48,6 +50,14 @@ export const PROMPT_FORMAT_INFO: Record<PromptFormat, PromptFormatInfo> = {
     contents: "long text",
     shortWords: 180,
   },
+}
+
+/** i18n keys for each format's visible copy. */
+export const PROMPT_FORMAT_KEYS: Record<PromptFormat, { label: MessageKey; badge: MessageKey; description: MessageKey; contents: MessageKey }> = {
+  tags: { label: "promptFormat.tags.label", badge: "promptFormat.tags.badge", description: "promptFormat.tags.description", contents: "promptFormat.tags.contents" },
+  anima: { label: "promptFormat.anima.label", badge: "promptFormat.anima.badge", description: "promptFormat.anima.description", contents: "promptFormat.anima.contents" },
+  flux2: { label: "promptFormat.flux2.label", badge: "promptFormat.flux2.badge", description: "promptFormat.flux2.description", contents: "promptFormat.flux2.contents" },
+  moss: { label: "promptFormat.moss.label", badge: "promptFormat.moss.badge", description: "promptFormat.moss.description", contents: "promptFormat.moss.contents" },
 }
 
 export function isPromptFormat(value: unknown): value is PromptFormat {

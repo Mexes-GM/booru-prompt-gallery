@@ -5,6 +5,7 @@ import { toast } from "@/hooks/use-toast"
 import { useComfyEnabled } from "@/hooks/use-comfyui-settings"
 import type { ComfySent } from "@/components/prompt-gallery/comfyui-send"
 import { sendInOrder, type PackSendRequest, type SendAllState } from "@/lib/pack/pack-comfy-send"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /** A row's job, with the prompt it was sent for: a row whose prompt changed no longer shows it. */
 interface RowJob extends ComfySent {
@@ -79,7 +80,7 @@ export function usePackComfySend() {
         if (!goneRef.current) setJob(row.key, { ...sent, forPrompt: row.forPrompt })
         return true
       } catch {
-        toast({ description: "Couldn't load Send to ComfyUI. Check your connection and try again.", variant: "destructive", duration: 3000 })
+        toast({ description: tCurrent("comfy.send.loadFailed"), variant: "destructive", duration: 3000 })
         return false
       } finally {
         if (!goneRef.current) markSending(row.key, false)

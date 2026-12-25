@@ -9,6 +9,11 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { compareVersions, earlierReleases, KEPT_RELEASES, RELEASES, releasesToShow, type Release } from "../components/prompt-gallery/update-notes"
+import { UPDATE_NOTES_JA } from "../components/prompt-gallery/update-notes.ja"
+import { UPDATE_NOTES_RU } from "../components/prompt-gallery/update-notes.ru"
+import { UPDATE_NOTES_ZH_CN } from "../components/prompt-gallery/update-notes.zh-CN"
+import { UPDATE_NOTES_ES } from "../components/prompt-gallery/update-notes.es"
+import { localizeReleases } from "../components/prompt-gallery/localized-update-notes"
 
 let passed = 0
 const check = (name: string, fn: () => void) => {
@@ -72,6 +77,30 @@ check("earlier releases: every kept one not shown, newest first", () => {
 
 check("a major release stays open under Earlier updates", () => {
   assert.ok(RELEASES.some((r) => r.highlight))
+})
+
+check("translated notes match the English release shape and fall back cleanly", () => {
+  for (const [language, notes] of Object.entries({ es: UPDATE_NOTES_ES, "zh-CN": UPDATE_NOTES_ZH_CN, ja: UPDATE_NOTES_JA, ru: UPDATE_NOTES_RU })) {
+    for (const version of Object.keys(notes)) {
+      assert.ok(RELEASES.some((r) => r.version === version), `stale ${language} notes for ${version}`)
+    }
+    for (const release of RELEASES) {
+      const translated = notes[release.version]
+      if (!translated) continue // a newly added release falls back to English until translated
+      assert.equal(translated.length, release.notes.length, `${language} ${release.version}: note count`)
+      translated.forEach((note, index) => {
+        assert.equal(note.kind, release.notes[index].kind, `${language} ${release.version}[${index}]: kind`)
+        assert.ok(note.title.trim() && note.body.trim(), `${language} ${release.version}[${index}]: text`)
+      })
+    }
+    const localized = localizeReleases(notes)
+    assert.equal(versions(localized), versions(RELEASES))
+    assert.equal(localized[0].notes[0].title, notes[RELEASES[0].version][0].title)
+  }
+  assert.deepEqual(localizeReleases(undefined), RELEASES)
+  // A release with no entry stays untouched in English.
+  const untranslated: Release = { version: "99.0.0", notes: [{ kind: "new", title: "Untranslated", body: "English body" }] }
+  assert.equal(localizeReleases(UPDATE_NOTES_ES, [untranslated])[0], untranslated)
 })
 
 console.log(`update-notes: ${passed} checks passed`)

@@ -20,6 +20,7 @@ import type { NaturalPromptSource } from "@/lib/prompt/natural-format"
 import { isAibooruPost } from "@/lib/api-client"
 import { extractLockedTagsFromSearch, buildAxesFromSeedPosts, detectCharacterTags, generateAndFilterPrompts, type BulkSendCleanOptions } from "@/lib/pack/bulk-send"
 import { NearDuplicateFilter, DEFAULT_SIMILARITY_THRESHOLD } from "@/lib/pack/prompt-similarity"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export type BulkSendMode = "real" | "synthetic"
 
@@ -120,11 +121,11 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
       // re-deriving is cheap).
       let posts = await seedPages(
         (p) => p.length >= count,
-        (pageNum) => setProgressLabel(`Preparing… (page ${pageNum})`)
+        (pageNum) => setProgressLabel(tCurrent("ext.bulk.preparingPage", { page: pageNum }))
       )
 
       setStatus("generating")
-      setProgressLabel("Cleaning prompts…")
+      setProgressLabel(tCurrent("ext.bulk.cleaning"))
 
       const wantsSpelling = (post: BooruPost) => danbooruSpelling && usesSiteSpelling(post._provider || provider)
       const siteSpelling = posts.some(wantsSpelling) ? await loadSiteSpelling().catch(() => null) : null
@@ -173,12 +174,12 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
         const search = searchRef.current
         if (search.noMoreResults || search.sessionCapReached) break
         round++
-        setProgressLabel(`Finding more distinct posts… (round ${round})`)
+        setProgressLabel(tCurrent("ext.bulk.findingRound", { round }))
         // Target a growing post count so seedPages keeps paging.
         const targetLength = posts.length + 1
         posts = await seedPages(
           (p) => p.length >= targetLength,
-          (pageNum) => setProgressLabel(`Finding more distinct posts… (page ${pageNum})`)
+          (pageNum) => setProgressLabel(tCurrent("ext.bulk.findingPage", { page: pageNum }))
         )
         items = buildItems(posts)
       }
@@ -193,11 +194,11 @@ export function useBulkSend(search: BulkSendSearchSlice, options: UseBulkSendOpt
       setStatus("seeding")
       const posts = await seedPages(
         (p) => p.length > 0 && Math.ceil(p.length / 30) >= syntheticSeedPages,
-        (pageNum) => setProgressLabel(`Preparing… (page ${pageNum}/${syntheticSeedPages})`)
+        (pageNum) => setProgressLabel(tCurrent("ext.bulk.preparingPages", { page: pageNum, total: syntheticSeedPages }))
       )
 
       setStatus("generating")
-      setProgressLabel("Generating variations…")
+      setProgressLabel(tCurrent("ext.bulk.generating"))
 
       const lockedTags = extractLockedTagsFromSearch(searchTags)
       const tagOverrides = syntheticCleanOptions.tagOverrides ?? {}

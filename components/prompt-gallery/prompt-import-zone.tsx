@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Upload, Loader2, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { useI18n } from "@/lib/i18n/use-i18n";
 
 interface PromptImportZoneProps {
   isDragActive: boolean;
@@ -33,6 +34,7 @@ export function PromptImportZone({
   value,
   onChange,
 }: PromptImportZoneProps) {
+  const { t } = useI18n()
   const [lastFileName, setLastFileName] = useState<string>("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
@@ -65,10 +67,10 @@ export function PromptImportZone({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-foreground">
-              Extract from image
+              {t('importZone.extractTitle')}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Drop an image here or browse for one
+              {t('importZone.extractHint')}
             </p>
           </div>
           <input
@@ -132,7 +134,7 @@ export function PromptImportZone({
                   <Loader2 className="h-5 w-5 text-primary-text animate-spin" />
                   <div className="text-center">
                     <p className="text-xs font-semibold text-foreground">
-                      Extracting metadata...
+                      {t('importZone.extracting')}
                     </p>
                     {lastFileName && (
                       <p className="text-xs text-muted-foreground mt-1">
@@ -157,10 +159,10 @@ export function PromptImportZone({
                 <Upload className="h-6 w-6 text-muted-foreground/60" />
                 <div>
                   <p className="text-sm font-medium text-foreground">
-                    Drop image here
+                    {t('importZone.dropHere')}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    PNG, JPEG, or WebP
+                    {t('importZone.formats')}
                   </p>
                 </div>
               </motion.div>
@@ -177,14 +179,14 @@ export function PromptImportZone({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={imagePreview}
-                  alt="Extracted metadata preview"
+                  alt={t('importZone.previewAlt')}
                   className="absolute inset-0 w-full h-full object-contain rounded-lg opacity-80 group-hover:opacity-40 transition-opacity duration-300"
                 />
                 
                 <div className="relative z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-background/80 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-border pointer-events-none shadow-sm">
                   <Upload className="h-4 w-4 text-success-text" />
                   <span className="text-xs font-semibold text-foreground">
-                    Replace Image
+                    {t('importZone.replace')}
                   </span>
                 </div>
               </motion.div>
@@ -197,15 +199,15 @@ export function PromptImportZone({
       <div className="space-y-2 flex flex-col border border-border p-3 rounded-xl bg-muted/20">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            Paste Prompt
+            {t('importZone.pasteTitle')}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Enter or paste your prompt directly
+            {t('importZone.pasteHint')}
           </p>
         </div>
 
         <textarea
-          placeholder="Paste your prompt here, one tag per line or comma-separated..."
+          placeholder={t('importZone.placeholder')}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={isLoading}

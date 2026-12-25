@@ -4,6 +4,7 @@
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { TagAutocompleteTextarea } from "./tag-autocomplete-textarea"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 
 export function AddTagsField({
   label,
@@ -11,7 +12,7 @@ export function AddTagsField({
   onAdd,
   onDone,
   refusedMessage,
-  placeholder = "e.g. red scarf, glasses",
+  placeholder = tCurrent("tags.addPlaceholder"),
   autoFocus = true,
 }: {
   label: string
@@ -25,6 +26,7 @@ export function AddTagsField({
   placeholder?: string
   autoFocus?: boolean
 }) {
+  useI18n()
   const id = useId()
   const [draft, setDraft] = useState("")
   const [refused, setRefused] = useState(false)
@@ -59,7 +61,7 @@ export function AddTagsField({
           className="text-xs font-mono min-h-[2.25rem] h-9 resize-none py-2"
         />
         <Button type="button" variant="outline" size="sm" onClick={submit} disabled={!draft.trim()} className="h-9 pointer-coarse:h-11 text-xs">
-          Add
+          {tCurrent("tags.add")}
         </Button>
         {onDone && (
           <Button
@@ -73,7 +75,7 @@ export function AddTagsField({
             }}
             className="h-9 pointer-coarse:h-11 text-xs"
           >
-            Done
+            {tCurrent("tags.done")}
           </Button>
         )}
       </div>

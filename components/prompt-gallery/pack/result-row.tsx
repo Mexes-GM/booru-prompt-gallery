@@ -14,11 +14,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import type { ApiWorkflow } from "@/lib/comfyui/types"
 import { cn } from "@/lib/utils"
 import { ComfySideJob, ComfySideJobPresence } from "../comfyui-side-job"
 import { SendGlyph } from "../comfyui-motion"
-import { CAST_MODE_TEXT, COPY_FAILED, SEND_TEXT, SIZE_TEXT } from "./pack-text"
+import { CAST_MODE_TEXT, SEND_TEXT, SIZE_TEXT, copyFailed } from "./pack-text"
 import { SCENE_TEXT } from "./scene-ref"
 import { useCopyResult } from "./use-copy-result"
 
@@ -101,6 +102,7 @@ function TokenMenu({
   onAlways: (tag: string) => void
   onNever: (tag: string) => void
 }) {
+  useI18n()
   // The first choice takes focus once the menu is open, so Down goes to the second.
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -128,8 +130,8 @@ function TokenMenu({
       >
         <DropdownMenuLabel className="truncate font-mono text-xs font-medium text-muted-foreground">{tag}</DropdownMenuLabel>
         {busy && busyReason && <p className="px-2 pb-1 text-xs text-muted-foreground">{busyReason}</p>}
-        <DropdownMenuItem disabled={busy} className="pointer-coarse:min-h-11" onSelect={() => onAlways(tag)}>Always in every prompt</DropdownMenuItem>
-        <DropdownMenuItem disabled={busy} className="pointer-coarse:min-h-11" onSelect={() => onNever(tag)}>Never in this pack</DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} className="pointer-coarse:min-h-11" onSelect={() => onAlways(tag)}>{tCurrent("pack.result.always")}</DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} className="pointer-coarse:min-h-11" onSelect={() => onNever(tag)}>{tCurrent("pack.result.never")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -162,6 +164,7 @@ export const ResultRow = memo(function ResultRow({
   sending = false,
   onDismissSend,
 }: ResultRowProps) {
+  useI18n()
   const [copy, reportCopy] = useCopyResult()
   const [menuAt, setMenuAt] = useState<number | null>(null)
   // A menu open on a tag closes when the prompt changes under it, never moving to another tag.
@@ -210,8 +213,8 @@ export const ResultRow = memo(function ResultRow({
         href={postHref}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={SCENE_TEXT.openPost(postId, postSite ?? "its site")}
-        title={SCENE_TEXT.openPost(postId, postSite ?? "its site")}
+        aria-label={SCENE_TEXT.openPost(postId, postSite ?? tCurrent("pack.scene.unknownSite"))}
+        title={SCENE_TEXT.openPost(postId, postSite ?? tCurrent("pack.scene.unknownSite"))}
         className={cn(
           "inline-flex shrink-0 items-center gap-1 rounded-[3px] font-mono tabular-nums underline-offset-2",
           "transition-colors duration-150 ease-out-strong hover:text-foreground hover:underline",
@@ -267,7 +270,7 @@ export const ResultRow = memo(function ResultRow({
           {locked && (
             <p className="mb-1 flex items-center gap-1 text-xs font-medium text-mode-pack-text">
               <Lock className="size-3" aria-hidden />
-              Locked: stays when you generate again
+              {tCurrent("pack.result.locked")}
             </p>
           )}
           {(character || ref) && (
@@ -281,7 +284,7 @@ export const ResultRow = memo(function ResultRow({
               {ref}
             </p>
           )}
-          {pending && <p className="mb-0.5 text-xs text-muted-foreground">Updating…</p>}
+          {pending && <p className="mb-0.5 text-xs text-muted-foreground">{tCurrent("pack.result.updating")}</p>}
           {text !== undefined ? (
             <p className={cn("text-[13px] leading-relaxed [overflow-wrap:anywhere] text-pretty", pending ? "text-muted-foreground" : "text-foreground")}>
               {text}
@@ -290,7 +293,7 @@ export const ResultRow = memo(function ResultRow({
             <div
               ref={tagsRef}
               role="group"
-              aria-label={`Prompt ${n} tags`}
+              aria-label={tCurrent("pack.result.tagsAria", { count: n })}
               onKeyDown={onTagsKeyDown}
               className={cn(
                 "font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]",
@@ -337,7 +340,7 @@ export const ResultRow = memo(function ResultRow({
           {copy === "failed" && (
             <p className="mt-1 flex items-start gap-1.5 text-xs text-destructive-text">
               <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-              {COPY_FAILED}
+              {copyFailed()}
             </p>
           )}
         </div>
@@ -371,7 +374,7 @@ export const ResultRow = memo(function ResultRow({
           <button
             type="button"
             onClick={copyPrompt}
-            aria-label={`Copy prompt ${n}`}
+            aria-label={tCurrent("pack.result.copyAria", { count: n })}
             className={cn(
               ACTION,
               copy === "copied" && "bg-success-soft text-success-text hover:bg-success-soft hover:text-success-text",
@@ -390,8 +393,8 @@ export const ResultRow = memo(function ResultRow({
             type="button"
             onClick={() => onReroll(index)}
             disabled={locked || pending || busy}
-            aria-label={`Re-roll prompt ${n}`}
-            title={locked ? "Unlock to re-roll" : busy && busyReason ? busyReason : "Re-roll this prompt"}
+            aria-label={tCurrent("pack.result.rerollAria", { count: n })}
+            title={locked ? tCurrent("pack.result.rerollLocked") : busy && busyReason ? busyReason : tCurrent("pack.result.reroll")}
             className={ACTION}
           >
             <Dices className="size-4" aria-hidden />
@@ -400,8 +403,8 @@ export const ResultRow = memo(function ResultRow({
             type="button"
             onClick={() => onToggleLock(index)}
             aria-pressed={locked}
-            aria-label={`${locked ? "Unlock" : "Lock"} prompt ${n}`}
-            title={locked ? "Unlock" : "Lock: this prompt stays when you generate again"}
+            aria-label={tCurrent(locked ? "pack.result.unlockAria" : "pack.result.lockAria", { count: n })}
+            title={locked ? tCurrent("pack.result.unlock") : tCurrent("pack.result.lockTitle")}
             className={cn(ACTION, locked && "text-mode-pack-text")}
           >
             {locked ? <Lock className="size-4" aria-hidden /> : <LockOpen className="size-4" aria-hidden />}
@@ -428,7 +431,7 @@ export const ResultRow = memo(function ResultRow({
         )}
       </div>
       <span className="sr-only" role={announce ? "status" : undefined} aria-live={announce ? "polite" : undefined}>
-        {copy === "copied" ? `Prompt ${n} copied` : copy === "failed" ? COPY_FAILED : ""}
+        {copy === "copied" ? tCurrent("pack.result.copiedAria", { count: n }) : copy === "failed" ? copyFailed() : ""}
       </span>
     </div>
   )

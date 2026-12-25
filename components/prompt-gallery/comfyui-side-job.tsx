@@ -5,6 +5,7 @@
 import { memo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { AlertCircle, Loader2 } from "lucide-react"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { errorLine, queueLabel, stepLabel, stepProgress } from "@/lib/comfyui/job-copy"
 import { previewAspect } from "@/lib/comfyui/image-view"
 import { cn } from "@/lib/utils"
@@ -23,6 +24,7 @@ const CORNER_BUTTON =
   "transition-colors duration-150 hover:bg-overlay/85 focus-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
 
 function ComfySideJobInner({ jobId, api, launching, onDismiss, returnFocus, width, height, className }: ComfySideJobProps) {
+  useI18n()
   const { job, kind, spoken, rootRef, close, cancel, isPresent, empty } = useInlineJob({ jobId, launching, onDismiss, returnFocus })
   const m = useComfyMotion()
   const [viewing, setViewing] = useState(false)
@@ -41,7 +43,7 @@ function ComfySideJobInner({ jobId, api, launching, onDismiss, returnFocus, widt
 
   const label =
     kind === "sending"
-      ? "Sending"
+      ? tCurrent("comfy.job.sending")
       : kind === "queued" && job
         ? queueLabel(job)
         : kind === "running" && job
@@ -112,7 +114,7 @@ function ComfySideJobInner({ jobId, api, launching, onDismiss, returnFocus, widt
             {kind === "running" && progress !== null && (
               <motion.div
                 role="progressbar"
-                aria-label="Generation progress"
+                aria-label={tCurrent("comfy.card.progress")}
                 aria-valuemin={0}
                 aria-valuemax={job?.totalSteps}
                 aria-valuenow={job?.step ?? 0}

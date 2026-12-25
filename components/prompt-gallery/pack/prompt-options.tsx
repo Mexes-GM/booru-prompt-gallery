@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast"
 import { usePresetsAndHistory } from "@/hooks/use-presets-and-history"
 import type { PackPromptSettings } from "@/hooks/use-pack-prompt-settings"
 import { MAX_MAX_LONG_SIDE, MIN_MAX_LONG_SIDE } from "@/lib/extension/generation-resolution"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { splitCommaSeparatedTags } from "@/lib/utils/tag-utils"
 import { cn } from "@/lib/utils"
 import { loadGlobalWeightsModal } from "../gallery-modals-loader"
@@ -36,6 +37,7 @@ const NO_FILTERS = {
 } as const
 
 export const PackPromptOptions = memo(function PackPromptOptions({ settings }: { settings: PackPromptSettings }) {
+  useI18n()
   const [open, setOpen] = useState(false)
   const bodyId = useId()
   const summary = promptOptionsSummary({

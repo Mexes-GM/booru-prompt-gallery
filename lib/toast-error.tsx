@@ -7,6 +7,7 @@ import { toast as rawToast } from "@/hooks/use-toast"
 import { ToastAction } from "@/components/ui/toast"
 import { openPrefilledFeedback } from "@/components/feedback-prefill-context"
 import { safeTrack } from "@/lib/analytics"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 // The base ToastAction's transparent outline is barely visible on a solid red toast.
 const REPORT_ACTION_CLASSNAME =
@@ -48,8 +49,8 @@ export function toastError(options: ToastErrorOptions): void {
     description,
     variant: "destructive",
     action: reportable ? (
-      <ToastAction altText="Report this error" onClick={handleReportClick} className={REPORT_ACTION_CLASSNAME}>
-        Report
+      <ToastAction altText={tCurrent('toastError.reportAria')} onClick={handleReportClick} className={REPORT_ACTION_CLASSNAME}>
+        {tCurrent('toastError.report')}
       </ToastAction>
     ) : undefined,
   })

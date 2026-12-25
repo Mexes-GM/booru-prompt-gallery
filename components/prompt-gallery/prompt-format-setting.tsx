@@ -8,7 +8,8 @@ import { ToastAction } from "@/components/ui/toast"
 import { toast } from "@/hooks/use-toast"
 import { useNaturalPromptResources, usePromptFormat } from "@/hooks/use-natural-prompt"
 import { preloadNaturalPrompt, retryNaturalPrompt } from "@/lib/prompt/natural-prompt-loader"
-import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, hasWordBudget, isPromptFormat } from "@/lib/prompt/prompt-format"
+import { PROMPT_FORMATS, PROMPT_FORMAT_INFO, PROMPT_FORMAT_KEYS, hasWordBudget, isPromptFormat } from "@/lib/prompt/prompt-format"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 const retry = () => {
   retryNaturalPrompt().catch(() => {})
@@ -41,6 +42,7 @@ interface PromptFormatSettingProps {
 
 /** "Prompt format" and "Keep every detail" rows, shaped like the switch rows around them. */
 export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: PromptFormatSettingProps) {
+  const { t } = useI18n()
   const { format, fullDetail, setFormat, setFullDetail } = usePromptFormat()
   const resources = useNaturalPromptResources(format !== "tags")
   const info = PROMPT_FORMAT_INFO[format]
@@ -53,8 +55,8 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
     <>
       <div className={styles.row}>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <label htmlFor={formatId} className={`cursor-pointer ${styles.label}`}>Prompt format</label>
-          <span id={`${formatId}-hint`} className={styles.hint}>{info.description}</span>
+          <label htmlFor={formatId} className={`cursor-pointer ${styles.label}`}>{t('promptFormat.title')}</label>
+          <span id={`${formatId}-hint`} className={styles.hint}>{t(PROMPT_FORMAT_KEYS[format].description)}</span>
         </div>
         <Select
           value={format}
@@ -76,7 +78,7 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
           </SelectTrigger>
           <SelectContent>
             {PROMPT_FORMATS.map((option) => (
-              <SelectItem key={option} value={option}>{PROMPT_FORMAT_INFO[option].label}</SelectItem>
+              <SelectItem key={option} value={option}>{t(PROMPT_FORMAT_KEYS[option].label)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -84,8 +86,8 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
       {hasWordBudget(format) && (
         <div className={styles.row}>
           <label htmlFor={fullDetailId} className="flex min-w-0 cursor-pointer flex-col gap-0.5">
-            <span className={styles.label}>Keep every detail</span>
-            <span className={styles.hint}>When off, prompts stay under {info.shortWords} words</span>
+            <span className={styles.label}>{t('promptFormat.keepDetail')}</span>
+            <span className={styles.hint}>{t('promptFormat.keepDetailHint', { words: info.shortWords ?? "" })}</span>
           </label>
           <Switch
             id={fullDetailId}
@@ -102,11 +104,11 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
         <div role="status" className={`${styles.row} ${styles.hint}`}>
           <span>
             {resources.status === "error"
-              ? "The converter didn't load, so cards show tags for now."
-              : "The phrase list didn't load, so the wording is simpler for now."}
+              ? t('promptFormat.converterFailed')
+              : t('promptFormat.phrasesFailed')}
           </span>
           <Button type="button" variant="outline" size="sm" onClick={retry} className={styles.button}>
-            Retry
+            {t('common.retry')}
           </Button>
         </div>
       )}
@@ -116,6 +118,7 @@ export function PromptFormatSetting({ onSettingChange, variant = "embedded" }: P
 
 /** Tells the user once when the natural-language formats can't fully load (cards fall back quietly). */
 export function NaturalPromptStatus() {
+  const { t } = useI18n()
   const { format } = usePromptFormat()
   const { status, phrasesFailed } = useNaturalPromptResources(format !== "tags")
   const problem = format === "tags" ? null : status === "error" ? "converter" : phrasesFailed ? "phrases" : null
@@ -123,13 +126,13 @@ export function NaturalPromptStatus() {
   useEffect(() => {
     if (!problem) return
     toast({
-      title: problem === "converter" ? "Couldn't load the prompt converter" : "Couldn't load the phrase list",
+      title: problem === "converter" ? t('promptFormat.toastConverterTitle') : t('promptFormat.toastPhrasesTitle'),
       description: problem === "converter"
-        ? "Cards show tags until it loads. Check your connection and retry."
-        : "Prompts use simpler wording until it loads.",
-      action: <ToastAction altText="Retry loading the prompt converter" onClick={retry}>Retry</ToastAction>,
+        ? t('promptFormat.toastConverterBody')
+        : t('promptFormat.toastPhrasesBody'),
+      action: <ToastAction altText={t('promptFormat.toastRetryAria')} onClick={retry}>{t('common.retry')}</ToastAction>,
     })
-  }, [problem])
+  }, [problem, t])
 
   return null
 }

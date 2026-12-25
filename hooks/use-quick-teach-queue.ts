@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react"
 import { fetchTeachQueue } from "@/app/actions/teach-queue"
 import type { TagCategory } from "@/lib/tag-taxonomy"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /** One classified candidate tag waiting to be reviewed in the Quick Teach loop. */
 export interface QuickTeachCard {
@@ -46,7 +47,7 @@ export function useQuickTeachQueue(_tagOverrides?: Record<string, string>) {
         })
 
         if (!res.success) {
-          throw new Error(res.error || "Failed to fetch tags for review")
+          throw new Error(res.error || tCurrent("teach.loadFailed"))
         }
 
         const batch: QuickTeachCard[] = (res.items || []).filter(
@@ -69,13 +70,13 @@ export function useQuickTeachQueue(_tagOverrides?: Record<string, string>) {
       setQueue(prev => [...prev, ...collected])
 
       if (collected.length === 0 && queueRef.current.length === 0) {
-        setError("All caught up! No tags currently need review.")
+        setError(tCurrent("teach.caughtUp"))
       }
 
       return collected.length
     } catch (err: any) {
       console.error("[useQuickTeachQueue] refill failed:", err)
-      setError("Couldn't load tags for review. Please check your connection and try again.")
+      setError(tCurrent("teach.loadFailed"))
       return 0
     } finally {
       setIsLoading(false)

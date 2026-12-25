@@ -27,7 +27,6 @@ import {
   HALF_LIFE_MS,
   ADD_BONUS,
   REMOVE_PENALTY,
-  type PackLearningModel,
 } from "../lib/pack/pack-learning"
 import type { TagCategory } from "../lib/tag-classifier"
 

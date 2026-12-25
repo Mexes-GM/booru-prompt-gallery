@@ -30,6 +30,9 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import { actionMessage } from "@/lib/i18n/action-message"
+import { categoryLabel } from "@/lib/i18n/tag-labels"
 import { toastError } from "@/lib/toast-error"
 import {
   approveSuggestion,
@@ -53,15 +56,14 @@ type Verdict = "approved" | "rejected" | "corrected"
 
 const CATEGORY_CONFIG: Array<{
   id: CorrectableCategory
-  label: string
   icon: typeof Shirt
   accent: string
 }> = [
-  { id: "appearance", label: "Appearance", icon: Smile, accent: "border-cat-appearance-border bg-cat-appearance/5 text-cat-appearance-text hover:border-cat-appearance hover:bg-cat-appearance-soft" },
-  { id: "clothing", label: "Clothing", icon: Shirt, accent: "border-cat-clothing-border bg-cat-clothing/5 text-cat-clothing-text hover:border-cat-clothing hover:bg-cat-clothing-soft" },
-  { id: "pose", label: "Pose", icon: PersonStanding, accent: "border-cat-pose-border bg-cat-pose/5 text-cat-pose-text hover:border-cat-pose hover:bg-cat-pose-soft" },
-  { id: "scenery", label: "Scenery", icon: Mountain, accent: "border-cat-scenery-border bg-cat-scenery/5 text-cat-scenery-text hover:border-cat-scenery hover:bg-cat-scenery-soft" },
-  { id: "other", label: "Unclassified", icon: TagIcon, accent: "border-border bg-muted/40 text-muted-foreground hover:border-muted-foreground/60 hover:bg-muted" },
+  { id: "appearance", icon: Smile, accent: "border-cat-appearance-border bg-cat-appearance/5 text-cat-appearance-text hover:border-cat-appearance hover:bg-cat-appearance-soft" },
+  { id: "clothing", icon: Shirt, accent: "border-cat-clothing-border bg-cat-clothing/5 text-cat-clothing-text hover:border-cat-clothing hover:bg-cat-clothing-soft" },
+  { id: "pose", icon: PersonStanding, accent: "border-cat-pose-border bg-cat-pose/5 text-cat-pose-text hover:border-cat-pose hover:bg-cat-pose-soft" },
+  { id: "scenery", icon: Mountain, accent: "border-cat-scenery-border bg-cat-scenery/5 text-cat-scenery-text hover:border-cat-scenery hover:bg-cat-scenery-soft" },
+  { id: "other", icon: TagIcon, accent: "border-border bg-muted/40 text-muted-foreground hover:border-muted-foreground/60 hover:bg-muted" },
 ]
 
 const REFILL_THRESHOLD = 4
@@ -69,9 +71,9 @@ const REFILL_THRESHOLD = 4
 const GLOW_HOLD_MS = 100
 
 const VERDICT_OPTIONS: Array<{ verdict: Verdict; label: string; legend: string; key: string; icon: typeof Check; tone: string; hover: string }> = [
-  { verdict: "approved", label: "Approve", legend: "Approve", key: "A", icon: Check, tone: "border-success-border bg-success/5 text-success-text", hover: "hover:border-success hover:bg-success-soft" },
-  { verdict: "rejected", label: "Reject", legend: "Reject", key: "R", icon: X, tone: "border-destructive-border bg-destructive/5 text-destructive-text", hover: "hover:border-destructive hover:bg-destructive-soft" },
-  { verdict: "corrected", label: "Correct", legend: "Correct the category, then approve", key: "C", icon: Wrench, tone: "border-warning-border bg-warning/5 text-warning-text", hover: "hover:border-warning hover:bg-warning-soft" },
+  { verdict: "approved", get label() { return tCurrent("review.approve") }, get legend() { return tCurrent("review.approve") }, key: "A", icon: Check, tone: "border-success-border bg-success/5 text-success-text", hover: "hover:border-success hover:bg-success-soft" },
+  { verdict: "rejected", get label() { return tCurrent("review.reject") }, get legend() { return tCurrent("review.reject") }, key: "R", icon: X, tone: "border-destructive-border bg-destructive/5 text-destructive-text", hover: "hover:border-destructive hover:bg-destructive-soft" },
+  { verdict: "corrected", get label() { return tCurrent("review.correct") }, get legend() { return tCurrent("review.correctLegend") }, key: "C", icon: Wrench, tone: "border-warning-border bg-warning/5 text-warning-text", hover: "hover:border-warning hover:bg-warning-soft" },
 ]
 
 interface Decision {
@@ -82,6 +84,7 @@ interface Decision {
 
 /** Each decision here is an immediate write to the live tag categories. */
 export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReviewModalProps) {
+  useI18n()
   const [phase, setPhase] = useState<Phase>("welcome")
   const [decisions, setDecisions] = useState<Decision[]>([])
   const [flashVerdict, setFlashVerdict] = useState<Verdict | null>(null)
@@ -152,8 +155,8 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
     } catch (err) {
       console.error("[QuickReviewModal] decision failed:", err)
       toastError({
-        title: "Action Failed",
-        description: err instanceof Error ? err.message : "Something went wrong",
+        title: tCurrent("review.actionFailed"),
+        description: actionMessage(err instanceof Error ? err.message : null, "review.somethingWrong"),
         errorSource: "quick_review_decision",
       })
     } finally {
@@ -175,8 +178,8 @@ export function QuickReviewModal({ open, onOpenChange, onDecision }: QuickReview
       void revertSuggestionDecision(last.suggestion.id).catch(err => {
         console.error("[QuickReviewModal] undo revert failed:", err)
         toastError({
-          title: "Undo Failed",
-          description: "Couldn't revert that decision on the server. Refresh to check its real state.",
+          title: tCurrent("review.undoFailed"),
+          description: tCurrent("review.undoFailedBody"),
           errorSource: "quick_review_undo",
         })
       })
@@ -298,12 +301,17 @@ function WelcomeScreen({ totalPending, onStart }: { totalPending: number | null;
   return (
     <QuickFlowWelcomeScreen
       icon={ClipboardCheck}
-      title="Quick Review"
+      title={tCurrent("review.title")}
       description={
         <>
-          Rip through the pending suggestion backlog one at a time.
+          {tCurrent("review.description")}
           {typeof totalPending === "number" && totalPending > 0 && (
-            <> There {totalPending === 1 ? "is" : "are"} currently <strong>{totalPending}</strong> pending.</>
+            <>
+              {" "}
+              {totalPending === 1
+                ? tCurrent("review.pendingOne")
+                : tCurrent("review.pendingMany", { count: totalPending })}
+            </>
           )}
         </>
       }
@@ -319,7 +327,7 @@ function WelcomeScreen({ totalPending, onStart }: { totalPending: number | null;
         </div>
       }
       onStart={onStart}
-      startLabel="Start Reviewing"
+      startLabel={tCurrent("review.start")}
       startIcon={Sparkles}
     />
   )
@@ -378,27 +386,30 @@ function PlayingScreen({
   onUndo,
   onFinish,
 }: PlayingScreenProps) {
-  const tagName = suggestion?.tags?.name ?? "Unknown tag"
+  const tagName = suggestion?.tags?.name ?? tCurrent("review.unknownTag")
   const categoryChanged = suggestion && suggestion.suggested_category !== suggestion.current_category
 
   return (
     <div className="flex flex-col h-[80vh] max-h-[640px]">
       <QuickFlowTopBar badgesClassName="flex items-center gap-1.5 text-sm flex-wrap" onFinish={onFinish}>
-        <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
-        <Badge variant="secondary" className="font-mono text-success-text">{approvedCount} approved</Badge>
-        <Badge variant="secondary" className="font-mono text-destructive-text">{rejectedCount} rejected</Badge>
+        <Badge variant="secondary" className="font-mono">{tCurrent("review.statReviewed")} {reviewedCount}</Badge>
+        <Badge variant="secondary" className="font-mono text-success-text">{tCurrent("review.statApproved")} {approvedCount}</Badge>
+        <Badge variant="secondary" className="font-mono text-destructive-text">{tCurrent("review.statRejected")} {rejectedCount}</Badge>
         {correctedCount > 0 && (
-          <Badge variant="secondary" className="font-mono text-warning-text">{correctedCount} corrected</Badge>
+          <Badge variant="secondary" className="font-mono text-warning-text">{tCurrent("review.statCorrected")} {correctedCount}</Badge>
         )}
       </QuickFlowTopBar>
 
       <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6 relative overflow-hidden">
         <span className="sr-only" aria-live="polite" role="status">
           {suggestion
-            ? `Current tag: ${tagName}, suggested category ${suggestion.suggested_category}`
+            ? tCurrent("review.current", {
+                tag: tagName,
+                category: suggestion.suggested_category,
+              })
             : isLoading
-              ? "Loading more suggestions"
-              : error ?? (isExhausted ? "No more pending suggestions" : "Loading")}
+              ? tCurrent("review.loadingMore")
+              : error ?? (isExhausted ? tCurrent("review.noMore") : tCurrent("review.loading"))}
         </span>
         <AnimatePresence mode="wait">
           {suggestion ? (
@@ -436,7 +447,7 @@ function PlayingScreen({
 
               {isCorrecting && (
                 <div className="w-full flex flex-col gap-2 pt-1">
-                  <p className="text-xs text-muted-foreground">Pick the correct category:</p>
+                  <p className="text-xs text-muted-foreground">{tCurrent("review.correctPrompt")}</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {CATEGORY_CONFIG.map((cat, idx) => (
                       <Button
@@ -449,13 +460,15 @@ function PlayingScreen({
                         className={cn("h-10 gap-1.5 justify-start transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.96]", cat.accent)}
                       >
                         <cat.icon className="w-3.5 h-3.5 shrink-0" />
-                        <span className="text-xs font-medium truncate">{cat.label}</span>
+                        <span className="text-xs font-medium truncate">
+                          {cat.id === "other" ? tCurrent("review.unclassified") : categoryLabel(cat.id)}
+                        </span>
                         <kbd className="ml-auto text-[10px] font-mono opacity-60">{idx + 1}</kbd>
                       </Button>
                     ))}
                   </div>
                   <Button type="button" variant="ghost" size="sm" onClick={onCancelCorrect} className="h-7 text-xs text-muted-foreground">
-                    Cancel
+                    {tCurrent("review.cancel")}
                   </Button>
                 </div>
               )}
@@ -465,14 +478,14 @@ function PlayingScreen({
               key="loading"
               isLoading={isLoading}
               error={error}
-              loadingText="Loading pending suggestions…"
-              doneText="All caught up — no pending suggestions left!"
+              loadingText={tCurrent("review.loadingPending")}
+              doneText={tCurrent("review.donePending")}
             />
           )}
         </AnimatePresence>
 
         {suggestion && !isCorrecting && (
-          <p className="text-xs text-muted-foreground">Click an action below or use the keyboard shortcuts.</p>
+          <p className="text-xs text-muted-foreground">{tCurrent("review.actionHint")}</p>
         )}
       </div>
 
@@ -527,18 +540,18 @@ function SummaryScreen({
 }) {
   return (
     <QuickFlowSummaryScreen
-      title="Nice work!"
-      description="Here's what you got through this session."
+      title={tCurrent("review.summaryTitle")}
+      description={tCurrent("review.summaryBody")}
       stats={
         <>
-          <QuickFlowStatBlock value={reviewedCount} label="Reviewed" />
-          <QuickFlowStatBlock value={approvedCount} label="Approved" highlight />
-          <QuickFlowStatBlock value={rejectedCount} label="Rejected" />
-          <QuickFlowStatBlock value={correctedCount} label="Corrected" />
+          <QuickFlowStatBlock value={reviewedCount} label={tCurrent("review.statReviewed")} />
+          <QuickFlowStatBlock value={approvedCount} label={tCurrent("review.statApproved")} highlight />
+          <QuickFlowStatBlock value={rejectedCount} label={tCurrent("review.statRejected")} />
+          <QuickFlowStatBlock value={correctedCount} label={tCurrent("review.statCorrected")} />
         </>
       }
       onKeepGoing={onKeepGoing}
-      keepGoingLabel="Keep Reviewing"
+      keepGoingLabel={tCurrent("review.keep")}
       onDone={onDone}
     />
   )

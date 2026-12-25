@@ -4,29 +4,32 @@
  * prompt or characters, never with the rest of the pack. Pure: texts and one comparison.
  */
 import type { PackBriefStart } from "./pack-brief-builder"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 export const BUILDER_SWITCH_TEXT = {
   /** The new builder's header. */
-  classic: "Classic builder",
-  classicShort: "Classic",
-  classicHint: "Open this pack's card or character in the classic builder, with its own settings",
+  get classic() { return tCurrent("pack.switch.classic") },
+  get classicShort() { return tCurrent("pack.switch.classicShort") },
+  get classicHint() { return tCurrent("pack.switch.classicHint") },
   /** The entry dialog. */
-  entryClassic: "Open in the classic builder",
-  entryClassicHint: "The earlier builder, with more settings",
+  get entryClassic() { return tCurrent("pack.switch.entryClassic") },
+  get entryClassicHint() { return tCurrent("pack.switch.entryClassicHint") },
   /** The classic builder's menu. */
-  toNewLabel: "New builder",
-  toNewHint: "Open this pack's card or character in the new builder",
-  toClassic: "Opened in the classic builder. It starts from the same card or character; the rest of this pack stays in the new builder.",
-  toNew: "Opened in the new builder. It starts from the same card or character; the classic builder keeps its own pack.",
+  get toNewLabel() { return tCurrent("pack.switch.toNewLabel") },
+  get toNewHint() { return tCurrent("pack.switch.toNewHint") },
+  get toClassic() { return tCurrent("pack.switch.toClassic") },
+  get toNew() { return tCurrent("pack.switch.toNew") },
   /** While a card is picked for the new builder. */
-  pickCard: "Pick a card and press Use as base to start the pack.",
-  backToPack: "Back to pack",
+  get pickCard() { return tCurrent("pack.switch.pickCard") },
+  get backToPack() { return tCurrent("pack.switch.backToPack") },
   /** A card's "Make a pack" while the pack in the builder has prompts. */
-  replaceTitle: "Replace your pack?",
+  get replaceTitle() { return tCurrent("pack.switch.replaceTitle") },
   replaceBody: (prompts: number) =>
-    `Your pack has ${prompts} ${prompts === 1 ? "prompt" : "prompts"}. A pack from this card replaces it.`,
-  replaceKeep: "Keep my pack",
-  replaceStart: "Start new pack",
+    tCurrent(prompts === 1 ? "pack.switch.replaceBodyOne" : "pack.switch.replaceBodyMany", {
+      count: prompts,
+    }),
+  get replaceKeep() { return tCurrent("pack.switch.replaceKeep") },
+  get replaceStart() { return tCurrent("pack.switch.replaceStart") },
 } as const
 
 const norm = (s: string) => s.toLowerCase().replace(/_/g, " ").trim()

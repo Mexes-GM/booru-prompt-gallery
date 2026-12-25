@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useLayoutEffect } from 'react'
 import { useToast } from '@/hooks/use-toast'
 import { toastError } from '@/lib/toast-error'
+import { tCurrent } from '@/lib/i18n/use-i18n'
 
 export type ApiStatus = 'healthy' | 'slow' | 'error' | 'offline'
 
@@ -31,11 +32,11 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
     optsRef.current = { ...DEFAULT_OPTIONS, ...options }
   })
 
-  const [apiStatus, setApiStatus] = useState<ApiStatusInfo>({
+  const [apiStatus, setApiStatus] = useState<ApiStatusInfo>(() => ({
     status: 'healthy',
-    message: 'API is working correctly',
+    message: tCurrent('apiStatus.healthy'),
     consecutiveErrors: 0
-  })
+  }))
 
   const consecutiveErrorsRef = useRef(0)
   const lastSuccessfulRequestRef = useRef<Date>(new Date())
@@ -47,7 +48,9 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
 
     setApiStatus({
       status: isOffline ? 'offline' : 'error',
-      message: isOffline ? 'API unavailable - multiple errors reported' : `API error: ${error.message}`,
+      message: isOffline
+        ? tCurrent('apiStatus.unavailable')
+        : tCurrent('apiStatus.error', { message: error.message }),
       lastError: error,
       responseTime,
       consecutiveErrors: consecutiveErrorsRef.current,
@@ -57,17 +60,17 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
     // Toast only for offline.
     if (isOffline) {
       toastError({
-        title: "API offline",
-        description: "The API is not responding. Check your internet connection.",
+        title: tCurrent("apiStatus.offlineTitle"),
+        description: tCurrent("apiStatus.offlineBody"),
         errorSource: "api_status_offline",
       })
     }
-  }, [toast])
+  }, [])
 
   const reportSlowResponse = useCallback((responseTime: number) => {
     setApiStatus({
       status: 'slow',
-      message: `API responding slowly (${responseTime}ms)`,
+      message: tCurrent('apiStatus.slow', { ms: responseTime }),
       responseTime,
       consecutiveErrors: consecutiveErrorsRef.current,
       lastSuccessfulRequest: lastSuccessfulRequestRef.current
@@ -76,8 +79,8 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
     // Toast only above 10 seconds.
     if (responseTime > 10000) {
       toast({
-        title: "Very slow connection",
-        description: `The API is taking a long time to respond (${Math.round(responseTime/1000)}s).`,
+        title: tCurrent("apiStatus.slowTitle"),
+        description: tCurrent("apiStatus.slowBody", { seconds: Math.round(responseTime / 1000) }),
         variant: "default",
       })
     }
@@ -89,7 +92,7 @@ export function useApiStatus(options: UseApiStatusOptions = {}) {
 
     setApiStatus({
       status: 'healthy',
-      message: 'API is working correctly',
+      message: tCurrent('apiStatus.healthy'),
       responseTime,
       consecutiveErrors: 0,
       lastSuccessfulRequest: lastSuccessfulRequestRef.current

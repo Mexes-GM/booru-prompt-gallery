@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Switch } from "@/components/ui/switch"
 import { useComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import type { MessageKey } from "@/lib/i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { checkNodesAgainstObjectInfo } from "@/lib/comfyui/import"
 import type { ComfyPanelReason } from "@/lib/comfyui/panel-request"
 import { setupProgress } from "@/lib/comfyui/setup-steps"
@@ -40,11 +42,11 @@ function ModeSwitch({ enabled, onChange }: { enabled: boolean; onChange: (enable
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 px-3 py-3">
       <label htmlFor={id} className="flex min-w-0 cursor-pointer flex-col gap-0.5">
-        <span className="text-sm font-medium text-foreground">Send to ComfyUI</span>
+        <span className="text-sm font-medium text-foreground">{tCurrent("comfy.panel.switchLabel")}</span>
         <span className="text-xs leading-relaxed text-muted-foreground">
           {enabled
-            ? "On. Copy buttons are Send buttons and queue the prompt in ComfyUI."
-            : "Turns Copy buttons into Send buttons that queue the prompt in ComfyUI."}
+            ? tCurrent("comfy.panel.switchOn")
+            : tCurrent("comfy.panel.switchOff")}
         </span>
       </label>
       <Switch id={id} checked={enabled} onCheckedChange={onChange} className="shrink-0" />
@@ -73,7 +75,7 @@ function RolesSection({
 }) {
   return (
     <Section
-      title="Roles"
+      title={tCurrent("comfy.panel.roles")}
       labelledBy={id}
       action={
         <Button
@@ -86,12 +88,12 @@ function RolesSection({
           aria-expanded={showGraph}
           className="h-8 px-3 text-xs"
         >
-          {showGraph ? "Hide graph" : "Change in graph"}
+          {showGraph ? tCurrent("comfy.panel.hideGraph") : tCurrent("comfy.panel.changeInGraph")}
         </Button>
       }
     >
       <p className="-mt-1 text-xs leading-relaxed text-muted-foreground">
-        Where the site writes into {workflow.name}. Everything else stays as you set it in ComfyUI.
+        {tCurrent("comfy.panel.rolesDesc", { workflow: workflow.name })}
       </p>
       {showGraph && (
         <ComfyUIWorkflowViewer
@@ -137,16 +139,18 @@ function SetupSteps({
         <div className="flex min-w-0 items-start gap-3">
           <CheckCircle2 aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-success-text" />
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="text-sm font-semibold text-foreground">You&apos;re all set</p>
+            <p className="text-sm font-semibold text-foreground">{tCurrent("comfy.panel.allSet")}</p>
             <p className="text-pretty text-xs leading-relaxed text-foreground/80">
               {enabled
-                ? `Send buttons now queue prompts in ComfyUI${workflowName ? ` with ${workflowName}` : ""}.`
-                : "Everything works. Start sending to turn Copy buttons into Send buttons."}
+                ? workflowName
+                  ? tCurrent("comfy.panel.queueWith", { workflow: workflowName })
+                  : tCurrent("comfy.panel.queueNow")
+                : tCurrent("comfy.panel.everythingWorks")}
             </p>
           </div>
         </div>
         <Button type="button" onClick={onFinish} className="h-9 shrink-0 px-4 text-sm">
-          {enabled ? "Done" : "Start sending"}
+          {enabled ? tCurrent("comfy.panel.done") : tCurrent("comfy.panel.startSending")}
         </Button>
       </div>
     )
@@ -155,9 +159,9 @@ function SetupSteps({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg border border-border/70 px-3 py-3 sm:px-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id={headingId} className="text-sm font-semibold text-foreground">Set up Send</h3>
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">{tCurrent("comfy.panel.setupSend")}</h3>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {doneCount} of {steps.length} done
+          {tCurrent("comfy.panel.stepsDone", { done: doneCount, total: steps.length })}
         </span>
       </div>
       <ol className="flex flex-col gap-2.5">
@@ -178,7 +182,13 @@ function SetupSteps({
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <p className={cn("min-w-0 text-sm", state === "waiting" ? "text-muted-foreground" : "text-foreground", state === "current" && "font-medium")}>
-                  <span className="sr-only">{state === "done" ? "Done: " : state === "current" ? "Next: " : "Later: "}</span>
+                  <span className="sr-only">
+                    {state === "done"
+                      ? tCurrent("comfy.panel.doneSr")
+                      : state === "current"
+                        ? tCurrent("comfy.panel.nextSr")
+                        : tCurrent("comfy.panel.laterSr")}
+                  </span>
                   {step.title}
                   {state === "done" && step.doneText && (
                     <span className="font-normal text-muted-foreground"> · {step.doneText}</span>
@@ -221,21 +231,21 @@ interface ComfyUIPanelProps {
   onRunSetup?: () => void
 }
 
-const REASON_HINT: Record<ComfyPanelReason, string> = {
-  workflow: "Choose a workflow to send prompts with.",
-  "prompt-role": "Choose the Prompt input, so Send knows where to write the card's prompt.",
+const REASON_HINT: Record<ComfyPanelReason, MessageKey> = {
+  workflow: "comfy.panel.reasonWorkflow",
+  "prompt-role": "comfy.panel.reasonPrompt",
 }
 
 function reasonHintFor(reason: ComfyPanelReason | null, workflow: SavedComfyWorkflow | null): string | null {
-  if (reason === "workflow" && !workflow) return REASON_HINT.workflow
-  if (reason === "prompt-role" && workflow && !workflow.roles.prompt) return REASON_HINT["prompt-role"]
+  if (reason === "workflow" && !workflow) return tCurrent(REASON_HINT.workflow)
+  if (reason === "prompt-role" && workflow && !workflow.roles.prompt) return tCurrent(REASON_HINT["prompt-role"])
   return null
 }
 
 function notReadyReasonFor(connected: boolean, workflow: SavedComfyWorkflow | null): string {
-  if (!connected) return "Connect to ComfyUI to run a test."
-  if (!workflow) return "Choose a workflow to run a test."
-  return "Choose the Output node in Roles to run a test."
+  if (!connected) return tCurrent("comfy.panel.notReadyConnect")
+  if (!workflow) return tCurrent("comfy.panel.notReadyWorkflow")
+  return tCurrent("comfy.panel.notReadyOutput")
 }
 
 /** `go` holds what each step's button does. */
@@ -259,57 +269,71 @@ function setupSteps({
   const waiting = checking || !diagnosis
   const connect: SetupStep = {
     key: "connect",
-    title: "Connect to ComfyUI",
+    title: tCurrent("comfy.panel.connect"),
     done: progress.connected,
-    doneText: diagnosis?.state === "ok" && diagnosis.comfyVersion ? `ComfyUI ${diagnosis.comfyVersion}` : undefined,
-    hint: diagnosis ? statusCopy(diagnosis).text : "Checking the connection…",
-    action: diagnosis?.state === "unsupported-browser" ? null : { label: waiting ? "Checking…" : "Check again", onClick: go.check, busy: waiting },
+    doneText:
+      diagnosis?.state === "ok" && diagnosis.comfyVersion
+        ? tCurrent("comfy.panel.workflowVersion", { version: diagnosis.comfyVersion })
+        : undefined,
+    hint: diagnosis ? statusCopy(diagnosis).text : tCurrent("comfy.status.checkingConnection"),
+    action:
+      diagnosis?.state === "unsupported-browser"
+        ? null
+        : {
+            label: waiting ? tCurrent("comfy.panel.checking") : tCurrent("comfy.panel.checkAgain"),
+            onClick: go.check,
+            busy: waiting,
+          },
   }
   const choose: SetupStep = {
     key: "workflow",
-    title: "Choose a workflow",
+    title: tCurrent("comfy.panel.chooseWorkflow"),
     done: progress.hasWorkflow,
     doneText: workflow?.name,
     hint: connected
-      ? "Use one from your ComfyUI, or add a .png or .json file."
-      : "Add a .png or .json file, or connect to use one from your ComfyUI.",
-    action: { label: "Show workflows", onClick: go.workflows },
+      ? tCurrent("comfy.panel.useOnline")
+      : tCurrent("comfy.panel.addOrConnect"),
+    action: { label: tCurrent("comfy.panel.showWorkflows"), onClick: go.workflows },
   }
   const prompt: SetupStep | null =
     workflow && !progress.hasPrompt
       ? {
           key: "prompt",
-          title: "Choose the Prompt input",
+          title: tCurrent("comfy.panel.choosePrompt"),
           done: false,
-          hint: REASON_HINT["prompt-role"],
-          action: { label: "Choose in graph", onClick: go.promptInGraph },
+          hint: tCurrent(REASON_HINT["prompt-role"]),
+          action: { label: tCurrent("comfy.panel.chooseInGraph"), onClick: go.promptInGraph },
         }
       : null
   const run: SetupStep = {
     key: "test",
-    title: "Run a test",
+    title: tCurrent("comfy.panel.runTest"),
     done: progress.tested && !test.failed,
-    doneText: "Passed",
+    doneText: tCurrent("comfy.panel.passed"),
     hint: testStepHint(test, ready, connected, workflow),
     action: test.running
-      ? { label: "Show the test", onClick: go.showTest }
+      ? { label: tCurrent("comfy.panel.showTest"), onClick: go.showTest }
       : ready
-        ? { label: test.failed ? "Run again" : "Run a test", onClick: go.runTest }
+        ? {
+            label: test.failed ? tCurrent("comfy.panel.runAgain") : tCurrent("comfy.panel.runTest"),
+            onClick: go.runTest,
+          }
         : workflow && !workflow.roles.output
-          ? { label: "Choose in graph", onClick: go.outputInGraph }
+          ? { label: tCurrent("comfy.panel.chooseInGraph"), onClick: go.outputInGraph }
           : null,
   }
   return prompt ? [connect, choose, prompt, run] : [connect, choose, run]
 }
 
 function testStepHint(test: Pick<TestJob, "running" | "failed">, ready: boolean, connected: boolean, workflow: SavedComfyWorkflow | null): string {
-  if (test.running) return "The test is running. Its progress shows under Test."
-  if (test.failed) return "The last test didn't work. The reason shows under Test."
-  if (ready) return "Sends a sample prompt and shows the image ComfyUI makes."
+  if (test.running) return tCurrent("comfy.panel.testRunning")
+  if (test.failed) return tCurrent("comfy.panel.testFailed")
+  if (ready) return tCurrent("comfy.panel.testReady")
   return notReadyReasonFor(connected, workflow)
 }
 
 export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, returnFocusTo, onRunSetup }: ComfyUIPanelProps) {
+  useI18n()
   const settings = useComfyUISettings()
   const { enabled, url, workflows, activeWorkflow, options } = settings
   const { diagnosis, checking, check } = useDiagnosis(url, open)
@@ -409,9 +433,9 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
         )}
       >
         <DialogHeader className="px-4 pb-4 pt-5 text-left sm:px-6 sm:pt-6">
-          <DialogTitle>ComfyUI</DialogTitle>
+          <DialogTitle>{tCurrent("comfy.panel.title")}</DialogTitle>
           <DialogDescription className="text-pretty pr-6">
-            Send prompts to ComfyUI on your computer. Everything stays between your browser and ComfyUI.
+            {tCurrent("comfy.panel.desc")}
             {onRunSetup && (
               <>
                 {" "}
@@ -420,7 +444,7 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
                   onClick={onRunSetup}
                   className="rounded-sm font-medium text-primary-text underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Run setup again
+                  {tCurrent("comfy.panel.runSetupAgain")}
                 </button>
               </>
             )}
@@ -431,13 +455,13 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
           <SetupSteps steps={steps} enabled={enabled} workflowName={activeWorkflow?.name ?? null} onFinish={finish} />
           <ModeSwitch enabled={enabled} onChange={(v) => settings.setEnabled(v)} />
 
-          <Section title="Connection" labelledBy={ids.connection}>
+          <Section title={tCurrent("comfy.panel.connection")} labelledBy={ids.connection}>
             {/* Keyed by the saved address, so a change from another tab resets the draft. */}
             <AddressField key={url} url={url} setUrl={settings.setUrl} />
             <StatusLine diagnosis={diagnosis} checking={checking} onCheck={() => void check()} />
           </Section>
 
-          <Section title="Workflow" labelledBy={ids.workflows}>
+          <Section title={tCurrent("comfy.panel.workflow")} labelledBy={ids.workflows}>
             {connected && (
               <BridgeList
                 items={bridge.items}
@@ -474,11 +498,11 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
             />
           )}
 
-          <Section title="Options" labelledBy={ids.options}>
+          <Section title={tCurrent("comfy.panel.options")} labelledBy={ids.options}>
             <OptionList options={options} onChange={(patch) => settings.setOptions(patch)} />
           </Section>
 
-          <Section title="Test" labelledBy={ids.test}>
+          <Section title={tCurrent("comfy.panel.test")} labelledBy={ids.test}>
             <TestRun
               test={test}
               workflow={activeWorkflow}
@@ -487,8 +511,10 @@ export function ComfyUIPanel({ open, onOpenChange, reason = null, requestId, ret
               finish={
                 allSet
                   ? {
-                      label: enabled ? "Done" : "Start sending",
-                      message: enabled ? "Send buttons now queue prompts in ComfyUI." : "Start sending to turn Copy buttons into Send buttons.",
+                      label: enabled ? tCurrent("comfy.panel.done") : tCurrent("comfy.panel.startSending"),
+                      message: enabled
+                        ? tCurrent("comfy.panel.finishQueueOn")
+                        : tCurrent("comfy.panel.finishQueueOff"),
                       onClick: finish,
                     }
                   : null

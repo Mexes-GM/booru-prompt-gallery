@@ -1,7 +1,9 @@
 /** Helpers for a pack kept while the Pack Builder is closed or its base is changing. */
+import { tCurrent } from "@/lib/i18n/use-i18n"
+
 export function keptPackMessage(promptCount: number): string {
-  if (promptCount <= 0) return 'Your pack is kept.'
-  return `Your pack is kept, with ${promptCount} ${promptCount === 1 ? 'prompt' : 'prompts'}.`
+  if (promptCount <= 0) return tCurrent("pack.kept.none")
+  return tCurrent(promptCount === 1 ? "pack.kept.one" : "pack.kept.many", { count: promptCount })
 }
 
 export type PackBaseKey =

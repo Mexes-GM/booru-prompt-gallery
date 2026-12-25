@@ -21,6 +21,8 @@ import { useComfyUISettings } from "@/hooks/use-comfyui-settings"
 import { useComfyOverrides } from "@/hooks/use-comfy-overrides"
 import { useComfyJobs } from "@/hooks/use-comfyui-job"
 import { getLiveSync, useLiveSyncSnapshot } from "@/hooks/use-comfy-live-sync"
+import type { MessageKey } from "@/lib/i18n"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { openComfyPanel } from "@/lib/comfyui/panel-request"
 import { useObjectInfoCached } from "@/lib/comfyui/object-info-cache"
 import {
@@ -44,12 +46,12 @@ import { negativeRoleOf } from "@/lib/comfyui/roles"
 import type { SavedComfyWorkflow } from "@/lib/comfyui/types"
 import { cn } from "@/lib/utils"
 
-const SYNC_COPY: Record<SyncState, { text: string; tone: "ok" | "warn" | "muted" }> = {
-  synced: { text: "Up to date with ComfyUI", tone: "ok" },
-  changed: { text: "Changed in ComfyUI", tone: "warn" },
-  "roles-broken": { text: "A node needs choosing again", tone: "warn" },
-  offline: { text: "ComfyUI isn't answering", tone: "muted" },
-  local: { text: "Imported from a file", tone: "muted" },
+const SYNC_COPY: Record<SyncState, { text: MessageKey; tone: "ok" | "warn" | "muted" }> = {
+  synced: { text: "comfy.quick.sync.synced", tone: "ok" },
+  changed: { text: "comfy.quick.sync.changed", tone: "warn" },
+  "roles-broken": { text: "comfy.quick.sync.rolesBroken", tone: "warn" },
+  offline: { text: "comfy.quick.sync.offline", tone: "muted" },
+  local: { text: "comfy.quick.sync.local", tone: "muted" },
 }
 
 function round(n: number, step: number): number {
@@ -127,7 +129,7 @@ function NumberField({
         />
       )}
       <Input
-        aria-label={showSlider ? `${label}, exact value` : label}
+        aria-label={showSlider ? tCurrent("comfy.quick.exactValue", { label }) : label}
         inputMode="decimal"
         value={text ?? fmt(shown)}
         onChange={(e) => setText(e.target.value)}
@@ -171,8 +173,8 @@ function Row({
         <span className={cn("min-w-0 shrink truncate text-xs", changed ? "font-medium text-primary-text" : "text-muted-foreground")} title={title}>
           {label}
         </span>
-        {changed && <span className="sr-only">(changed here)</span>}
-        <span className="ml-auto flex shrink-0 items-center">{changed && <ResetButton label="Use the workflow's value" onClick={onReset} />}</span>
+        {changed && <span className="sr-only">{tCurrent("comfy.quick.changedSr")}</span>}
+        <span className="ml-auto flex shrink-0 items-center">{changed && <ResetButton label={tCurrent("comfy.quick.useWorkflowValue")} onClick={onReset} />}</span>
       </div>
       <div className="flex min-w-0 items-center gap-2">{children}</div>
       {problem && <p className="text-pretty text-xs text-foreground">{problem}</p>}
@@ -209,9 +211,9 @@ function conflictNote(workflow: SavedComfyWorkflow, set: OverrideSet, control: C
     o.kind === "lora" && now && typeof now === "object"
       ? (now as { active: boolean; strength: number }).active
         ? fmt((now as { strength: number }).strength)
-        : "off"
+        : tCurrent("comfy.quick.off")
       : String(now)
-  return `ComfyUI now has ${shown}. Your value here still applies.`
+  return tCurrent("comfy.quick.conflict", { value: shown })
 }
 
 function LoraRow({ control, base, set, workflow, setCurrent, problem }: ControlProps<LoraControl>) {
@@ -250,7 +252,7 @@ function LoraRow({ control, base, set, workflow, setCurrent, problem }: ControlP
         className="shrink-0"
       />
       <NumberField
-        label={`${control.label} strength`}
+        label={tCurrent("comfy.quick.loraStrength", { label: control.label })}
         value={control.strength}
         spec={control.spec}
         disabled={!control.active}
@@ -298,7 +300,7 @@ function ComboRow({ control, base, set, workflow, setCurrent, problem }: Control
       title={`${control.nodeTitle} · ${control.input}`}
       changed={!!o}
       onReset={() => setCurrent(withoutOverride(set, { kind: "input", nodeId: control.nodeId, input: control.input }))}
-      problem={problem ?? (missing ? `“${control.value}” isn't in this ComfyUI.` : conflictNote(workflow, set, control))}
+      problem={problem ?? (missing ? tCurrent("comfy.quick.missingOption", { value: control.value }) : conflictNote(workflow, set, control))}
     >
       <Select
         value={control.value}
@@ -311,7 +313,7 @@ function ComboRow({ control, base, set, workflow, setCurrent, problem }: Control
           )
         }
       >
-        <SelectTrigger aria-label={control.label} className="h-8 min-w-0 flex-1 text-xs" title={options ? undefined : "Connect to ComfyUI to change this"}>
+        <SelectTrigger aria-label={control.label} className="h-8 min-w-0 flex-1 text-xs" title={options ? undefined : tCurrent("comfy.quick.connectToChange")}>
           <SelectValue>{control.value}</SelectValue>
         </SelectTrigger>
         <SelectContent className="max-h-72">
@@ -345,11 +347,11 @@ function SeedRow({ set, setCurrent, randomByDefault }: { set: OverrideSet; setCu
     setCurrent(next)
   }
   return (
-    <Row label="Seed" changed={fixed} onReset={() => setSeed(undefined)}>
-      <div role="radiogroup" aria-label="Seed" className="inline-flex shrink-0 rounded-md bg-muted p-0.5 text-xs">
+    <Row label={tCurrent("comfy.quick.seed")} changed={fixed} onReset={() => setSeed(undefined)}>
+      <div role="radiogroup" aria-label={tCurrent("comfy.quick.seed")} className="inline-flex shrink-0 rounded-md bg-muted p-0.5 text-xs">
         {[
-          { key: "random", label: randomByDefault ? "New each time" : "Workflow's", on: !fixed },
-          { key: "fixed", label: "Fixed", on: fixed },
+          { key: "random", label: randomByDefault ? tCurrent("comfy.quick.newEachTime") : tCurrent("comfy.quick.workflowSeed"), on: !fixed },
+          { key: "fixed", label: tCurrent("comfy.quick.fixed"), on: fixed },
         ].map((opt) => (
           <button
             key={opt.key}
@@ -368,7 +370,7 @@ function SeedRow({ set, setCurrent, randomByDefault }: { set: OverrideSet; setCu
       </div>
       {fixed && (
         <Input
-          aria-label="Fixed seed"
+          aria-label={tCurrent("comfy.quick.fixedSeed")}
           inputMode="numeric"
           value={text ?? String(set.seed)}
           onChange={(e) => setText(e.target.value)}
@@ -394,19 +396,19 @@ function VariationsRow({ set, setCurrent }: { set: OverrideSet; setCurrent: (s: 
     setCurrent(s)
   }
   return (
-    <Row label="Images per Send" changed={n > 1} onReset={() => change(1)}>
+    <Row label={tCurrent("comfy.quick.imagesPerSend")} changed={n > 1} onReset={() => change(1)}>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="One fewer" disabled={n <= 1} onClick={() => change(n - 1)}>
+        <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label={tCurrent("comfy.quick.oneFewer")} disabled={n <= 1} onClick={() => change(n - 1)}>
           <Minus aria-hidden className="h-3.5 w-3.5" />
         </Button>
         <span aria-live="polite" className="w-6 text-center text-sm tabular-nums">
           {n}
         </span>
-        <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="One more" disabled={n >= MAX_VARIATIONS} onClick={() => change(n + 1)}>
+        <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label={tCurrent("comfy.quick.oneMore")} disabled={n >= MAX_VARIATIONS} onClick={() => change(n + 1)}>
           <Plus aria-hidden className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <span className="text-xs text-muted-foreground">{n > 1 ? "Each with its own seed" : ""}</span>
+      <span className="text-xs text-muted-foreground">{n > 1 ? tCurrent("comfy.quick.ownSeed") : ""}</span>
     </Row>
   )
 }
@@ -425,7 +427,7 @@ function NegativeRow({ workflow, set, setCurrent }: { workflow: SavedComfyWorkfl
   }
   return (
     <Row
-      label="Negative prompt"
+      label={tCurrent("comfy.quick.negativePrompt")}
       changed={set.negative !== undefined}
       onReset={() => {
         const s = { ...set }
@@ -434,7 +436,7 @@ function NegativeRow({ workflow, set, setCurrent }: { workflow: SavedComfyWorkfl
       }}
     >
       <Textarea
-        aria-label="Negative prompt"
+        aria-label={tCurrent("comfy.quick.negativePrompt")}
         value={text ?? set.negative ?? ownText}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => {
@@ -472,7 +474,7 @@ function Presets({
     }
   }
   return (
-    <Section title="Presets">
+    <Section title={tCurrent("comfy.quick.presets")}>
       <div className="flex flex-wrap items-center gap-1.5 px-2">
         {presets.map((p) => (
           <span key={p.name} className="inline-flex h-7 items-center rounded-md border border-border/70 bg-background text-xs">
@@ -480,14 +482,14 @@ function Presets({
               type="button"
               onClick={() => onApply(p.name)}
               className="h-full max-w-[10rem] truncate rounded-l-md px-2 transition-[background-color] duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={`Use “${p.name}”`}
+              title={tCurrent("comfy.quick.usePreset", { name: p.name })}
             >
               {p.name}
             </button>
             <button
               type="button"
               onClick={() => onDelete(p.name)}
-              aria-label={`Delete preset ${p.name}`}
+              aria-label={tCurrent("comfy.quick.deletePreset", { name: p.name })}
               className="flex h-full items-center rounded-r-md border-l border-border/70 px-1.5 text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X aria-hidden className="h-3 w-3" />
@@ -504,8 +506,8 @@ function Presets({
           >
             <Input
               autoFocus
-              aria-label="Preset name"
-              placeholder="Preset name"
+              aria-label={tCurrent("comfy.quick.presetName")}
+              placeholder={tCurrent("comfy.quick.presetName")}
               value={name}
               maxLength={40}
               onChange={(e) => setName(e.target.value)}
@@ -513,12 +515,12 @@ function Presets({
               className="h-7 w-32 px-2 text-xs"
             />
             <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={!name.trim()}>
-              Save
+              {tCurrent("comfy.quick.save")}
             </Button>
           </form>
         ) : (
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={!canSave} onClick={() => setNaming(true)} title={canSave ? undefined : "Change a value first"}>
-            Save as preset
+          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={!canSave} onClick={() => setNaming(true)} title={canSave ? undefined : tCurrent("comfy.quick.changeFirst")}>
+            {tCurrent("comfy.quick.saveAsPreset")}
           </Button>
         )}
       </div>
@@ -536,13 +538,14 @@ function SyncLine({ workflow, state }: { workflow: SavedComfyWorkflow; state: Sy
   const [busy, setBusy] = useState(false)
   if (!state) return null
   const copy = SYNC_COPY[state]
+  const text = tCurrent(copy.text)
   return (
     <div className="flex min-h-8 items-center gap-2 px-2 text-xs" role="status" aria-live="polite">
       <span
         aria-hidden
         className={cn("h-2 w-2 shrink-0 rounded-full", copy.tone === "ok" ? "bg-success" : copy.tone === "warn" ? "bg-warning" : "bg-muted-foreground/50")}
       />
-      <span className="min-w-0 truncate text-muted-foreground">{copy.text}</span>
+      <span className="min-w-0 truncate text-muted-foreground">{text}</span>
       {state === "changed" && (
         <Button
           type="button"
@@ -560,34 +563,35 @@ function SyncLine({ workflow, state }: { workflow: SavedComfyWorkflow; state: Sy
           }}
         >
           <RefreshCw aria-hidden className={cn("h-3 w-3", busy && "motion-safe:animate-spin")} />
-          Update
+          {tCurrent("comfy.quick.update")}
         </Button>
       )}
       {state === "roles-broken" && (
         <Button type="button" variant="outline" size="sm" className="ml-auto h-7 px-2 text-xs" onClick={() => openComfyPanel("prompt-role")}>
-          Choose node
+          {tCurrent("comfy.quick.chooseNode")}
         </Button>
       )}
     </div>
   )
 }
 
-const GROUPS: { key: Control["group"]; title: string }[] = [
-  { key: "lora", title: "LoRAs" },
-  { key: "model", title: "Model" },
-  { key: "sampler", title: "Sampler" },
-  { key: "latent", title: "Image" },
+const GROUPS: { key: Control["group"]; title: MessageKey }[] = [
+  { key: "lora", title: "comfy.quick.groups.loras" },
+  { key: "model", title: "comfy.quick.groups.model" },
+  { key: "sampler", title: "comfy.quick.groups.sampler" },
+  { key: "latent", title: "comfy.quick.groups.image" },
 ]
 
 function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedComfyWorkflow; url: string; randomByDefault: boolean; open: boolean }) {
+  const { locale } = useI18n()
   const { entry, setCurrent, savePreset, applyPreset, deletePreset } = useComfyOverrides(workflow.id)
   const set = entry.current
   const { info, refresh } = useObjectInfoCached(url, open)
   const snap = useLiveSyncSnapshot()
   const jobs = useComfyJobs()
 
-  const base = useMemo(() => new Map(buildControls(workflow.api, info).map((c) => [c.id, c])), [workflow.api, info])
-  const controls = useMemo(() => effectiveControls(workflow.api, info, set), [workflow.api, info, set])
+  const base = useMemo(() => new Map(buildControls(workflow.api, info).map((c) => [c.id, c])), [workflow.api, info, locale])
+  const controls = useMemo(() => effectiveControls(workflow.api, info, set), [workflow.api, info, set, locale])
   const missing = useMemo(() => (info ? missingValues(workflow.api, info) : []), [workflow.api, info])
   const missingNodes = useMemo(
     () => (info ? [...new Set(Object.values(workflow.api).map((n) => n.class_type).filter((c) => !(c in info)))] : []),
@@ -597,9 +601,11 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
   const failed = [...jobs].reverse().find((j) => j.status === "error")
   const errorNode = failed?.error?.node && workflow.api[failed.error.node] ? failed.error.node : undefined
   const problemFor = (c: Control): string | null => {
-    if (errorNode && c.nodeId === errorNode) return `ComfyUI stopped here: ${failed?.error?.message}`
+    if (errorNode && c.nodeId === errorNode) {
+      return tCurrent("comfy.quick.stoppedHere", { message: failed?.error?.message ?? "" })
+    }
     const m = missing.find((x) => x.nodeId === c.nodeId && (c.type === "lora" ? x.value === c.file : x.input === c.input))
-    return m && c.type === "lora" ? "This LoRA isn't in this ComfyUI." : null
+    return m && c.type === "lora" ? tCurrent("comfy.quick.loraMissing") : null
   }
   const hasSeed = !!workflow.roles.seed
 
@@ -621,10 +627,10 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
           <div role="alert" className="flex gap-2 rounded-md bg-warning-soft px-3 py-2 text-xs text-foreground ring-1 ring-warning-border">
             <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="font-medium">This ComfyUI is missing parts of the workflow, so Send will fail.</p>
+          <p className="font-medium">{tCurrent("comfy.quick.missingTitle")}</p>
               <ul className="flex flex-col gap-0.5 text-muted-foreground">
                 {missingNodes.slice(0, 4).map((n) => (
-                  <li key={n} className="truncate">Node: {n}</li>
+                  <li key={n} className="truncate">{tCurrent("comfy.quick.node", { node: n })}</li>
                 ))}
                 {shownMissing.slice(0, 4).map((m) => (
                   <li key={`${m.nodeId}/${m.input}/${m.value}`} className="truncate" title={m.value}>
@@ -633,7 +639,7 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
                 ))}
               </ul>
               <button type="button" onClick={refresh} className="self-start text-xs font-medium underline underline-offset-2">
-                Check again
+                {tCurrent("comfy.quick.checkAgain")}
               </button>
             </div>
           </div>
@@ -643,7 +649,7 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
           const list = controls.filter((c) => c.group === key)
           if (!list.length) return null
           return (
-            <Section key={key} title={title}>
+            <Section key={key} title={tCurrent(title)}>
               {list.map((c) => (
                 <ControlView key={c.id} control={c} base={base.get(c.id)} set={set} workflow={workflow} setCurrent={setCurrent} problem={problemFor(c)} />
               ))}
@@ -651,11 +657,11 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
           )
         })}
 
-        <Section title="Each Send">
+        <Section title={tCurrent("comfy.quick.eachSend")}>
           {hasSeed && <SeedRow set={set} setCurrent={setCurrent} randomByDefault={randomByDefault} />}
           {hasSeed && <VariationsRow set={set} setCurrent={setCurrent} />}
           <NegativeRow workflow={workflow} set={set} setCurrent={setCurrent} />
-          {!hasSeed && !negativeRoleOf(workflow) && <p className="px-2 text-xs text-muted-foreground">This workflow has no seed or negative prompt to set.</p>}
+          {!hasSeed && !negativeRoleOf(workflow) && <p className="px-2 text-xs text-muted-foreground">{tCurrent("comfy.quick.noPerSend")}</p>}
         </Section>
 
         <Presets
@@ -669,7 +675,7 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
 
       <div className="flex items-center gap-2 border-t border-border/60 px-3 py-2">
         <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={isEmpty(set)} onClick={() => setCurrent({ values: [] })}>
-          Reset all
+          {tCurrent("comfy.quick.resetAll")}
         </Button>
         <a
           href={url}
@@ -677,7 +683,7 @@ function QuickPanel({ workflow, url, randomByDefault, open }: { workflow: SavedC
           rel="noopener"
           className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Open ComfyUI
+          {tCurrent("comfy.quick.openComfy")}
           <ExternalLink aria-hidden className="h-3 w-3" />
         </a>
       </div>
@@ -691,6 +697,7 @@ function changedCount(set: OverrideSet): number {
 }
 
 export function ComfyQuickControls({ className }: { className?: string }) {
+  const { t } = useI18n()
   const { activeWorkflow, url, options } = useComfyUISettings()
   const { entry } = useComfyOverrides(activeWorkflow?.id)
   const snap = useLiveSyncSnapshot()
@@ -706,12 +713,12 @@ export function ComfyQuickControls({ className }: { className?: string }) {
   const state = snap?.states[activeWorkflow.id]
   const attention = state === "changed" || state === "roles-broken"
   const label = [
-    "Quick settings",
-    count ? `${count} changed here` : null,
-    state ? SYNC_COPY[state].text : null,
+    t("comfy.quick.settingsAria"),
+    count ? t("comfy.quick.changedHere", { count }) : null,
+    state ? t(SYNC_COPY[state].text) : null,
   ]
     .filter(Boolean)
-    .join(". ")
+    .join(tCurrent("common.sentenceJoin"))
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -720,7 +727,7 @@ export function ComfyQuickControls({ className }: { className?: string }) {
           ref={triggerRef}
           type="button"
           aria-label={label}
-          title="Quick settings"
+          title={t("comfy.quick.settings")}
           onPointerEnter={() => setWarm(true)}
           onFocus={() => setWarm(true)}
           className={cn(

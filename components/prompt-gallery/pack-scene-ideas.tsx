@@ -9,10 +9,10 @@ import { AlertTriangle, CalendarDays, Check, Lightbulb, Pin, RotateCcw, X } from
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import type { PackRatingMode } from "@/hooks/use-pack-seed-search"
 import type { SceneIdeaControls } from "@/hooks/use-pack-mode"
 import {
-  SCENE_IDEA_CATEGORY_LABELS,
   groupSceneIdeas,
   loadSceneIdeas,
   matchedOptionalTags,
@@ -45,8 +45,8 @@ function IdeaChip({ chip, onToggle, onRemove }: { chip: SceneIdeaChip; onToggle:
       <button
         type="button"
         aria-pressed={pinned}
-        aria-label={`Pin ${chip.tag} in every prompt`}
-        title={pinned ? "In every prompt. Select to leave it to each prompt." : "Only when a prompt brings it. Select to pin it in every prompt."}
+        aria-label={tCurrent("pack.ideas.pinAria", { tag: chip.tag })}
+        title={tCurrent(pinned ? "pack.ideas.pinnedTitle" : "pack.ideas.unpinnedTitle")}
         onClick={onToggle}
         className="relative inline-flex items-center gap-1 min-w-0 rounded-l-md pl-1.5 pr-1 py-0.5 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0 pointer-coarse:after:content-['']"
       >
@@ -56,7 +56,7 @@ function IdeaChip({ chip, onToggle, onRemove }: { chip: SceneIdeaChip; onToggle:
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Leave ${chip.tag} out of every prompt`}
+        aria-label={tCurrent("pack.ideas.leaveAria", { tag: chip.tag })}
         className="relative mr-0.5 rounded p-0.5 text-faint-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:px-2.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:left-0 pointer-coarse:after:-right-3 pointer-coarse:after:content-[''] hover:text-destructive-text hover:bg-destructive-soft transition-[color,background-color,opacity]"
       >
         <X className="w-3 h-3" />
@@ -72,6 +72,7 @@ interface PackSceneIdeasProps {
 }
 
 function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
+  useI18n()
   const lowMotion = useLowMotion()
   const inputRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -106,16 +107,16 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
   const toggle = (idea: SceneIdea) => {
     if (appliedIds.has(idea.id)) {
       controls.remove(idea.id)
-      setStatus(`Removed ${idea.title}.`)
+      setStatus(tCurrent("pack.ideas.removedStatus", { title: idea.title }))
     } else {
       controls.add(idea)
-      setStatus(`Added ${idea.title}.`)
+      setStatus(tCurrent("pack.ideas.addedStatus", { title: idea.title }))
     }
     inputRef.current?.focus()
   }
   const removeIdea = (idea: SceneIdea) => {
     controls.remove(idea.id)
-    setStatus(`Removed ${idea.title}.`)
+    setStatus(tCurrent("pack.ideas.removedStatus", { title: idea.title }))
   }
 
   return (
@@ -128,7 +129,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
             className="self-start inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 text-xs text-muted-foreground hover:text-foreground"
           >
             <Lightbulb className="w-3.5 h-3.5" aria-hidden />
-            Browse scene ideas
+            {tCurrent("pack.ideas.browse")}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -138,18 +139,25 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
           hideWhenDetached
           className={`w-[min(22rem,calc(100vw-2rem))] p-0 rounded-xl overflow-hidden ${lowMotion ? "data-[state=open]:animate-none data-[state=closed]:animate-none" : ""}`}
         >
-          <Command shouldFilter={false} label="Scene ideas">
-            <CommandInput ref={inputRef} value={query} onValueChange={setQuery} placeholder="Search scenes or tags" aria-label="Search scene ideas" />
+          <Command shouldFilter={false} label={tCurrent("pack.ideas.label")}>
+            <CommandInput ref={inputRef} value={query} onValueChange={setQuery} placeholder={tCurrent("pack.ideas.searchPlaceholder")} aria-label={tCurrent("pack.ideas.searchAria")} />
             <CommandList className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height,60vh)-7rem))]">
               {!ideas ? (
                 <p className="px-3 py-6 text-center text-xs text-muted-foreground" role="status">
-                  {failed ? "Couldn't load the scene ideas. Close this and try again." : "Loading scene ideas…"}
+                  {failed ? tCurrent("pack.ideas.loadFailed") : tCurrent("pack.ideas.loading")}
                 </p>
               ) : (
                 <>
-                  <CommandEmpty className="px-3 py-6 text-center text-xs text-muted-foreground">No scenes match that search.</CommandEmpty>
+                  <CommandEmpty className="px-3 py-6 text-center text-xs text-muted-foreground">{tCurrent("pack.ideas.noMatch")}</CommandEmpty>
                   {groups.map((group) => (
-                    <CommandGroup key={group.key} heading={group.key === "season" ? "This month" : SCENE_IDEA_CATEGORY_LABELS[group.key]}>
+                    <CommandGroup
+                      key={group.key}
+                      heading={
+                        group.key === "season"
+                          ? tCurrent("pack.ideas.thisMonth")
+                          : tCurrent(`pack.ideas.category.${group.key}` as "pack.ideas.category.place")
+                      }
+                    >
                       {group.ideas.map((idea) => {
                         const isAdded = appliedIds.has(idea.id)
                         const via = matchedOptionalTags(idea, query)
@@ -161,13 +169,15 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1.5 text-sm font-medium">
                                 <span className="truncate">{idea.title}</span>
-                                {group.key === "season" && <CalendarDays className="w-3.5 h-3.5 flex-shrink-0 text-mode-pack-text" aria-label="In season" />}
-                                {isAdded && <span className="sr-only">(added, select to remove)</span>}
+                                {group.key === "season" && <CalendarDays className="w-3.5 h-3.5 flex-shrink-0 text-mode-pack-text" aria-label={tCurrent("pack.ideas.inSeason")} />}
+                                {isAdded && <span className="sr-only">{tCurrent("pack.ideas.added")}</span>}
                               </span>
                               <span className="block truncate font-mono text-xs text-muted-foreground">{previewTags(idea.tags, 4)}</span>
                               {via.length > 0 && (
                                 <span className="block truncate text-xs text-muted-foreground">
-                                  Often with <span className="font-mono">{via.join(", ")}</span>
+                                  {tCurrent("pack.ideas.oftenWith", {
+                                    tags: via.join(", "),
+                                  })}
                                 </span>
                               )}
                             </span>
@@ -180,7 +190,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
               )}
             </CommandList>
             <p className="border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-              Select a scene to add it, or select it again to remove it.
+              {tCurrent("pack.ideas.selectHint")}
             </p>
           </Command>
         </PopoverContent>
@@ -197,7 +207,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
               <button
                 type="button"
                 onClick={() => removeIdea(idea)}
-                aria-label={`Remove the scene ${idea.title}`}
+                aria-label={tCurrent("pack.ideas.removeAria", { title: idea.title })}
                 className="relative rounded p-0.5 text-faint-foreground hover:text-destructive-text hover:bg-destructive-soft transition-colors pointer-coarse:p-2.5"
               >
                 <X className="w-3.5 h-3.5" />
@@ -206,7 +216,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
             {!usable.has(idea.id) && (
               <p className="flex items-start gap-1.5 text-xs text-warning-text">
                 <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" aria-hidden />
-                Not used: this scene is above the pack&apos;s content rating.
+                {tCurrent("pack.ideas.notUsed")}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-x-3.5 pointer-coarse:gap-y-5">
@@ -225,7 +235,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
                   className="inline-flex items-center gap-1 min-h-7 pointer-coarse:min-h-11 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  {removed.length} removed · Restore
+                  {tCurrent("pack.ideas.removedRestore", { count: removed.length })}
                 </button>
               )}
             </div>
@@ -235,7 +245,7 @@ function PackSceneIdeasComponent({ controls, rating }: PackSceneIdeasProps) {
       {controls.applied.length > 0 && (
         <p className="flex items-start gap-1 text-xs text-muted-foreground">
           <Pin className="w-3 h-3 flex-shrink-0 mt-0.5" aria-hidden />
-          <span>Pinned tags go in every prompt, dashed ones only when a prompt brings them. Select a tag to switch it.</span>
+          <span>{tCurrent("pack.ideas.pinnedHint")}</span>
         </p>
       )}
       <p className="text-xs text-muted-foreground empty:hidden" role="status" aria-live="polite">{status}</p>

@@ -25,7 +25,8 @@ import { PromptCompareView } from "./prompt-compare-view"
 import { motion, AnimatePresence } from "framer-motion"
 import { Copy, Check, Sparkles, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { TAG_CATEGORIES } from "@/lib/tag-taxonomy"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 interface ReversePromptParserModalProps {
   open: boolean
@@ -38,42 +39,42 @@ interface ReversePromptParserModalProps {
 // separate bucket reconstructPrompt emits.
 const categoryConfig = {
   appearance: {
-    label: TAG_CATEGORIES.appearance.label,
+    labelKey: "category.appearance" as MessageKey,
     color: "bg-cat-appearance-soft text-cat-appearance-text",
     borderColor: "border-cat-appearance-border",
   },
   clothing: {
-    label: TAG_CATEGORIES.clothing.label,
+    labelKey: "category.clothing" as MessageKey,
     color: "bg-cat-clothing-soft text-cat-clothing-text",
     borderColor: "border-cat-clothing-border",
   },
   equipment: {
-    label: TAG_CATEGORIES.equipment.label,
+    labelKey: "category.equipment" as MessageKey,
     color: "bg-cat-equipment-soft text-cat-equipment-text",
     borderColor: "border-cat-equipment-border",
   },
   pose: {
-    label: TAG_CATEGORIES.pose.label,
+    labelKey: "category.pose" as MessageKey,
     color: "bg-cat-pose-soft text-cat-pose-text",
     borderColor: "border-cat-pose-border",
   },
   scenery: {
-    label: TAG_CATEGORIES.scenery.label,
+    labelKey: "category.scenery" as MessageKey,
     color: "bg-cat-scenery-soft text-cat-scenery-text",
     borderColor: "border-cat-scenery-border",
   },
   creature: {
-    label: TAG_CATEGORIES.creature.label,
+    labelKey: "category.creature" as MessageKey,
     color: "bg-cat-creature-soft text-cat-creature-text",
     borderColor: "border-cat-creature-border",
   },
   quality: {
-    label: "Quality",
+    labelKey: "category.quality" as MessageKey,
     color: "bg-tag-meta-soft text-tag-meta-text",
     borderColor: "border-tag-meta-border",
   },
   other: {
-    label: TAG_CATEGORIES.other.label,
+    labelKey: "category.other" as MessageKey,
     color: "bg-muted text-foreground",
     borderColor: "border-border",
   },
@@ -111,18 +112,108 @@ type ParserOptions = { removeWeights: boolean; removeLoras: boolean }
 
 const CODE_CLASS = "bg-background/50 px-1 py-0.5 rounded leading-none"
 
-const PARSER_OPTIONS: { key: keyof ParserOptions; title: string; description: ReactNode }[] = [
-  {
-    key: "removeWeights",
-    title: "Strip weights and brackets",
-    description: <>Converts <code className={CODE_CLASS}>(elf:1.2)</code> to <code className={CODE_CLASS}>elf</code></>,
-  },
-  {
-    key: "removeLoras",
-    title: "Remove LoRA tags",
-    description: <>Removes <code className={CODE_CLASS}>&lt;lora:...&gt;</code> completely</>,
-  },
-]
+/** What the parser strips: weights and brackets, LoRA tags. */
+function ParserOptionsPicker({ value, onToggle }: { value: ParserOptions; onToggle: (key: keyof ParserOptions) => void }) {
+  const { t } = useI18n()
+  const parserOptionDefs: { key: keyof ParserOptions; title: string; description: ReactNode }[] = [
+    {
+      key: "removeWeights",
+      title: t('importModal.optionWeightsTitle'),
+      description: (
+        <>
+          {t('importModal.converts')} <code className={CODE_CLASS}>(elf:1.2)</code> {t('importModal.to')}{" "}
+          <code className={CODE_CLASS}>elf</code>
+        </>
+      ),
+    },
+    {
+      key: "removeLoras",
+      title: t('options.removeLora'),
+      description: (
+        <>
+          {t('importModal.removes')} <code className={CODE_CLASS}>&lt;lora:...&gt;</code>
+          {t('importModal.completely')}
+        </>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-2 pb-1 border-b border-border/50">
+      <div className="text-sm font-semibold block">
+        {t('importModal.parserOptions')}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+        {parserOptionDefs.map(({ key, title, description }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onToggle(key)}
+            className={cn(
+              "px-3 py-2 rounded-lg border-2 text-xs transition-all flex flex-col items-start gap-0.5 text-left",
+              value[key]
+                ? "bg-mode-reverse-soft text-mode-reverse-text border-mode-reverse-border"
+                : "bg-muted text-muted-foreground border-transparent opacity-50"
+            )}
+          >
+            <span className="font-semibold">{title}</span>
+            <span className="font-normal opacity-80 text-[10px]">{description}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The parsed tags, grouped by category. */
+function CategoryPreview({ parsed }: { parsed: ReturnType<typeof parseRawPrompt> }) {
+  const { t } = useI18n()
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-semibold block">
+        {t('importModal.previewByCategory')}
+      </div>
+      <ScrollArea className="h-48 border rounded-lg p-3 bg-muted/30">
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+          className="space-y-3"
+        >
+          {CATEGORY_ENTRIES.map(
+            ([key, config]) => {
+              const tags = key === "quality" ? parsed.quality : (parsed.classified[key as keyof typeof parsed.classified] as string[])
+              if (tags.length === 0) return null
+
+              return (
+                <motion.div key={key} variants={itemVariants} className="space-y-2">
+                  <div className="text-xs font-semibold text-muted-foreground">
+                    {t(config.labelKey)} ({tags.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <AnimatePresence mode="popLayout">
+                      {tags.map((tag, idx) => (
+                        <motion.div
+                          key={`${key}-${idx}`}
+                          variants={itemVariants}
+                          layout
+                        >
+                          <Badge className={cn(config.color, "cursor-default")}>
+                            {tag}
+                          </Badge>
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                </motion.div>
+              )
+            }
+          )}
+        </motion.div>
+      </ScrollArea>
+    </div>
+  )
+}
 
 export function ReversePromptParserModal({
   open,
@@ -130,6 +221,7 @@ export function ReversePromptParserModal({
   onImport,
   tagOverrides
 }: ReversePromptParserModalProps) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<"clean" | "compare">("clean")
   const [rawInput, setRawInput] = useState("")
   const [copied, triggerCopyFeedback] = useCopyFeedback()
@@ -208,17 +300,20 @@ export function ReversePromptParserModal({
                 <Zap className="h-5 w-5" />
               </div>
               <DialogTitle className="text-xl font-bold tracking-tight">
-                Import & Clean Prompt
+                {t('importModal.title')}
               </DialogTitle>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
               {mode === "clean"
-                ? <>Paste a raw prompt and we&apos;ll clean, categorize, and let you refine it before using.</>
-                : "Paste two prompts to see the tags they share and the tags only one of them has."}
+                ? t('importModal.descClean')
+                : t('importModal.descCompare')}
             </DialogDescription>
           </DialogHeader>
-          <div role="group" aria-label="Mode" className="relative z-10 mt-3 inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
-            {([["clean", "Clean"], ["compare", "Compare"]] as const).map(([value, label]) => (
+          <div role="group" aria-label={t('toolbar.modeLabel')} className="relative z-10 mt-3 inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+            {[
+              { value: "clean" as const, label: t('importModal.modeClean') },
+              { value: "compare" as const, label: t('importModal.modeCompare') },
+            ].map(({ value, label }) => (
               <button
                 key={value}
                 type="button"
@@ -260,35 +355,16 @@ export function ReversePromptParserModal({
           <div className="h-px bg-border" />
 
           {rawInput.trim().length > 0 && (
-            <div className="space-y-2 pb-1 border-b border-border/50">
-              <div className="text-sm font-semibold block">
-                Parser Options
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
-                {PARSER_OPTIONS.map(({ key, title, description }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setParserOptions(p => ({ ...p, [key]: !p[key] }))}
-                    className={cn(
-                      "px-3 py-2 rounded-lg border-2 text-xs transition-all flex flex-col items-start gap-0.5 text-left",
-                      parserOptions[key]
-                        ? "bg-mode-reverse-soft text-mode-reverse-text border-mode-reverse-border"
-                        : "bg-muted text-muted-foreground border-transparent opacity-50"
-                    )}
-                  >
-                    <span className="font-semibold">{title}</span>
-                    <span className="font-normal opacity-80 text-[10px]">{description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ParserOptionsPicker
+              value={parserOptions}
+              onToggle={(key) => setParserOptions((p) => ({ ...p, [key]: !p[key] }))}
+            />
           )}
 
           {totalTags > 0 && (
             <div className="space-y-2">
               <div className="text-sm font-semibold block">
-                Include Categories
+                {t('importModal.includeCategories')}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {CATEGORY_ENTRIES.map(
@@ -304,7 +380,7 @@ export function ReversePromptParserModal({
                           : "bg-muted text-muted-foreground border-transparent opacity-50"
                       )}
                     >
-                      {config.label}
+                      {t(config.labelKey)}
                     </button>
                   )
                 )}
@@ -312,56 +388,12 @@ export function ReversePromptParserModal({
             </div>
           )}
 
-          {totalTags > 0 && (
-            <div className="space-y-2">
-              <div className="text-sm font-semibold block">
-                Preview by Category
-              </div>
-              <ScrollArea className="h-48 border rounded-lg p-3 bg-muted/30">
-                <motion.div
-                  variants={containerVariants}
-                  initial="hidden"
-                  animate="visible"
-                  className="space-y-3"
-                >
-                  {CATEGORY_ENTRIES.map(
-                    ([key, config]) => {
-                      const tags = key === "quality" ? parsed.quality : (parsed.classified[key as keyof typeof parsed.classified] as string[])
-                      if (tags.length === 0) return null
-
-                      return (
-                        <motion.div key={key} variants={itemVariants} className="space-y-2">
-                          <div className="text-xs font-semibold text-muted-foreground">
-                            {config.label} ({tags.length})
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <AnimatePresence mode="popLayout">
-                              {tags.map((tag, idx) => (
-                                <motion.div
-                                  key={`${key}-${idx}`}
-                                  variants={itemVariants}
-                                  layout
-                                >
-                                  <Badge className={cn(config.color, "cursor-default")}>
-                                    {tag}
-                                  </Badge>
-                                </motion.div>
-                              ))}
-                            </AnimatePresence>
-                          </div>
-                        </motion.div>
-                      )
-                    }
-                  )}
-                </motion.div>
-              </ScrollArea>
-            </div>
-          )}
+          {totalTags > 0 && <CategoryPreview parsed={parsed} />}
 
           {outputPrompt && (
             <div className="space-y-2">
               <label htmlFor="output-prompt" className="text-sm font-semibold">
-                Final Prompt
+                {t('importModal.finalPrompt')}
               </label>
               <div className="relative group">
                 <Textarea
@@ -379,17 +411,17 @@ export function ReversePromptParserModal({
                       ? "bg-success-soft text-success-text"
                       : "bg-primary text-primary-foreground hover:bg-primary/90"
                   )}
-                  title={copied ? "Copied!" : "Copy to clipboard"}
+                  title={copied ? t('merge.copied') : t('importModal.copyToClipboard')}
                 >
                   {copied ? (
                     <>
                       <Check className="h-3.5 w-3.5 inline mr-1" />
-                      Copied
+                      {t('common.copied')}
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5 inline mr-1" />
-                      Copy
+                      {t('common.copy')}
                     </>
                   )}
                 </button>
@@ -401,7 +433,7 @@ export function ReversePromptParserModal({
             <div className="py-6 text-center">
               <Sparkles className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-xs text-muted-foreground">
-                Paste a raw prompt to get started
+                {t('importModal.empty')}
               </p>
             </div>
           )}

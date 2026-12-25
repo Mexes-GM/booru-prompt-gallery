@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import type { TagCategory } from '@/lib/tag-classifier'
 import { CATEGORY_CHIP_CLASS } from './category-chip-styles'
+import { useI18n } from '@/lib/i18n/use-i18n'
 
 interface RemovableTagChipProps {
   text: string
@@ -19,6 +20,7 @@ interface RemovableTagChipProps {
 
 /** Removable tag chip shared by the Merge/Variations and Pack Builder sticky footers. */
 export const RemovableTagChip = memo(({ text, category, onRemove, count, exitVariant = 'explode', reducedMotion = false }: RemovableTagChipProps) => {
+  const { t } = useI18n()
   if (exitVariant === 'fade') {
     return (
       <motion.button
@@ -58,7 +60,7 @@ export const RemovableTagChip = memo(({ text, category, onRemove, count, exitVar
         <span className="block relative z-10 transition-transform duration-300 group-hover:-translate-x-1.5 truncate max-w-[150px]">
           {text}
           {count !== undefined && count > 1 && (
-            <span className="ml-1.5 opacity-60 tabular-nums" aria-label={`in ${count} posts`}>{count}</span>
+            <span className="ml-1.5 opacity-60 tabular-nums" aria-label={t('removableTag.inPosts', { count })}>{count}</span>
           )}
         </span>
 

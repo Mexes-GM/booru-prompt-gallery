@@ -5,6 +5,8 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { renderIcon } from "@/components/prompt-gallery/save-favorite-button"
+import { useI18n } from "@/lib/i18n/use-i18n"
+import type { MessageKey } from "@/lib/i18n"
 
 interface FavoriteFolder {
   id: string
@@ -27,12 +29,12 @@ interface FavoritesFolderTabsProps {
 function buildTabs({ favoriteFolderMap, favoritesCount, savedArtistsCount, folders }: Pick<
   FavoritesFolderTabsProps,
   'favoriteFolderMap' | 'favoritesCount' | 'savedArtistsCount' | 'folders'
->) {
+>, t: (key: MessageKey) => string) {
   const folderEntries = Object.entries(favoriteFolderMap || {})
   return [
-    { id: 'all', name: 'All favorites', count: favoritesCount, icon: null, isArtists: false },
-    { id: 'artists', name: 'Artists', count: savedArtistsCount, icon: 'Palette', isArtists: true },
-    { id: null, name: 'Uncategorized', count: folderEntries.filter(([_, ids]) => ids.length === 0).length, icon: 'Folder', isArtists: false },
+    { id: 'all', name: t('favorites.all'), count: favoritesCount, icon: null, isArtists: false },
+    { id: 'artists', name: t('favorites.artists'), count: savedArtistsCount, icon: 'Palette', isArtists: true },
+    { id: null, name: t('favorites.uncategorized'), count: folderEntries.filter(([_, ids]) => ids.length === 0).length, icon: 'Folder', isArtists: false },
     ...folders.map(f => ({
       id: f.id as string | null | 'all' | 'artists',
       name: f.name,
@@ -54,6 +56,7 @@ export function FavoritesFolderTabs({
   setActiveFavoriteFolder,
   setFolderToDelete,
 }: FavoritesFolderTabsProps) {
+  const { t } = useI18n()
   return (
     <AnimatePresence>
       {showFavorites && (
@@ -64,12 +67,12 @@ export function FavoritesFolderTabs({
           className="flex flex-col gap-3 overflow-hidden"
         >
           <div className="flex items-center justify-between px-2 pt-2">
-            <h2 className="text-lg font-semibold tracking-tight">Favorites</h2>
+            <h2 className="text-lg font-semibold tracking-tight">{t('favorites.title')}</h2>
           </div>
           <ScrollArea className="w-full whitespace-nowrap pb-2 pt-1">
             <div className="flex w-max space-x-2 px-2">
               <LayoutGroup id="favoritesTabs">
-                {buildTabs({ favoriteFolderMap, favoritesCount, savedArtistsCount, folders }).map((tab, i) => {
+                {buildTabs({ favoriteFolderMap, favoritesCount, savedArtistsCount, folders }, t).map((tab, i) => {
                   const isActive = activeFavoriteFolder === tab.id
                   const isArtistsTab = tab.isArtists
                   const deleteFolder = () => setFolderToDelete({ id: tab.id as string, name: tab.name })
@@ -114,7 +117,7 @@ export function FavoritesFolderTabs({
                           <span
                             role="button"
                             tabIndex={0}
-                            title="Delete folder"
+                            title={t('favorites.deleteFolder')}
                             onClick={(e) => {
                               e.stopPropagation()
                               deleteFolder()
@@ -127,7 +130,7 @@ export function FavoritesFolderTabs({
                               }
                             }}
                             className={`ml-1 rounded-full p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center transition-[background-color,color,transform] duration-150 ease-out active:scale-90 motion-reduce:active:scale-100 cursor-pointer ${isActive ? "hover:bg-overlay/20" : "hover:bg-secondary-foreground/20 text-muted-foreground hover:text-foreground"}`}
-                            aria-label={`Delete folder ${tab.name}`}
+                            aria-label={t('favorites.deleteFolderAria', { name: tab.name })}
                           >
                             <X className="w-3.5 h-3.5" />
                           </span>

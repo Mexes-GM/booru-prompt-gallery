@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { safeTrack, trackExternalLink } from "@/lib/analytics"
 import { SOCIAL_URLS } from "@/lib/constants"
 import { SUPPORT_PROMPT_EVENT, hasSeenSupportModal, markSupportModalSeen } from "@/lib/support-prompt"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 /** Delay between the triggering copy and the modal, so the "Copied!" toast lands first. */
 const OPEN_DELAY_MS = 1500
@@ -27,6 +28,7 @@ function isOtherOverlayOpen(): boolean {
 
 /** Marked as seen the moment it opens, so however it gets closed it never shows again. */
 export function SupportModal() {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -69,29 +71,29 @@ export function SupportModal() {
         </div>
 
         <DialogHeader className="sm:text-center">
-          <DialogTitle className="text-xl sm:text-center">Thanks for being here!</DialogTitle>
+          <DialogTitle className="text-xl sm:text-center">{t('support.title')}</DialogTitle>
           <DialogDescription className="text-base text-foreground sm:text-center text-balance">
-            Booru Prompt Gallery is free, ad-free and needs no account, and I&apos;d love to keep it that way.
+            {t('support.desc')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 text-[15px] leading-7 text-foreground/80 text-pretty">
           <p>
-            Behind it there are servers, databases, APIs, and a lot of hours spent fixing things when a
-            booru changes, adding new features and keeping everything fast. Right now I cover all of that myself.
+            {t('support.body1')}
           </p>
           <p>
-            If the site has saved you time or helped you create something you love, a small donation keeps
-            it online, updated and <strong className="font-semibold text-foreground">free for everyone</strong>.
+            {t('support.body2Before')}
+            <strong className="font-semibold text-foreground">{t('support.body2Strong')}</strong>
+            {t('support.body2After')}
           </p>
           <p className="font-medium text-foreground">
-            Even one coffee makes a real difference. Thank you! <span aria-hidden="true">💚</span>
+            {t('support.body3')} <span aria-hidden="true">💚</span>
           </p>
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0 sm:justify-center">
           <Button variant="ghost" onClick={() => setOpen(false)}>
-            Maybe later
+            {t('support.later')}
           </Button>
           <Button asChild className="gap-2 rounded-full">
             <a
@@ -101,12 +103,12 @@ export function SupportModal() {
               onClick={handleSupport}
             >
               <Coffee className="h-4 w-4" aria-hidden="true" />
-              Support on Buy Me a Coffee
+              {t('support.cta')}
             </a>
           </Button>
         </DialogFooter>
 
-        <p className="text-center text-xs text-muted-foreground">You won&apos;t see this message again.</p>
+        <p className="text-center text-xs text-muted-foreground">{t('support.once')}</p>
       </DialogContent>
     </Dialog>
   )

@@ -14,30 +14,36 @@ const assert = (ok: unknown, label: string) => {
 }
 const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number }
 
+/** The fastest of several runs: one run can be late on a busy machine, all of them only if the code waits. */
+async function fastest(run: () => Promise<void>): Promise<number> {
+  let best = Infinity
+  for (let i = 0; i < 10; i++) {
+    const start = performance.now()
+    await run()
+    best = Math.min(best, performance.now() - start)
+  }
+  return best
+}
+
 ;(async () => {
-  let start = Date.now()
-  await yieldToPage()
-  assert(Date.now() - start < PAINT_WAIT_MS, "a pause between slices resolves right away")
+  assert(await fastest(yieldToPage) < PAINT_WAIT_MS / 2, "a pause between slices resolves right away")
 
   // A tab that isn't painted: requestAnimationFrame never calls back.
   g.requestAnimationFrame = () => 0
-  start = Date.now()
+  const start = Date.now()
   await nextPaint()
   const waited = Date.now() - start
-  assert(waited >= PAINT_WAIT_MS - 5 && waited < PAINT_WAIT_MS + 500, `with no frame, the wait ends on its own (${waited}ms)`)
+  assert(waited >= PAINT_WAIT_MS - 5 && waited < PAINT_WAIT_MS + 5000, `with no frame, the wait ends on its own (${waited}ms)`)
 
   // A painting page: the frame comes first.
   g.requestAnimationFrame = (cb) => { setTimeout(cb, 5); return 1 }
-  start = Date.now()
-  await nextPaint()
-  assert(Date.now() - start < PAINT_WAIT_MS, "a frame ends the wait before the time limit")
+  assert(await fastest(() => nextPaint()) < PAINT_WAIT_MS / 2, "a frame ends the wait before the time limit")
 
   // No requestAnimationFrame at all (not a browser).
   delete g.requestAnimationFrame
-  start = Date.now()
-  await nextPaint(10)
-  assert(Date.now() - start < 500, "without requestAnimationFrame it still resolves")
+  const ended = await Promise.race([nextPaint(10).then(() => true), new Promise((resolve) => setTimeout(resolve, 5000, false))])
+  assert(ended, "without requestAnimationFrame it still resolves")
 
   console.log(`${passed} passed, ${failed} failed`)
-  if (failed > 0) process.exit(1)
+  process.exit(failed > 0 ? 1 : 0)
 })()

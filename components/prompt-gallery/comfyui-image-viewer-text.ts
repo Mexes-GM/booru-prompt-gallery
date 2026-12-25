@@ -1,14 +1,40 @@
+import { tCurrent } from "@/lib/i18n/use-i18n"
+
 export const VIEWER_TEXT = {
-  title: "Generated image",
-  open: "View full size",
-  download: "Download",
-  newTab: "Open in new tab",
-  close: "Close",
-  retry: "Try again",
-  imageFailed: "Couldn't load the image. Check that ComfyUI is still running, then try again.",
-  fileFailed: "Couldn't get the file from ComfyUI.",
-  whatRan: "What ran",
-  whatRanTitle: "Settings ComfyUI used for this image",
-  whatRanLoading: "Reading from ComfyUI…",
-  whatRanFailed: "ComfyUI no longer has this run in its history.",
+  get title() {
+    return tCurrent("comfy.viewer.title")
+  },
+  get open() {
+    return tCurrent("comfy.viewer.open")
+  },
+  get download() {
+    return tCurrent("comfy.viewer.download")
+  },
+  get newTab() {
+    return tCurrent("comfy.viewer.newTab")
+  },
+  get close() {
+    return tCurrent("comfy.viewer.close")
+  },
+  get retry() {
+    return tCurrent("comfy.viewer.retry")
+  },
+  get imageFailed() {
+    return tCurrent("comfy.viewer.imageFailed")
+  },
+  get fileFailed() {
+    return tCurrent("comfy.viewer.fileFailed")
+  },
+  get whatRan() {
+    return tCurrent("comfy.viewer.whatRan")
+  },
+  get whatRanTitle() {
+    return tCurrent("comfy.viewer.whatRanTitle")
+  },
+  get whatRanLoading() {
+    return tCurrent("comfy.viewer.whatRanLoading")
+  },
+  get whatRanFailed() {
+    return tCurrent("comfy.viewer.whatRanFailed")
+  },
 } as const

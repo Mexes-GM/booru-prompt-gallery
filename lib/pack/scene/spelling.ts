@@ -6,8 +6,10 @@
  *    ("big ass" -> "huge ass" does, "cock" -> "penis" does not).
  */
 import { getTagSlotFromOverrides } from '../../tag-taxonomy'
-import { canonicalTag } from '../../prompt/natural/relations'
-import { TAG_ALIASES } from '../../prompt/natural/tag-relations'
+// Not from natural/relations or natural/tag-relations: those bring the implication table, which
+// only the natural formats use and load on demand.
+import { canonicalTag } from '../../prompt/tag-spelling'
+import { TAG_ALIASES } from '../../prompt/natural/tag-aliases'
 import type { Permanence } from './permanence'
 
 /** `tag` (pack form) in Danbooru's spelling, or itself. */

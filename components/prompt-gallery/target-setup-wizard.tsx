@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { cn } from "@/lib/utils"
 
 const TARGET_ORIGIN = "*"
@@ -42,26 +43,26 @@ interface WizardStep {
 const STEPS: WizardStep[] = [
   {
     kind: "prompt",
-    title: "Prompt field",
-    description: "Click Start, then click the box on the page where prompts should be typed.",
+    get title() { return tCurrent("target.step.prompt.title") },
+    get description() { return tCurrent("target.step.prompt.desc") },
   },
   {
     kind: "generate",
-    title: "Generate button",
-    description: "Click Start, then click the button that starts a generation on the page.",
+    get title() { return tCurrent("target.step.generate.title") },
+    get description() { return tCurrent("target.step.generate.desc") },
   },
   {
     kind: "queue",
-    title: "Queue (optional)",
-    description: "Point at the container that lists running/queued generations, so the extension knows when it's busy.",
+    get title() { return tCurrent("target.step.queue.title") },
+    get description() { return tCurrent("target.step.queue.desc") },
   },
   {
     kind: "resolution",
-    title: "Resolution (optional)",
-    description: "Point at the width and height fields so \"Match image resolution\" can set them before generating.",
+    get title() { return tCurrent("target.step.resolution.title") },
+    get description() { return tCurrent("target.step.resolution.desc") },
     subKinds: [
-      { kind: "width", label: "Target width field" },
-      { kind: "height", label: "Target height field" },
+      { kind: "width", get label() { return tCurrent("target.step.width") } },
+      { kind: "height", get label() { return tCurrent("target.step.height") } },
     ],
   },
 ]
@@ -124,15 +125,16 @@ function isTrustedSidepanelMessage(event: MessageEvent): boolean {
 function SelectedEvidence({ info, className }: { info: SelectedInfo; className: string }) {
   return (
     <div className={className}>
-      Selected: <code className="font-mono">{`<${(info.tag || "element").toLowerCase()}>`}</code>
+      {tCurrent("target.selected")} <code className="font-mono">{`<${(info.tag || "element").toLowerCase()}>`}</code>
       {info.text && <> &ldquo;{info.text}&rdquo;</>}
-      {!info.text && info.placeholder && <> placeholder &ldquo;{info.placeholder}&rdquo;</>}
+      {!info.text && info.placeholder && <> {tCurrent("target.placeholder")} &ldquo;{info.placeholder}&rdquo;</>}
     </div>
   )
 }
 
 /** Status pill for the active tab's SiteProfile; opens the setup wizard on click. */
 export function SiteTargetStatusBadge({ onOpenWizard }: { onOpenWizard: () => void }) {
+  const { locale } = useI18n()
   const [status, setStatus] = useState<SiteProfileStatus | null>(null)
 
   useEffect(() => {
@@ -149,21 +151,21 @@ export function SiteTargetStatusBadge({ onOpenWizard }: { onOpenWizard: () => vo
   }, [])
 
   const { label, tone } = useMemo(() => {
-    if (!status || !status.origin) return { label: "No page detected", tone: "muted" as const }
-    if (status.builtin) return { label: "Using built-in defaults", tone: "info" as const }
+    if (!status || !status.origin) return { label: tCurrent("target.status.noPage"), tone: "muted" as const }
+    if (status.builtin) return { label: tCurrent("target.status.defaults"), tone: "info" as const }
     if (status.promptConfigured && status.generateConfigured) {
-      return { label: status.queueLevel === 2 ? "Fully configured" : "Configured", tone: "success" as const }
+      return { label: tCurrent(status.queueLevel === 2 ? "target.status.fully" : "target.status.configured"), tone: "success" as const }
     }
-    if (status.promptConfigured) return { label: "Prompt set, generate button missing", tone: "warning" as const }
-    return { label: "Not configured for this site", tone: "muted" as const }
-  }, [status])
+    if (status.promptConfigured) return { label: tCurrent("target.status.promptOnly"), tone: "warning" as const }
+    return { label: tCurrent("target.status.notConfigured"), tone: "muted" as const }
+  }, [status, locale])
 
   return (
     <Button
       type="button"
       variant="outline"
       onClick={onOpenWizard}
-      title="Configure where prompts go on this site"
+      title={tCurrent("target.badgeTitle")}
       className={cn(
         "h-6 px-2.5 rounded-full text-[11px] gap-1.5 shadow-sm border-dashed",
         tone === "success" && "border-success-border text-success-text",
@@ -189,6 +191,7 @@ export function TargetSetupWizard({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  useI18n()
   const [activeStep, setActiveStep] = useState(0)
   const [stepStates, setStepStates] = useState<Record<TargetKind, StepState>>({
     prompt: "idle",
@@ -279,7 +282,7 @@ export function TargetSetupWizard({
         case "none":
         case "error":
           setStepStates((prev) => ({ ...prev, [kind]: "error" }))
-          setErrorMessage(detail?.message || "Could not select an element on the page. Try again.")
+          setErrorMessage(detail?.message || tCurrent("target.err.select"))
           wlog(`[Wizard]   ⚠ error/none for kind="${kind}": reason="${detail?.reason}" message="${detail?.message}"`)
           break
         case "cancelled":
@@ -287,12 +290,12 @@ export function TargetSetupWizard({
           break
         case "busy_signal_idle_captured":
           setCaptureStage("awaiting_busy")
-          setCaptureMessage("Idle snapshot saved. Now trigger a generation on the page, then capture again.")
+          setCaptureMessage(tCurrent("target.capture.idleSaved"))
           wlog(`[Wizard]   busy signal idle snapshot captured, classCount=${detail?.classCount}`)
           break
         case "busy_signal_learned":
           setCaptureStage("done")
-          setCaptureMessage("Busy signal learned from the page. The queue will now watch for it automatically.")
+          setCaptureMessage(tCurrent("target.capture.learned"))
           wlog(`[Wizard]   busy signal learned: selector="${detail?.selector}" candidateCount=${detail?.candidateCount}`)
           refreshStatus()
           break
@@ -349,19 +352,21 @@ export function TargetSetupWizard({
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <DialogTitle className="text-base font-bold">Set up this site</DialogTitle>
+            <DialogTitle className="text-base font-bold">{tCurrent("target.title")}</DialogTitle>
             {status?.builtin && (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5">
-                Built-in
+                {tCurrent("target.builtin")}
               </Badge>
             )}
           </div>
           <DialogDescription className="text-xs">
-            {status?.origin ? `Configuring ${status.origin}` : "Open a generation page to configure it."}
+            {status?.origin
+              ? tCurrent("target.configuring", { origin: status.origin })
+              : tCurrent("target.openPage")}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center gap-1.5" aria-label={`Step ${activeStep + 1} of ${STEPS.length}`}>
+        <div className="flex items-center gap-1.5" aria-label={tCurrent("target.stepOf", { step: activeStep + 1, total: STEPS.length })}>
           {STEPS.map((step, i) => {
             const done = step.kind === "resolution"
               ? resolutionDone
@@ -375,7 +380,7 @@ export function TargetSetupWizard({
                   "flex-1 h-1.5 rounded-full transition-colors",
                   i === activeStep ? "bg-primary" : done ? "bg-success/70" : "bg-muted"
                 )}
-                aria-label={`Go to step ${i + 1}: ${step.title}`}
+                aria-label={tCurrent("target.goStep", { step: i + 1, title: step.title })}
                 aria-current={i === activeStep}
               />
             )
@@ -385,11 +390,11 @@ export function TargetSetupWizard({
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              Step {activeStep + 1} of {STEPS.length}: {current.title}
+              {tCurrent("target.stepOf", { step: activeStep + 1, total: STEPS.length })}: {current.title}
             </h3>
             {(isResolutionStep ? resolutionDone : currentState === "selected") && (
               <Badge className="text-[10px] px-1.5 py-0 h-5 gap-1 bg-success-soft text-success-text border-success-border">
-                <Check className="w-2.5 h-2.5" /> Set
+                <Check className="w-2.5 h-2.5" /> {tCurrent("target.set")}
               </Badge>
             )}
           </div>
@@ -399,8 +404,7 @@ export function TargetSetupWizard({
           {status?.builtin && currentState === "idle" && current.kind !== "queue" && current.kind !== "resolution" && (
             <Alert className="py-2 border-info-border bg-info/5">
               <AlertDescription className="text-xs text-info-text">
-                This site already works out of the box for this step. Nothing is selected yet, only click
-                Start if the default detection stops working and you need to point it manually.
+                {tCurrent("target.builtinAlert")}
               </AlertDescription>
             </Alert>
           )}
@@ -420,19 +424,19 @@ export function TargetSetupWizard({
           >
             {currentState === "arming" ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Preparing page...
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> {tCurrent("target.preparing")}
               </>
             ) : currentState === "waiting" ? (
               <>
-                <MousePointerClick className="w-3.5 h-3.5 animate-nudge" /> Click the element on the page
+                <MousePointerClick className="w-3.5 h-3.5 animate-nudge" /> {tCurrent("target.clickElement")}
               </>
             ) : currentState === "selected" ? (
               <>
-                <Crosshair className="w-3.5 h-3.5" /> Re-select
+                <Crosshair className="w-3.5 h-3.5" /> {tCurrent("target.reselect")}
               </>
             ) : (
               <>
-                <Crosshair className="w-3.5 h-3.5" /> Start
+                <Crosshair className="w-3.5 h-3.5" /> {tCurrent("target.start")}
               </>
             )}
           </Button>
@@ -440,8 +444,7 @@ export function TargetSetupWizard({
           {isResolutionStep && status?.liteGraphResolutionAvailable && (
             <Alert className="py-2 border-info-border bg-info/5">
               <AlertDescription className="text-xs text-info-text">
-                Detected automatically — this site renders its width/height on a canvas (no clickable
-                field exists), so the extension reads and sets them directly. Nothing to configure here.
+                {tCurrent("target.liteGraph")}
               </AlertDescription>
             </Alert>
           )}
@@ -462,15 +465,15 @@ export function TargetSetupWizard({
                     >
                       {subState === "arming" ? (
                         <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Preparing page...
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> {tCurrent("target.preparing")}
                         </>
                       ) : subState === "waiting" ? (
                         <>
-                          <MousePointerClick className="w-3.5 h-3.5 animate-nudge" /> Click the {subKind} field...
+                          <MousePointerClick className="w-3.5 h-3.5 animate-nudge" /> {tCurrent("target.clickField", { kind: label })}
                         </>
                       ) : subState === "selected" ? (
                         <>
-                          <Check className="w-3.5 h-3.5" /> {label} — Re-select
+                          <Check className="w-3.5 h-3.5" /> {label} — {tCurrent("target.reselect")}
                         </>
                       ) : (
                         <>
@@ -504,11 +507,10 @@ export function TargetSetupWizard({
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="wizard-unlimited-queue" className="text-xs font-medium">
-                    Don&apos;t wait (near-unlimited queue)
+                    {tCurrent("target.unlimitedTitle")}
                   </Label>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    For fast, permissive, parallel sites (e.g. TensorArt) that almost never queue. Skips all
-                    queue waiting entirely.
+                    {tCurrent("target.unlimitedHint")}
                   </p>
                 </div>
                 <Switch
@@ -520,12 +522,10 @@ export function TargetSetupWizard({
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="wizard-concurrency-limit" className="text-xs font-medium">
-                  Concurrent generations allowed
+                  {tCurrent("target.concurrentTitle")}
                 </Label>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  How many generations this site can run at once before the extension waits. Keep at 1 for
-                  strict single-slot queues. Raise it for fast/permissive sites that process several
-                  requests in parallel.
+                  {tCurrent("target.concurrentHint")}
                 </p>
                 <Input
                   id="wizard-concurrency-limit"
@@ -551,10 +551,9 @@ export function TargetSetupWizard({
 
           {current.kind === "queue" && currentState === "selected" && (
             <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-xs font-medium">Teach it what &ldquo;busy&rdquo; looks like (optional)</p>
+              <p className="text-xs font-medium">{tCurrent("target.teachTitle")}</p>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Capture the queue while it&apos;s empty, start a generation yourself, then capture again. The
-                extension learns the difference automatically.
+                {tCurrent("target.teachHint")}
               </p>
               <div className="flex gap-2">
                 <Button
@@ -565,7 +564,7 @@ export function TargetSetupWizard({
                   disabled={captureStage === "awaiting_idle"}
                   className="h-7 text-[11px] flex-1"
                 >
-                  1. Capture idle
+                  {tCurrent("target.captureIdle")}
                 </Button>
                 <Button
                   type="button"
@@ -575,7 +574,7 @@ export function TargetSetupWizard({
                   disabled={captureStage !== "awaiting_busy"}
                   className="h-7 text-[11px] flex-1"
                 >
-                  2. Capture busy
+                  {tCurrent("target.captureBusy")}
                 </Button>
               </div>
               {captureMessage && (
@@ -588,7 +587,7 @@ export function TargetSetupWizard({
               )}
               {status?.hasBusySignal && captureStage === "idle" && (
                 <p className="text-[11px] text-success-text">
-                  A busy signal is already saved for this site.
+                  {tCurrent("target.alreadySaved")}
                 </p>
               )}
             </div>
@@ -604,11 +603,11 @@ export function TargetSetupWizard({
             disabled={activeStep === 0}
             onClick={() => setActiveStep((s) => Math.max(0, s - 1))}
           >
-            Back
+            {tCurrent("target.back")}
           </Button>
           {isLastStep ? (
             <Button type="button" size="sm" className="text-xs" onClick={() => onOpenChange(false)}>
-              Done
+              {tCurrent("target.done")}
             </Button>
           ) : (
             <Button
@@ -618,7 +617,7 @@ export function TargetSetupWizard({
               disabled={!canAdvance}
               onClick={() => setActiveStep((s) => Math.min(STEPS.length - 1, s + 1))}
             >
-              Next
+              {tCurrent("target.next")}
             </Button>
           )}
         </DialogFooter>

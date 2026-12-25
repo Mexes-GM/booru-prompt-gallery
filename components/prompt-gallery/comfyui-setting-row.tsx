@@ -4,6 +4,8 @@ import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { useComfyUISettings } from "@/hooks/use-comfyui-settings"
+import type { MessageKey, MessageParams } from "@/lib/i18n"
+import { useI18n } from "@/lib/i18n/use-i18n"
 import { needsSetup } from "@/lib/comfyui/setup-steps"
 import { shortStatusLine, useComfyStatus, type StatusTone } from "@/lib/comfyui/status"
 import type { Diagnosis } from "@/lib/comfyui/types"
@@ -17,23 +19,25 @@ function rowStatus(
   workflowName: string | null,
   diagnosis: Diagnosis | null,
   checking: boolean,
+  t: (key: MessageKey, params?: MessageParams) => string,
 ): { tone: StatusTone | null; hint: string } {
   if (!enabled) {
     return {
       tone: null,
-      hint: canTurnOn ? "Send prompts to ComfyUI on your computer instead of copying" : "Run the setup first to turn this on",
+      hint: canTurnOn ? t("comfy.setting.offHint") : t("comfy.setting.setupFirst"),
     }
   }
-  if (!workflowName) return { tone: "problem", hint: "Choose a workflow to start sending" }
+  if (!workflowName) return { tone: "problem", hint: t("comfy.setting.chooseWorkflowHint") }
   const line = shortStatusLine(diagnosis)
   const tone = checking && !diagnosis ? "checking" : line.tone
-  if (line.tone === "ok") return { tone, hint: `Connected · ${workflowName}` }
-  if (line.tone === "checking") return { tone, hint: `Checking ComfyUI · ${workflowName}` }
+  if (line.tone === "ok") return { tone, hint: t("comfy.setting.connected", { workflow: workflowName }) }
+  if (line.tone === "checking") return { tone, hint: t("comfy.setting.checking", { workflow: workflowName }) }
   return { tone, hint: line.text }
 }
 
 /** The switch stays off until a workflow is saved, since Send has nothing to send with before that. */
 export function ComfyUISettingRow() {
+  const { t } = useI18n()
   const { enabled, url, activeWorkflow, workflows, setupDone, setEnabled } = useComfyUISettings()
   const { diagnosis, checking } = useComfyStatus(url, enabled)
   const [open, setOpen] = useState(false)
@@ -48,7 +52,7 @@ export function ComfyUISettingRow() {
     setOpen(true)
   }
 
-  const { tone, hint } = rowStatus(enabled, canTurnOn, activeWorkflow?.name ?? null, diagnosis, checking)
+  const { tone, hint } = rowStatus(enabled, canTurnOn, activeWorkflow?.name ?? null, diagnosis, checking, t)
 
   return (
     <div
@@ -64,7 +68,7 @@ export function ComfyUISettingRow() {
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <label htmlFor={`${id}-switch`} className={cn("text-sm text-foreground", canTurnOn || enabled ? "cursor-pointer" : "cursor-default", enabled && "font-medium")}>
-          Send to ComfyUI
+          {t("comfy.setting.label")}
         </label>
         <span
           id={`${id}-hint`}
@@ -85,13 +89,13 @@ export function ComfyUISettingRow() {
           onFocus={preloadComfyDialogs}
           onClick={openDialog}
           aria-haspopup="dialog"
-          aria-label={setUp ? "Set up ComfyUI" : "Edit ComfyUI settings"}
+          aria-label={setUp ? t("comfy.setting.setupAria") : t("comfy.setting.editAria")}
           className={cn(
             "relative h-8 px-2.5 text-xs pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5",
             enabled && "bg-background",
           )}
         >
-          {setUp ? "Set up" : "Edit"}
+          {setUp ? t("comfy.setting.setup") : t("comfy.setting.edit")}
         </Button>
         <Switch
           id={`${id}-switch`}

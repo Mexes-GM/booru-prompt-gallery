@@ -23,6 +23,8 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLowMotion } from "@/hooks/use-low-motion"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
+import { actionMessage } from "@/lib/i18n/action-message"
 import { toastError } from "@/lib/toast-error"
 import {
   submitTeachClassification,
@@ -30,7 +32,8 @@ import {
   type PreviousTagState,
 } from "@/app/actions/teach-queue"
 import { useQuickTeachQueue, type QuickTeachCard } from "@/hooks/use-quick-teach-queue"
-import { TAG_CATEGORIES, TAG_SUBCATEGORIES, formatSubcategoryLabel, type TagCategory } from "@/lib/tag-taxonomy"
+import { TAG_SUBCATEGORIES, type TagCategory } from "@/lib/tag-taxonomy"
+import { categoryLabel, subcategoryLabel } from "@/lib/i18n/tag-labels"
 import { TAG_CATEGORY_ICONS } from "@/components/tag-category-icon"
 
 interface QuickTeachModalProps {
@@ -83,7 +86,7 @@ const CATEGORY_ACCENTS: Array<{ id: TagCategory; accent: string; activeAccent: s
 // Keys 1-7 follow this order.
 const CATEGORY_CONFIG = CATEGORY_ACCENTS.map((cat, i) => ({
   ...cat,
-  label: TAG_CATEGORIES[cat.id].label,
+  get label() { return categoryLabel(cat.id) },
   key: String(i + 1),
   icon: TAG_CATEGORY_ICONS[cat.id],
 }))
@@ -102,6 +105,7 @@ interface Decision {
 }
 
 export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }: QuickTeachModalProps) {
+  useI18n()
   const [phase, setPhase] = useState<Phase>("welcome")
   const [decisions, setDecisions] = useState<Decision[]>([])
   const [history, setHistory] = useState<Array<{ card: QuickTeachCard; decision: Decision | null }>>([])
@@ -193,8 +197,8 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
           onSuccess?.()
         } else {
           toastError({
-            title: "Couldn't save your answer",
-            description: res.message ?? "Try again.",
+            title: tCurrent("teach.saveFailedTitle"),
+            description: actionMessage(res.message, "teach.tryAgain"),
             errorSource: "quick_teach_submission",
           })
         }
@@ -202,8 +206,8 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
       .catch(err => {
         console.error("[QuickTeachModal] submission failed:", err)
         toastError({
-          title: "Couldn't save your answer",
-          description: "Try again in a moment.",
+          title: tCurrent("teach.saveFailedTitle"),
+          description: tCurrent("teach.tryAgainMoment"),
           errorSource: "quick_teach_submission",
         })
       })
@@ -244,8 +248,8 @@ export function QuickTeachModal({ open, onOpenChange, tagOverrides, onSuccess }:
       }).catch(err => {
         console.error("[QuickTeachModal] undo revert failed:", err)
         toastError({
-          title: "Couldn't undo",
-          description: "Couldn't revert that tag on the server.",
+          title: tCurrent("teach.undoFailedTitle"),
+          description: tCurrent("teach.undoFailedBody"),
           errorSource: "quick_teach_undo",
         })
       })
@@ -371,13 +375,9 @@ function WelcomeScreen({ onStart }: { onStart: () => void }) {
   return (
     <QuickFlowWelcomeScreen
       icon={GraduationCap}
-      title="Quick Teach"
+      title={tCurrent("teach.title")}
       description={
-        <>
-          Review prioritized tags that need classification. Each tag shows its prediction
-          and confidence level. Confirm the prediction or choose the right category and
-          subcategory. Rapid-fire through as many as you like.
-        </>
+        tCurrent("teach.description")
       }
       middle={
         <div className="grid grid-cols-2 gap-2 w-full max-w-xs">
@@ -398,7 +398,7 @@ function WelcomeScreen({ onStart }: { onStart: () => void }) {
         </div>
       }
       onStart={onStart}
-      startLabel="Start teaching"
+      startLabel={tCurrent("teach.start")}
       startIcon={Sparkles}
     />
   )
@@ -442,13 +442,17 @@ function PlayingScreen({
   return (
     <div className="flex flex-col h-[85vh] max-h-[720px] overflow-y-auto">
       <QuickFlowTopBar badgesClassName="flex items-center gap-2 text-sm" onFinish={onFinish}>
-        <Badge variant="secondary" className="font-mono">{reviewedCount} reviewed</Badge>
-        <Badge variant="secondary" className="font-mono text-primary-text">{suggestedCount} classified</Badge>
+        <Badge variant="secondary" className="font-mono">{tCurrent("teach.reviewed", { count: reviewedCount })}</Badge>
+        <Badge variant="secondary" className="font-mono text-primary-text">{tCurrent("teach.classified", { count: suggestedCount })}</Badge>
       </QuickFlowTopBar>
 
       <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 gap-4 relative overflow-y-auto">
         <span className="sr-only" aria-live="polite" role="status">
-          {card ? `Current tag: ${card.tag}` : isLoading ? "Loading more tags" : error ?? "No more tags right now"}
+          {card
+            ? tCurrent("teach.current", { tag: card.tag })
+            : isLoading
+              ? tCurrent("teach.loadingMore")
+              : error ?? tCurrent("teach.noMore")}
         </span>
 
         <AnimatePresence mode="wait">
@@ -473,20 +477,20 @@ function PlayingScreen({
               </span>
 
               <Badge variant="outline" className="text-xs font-mono font-normal text-muted-foreground">
-                {card.postCount.toLocaleString()} posts
+                {tCurrent("teach.posts", { count: card.postCount.toLocaleString() })}
               </Badge>
 
               {/* No mention of AI here. */}
               {card.proposedCategory && card.proposedSubcategory && (
                 <div className="flex flex-col items-center gap-2 mt-1 w-full">
                   <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground/80">Prediction:</span>
+                    <span className="font-medium text-foreground/80">{tCurrent("teach.prediction")}</span>
                     <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 border-primary/30 bg-primary/5 text-primary-text">
-                      {card.proposedCategory} › {formatSubcategoryLabel(card.proposedSubcategory)}
+                      {categoryLabel(card.proposedCategory)} › {subcategoryLabel(card.proposedSubcategory)}
                     </Badge>
                     {card.confidence !== null && (
                       <span className="text-[11px] text-muted-foreground font-mono">
-                        · {Math.round(card.confidence * 100)}% confidence
+                        · {tCurrent("teach.confidence", { count: Math.round(card.confidence * 100) })}
                       </span>
                     )}
                   </div>
@@ -500,7 +504,7 @@ function PlayingScreen({
                     className="h-7 text-xs gap-1.5 bg-primary/10 hover:bg-primary/20 text-primary-text border border-primary/25 active:scale-[0.96] transition-all"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Accept prediction
+                    {tCurrent("teach.accept")}
                     <kbd className="ml-1 text-[10px] font-mono opacity-70 bg-background/80 px-1 py-0.5 rounded border">↵ Enter</kbd>
                   </Button>
                 </div>
@@ -509,13 +513,13 @@ function PlayingScreen({
               <QuickFlowWikiLink tag={card.tag} className="mt-1" />
             </motion.div>
           ) : (
-            <QuickFlowEmptyState key="loading" isLoading={isLoading} error={error} loadingText="Fetching tags for review…" doneText="All caught up for now!" />
+            <QuickFlowEmptyState key="loading" isLoading={isLoading} error={error} loadingText={tCurrent("teach.fetching")} doneText={tCurrent("teach.caughtUp")} />
           )}
         </AnimatePresence>
 
         {card && (
           <p className="text-xs text-muted-foreground text-center">
-            Accept prediction or choose a primary category below to select its subcategory.
+            {tCurrent("teach.chooseHint")}
           </p>
         )}
       </div>
@@ -570,7 +574,7 @@ function PlayingScreen({
                   className="h-7 -ml-2 px-2 gap-1.5 text-xs text-muted-foreground hover:text-foreground active:scale-[0.96]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Categories</span>
+                  <span>{tCurrent("teach.categories")}</span>
                   <kbd className="text-[10px] font-mono opacity-60 ml-0.5 bg-muted rounded px-1 py-0.2 border">Esc</kbd>
                 </Button>
 
@@ -605,7 +609,7 @@ function PlayingScreen({
                         activeCat?.accent
                       )}
                     >
-                      <span className="truncate capitalize">{formatSubcategoryLabel(subcat)}</span>
+                      <span className="truncate capitalize">{subcategoryLabel(subcat)}</span>
                       {shortcutKey && (
                         <kbd className="text-[10px] font-mono opacity-60 ml-1.5 shrink-0 bg-background/80 rounded px-1.5 py-0.5 border">
                           {shortcutKey}
@@ -644,20 +648,23 @@ function SummaryScreen({
 }) {
   return (
     <QuickFlowSummaryScreen
-      title="Thank you!"
+      title={tCurrent("teach.summaryTitle")}
       description={
         suggestedCount > 0
-          ? `${suggestedCount} tag${suggestedCount !== 1 ? "s" : ""} classified.`
-          : "Here's what you got through this session."
+          ? tCurrent(
+              suggestedCount === 1 ? "teach.summaryCountOne" : "teach.summaryCountMany",
+              { count: suggestedCount },
+            )
+          : tCurrent("teach.summaryBody")
       }
       stats={
         <>
-          <QuickFlowStatBlock value={reviewedCount} label="Reviewed" />
-          <QuickFlowStatBlock value={suggestedCount} label="Classified" highlight />
+          <QuickFlowStatBlock value={reviewedCount} label={tCurrent("teach.statReviewed")} />
+          <QuickFlowStatBlock value={suggestedCount} label={tCurrent("teach.statClassified")} highlight />
         </>
       }
       onKeepGoing={onKeepGoing}
-      keepGoingLabel="Keep teaching"
+      keepGoingLabel={tCurrent("teach.keep")}
       onDone={onDone}
     />
   )

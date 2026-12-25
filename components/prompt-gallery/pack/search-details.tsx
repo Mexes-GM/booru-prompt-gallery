@@ -4,13 +4,14 @@
 import { memo } from "react"
 import { Loader2 } from "lucide-react"
 import type { InventedScenesStatus } from "@/hooks/use-invented-scenes"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { SwitchRow } from "../prompt-generation-options-panel"
 import { INVENTED_TEXT, inventedScenesLine } from "./pack-text"
 import type { PackSourceProgress } from "@/hooks/use-pack-sources"
 import type { SourcePlan } from "@/lib/pack/source-plan"
 import { cn } from "@/lib/utils"
 import { showTag } from "./slots"
-import { DONOR_ROLE, SEARCH_RULE, donorDescription, leftOutSentence, lookDescription, noPostsSentence, profileLookDescription, ratingsSentence, searchCount, searchDescription, searchTagsText } from "./search-text"
+import { donorDescription, donorRole, leftOutSentence, lookDescription, noPostsSentence, profileLookDescription, ratingsSentence, searchCount, searchDescription, searchRule, searchTagsText } from "./search-text"
 
 interface SearchDetailsProps {
   id: string
@@ -28,6 +29,7 @@ interface SearchDetailsProps {
 }
 
 export const SearchDetails = memo(function SearchDetails({ id, plan, progress, character, characterNames, site, limit, className }: SearchDetailsProps) {
+  useI18n()
   const leftOut = leftOutSentence(plan.leftOut, site, limit)
   return (
     <div id={id} className={cn("space-y-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs", className)}>
@@ -36,7 +38,7 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
           const p = progress.find((x) => x.id === search.id)
           const posts = p?.posts ?? 0
           const none = !!p && posts === 0 && p.exhausted && !p.loading && !p.failed
-          const count = !p || (p.loading && posts === 0) ? "Searching…" : searchCount(p.adds, posts, p.exhausted, p.earlier)
+          const count = !p || (p.loading && posts === 0) ? tCurrent("pack.entry.searching") : searchCount(p.adds, posts, p.exhausted, p.earlier)
           return (
             <li key={search.id} className="min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -52,7 +54,7 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
           const p = progress.find((x) => x.id === search.id)
           const posts = p?.posts ?? 0
           const none = !!p && posts === 0 && p.exhausted && !p.loading && !p.failed
-          const count = !p || (p.loading && posts === 0) ? "Searching…" : searchCount(p.adds, posts, p.exhausted, p.earlier)
+          const count = !p || (p.loading && posts === 0) ? tCurrent("pack.entry.searching") : searchCount(p.adds, posts, p.exhausted, p.earlier)
           return (
             <li key={search.id} className="min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -60,7 +62,7 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
                 <span className={cn("tabular-nums", none ? "text-warning-text" : "text-muted-foreground")}>{count}</span>
               </div>
               <code className="block break-all font-mono text-[11px] text-muted-foreground">{searchTagsText(search)}</code>
-              <p className="text-muted-foreground">{DONOR_ROLE[search.kind]}</p>
+              <p className="text-muted-foreground">{donorRole(search.kind)}</p>
               {none && <p className="text-warning-text">{noPostsSentence("theme", site)}</p>}
             </li>
           )
@@ -81,7 +83,7 @@ export const SearchDetails = memo(function SearchDetails({ id, plan, progress, c
       </ul>
       <p className="text-muted-foreground">{ratingsSentence(plan.ratings)}</p>
       {leftOut && <p className="text-warning-text">{leftOut}</p>}
-      <p className="text-muted-foreground">{SEARCH_RULE}</p>
+      <p className="text-muted-foreground">{searchRule()}</p>
     </div>
   )
 })
@@ -95,6 +97,7 @@ export interface InventedSwitchProps {
 
 /** Scenes the scene model writes join the pool; the line under it says how far the model got. Shown under the fit line. */
 export const InventedScenesSwitch = memo(function InventedScenesSwitch({ id, on, status, inPool, onToggle }: InventedSwitchProps & { id: string }) {
+  useI18n()
   const line = on ? inventedScenesLine(status, inPool) : null
   const warn = status.phase === "failed" || status.phase === "unavailable"
   return (

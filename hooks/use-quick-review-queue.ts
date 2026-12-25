@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react"
 import { getSuggestions, type TagSuggestion } from "@/app/actions/admin"
+import { tCurrent } from "@/lib/i18n/use-i18n"
 
 /** How many pending suggestions to pull per page from the server. */
 const PAGE_SIZE = 100
@@ -39,7 +40,7 @@ export function useQuickReviewQueue() {
       return fresh.length
     } catch (err) {
       console.error("[useQuickReviewQueue] refill failed:", err)
-      setError("Couldn't load pending suggestions. Check your connection and try again.")
+      setError(tCurrent("review.loadPendingFailed"))
       return 0
     } finally {
       setIsLoading(false)

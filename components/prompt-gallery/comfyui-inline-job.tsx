@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useIsPresent } from "framer-motion"
 import { AlertCircle, X } from "lucide-react"
 import { useComfyJob } from "@/hooks/use-comfyui-job"
 import { getComfyUISettings } from "@/hooks/use-comfyui-settings"
+import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
 import { announcement, errorLine, queueLabel, stepLabel, stepProgress } from "@/lib/comfyui/job-copy"
 import { getComfySession, type ComfyJob, type ComfyJobStatus } from "@/lib/comfyui/session"
 import type { ApiWorkflow } from "@/lib/comfyui/types"
@@ -99,8 +100,20 @@ export function JobDismissButton({
     <button
       type="button"
       onClick={active ? onCancel : onClose}
-      aria-label={active ? "Cancel generation" : kind === "error" ? "Dismiss the error" : "Close the generated image"}
-      title={active ? "Cancel" : kind === "error" ? "Dismiss" : "Close"}
+      aria-label={
+        active
+          ? tCurrent("comfy.card.cancelGeneration")
+          : kind === "error"
+            ? tCurrent("comfy.card.dismissError")
+            : tCurrent("comfy.card.closeImage")
+      }
+      title={
+        active
+          ? tCurrent("common.cancel")
+          : kind === "error"
+            ? tCurrent("comfy.card.dismiss")
+            : tCurrent("common.close")
+      }
       className={className}
     >
       <X aria-hidden className={iconClassName} />
@@ -109,6 +122,7 @@ export function JobDismissButton({
 }
 
 function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, className }: ComfyInlineJobProps) {
+  useI18n()
   const { job, kind, spoken, rootRef, close, cancel, isPresent, empty } = useInlineJob({ jobId, launching, onDismiss, returnFocus })
   const m = useComfyMotion()
   const [viewing, setViewing] = useState(false)
@@ -131,7 +145,7 @@ function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, cl
           <motion.div
             key="bar"
             role="progressbar"
-            aria-label="Generation progress"
+            aria-label={tCurrent("comfy.card.progress")}
             aria-valuemin={0}
             aria-valuemax={job?.totalSteps}
             aria-valuenow={job?.step ?? 0}
@@ -182,13 +196,13 @@ function ComfyInlineJobInner({ jobId, api, launching, onDismiss, returnFocus, cl
           {...swap}
         >
           {kind === "sending"
-            ? "Sending"
+            ? tCurrent("comfy.job.sending")
             : kind === "queued" && job
               ? queueLabel(job)
               : kind === "running" && job
                 ? stepLabel(job)
                 : kind === "done"
-                  ? "Done"
+                  ? tCurrent("common.done")
                   : job
                     ? errorLine(job, api)
                     : ""}

@@ -25,6 +25,7 @@ import type { BooruProvider } from "@/lib/api-client"
 import { userPreferences } from "@/lib/storage"
 import { shouldConfirmProvider, ADULT_ONLY_PROVIDER } from "@/lib/nsfw-consent"
 import { cn } from "@/lib/utils"
+import { useI18n } from "@/lib/i18n/use-i18n"
 
 /** The boorus the gallery searches, in the order its menu lists them. */
 export const PROVIDERS = ['danbooru', 'gelbooru', 'aibooru', 'rule34', 'e621', 'floofgens'] as const
@@ -48,8 +49,10 @@ interface ProviderSelectProps {
 
 /** Booru provider picker, docked as the search input's prefix. */
 export function ProviderSelect({ booruProvider, setBooruProvider, onProviderChange, className }: ProviderSelectProps) {
+  const { t } = useI18n()
   // First switch to Rule34 (adult-only, can't be rating-filtered) asks for confirmation once.
   const [rule34DialogOpen, setRule34DialogOpen] = useState(false)
+  const providerLabel = PROVIDER_LABELS[booruProvider as typeof PROVIDERS[number]] ?? booruProvider
 
   const applyProvider = (p: BooruProvider) => {
     setBooruProvider(p)
@@ -80,18 +83,18 @@ export function ProviderSelect({ booruProvider, setBooruProvider, onProviderChan
           <button
             type="button"
             data-tour="provider"
-            aria-label={`Booru provider: ${PROVIDER_LABELS[booruProvider as typeof PROVIDERS[number]] ?? booruProvider}`}
+            aria-label={t('provider.aria', { provider: providerLabel })}
             className={cn(
               "flex h-full shrink-0 items-center gap-1.5 border-r border-input bg-muted/40 px-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               className
             )}
           >
-            {PROVIDER_LABELS[booruProvider as typeof PROVIDERS[number]] ?? booruProvider}
+            {providerLabel}
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48">
-          <DropdownMenuLabel className="text-xs text-muted-foreground">Search posts from</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-xs text-muted-foreground">{t('provider.searchFrom')}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {PROVIDERS.map((p) => (
             <DropdownMenuItem key={p} onSelect={() => handleSelectProvider(p)} className="justify-between cursor-pointer">
@@ -105,17 +108,15 @@ export function ProviderSelect({ booruProvider, setBooruProvider, onProviderChan
       <AlertDialog open={rule34DialogOpen} onOpenChange={setRule34DialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Switch to Rule34?</AlertDialogTitle>
+            <AlertDialogTitle>{t('provider.rule34.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Rule34 only has explicit adult (18+) content, so Safe mode is off
-              while it&apos;s selected. Only continue if you&apos;re of legal age.
-              You can switch to another source at any time.
+              {t('provider.rule34.body')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <AlertDialogCancel type="button">{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction type="button" onClick={confirmRule34}>
-              Continue to Rule34
+              {t('provider.rule34.continue')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
