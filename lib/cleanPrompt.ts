@@ -110,7 +110,20 @@ const COMMON_TYPOS: Record<string, string> = {
   "6 boys": "6boys",
 }
 
-export const normalize = (s: string) => {
+// The same tags come back for every card and option change, so results are kept (up to a limit).
+const NORMALIZED_MAX = 20_000
+const normalizedTags = new Map<string, string>()
+
+export const normalize = (s: string): string => {
+  const known = normalizedTags.get(s)
+  if (known !== undefined) return known
+  const result = normalizeTag(s)
+  if (normalizedTags.size >= NORMALIZED_MAX) normalizedTags.clear()
+  normalizedTags.set(s, result)
+  return result
+}
+
+function normalizeTag(s: string): string {
   const norm = toSpace(s).toLowerCase().trim().replace(/\s{2,}/g, " ")
   
   const match = norm.match(/^([\[\(\{<]*\s*)(.*?)(\s*(?::\s*[\d.]+)?\s*[\]\)\}>]*)$/)
@@ -817,38 +830,38 @@ const ADJ_FAMILY_MAP: Record<string, number> = Object.fromEntries(
   EXCLUSIVE_ADJ_FAMILIES.flatMap((family, familyId) => family.map((adj) => [normalize(adj), familyId] as const)),
 )
 
-function combineSharedNounTags(original: string[]): string[] {
-  const MERGE_NOUNS = new Set(
-    [
-      "skirt",
-      "dress",
-      "shirt",
-      "jacket",
-      "coat",
-      "cape",
-      "hat",
-      "hood",
-      "boots",
-      "socks",
-      "stockings",
-      "gloves",
-      "pants",
-      "shorts",
-      "leggings",
-      "tights",
-      "apron",
-      "kimono",
-      "yukata",
-      "armor",
-      "bikini",
-      "swimsuit",
-      "underwear",
-      "panties",
-      "bra",
-      "hair", // long hair + white hair -> long white hair
-    ].map(normalize),
-  )
+const MERGE_NOUNS = new Set(
+  [
+    "skirt",
+    "dress",
+    "shirt",
+    "jacket",
+    "coat",
+    "cape",
+    "hat",
+    "hood",
+    "boots",
+    "socks",
+    "stockings",
+    "gloves",
+    "pants",
+    "shorts",
+    "leggings",
+    "tights",
+    "apron",
+    "kimono",
+    "yukata",
+    "armor",
+    "bikini",
+    "swimsuit",
+    "underwear",
+    "panties",
+    "bra",
+    "hair", // long hair + white hair -> long white hair
+  ].map(normalize),
+)
 
+function combineSharedNounTags(original: string[]): string[] {
   interface GroupInfo {
     indices: number[]
     adjectives: string[]
