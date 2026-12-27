@@ -246,7 +246,8 @@ export function useBooruSearch() {
   const [seededShuffle, setSeededShuffle] = useState(isShuffle)
   if (seededShuffle !== isShuffle) {
     setSeededShuffle(isShuffle)
-    if (isShuffle) setRandomSeed(Date.now())
+    // The next number is a seed this visit hasn't used, and keeps the render pure.
+    if (isShuffle) setRandomSeed((seed) => seed + 1)
   }
   const loadMoreGuardRef = useRef(false)
   const [circuitOpen, setCircuitOpen] = useState(false)
