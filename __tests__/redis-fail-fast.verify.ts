@@ -184,7 +184,7 @@ async function main() {
       const second = await coalesce(getRedis(env), key, async () => { fetches++; return 'again' }, 600)
       assert(second === 'fresh' && fetches === 1, `${tag}: the second search comes from the cache`)
       assert(!isRedisDown(), `${tag}: Redis stays in use`)
-      assert(!store.has(`coalesce:lock:${key}`), `${tag}: the lock is released`)
+      assert(store.get(`coalesce:v2:${key}`) === '"fresh"', `${tag}: the result replaces the claim`)
     }
   }
 
@@ -209,7 +209,7 @@ async function main() {
     const seeded = await ask('&order=random&seed=123_1')
     assert(seeded === 'EVAL', `a seeded page only spends its rate limit (got ${seeded})`)
     const plain = await ask('&order=recent')
-    assert(plain.startsWith('GET,EVAL,GET,SET,'), `a plain page still goes through the shared cache (got ${plain})`)
+    assert(plain === 'GET,EVAL,SET,SET', `a plain page looks in the shared cache, then claims and fills it (got ${plain})`)
   }
 
   console.log(`${passed} passed, ${failed} failed`)
