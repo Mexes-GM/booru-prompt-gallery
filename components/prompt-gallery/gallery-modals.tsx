@@ -46,7 +46,6 @@ interface GalleryModalsProps {
 
   isReverseParserModalOpen: boolean
   setIsReverseParserModalOpen: (open: boolean) => void
-  onImportRawPrompt: (prompt: string) => void
 
   folderToDelete: { id: string; name: string } | null
   setFolderToDelete: (folder: { id: string; name: string } | null) => void
@@ -70,7 +69,6 @@ export function GalleryModals({
   onGlobalWeightsEnabledChange,
   isReverseParserModalOpen,
   setIsReverseParserModalOpen,
-  onImportRawPrompt,
   folderToDelete,
   setFolderToDelete,
   onConfirmDeleteFolder,
@@ -105,7 +103,6 @@ export function GalleryModals({
       {reverseParserOpened && <ReversePromptParserModal
         open={isReverseParserModalOpen}
         onOpenChange={setIsReverseParserModalOpen}
-        onImport={onImportRawPrompt}
       />}
 
       <AlertDialog open={!!folderToDelete} onOpenChange={(open) => !open && setFolderToDelete(null)}>

@@ -1540,12 +1540,6 @@ export function PromptGallery() {
     })
   }, [search.error, search.booruProvider])
 
-  const handleImportRawPrompt = useCallback((prompt: string) => {
-    search.setSearchTags(prompt)
-    setIsReverseParserModalOpen(false)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [search])
-
   const handleTagSearch = useCallback((tag: string) => {
     // kashima \(kancolle\) -> kashima (kancolle)
     const cleanTag = tag.replace(/\\([()])/g, '$1')
@@ -2377,7 +2371,6 @@ export function PromptGallery() {
         onGlobalWeightChange={handleGlobalWeightChange}
         isReverseParserModalOpen={isReverseParserModalOpen}
         setIsReverseParserModalOpen={setIsReverseParserModalOpen}
-        onImportRawPrompt={handleImportRawPrompt}
         folderToDelete={folderToDelete}
         setFolderToDelete={setFolderToDelete}
         onConfirmDeleteFolder={() => {
