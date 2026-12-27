@@ -26,6 +26,12 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.20.2',
+    notes: [
+      { kind: 'fixed', title: 'Right prompt when importing an image', body: "Import & Clean could fill in an image's negative prompt instead of its prompt, for example with some ComfyUI images. It now picks the right one, and it also reads prompts with Japanese or other non-Latin text that it used to miss." },
+    ],
+  },
+  {
     version: '10.20.1',
     notes: [
       { kind: 'improved', title: "Easier to choose your language", body: "If the site is available in your browser's language, it now asks in the middle of the screen instead of in a corner." },
@@ -51,17 +57,6 @@ export const RELEASES: Release[] = [
     version: '10.18.0',
     notes: [
       { kind: 'new', title: 'Your own character lists', body: 'Random characters in a pack can now come from a list you make. In Who, open Random characters, choose My lists and add characters by name, or paste several separated by commas. Each prompt gets one of them at random. You can keep several lists and edit them whenever you like.' },
-    ],
-  },
-  {
-    version: '10.17.0',
-    highlight: true,
-    notes: [
-      { kind: 'new', title: 'Detailed backgrounds in packs', body: 'Each scene prompt now gets a place, light and mood that fit its scene instead of a plain background. A scene with a place of its own keeps it and gets matching light, and adult scenes only go to private or secluded places. To keep each scene\'s own background, choose Original backgrounds next to Where.' },
-      { kind: 'new', title: 'Repeat general tags', body: 'A new switch in Customize prompt puts the general tag before specific clothing and hair tags, like skirt, black skirt. Some models, such as Anima, follow denser prompts better.' },
-      { kind: 'improved', title: 'Cleaner pack prompts', body: 'Scene prompts leave out what image models tend to draw badly: tiny props like cups or phones, hands pressed together, earrings and rings in full-body shots, and two-person adult content in prompts of one person unless you ask for it. A standing full-body shot on a tall picture becomes a cowboy shot so the figure isn\'t squashed.' },
-      { kind: 'fixed', title: 'Characters in their own outfit', body: 'With the usual outfit chosen, many popular characters used to keep the clothes of each scene because the site didn\'t know their outfit. Many more characters now have one, and packs of random characters wait for each new character\'s outfit before making the prompts. Random draws also no longer pick a costume or companion of a character as if it were someone else.' },
-      { kind: 'fixed', title: 'Questionable and explicit packs', body: 'With your character in their usual outfit or one you picked, each prompt now keeps what its scene shows, so the pose and the clothes no longer contradict each other. Scenes where the site leaves a partner uncounted now go under the right People choice, instead of showing up as Alone with the partner\'s tags left in.' },
     ],
   },
 ]
