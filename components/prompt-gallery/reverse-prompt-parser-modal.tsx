@@ -31,7 +31,6 @@ import type { MessageKey } from "@/lib/i18n"
 interface ReversePromptParserModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onImport?: (prompt: string) => void
   tagOverrides?: Record<string, string>
 }
 
@@ -218,7 +217,6 @@ function CategoryPreview({ parsed }: { parsed: ReturnType<typeof parseRawPrompt>
 export function ReversePromptParserModal({
   open,
   onOpenChange,
-  onImport,
   tagOverrides
 }: ReversePromptParserModalProps) {
   const { t } = useI18n()
@@ -272,13 +270,6 @@ export function ReversePromptParserModal({
     } catch {
       toastCopyFailed("copy_text")
     }
-  }
-
-  const handleImport = () => {
-    if (!outputPrompt) return
-    onImport?.(outputPrompt)
-    onOpenChange(false)
-    setRawInput("")
   }
 
   const toggleCategory = (category: CategoryKey) => {
