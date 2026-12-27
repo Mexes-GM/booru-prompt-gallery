@@ -43,6 +43,7 @@
     "__tests__/booru-upstream.verify.ts",
     "__tests__/image-proxy-limit.verify.ts",
     "__tests__/redis-fail-fast.verify.ts",
-    "__tests__/rule34-tag-types.verify.ts"
+    "__tests__/rule34-tag-types.verify.ts",
+    "__tests__/worker-coalesce.verify.ts"
   ]
 }
