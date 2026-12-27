@@ -10,8 +10,7 @@ const config: Config = {
   ],
   theme: {
     extend: {
-      // Colores: los registra app/theme.generated.css (@theme inline), generado
-      // desde lib/theme/palette.mjs con `npm run theme:build`.
+      // Colors: registered by the @theme-tokens block of app/globals.css (@theme inline).
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
