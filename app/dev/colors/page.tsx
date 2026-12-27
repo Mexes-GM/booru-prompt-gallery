@@ -151,8 +151,7 @@ export default function ColorTokensPage() {
     <main className="mx-auto max-w-7xl px-4 py-8">
       <h1 className="text-2xl font-bold">Tokens de color</h1>
       <p className="mb-6 mt-1 max-w-3xl text-sm text-muted-foreground">
-        Generados desde <code className="font-mono">lib/theme/palette.mjs</code> con{" "}
-        <code className="font-mono">npm run theme:build</code>. Cada rol expone{" "}
+        Definidos en <code className="font-mono">app/globals.css</code>. Cada rol expone{" "}
         <code className="font-mono">bg-X</code> (sólido), <code className="font-mono">text-X-foreground</code>,{" "}
         <code className="font-mono">text-X-text</code>, <code className="font-mono">bg-X-soft</code> y{" "}
         <code className="font-mono">border-X-border</code>.

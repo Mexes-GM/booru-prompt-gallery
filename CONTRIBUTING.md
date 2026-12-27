@@ -34,7 +34,7 @@ You'll need Node.js 24.12+.
 - Use the `@/` alias for internal imports.
 - Icons come from `lucide-react`.
 - Match the code around you: same naming, same comment density, same patterns.
-- Don't hardcode colors. They're generated from `lib/theme/palette.mjs`. After changing the palette, run `npm run theme:build` (and `npm run theme:check` to verify contrast).
+- Don't hardcode colors. Use the theme tokens in `app/globals.css` (`bg-success`, `text-success-text`, `border-success-border`...). The script that generates them isn't in this repository, so open an issue if you need a new color. `npm test -- theme-contrast` checks the contrast of the current ones.
 
 ## Tests
 
