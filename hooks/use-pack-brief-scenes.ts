@@ -7,7 +7,7 @@
  * Order of calls (the engine's contract): pool of every composition (its scenes the
  * characters' own) -> poseCompositions -> packComposition with the poses and the user's
  * pick (exactly the characters unless company was asked) -> pool of that composition ->
- * sceneCandidates (deferred, never during render) and generateScenePackAsync on Generate.
+ * sceneCandidatesAsync (deferred, never during render) and generateScenePackAsync on Generate.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { BooruPost, BooruProvider } from "@/lib/booru/types"
@@ -62,9 +62,10 @@ import {
   poseCompositions,
   postsForRating,
   rerollScenePrompt,
-  sceneCandidates,
+  sceneCandidatesAsync,
   tagKindsFromPosts,
   untypedTags,
+  type AsyncControl,
   type LibraryOutfit,
   type PoseComposition,
   type SceneCandidate,
@@ -81,6 +82,7 @@ import type { Scene } from "@/lib/pack/scene/scene"
 import { inventedOnlyPeople, inventedSceneSpec, inventedSceneTags, ratingPlan, scenesMissing, seriesOf } from "@/lib/pack/scene/invented"
 import { sceneRatingsFor } from "@/lib/pack/scene-pack"
 import type { SceneConditions } from "@/lib/scene-model/sampler"
+import { yieldToPage } from "@/lib/utils/yield-to-page"
 import { useDebounce } from "./use-debounce"
 import { useOutfitLibrary } from "./use-outfit-settings"
 import type { PackRatingMode } from "./use-pack-seed-search"
@@ -299,14 +301,21 @@ function compositionsWithoutDonors(pool: ScenePool, donorPosts: readonly number[
   return compositionsOf((pool.allScenes ?? pool.scenes).filter((scene) => !donors.has(scene.postId)))
 }
 
-/** The scenes that fit (up to two seconds of work); null when working them out failed. */
-function candidatesOf(pool: ScenePool, args: ScenePackArgs): SceneCandidate[] | null {
+/** The scenes that fit, in slices (up to a second of work); null when cancelled or when working them out failed. */
+async function candidatesOf(pool: ScenePool, args: ScenePackArgs, control: AsyncControl): Promise<SceneCandidate[] | null> {
   try {
-    return sceneCandidates(pool, args)
+    return await sceneCandidatesAsync(pool, args, control)
   } catch (err) {
     console.error("Working out the pack's scenes failed:", err)
     return null
   }
+}
+
+/** A run working out the scenes that fit `pool` and `args`. */
+interface CandidateRun {
+  pool: ScenePool
+  args: ScenePackArgs
+  list: Promise<SceneCandidate[] | null>
 }
 
 /** A run's scene choices on the engine's arguments: its preferred posts, and its locked and skipped scenes left out. */
@@ -856,20 +865,30 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     () => (pool && missingRoles.length === 0 ? argsFor(coreBrief, 1, 1, keptBase) : null),
     [pool, missingRoles, argsFor, coreBrief, keptBase]
   )
+  // The run working out the scenes of the current pool and arguments: only its list is shown, and Generate pressed meanwhile waits for it.
+  const candidateRunRef = useRef<CandidateRun | null>(null)
+  useEffect(() => () => { candidateRunRef.current = null }, [pool, candidateArgs])
+  const startCandidates = useCallback((forPool: ScenePool, forArgs: ScenePackArgs, control: AsyncControl): CandidateRun => {
+    const run: CandidateRun = { pool: forPool, args: forArgs, list: candidatesOf(forPool, forArgs, control) }
+    candidateRunRef.current = run
+    void run.list.then((list) => {
+      if (list && candidateRunRef.current === run) setCandidateState({ pool: forPool, args: forArgs, axis: forArgs.changes ?? null, list })
+    })
+    return run
+  }, [])
   // While the source is still bringing the pages the pool needs, they wait (`deferCandidates`).
+  // Any newer pool or arguments cancel the run on its way.
   useEffect(() => {
     if (!pool || !candidateArgs || deferCandidates) return
     let active = true
     const timer = setTimeout(() => {
-      if (!active) return
-      const list = candidatesOf(pool, candidateArgs)
-      if (active && list) setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list })
+      if (active) startCandidates(pool, candidateArgs, { pause: yieldToPage, cancelled: () => !active })
     }, CANDIDATES_DELAY_MS)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [pool, candidateArgs, deferCandidates])
+  }, [pool, candidateArgs, deferCandidates, startCandidates])
   const candidatesPending = !!pool && !!candidateArgs && (candidateState?.pool !== pool || candidateState?.args !== candidateArgs)
   // How many scenes the real posts leave the pack short of, for the model to write. Read from the last scenes worked out:
   // their real ones don't change when invented scenes join, so the number holds still once they arrive.
@@ -982,37 +1001,48 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     // aside while the rest are enough, then the cycle starts again. The source's own posts still
     // go first; in a one-part pack the variants turn, never the scene that repeats.
     let listed = candidateState?.pool === pool && (candidateState.axis ?? null) === (axis ?? null) ? candidateState.list : null
-    // Generate while pages are still coming: the scenes that fit, held for the batch, are worked
-    // out now, so the pack is the one these posts make.
-    if (!listed && deferCandidates && candidateArgs) {
-      listed = candidatesOf(pool, candidateArgs)
-      if (listed) setCandidateState({ pool, args: candidateArgs, axis: candidateArgs.changes ?? null, list: listed })
-    }
-    const leftOutIds = new Set(leftOutPosts(brief))
-    const lockedSet = new Set(lockedScenes)
-    const available = (listed ? (axis ? listed.slice(1) : listed).map((c) => c.postId) : pool.scenes.map((sc) => sc.postId))
-      .filter((pid) => !leftOutIds.has(pid) && !lockedSet.has(pid))
-    const cycle = rotationRef.current?.brief === brief ? rotationRef.current.used : []
-    const turn = rotationPlan({ available, used: cycle, needed: slots.length, own: preferredPosts })
-    const made: PackMade = {
-      pool,
-      seed: Math.floor(Math.random() * 1e9),
-      genCount: slots.length,
-      preferredPosts: turn.preferred,
-      lockedScenes,
-      skipScenes: turn.exclude,
-      slots,
-      // With locked rows, the scene they repeat is the pack's; otherwise the brief's pick or the first candidate.
-      baseScene: axis ? (locked.size > 0 ? before?.made.baseScene : undefined) ?? brief.baseScene ?? fixedBase : undefined,
-      rerolls: [],
-      sourceKey,
-      // One character per prompt: whose each new row is, evenly with the locked rows counted in.
-      ...(turnIdentities ? { turns: assignTurns(slots, turnCharacters, Array.from(locked).map((i) => previous[i]?.character)) } : {}),
-    }
+    // Pressed while the scenes that fit are being worked out for this very pack: it waits for them.
+    const running = candidateRunRef.current
+    const coming = !deferCandidates && candidateState?.args !== candidateArgs && running?.pool === pool && running.args === candidateArgs ? running : null
     const startedWith = { brief, count: promptCount, outfit }
     void (async () => {
+      const ctl = sceneRunControl(() => opRef.current !== id)
+      let repeats = fixedBase
       try {
-        const out = await runPack(brief, made, sceneRunControl(() => opRef.current !== id))
+        if (coming) {
+          // Cancelled by a newer edit: this pack is still the one that was asked for.
+          const list = (await coming.list) ?? (await candidatesOf(coming.pool, coming.args, ctl))
+          if (ctl.cancelled()) return
+          listed = list ?? listed
+          if (axis && list?.[0]?.axisRole === "base") repeats = list[0].postId
+        } else if (!listed && deferCandidates && candidateArgs) {
+          // Generate while pages are still coming: the scenes that fit, held for the batch, are worked
+          // out now, so the pack is the one these posts make.
+          listed = await startCandidates(pool, candidateArgs, ctl).list
+          if (ctl.cancelled()) return
+        }
+        const leftOutIds = new Set(leftOutPosts(brief))
+        const lockedSet = new Set(lockedScenes)
+        const available = (listed ? (axis ? listed.slice(1) : listed).map((c) => c.postId) : pool.scenes.map((sc) => sc.postId))
+          .filter((pid) => !leftOutIds.has(pid) && !lockedSet.has(pid))
+        const cycle = rotationRef.current?.brief === brief ? rotationRef.current.used : []
+        const turn = rotationPlan({ available, used: cycle, needed: slots.length, own: preferredPosts })
+        const made: PackMade = {
+          pool,
+          seed: Math.floor(Math.random() * 1e9),
+          genCount: slots.length,
+          preferredPosts: turn.preferred,
+          lockedScenes,
+          skipScenes: turn.exclude,
+          slots,
+          // With locked rows, the scene they repeat is the pack's; otherwise the brief's pick or the first candidate.
+          baseScene: axis ? (locked.size > 0 ? before?.made.baseScene : undefined) ?? brief.baseScene ?? repeats : undefined,
+          rerolls: [],
+          sourceKey,
+          // One character per prompt: whose each new row is, evenly with the locked rows counted in.
+          ...(turnIdentities ? { turns: assignTurns(slots, turnCharacters, Array.from(locked).map((i) => previous[i]?.character)) } : {}),
+        }
+        const out = await runPack(brief, made, ctl)
         if (opRef.current !== id || !out) return
         rotationRef.current = { brief, used: rotationAfter(turn, cycle, out.prompts.flatMap((p) => ownScene(p))) }
         // Applied on the pack as it is now: a row locked meanwhile keeps its prompt.
@@ -1034,7 +1064,7 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
         endOp(id)
       }
     })()
-  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, candidateState, deferCandidates, candidateArgs, turnIdentities, turnCharacters, inventedOn, refreshInvented])
+  }, [pool, missingRoles, startOp, endOp, promptCount, axis, preferredPosts, brief, fixedBase, sourceKey, outfit, runPack, candidateState, deferCandidates, candidateArgs, startCandidates, turnIdentities, turnCharacters, inventedOn, refreshInvented])
 
   /**
    * Same seed, same pool (unless the brief asks for other people), same scene order. Rows that are
