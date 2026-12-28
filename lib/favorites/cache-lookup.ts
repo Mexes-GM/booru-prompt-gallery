@@ -25,8 +25,9 @@ export interface CacheLookupPlan {
 export function groupByProvider(items: FavoriteItem[]): Map<string, FavoriteItem[]> {
   const groups = new Map<string, FavoriteItem[]>()
   items.forEach(f => {
-    if (!groups.has(f.provider)) groups.set(f.provider, [])
-    groups.get(f.provider)!.push(f)
+    const group = groups.get(f.provider)
+    if (group) group.push(f)
+    else groups.set(f.provider, [f])
   })
   return groups
 }
