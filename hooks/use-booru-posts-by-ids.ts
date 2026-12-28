@@ -21,6 +21,7 @@ import {
   cachedRowToBooruPost,
   persistToCache,
 } from "@/lib/favorites/cache"
+import { type CacheLookup, groupByProvider, planCacheLookups, runCacheLookups } from "@/lib/favorites/cache-lookup"
 
 export type { FavoriteItem }
 
@@ -85,15 +86,6 @@ const FETCH_PLANS: Record<string, FetchPlan> = {
   floofgens: e621FamilyPlan('floofgens', PROVIDER_URLS.FLOOFGENS),
   gelbooru: { batchSize: 20, delayMs: 8000, direct: false, url: () => '', parse: parseWorkerPosts },
   rule34: { batchSize: 100, delayMs: 0, direct: false, url: () => '', parse: parseWorkerPosts },
-}
-
-const groupByProvider = (items: FavoriteItem[]) => {
-  const groups = new Map<string, FavoriteItem[]>()
-  items.forEach(f => {
-    if (!groups.has(f.provider)) groups.set(f.provider, [])
-    groups.get(f.provider)!.push(f)
-  })
-  return groups
 }
 
 /**
@@ -190,21 +182,20 @@ export function useBooruPostsByIds(favorites: FavoriteItem[]) {
 
       // Flushes partial results to the grid + counter as batches land
       // (throttled), not only at 100%: otherwise a large load looks hung.
+      const flushProgress = () => {
+        const displayed = Math.min(loadedCount, favorites.length)
+        lastProgressUpdate = Date.now()
+        startTransition(() => {
+          setProgress({ loaded: displayed, total: favorites.length })
+          if (cacheKey) {
+            mutate(cacheKey, getSortedPosts(favorites, accumulated), { revalidate: false })
+          }
+        })
+      }
       const addProgress = (count: number) => {
         loadedCount += count
-        const displayed = Math.min(loadedCount, favorites.length)
-        const now = Date.now()
         const isComplete = loadedCount >= favorites.length
-
-        if (isComplete || now - lastProgressUpdate >= PROGRESS_THROTTLE_MS) {
-          lastProgressUpdate = now
-          startTransition(() => {
-            setProgress({ loaded: displayed, total: favorites.length })
-            if (cacheKey) {
-              mutate(cacheKey, getSortedPosts(favorites, accumulated), { revalidate: false })
-            }
-          })
-        }
+        if (isComplete || Date.now() - lastProgressUpdate >= PROGRESS_THROTTLE_MS) flushProgress()
       }
 
       if (loadedCount > 0) showLoadedCount()
@@ -265,36 +256,39 @@ export function useBooruPostsByIds(favorites: FavoriteItem[]) {
         const supabase = createClient()
         if (supabase && toFetch.length > 0) {
           try {
-            const queries: Promise<{ data: CachedPostRow[] | null; error: unknown }>[] = []
-            groupByProvider(toFetch).forEach((items, provider) => {
-              queries.push(
-                supabase.from('booru_posts_cache')
-                  .select('*')
-                  .eq('provider', provider)
-                  .in('post_id', items.map(f => f.id))
-                  .order('post_id', { ascending: true })
-                  .then((r: { data: CachedPostRow[] | null; error: unknown }) => ({ data: r.data as CachedPostRow[] | null, error: r.error }))
-              )
-            })
-            const results = await Promise.allSettled(queries)
+            const lookups = planCacheLookups(toFetch)
+            const isSplit = lookups.rest.length > 0
             let cacheHits = 0
-            for (const result of results) {
-              if (result.status === 'fulfilled' && result.value.data && !result.value.error) {
-                for (const row of result.value.data) {
-                  if (row && row.provider && row.post_id) {
-                    const key = favKey(row.provider, row.post_id)
-                    if (!accumulated.has(key)) {
-                      accumulated.set(key, cachedRowToBooruPost(row))
-                      cacheHits++
-                    }
+            const lookup = async ({ provider, ids }: CacheLookup) => {
+              const { data: rows, error: lookupError } = await supabase
+                .from('booru_posts_cache')
+                .select('*')
+                .eq('provider', provider)
+                .in('post_id', ids)
+              if (lookupError || !rows) return false
+              if (signal?.aborted) return true
+              let hits = 0
+              for (const row of rows as CachedPostRow[]) {
+                if (row && row.provider && row.post_id) {
+                  const key = favKey(row.provider, row.post_id)
+                  if (!accumulated.has(key)) {
+                    accumulated.set(key, cachedRowToBooruPost(row))
+                    hits++
                   }
                 }
               }
+              cacheHits += hits
+              if (isSplit && hits > 0) addProgress(hits)
+              else loadedCount += hits
+              return true
             }
+            await runCacheLookups(lookups, lookup, signal)
+            if (signal?.aborted) return getSortedPosts(favorites, accumulated)
             if (cacheHits > 0) {
               console.log(`[useBooruPostsByIds] Supabase cache hit: ${cacheHits} posts (${toFetch.length - cacheHits} remaining)`)
-              loadedCount += cacheHits
-              showLoadedCount()
+              if (!isSplit) showLoadedCount()
+              // SWR drops the fetcher's return value once mutate() ran, so show the hits still throttled.
+              else if (loadedCount < favorites.length) flushProgress()
               toFetch = favorites.filter(isMissing)
             }
           } catch (e) {
@@ -364,6 +358,8 @@ export function useBooruPostsByIds(favorites: FavoriteItem[]) {
                   posts.forEach(p => {
                     if (p && p.id) accumulated.set(favKey(p._provider || provider, p.id), p)
                   })
+                  // Saved batch by batch, so leaving midway keeps what already arrived.
+                  void persistToCache(getSortedPosts(batch, accumulated))
                 } else {
                   if (res.status === 429) recordRateLimit(provider)
                   else consecutive429Hits = 0
@@ -399,7 +395,6 @@ export function useBooruPostsByIds(favorites: FavoriteItem[]) {
           rateLimitHits,
         })
         if (cacheKey) setCachedFavorites(cacheKey, finalPosts)
-        persistToCache(finalPosts)
         return finalPosts
       } catch (fetchError: unknown) {
         if (fetchError instanceof TypeError || (fetchError instanceof Error && (fetchError.name === 'AbortError' || fetchError.message === 'Failed to fetch'))) {
