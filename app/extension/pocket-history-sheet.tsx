@@ -1,7 +1,7 @@
 "use client"
 
 import { copyText } from "@/lib/clipboard"
-import { memo, useMemo } from "react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { Copy, ExternalLink, History, Loader2, Send, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { tCurrent, useI18n } from "@/lib/i18n/use-i18n"
@@ -15,6 +15,7 @@ import { getPostUrl } from "@/lib/constants"
 import { getGelbooruProxyUrl, getDanbooruCdnUrl, imageReferrerPolicy } from "@/lib/proxy-url"
 import type { HistoryItem } from "@/lib/storage"
 import type { BooruPost } from "@/lib/api-client"
+import { cn } from "@/lib/utils"
 import { postToParent } from "./pocket-bridge"
 
 interface PocketHistorySheetProps {
@@ -51,7 +52,14 @@ export function PocketHistorySheet(props: PocketHistorySheetProps) {
   )
 }
 
-function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: PocketHistorySheetProps) {
+/** How far beyond the visible part of the list rows are built. */
+const ROW_MARGIN_PX = 800
+/** Below the shortest row, so the first screenful is never undercounted. */
+const MIN_ROW_PX = 80
+/** Height of a row with a two-line prompt: fixed parts and padding, borders, two lines of text. */
+const ROW_HEIGHT = "h-[calc(4.5rem+2px+2*11px*1.375)]"
+
+export function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: PocketHistorySheetProps) {
   const { posts, isLoading, total } = useHistoryPosts(history)
 
   // Per post: first-listed timestamp and every row id, so "remove" drops all duplicates.
@@ -66,6 +74,10 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
     return map
   }, [history])
 
+  // Built with the list itself: the first screenful, so it opens filled, and the last row, so
+  // Shift+Tab from the button below still lands on it.
+  const firstScreen = Math.ceil(window.innerHeight / MIN_ROW_PX)
+
   if (history.length === 0) {
     return <p className="text-center text-xs text-muted-foreground py-10">{tCurrent("ext.history.empty")}</p>
   }
@@ -73,12 +85,13 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
   return (
     <>
       <ul className="mt-4 flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
-        {posts.map((post) => {
+        {posts.map((post, index) => {
           const key = favKey(post._provider || "", post.id)
           const entry = meta.get(key)
           return (
             <HistoryRow
               key={key}
+              eager={index < firstScreen || index === posts.length - 1}
               post={post}
               timestamp={entry?.timestamp}
               onRemove={() => entry?.ids.forEach(removeHistoryItem)}
@@ -104,7 +117,35 @@ function HistoryList({ history, removeHistoryItem, clearHistory, ...rowProps }: 
   )
 }
 
-const HistoryRow = memo(function HistoryRow({
+/**
+ * Deriving a prompt is the expensive part of a row, so its content is built once the row comes near
+ * the visible part of the list, and then kept. The <li> itself stays: the browser's scroll
+ * anchoring relies on it when a row turns out shorter than ROW_HEIGHT.
+ */
+function HistoryRow({ eager, ...content }: { eager: boolean } & React.ComponentProps<typeof HistoryRowContent>) {
+  const ref = useRef<HTMLLIElement>(null)
+  const [isBuilt, setIsBuilt] = useState(eager)
+  if (eager && !isBuilt) setIsBuilt(true)
+
+  useEffect(() => {
+    const row = ref.current
+    if (isBuilt || !row) return
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries.some((entry) => entry.isIntersecting)) setIsBuilt(true) },
+      { root: row.parentElement, rootMargin: `${ROW_MARGIN_PX}px 0px` },
+    )
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [isBuilt])
+
+  return (
+    <li ref={ref} className={cn("border rounded-lg p-2 flex gap-2 bg-card", !isBuilt && ROW_HEIGHT)}>
+      {isBuilt && <HistoryRowContent {...content} />}
+    </li>
+  )
+}
+
+const HistoryRowContent = memo(function HistoryRowContent({
   post,
   timestamp,
   onRemove,
@@ -154,7 +195,7 @@ const HistoryRow = memo(function HistoryRow({
   }
 
   return (
-    <li className="border rounded-lg p-2 flex gap-2 bg-card">
+    <>
       <div className="relative w-12 h-12 shrink-0 rounded-md overflow-hidden bg-muted">
         {thumb && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -192,6 +233,6 @@ const HistoryRow = memo(function HistoryRow({
           </Button>
         </div>
       </div>
-    </li>
+    </>
   )
 })
