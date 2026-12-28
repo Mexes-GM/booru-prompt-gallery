@@ -370,26 +370,19 @@ function armTargetingInPage(targetKind, devMode) {
 
   // querySelectorAll that also descends into open shadow roots.
   const querySelectorAllDeep = (selector, root = document) => {
-    const list = [];
-    const seen = new Set();
-    const find = (node) => {
-      if (!node) return;
-      if (node.querySelectorAll) {
-        const matches = node.querySelectorAll(selector);
-        for (const m of matches) {
-          if (!seen.has(m)) {
-            seen.add(m);
-            list.push(m);
-          }
-        }
-      }
-      if (node.shadowRoot) find(node.shadowRoot);
-      if (node.children) {
-        for (const child of node.children) find(child);
+    const found = new Set();
+    const search = (node) => {
+      if (!node || !node.querySelectorAll) return;
+      for (const m of node.querySelectorAll(selector)) found.add(m);
+      if (node.shadowRoot) search(node.shadowRoot);
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+      while (walker.nextNode()) {
+        const { shadowRoot } = walker.currentNode;
+        if (shadowRoot) search(shadowRoot);
       }
     };
-    find(root);
-    return list;
+    search(root);
+    return [...found];
   };
 
   // Diagnostics. For "queue" the selector is "*", so count container-ish elements.

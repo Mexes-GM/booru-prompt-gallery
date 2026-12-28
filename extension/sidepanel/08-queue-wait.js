@@ -31,30 +31,32 @@ function waitForGenerateButtonFree(tabId) {
         {
           target: { tabId, allFrames: true },
           func: () => {
-            const querySelectorAllDeep = (selector, root = document) => {
+            // The document and every open shadow root, in the order a deep query visits
+            // them. Listed once per injection, so each query below runs once per root.
+            const listRoots = () => {
               const list = [];
-              const seen = new Set();
-              const find = (node) => {
-                if (!node) return;
-                if (node.querySelectorAll) {
-                  const matches = node.querySelectorAll(selector);
-                  for (const m of matches) {
-                    if (!seen.has(m)) {
-                      seen.add(m);
-                      list.push(m);
-                    }
-                  }
-                }
-                if (node.shadowRoot) find(node.shadowRoot);
-                if (node.children) {
-                  for (const child of node.children) find(child);
+              const visit = (root) => {
+                if (!root.querySelectorAll) return;
+                list.push(root);
+                const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+                while (walker.nextNode()) {
+                  const { shadowRoot } = walker.currentNode;
+                  if (shadowRoot) visit(shadowRoot);
                 }
               };
-              find(root);
+              visit(document);
               return list;
             };
-            const querySelectorDeep = (selector, root = document) => {
-              const list = querySelectorAllDeep(selector, root);
+            let roots = listRoots();
+            const querySelectorAllDeep = (selector) => {
+              const found = new Set();
+              for (const root of roots) {
+                for (const m of root.querySelectorAll(selector)) found.add(m);
+              }
+              return [...found];
+            };
+            const querySelectorDeep = (selector) => {
+              const list = querySelectorAllDeep(selector);
               return list.length > 0 ? list[0] : null;
             };
 
@@ -131,6 +133,7 @@ function waitForGenerateButtonFree(tabId) {
                   })
                 );
               } catch (e) { /* ignore */ }
+              roots = listRoots(); // closing the modal can change the page
             }
 
             // ── 3. "Task creation failed" notification ──
