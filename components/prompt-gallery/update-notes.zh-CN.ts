@@ -2,6 +2,28 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
+  "10.20.3": [
+    {
+      kind: "improved",
+      title: "大量收藏加载更快",
+      body: "如果你的收藏超过一千个，完整列表现在会更早显示出来。",
+    },
+    {
+      kind: "improved",
+      title: "搜索更快开始",
+      body: "在 Danbooru、Gelbooru 或 Rule34 上进行新的搜索或更改筛选时，不再需要额外等待一秒，除非你刚刚进行过另一次搜索。",
+    },
+    {
+      kind: "improved",
+      title: "批量设置更流畅",
+      body: "更改批量中的选项时，重新计算场景不会再让页面卡住。",
+    },
+    {
+      kind: "improved",
+      title: "提示词历史打开更快",
+      body: "在扩展面板中，较长的提示词历史打开和响应都更快。",
+    },
+  ],
   "10.20.2": [
     {
       kind: "fixed",
@@ -38,13 +60,6 @@ export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
       kind: "improved",
       title: "更清晰的搜索错误提示",
       body: "搜索失败时，提示会用简单的话说明原因，例如图站响应缓慢、正在限制请求或无法连接。",
-    },
-  ],
-  "10.18.0": [
-    {
-      kind: "new",
-      title: "自定义角色列表",
-      body: "批量中的随机角色现在可以来自你自己创建的列表。在「人物」里打开「随机角色」，选择「我的列表」，按名称添加角色，或用逗号分隔一次粘贴多个。每条提示词会随机使用其中一位角色。你可以保存多个列表，并随时编辑。",
     },
   ],
 }

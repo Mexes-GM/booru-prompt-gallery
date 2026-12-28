@@ -26,6 +26,15 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.20.3',
+    notes: [
+      { kind: 'improved', title: 'Long favorites lists load sooner', body: 'If you have more than a thousand favorites, the whole list now appears much sooner.' },
+      { kind: 'improved', title: 'Searches start sooner', body: 'A new search or filter on Danbooru, Gelbooru or Rule34 no longer waits an extra second before it starts, unless you just made another one.' },
+      { kind: 'improved', title: 'Smoother pack building', body: 'Changing an option in a pack no longer freezes the page while the scenes are worked out again.' },
+      { kind: 'improved', title: 'Prompt History opens sooner', body: 'In the extension panel, a long Prompt History opens and responds faster.' },
+    ],
+  },
+  {
     version: '10.20.2',
     notes: [
       { kind: 'fixed', title: 'Right prompt when importing an image', body: "Import & Clean could fill in an image's negative prompt instead of its prompt, for example with some ComfyUI images. It now picks the right one, and it also reads prompts with Japanese or other non-Latin text that it used to miss." },
@@ -51,12 +60,6 @@ export const RELEASES: Release[] = [
     notes: [
       { kind: 'new', title: 'In Spanish and Chinese', body: 'The gallery can now be read in Spanish or Simplified Chinese. Choose your language in the globe menu at the top right. Tags and prompts stay in English, because that is what the sites and the image models understand.' },
       { kind: 'improved', title: 'Clearer search errors', body: 'When a search fails, the message now says why in plain words, for example that the source is slow, is limiting requests or can\'t be reached.' },
-    ],
-  },
-  {
-    version: '10.18.0',
-    notes: [
-      { kind: 'new', title: 'Your own character lists', body: 'Random characters in a pack can now come from a list you make. In Who, open Random characters, choose My lists and add characters by name, or paste several separated by commas. Each prompt gets one of them at random. You can keep several lists and edit them whenever you like.' },
     ],
   },
 ]
