@@ -326,6 +326,21 @@ class FakeDocument {
     return this.body.querySelectorAll(selector)
   }
 
+  // Elements only, which is all the injected code asks for.
+  createTreeWalker(root: FakeElement | FakeDocument) {
+    const descendants = (el: FakeElement | FakeDocument): FakeElement[] => el.children.flatMap((c) => [c, ...descendants(c)])
+    const nodes = descendants(root)
+    const walker = {
+      currentNode: root,
+      nextNode() {
+        const next = nodes.shift()
+        if (next) walker.currentNode = next
+        return next ?? null
+      },
+    }
+    return walker
+  }
+
   addEventListener() {}
 
   notify(target: FakeElement, added: FakeElement) {
@@ -345,6 +360,7 @@ function createPage({ withHistory = true } = {}) {
   const ctx: any = {
     console: quiet,
     document: doc,
+    NodeFilter: { SHOW_ELEMENT: 1 },
     chrome: { runtime: { sendMessage: (msg: any) => reports.push(msg) } },
     // The observer's 1.5s scan; tests run it by hand through scan().
     setInterval: (fn: () => void) => intervals.push(fn),

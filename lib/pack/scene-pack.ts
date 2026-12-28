@@ -2001,10 +2001,10 @@ function resultInUserSpelling(result: ScenePackResult, view: SpellingView): Scen
 /** A pack of `args.count` prompts from `pool`. `shortBy`: prompts missing; `issues`: what was asked and not met. */
 export function generateScenePack(pool: ScenePool, args: ScenePackArgs): ScenePackResult {
   const view = spellingView(args)
-  return resultInUserSpelling(generateSpelled(pool, view.args), view)
+  return resultInUserSpelling(runSteps(packSteps(pool, view.args)), view)
 }
 
-/** Where packSteps may pause: 'pause' always, 'slice' once a slice of work is spent; 'start' restarts the slice clock. */
+/** Where the work may pause: 'pause' always, 'slice' once a slice of work is spent; 'start' restarts the slice clock. */
 type PackStep = 'pause' | 'start' | 'slice'
 
 function* packSteps(pool: ScenePool, args: ScenePackArgs): Generator<PackStep, ScenePackResult> {
@@ -2046,8 +2046,7 @@ function* packSteps(pool: ScenePool, args: ScenePackArgs): Generator<PackStep, S
   return { prompts, shortBy: count - prompts.length, issues: packIssues(f, prompts.length, count) }
 }
 
-function generateSpelled(pool: ScenePool, args: ScenePackArgs): ScenePackResult {
-  const steps = packSteps(pool, args)
+function runSteps<T>(steps: Generator<PackStep, T>): T {
   for (;;) {
     const step = steps.next()
     if (step.done) return step.value
@@ -2060,13 +2059,9 @@ export interface AsyncControl {
   slice?: number
 }
 
-async function generateSpelledAsync(
-  pool: ScenePool,
-  args: ScenePackArgs,
-  control: AsyncControl
-): Promise<ScenePackResult | null> {
+/** runSteps in slices; null when cancelled. */
+async function runStepsAsync<T>(steps: Generator<PackStep, T>, control: AsyncControl): Promise<T | null> {
   const slice = control.slice ?? 12
-  const steps = packSteps(pool, args)
   let started = Date.now()
   for (;;) {
     const step = steps.next()
@@ -2096,19 +2091,34 @@ export interface SceneCandidate {
 
 /** The scenes a pack would be made from, in first-use order (same pool and args as generateScenePack); its length is how many scenes can show. Composes every pool scene once (ms each): call on pool/args change, not per render. */
 export function sceneCandidates(pool: ScenePool, args: ScenePackArgs): SceneCandidate[] {
+  return runSteps(candidateSteps(pool, args))
+}
+
+/** The same list, worked out in slices; null when cancelled. */
+export async function sceneCandidatesAsync(pool: ScenePool, args: ScenePackArgs, control: AsyncControl): Promise<SceneCandidate[] | null> {
+  const relations = loadedTagRelations()
+  const list = await runStepsAsync(candidateSteps(pool, args), control)
+  // The tag relations loaded meanwhile: again, so that no list is half made without them.
+  return list && loadedTagRelations() !== relations ? sceneCandidatesAsync(pool, args, control) : list
+}
+
+function* candidateSteps(pool: ScenePool, args: ScenePackArgs): Generator<PackStep, SceneCandidate[]> {
   args = spellingView(args).args
   pool = packScenes(pool, args)
   // Enough to take every phase to its end: the composer never makes more than MAX_PACK_OVERGENERATE per phase.
   const count = Math.max(pool.scenes.length, MAX_PACK_OVERGENERATE)
   const axis = oneAxis(args)
-  if (axis) return axisCandidates(pool, args, axis, count)
+  yield 'slice'
+  if (axis) return yield* axisCandidates(pool, args, axis, count)
   const faithful: ScenePackArgs = { ...args, settings: { ...args.settings, mix: 'faithful' }, count }
   const bases = basesOf(pool, faithful)
   const plan = packPlan(bases, faithful, count)
   const f = finisher(bases, faithful, new Set(), new NearDuplicateFilter(DEFAULT_SIMILARITY_THRESHOLD, filterIgnores(faithful)), plan.pose, conditionRun(pool, faithful))
   const order: number[] = []
   const seen = new Set<number>()
+  yield 'slice'
   for (const item of composeForPack(faithful, plan.phases, f.pose?.used)) {
+    yield 'slice'
     if (!finishItem(f, item.prompt)) continue
     tallyPose(f, item.kind, item.prompt)
     const id = item.prompt.sources.skeleton
@@ -2136,7 +2146,7 @@ function candidateOf(scene: Scene, selection: PoseSelection | null, preferred: R
   }
 }
 
-function axisCandidates(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: number): SceneCandidate[] {
+function* axisCandidates(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, count: number): Generator<PackStep, SceneCandidate[]> {
   const run = axisRun(pool, args, axis, count)
   const base = run.base?.scene
   if (!base) return []
@@ -2145,7 +2155,9 @@ function axisCandidates(pool: ScenePool, args: ScenePackArgs, axis: OneAxis, cou
   const situationOf = new Map<number, string>()
   pool.situations.forEach((situation) => situation.sceneIds.forEach((id) => situationOf.set(id, situation.id)))
   const list: SceneCandidate[] = []
+  yield 'slice'
   for (const item of run.prompts) {
+    yield 'slice'
     const scene = item.donor ?? base
     list.push({
       ...candidateOf(scene, selection, preferred, situationOf.get(scene.postId)),
@@ -2222,7 +2234,7 @@ function rerollSpelled(pool: ScenePool, prompts: readonly PackPrompt[], index: n
 
 export async function generateScenePackAsync(pool: ScenePool, args: ScenePackArgs, control: AsyncControl): Promise<ScenePackResult | null> {
   const view = spellingView(args)
-  const result = await generateSpelledAsync(pool, view.args, control)
+  const result = await runStepsAsync(packSteps(pool, view.args), control)
   return result && resultInUserSpelling(result, view)
 }
 

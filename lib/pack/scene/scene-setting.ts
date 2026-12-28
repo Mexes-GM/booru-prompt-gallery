@@ -64,6 +64,15 @@ export function settingParts(preset: readonly string[]): SettingParts {
   }
 }
 
+const partsMemo = new WeakMap<readonly (readonly string[])[], readonly SettingParts[]>()
+
+/** settingParts of every preset, read once per list: the same one serves every prompt. */
+function partsOf(presets: readonly (readonly string[])[]): readonly SettingParts[] {
+  let parts = partsMemo.get(presets)
+  if (!parts) partsMemo.set(presets, (parts = presets.map(settingParts)))
+  return parts
+}
+
 /** How a pack spreads its settings: no preset more than twice, no location more than three times. */
 export class SettingRotation {
   private presets = new Map<number, number>()
@@ -114,7 +123,7 @@ export function sceneSetting(
 ): { tags: string[]; replacePlace: boolean; preset: number | null } {
   const none = { tags: [], replacePlace: false, preset: null }
   if (presets.length === 0) return none
-  const parts = presets.map(settingParts)
+  const parts = partsOf(presets)
   const ownPlace = input.place.filter((tag) => !isPlainBackgroundTag(tag))
   // "indoors" or "outdoors" alone is not a place: such a scene gets a whole setting on its side.
   const hasPlace = input.placeImposed || ownPlace.some((tag) => tag !== 'indoors' && tag !== 'outdoors' && isSceneTag(tag, input.overrides))

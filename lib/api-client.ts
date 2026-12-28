@@ -171,8 +171,14 @@ const inflightRequests = new Map<string, Promise<BooruPost[]>>()
 // several page-1 URLs within 100ms; they are serialized 1s apart so they never burst
 // through Danbooru's 10 req/s limit.
 let page1Chain: Promise<unknown> = Promise.resolve()
-let isFirstPage1 = true
 const PAGE1_SPACING_MS = 1000
+// When the last one settled, on the monotonic clock: a change of the system time can't shorten the gap.
+let page1SettledAt = -Infinity
+
+const waitForPage1Turn = async () => {
+  const wait = Math.min(PAGE1_SPACING_MS, Math.ceil(page1SettledAt + PAGE1_SPACING_MS - performance.now()))
+  if (wait > 0) await new Promise(r => setTimeout(r, wait))
+}
 
 // A page under a quarter of the per-page size (60) was cut short by the score:>=N floor
 // rather than being the naturally shorter last page.
@@ -360,20 +366,15 @@ const fetcher = async (url: string, skipPage1Queue = false) => {
     throw new Error('Failed to fetch data')
   }
 
-  // The first page-1 request fires at once; each later one waits 1s after the previous settles.
+  // A page-1 request waits for the previous one to settle, then for what is left of the 1s since.
   let promise: Promise<BooruPost[]>
   if (isDanbooruPage1 && !skipPage1Queue) {
-    if (isFirstPage1) {
-      isFirstPage1 = false
-      const chained = Promise.resolve().then(doFetch)
-      page1Chain = chained.catch(() => {})
-      promise = chained
-    } else {
-      const prevChain = page1Chain
-      const chained = prevChain.then(() => new Promise(r => setTimeout(r, PAGE1_SPACING_MS))).then(doFetch)
-      page1Chain = chained.catch(() => {})
-      promise = chained
-    }
+    promise = page1Chain.then(waitForPage1Turn).then(doFetch)
+    page1Chain = promise.then(
+      () => { page1SettledAt = performance.now() },
+      // Still limited after the retry: the next one waits the full second, however late it comes.
+      (error) => { page1SettledAt = error?.status === 429 ? Infinity : performance.now() },
+    )
   } else {
     promise = doFetch()
   }

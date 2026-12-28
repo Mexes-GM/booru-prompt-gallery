@@ -2,6 +2,28 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Spanish release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ES: LocalizedNotes = {
+  "10.20.3": [
+    {
+      kind: "improved",
+      title: "Las listas largas de favoritos cargan antes",
+      body: "Si tienes más de mil favoritos, la lista completa aparece ahora mucho antes.",
+    },
+    {
+      kind: "improved",
+      title: "Las búsquedas empiezan antes",
+      body: "Una búsqueda o un filtro nuevo en Danbooru, Gelbooru o Rule34 ya no espera un segundo de más antes de empezar, salvo que acabes de hacer otra.",
+    },
+    {
+      kind: "improved",
+      title: "Crear packs va más fluido",
+      body: "Cambiar una opción de un pack ya no congela la página mientras se vuelven a calcular las escenas.",
+    },
+    {
+      kind: "improved",
+      title: "El Historial de prompts se abre antes",
+      body: "En el panel de la extensión, un Historial de prompts largo se abre y responde más rápido.",
+    },
+  ],
   "10.20.2": [
     {
       kind: "fixed",
@@ -38,13 +60,6 @@ export const UPDATE_NOTES_ES: LocalizedNotes = {
       kind: "improved",
       title: "Errores de búsqueda más claros",
       body: "Cuando una búsqueda falla, el mensaje explica el motivo con palabras sencillas: por ejemplo, que la fuente va lenta, que está limitando las solicitudes o que no se puede conectar con ella.",
-    },
-  ],
-  "10.18.0": [
-    {
-      kind: "new",
-      title: "Tus propias listas de personajes",
-      body: "Los personajes aleatorios de un pack ahora pueden salir de una lista hecha por ti. En Quién, abre Personajes aleatorios, elige Mis listas y añade personajes por su nombre, o pega varios separados por comas. Cada prompt recibe uno al azar. Puedes tener varias listas y editarlas cuando quieras.",
     },
   ],
 }

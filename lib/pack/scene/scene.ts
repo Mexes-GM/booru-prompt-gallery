@@ -137,8 +137,11 @@ export function stateTagCount(scene: Scene): number {
 
 /** Share of tags two lists have in common (1 for two empty lists). */
 export function jaccard(a: readonly string[], b: readonly string[]): number {
-  const setA = new Set(a)
-  const setB = new Set(b)
+  return setJaccard(new Set(a), new Set(b))
+}
+
+/** jaccard() on sets already made. */
+export function setJaccard(setA: ReadonlySet<string>, setB: ReadonlySet<string>): number {
   if (setA.size === 0 && setB.size === 0) return 1
   let shared = 0
   setA.forEach((tag) => {

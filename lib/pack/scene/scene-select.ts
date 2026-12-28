@@ -4,7 +4,7 @@
  * first, since "farthest" alone picks oddities whose rare tags are hard to back up.
  */
 import type { ScenePool } from './scene-pool'
-import { jaccard, type Scene } from './scene'
+import { setJaccard, type Scene } from './scene'
 
 interface SelectOptions {
   rng: () => number
@@ -14,6 +14,15 @@ interface SelectOptions {
 
 /** Tags that tell two scenes apart for selection: what they do and how they are framed. */
 const fingerprint = (scene: Scene): string[] => [...scene.units.skeleton, ...scene.units.camera]
+
+/** A scene not chosen yet, with its distance to the nearest chosen one (1 at most). */
+interface Waiting {
+  scene: Scene
+  print: ReadonlySet<string>
+  nearest: number
+}
+
+const waitingOf = (scene: Scene): Waiting => ({ scene, print: new Set(fingerprint(scene)), nearest: 1 })
 
 const typicalityOf = (scene: Scene): number => scene.typicality ?? 1
 
@@ -35,32 +44,31 @@ export function selectScenes(pool: ScenePool, count: number, options: SelectOpti
   const queues = pool.situations
     .filter((situation) => !disabled.has(situation.id))
     .map((situation) => splitByTypicality(situation.sceneIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))))
+    .map((queue) => ({ typical: queue.typical.map(waitingOf), rest: queue.rest.map(waitingOf) }))
     .filter((queue) => queue.typical.length + queue.rest.length > 0)
 
   const chosen: Scene[] = []
-  const chosenPrints: string[][] = []
   while (chosen.length < count && queues.some((queue) => queue.typical.length + queue.rest.length > 0)) {
     for (const queue of queues) {
       if (chosen.length >= count) break
       const source = queue.typical.length > 0 ? queue.typical : queue.rest
       if (source.length === 0) continue
-      const [scene] = source.splice(farthestIndex(source, chosenPrints, rng), 1)
-      chosen.push(scene)
-      chosenPrints.push(fingerprint(scene))
+      const [picked] = source.splice(chosen.length === 0 ? Math.floor(rng() * source.length) : farthestIndex(source, rng), 1)
+      chosen.push(picked.scene)
+      // Each pick only adds its own distance to the scenes still waiting.
+      for (const { typical, rest } of queues) {
+        for (const group of [typical, rest]) for (const other of group) other.nearest = Math.min(other.nearest, 1 - setJaccard(other.print, picked.print))
+      }
     }
   }
   return chosen
 }
 
 /** Index of the scene whose nearest chosen scene is the farthest (random among ties). */
-function farthestIndex(candidates: Scene[], chosenPrints: string[][], rng: () => number): number {
-  if (chosenPrints.length === 0) return Math.floor(rng() * candidates.length)
+function farthestIndex(candidates: readonly Waiting[], rng: () => number): number {
   let bestDistance = -1
   let best: number[] = []
-  candidates.forEach((scene, i) => {
-    const print = fingerprint(scene)
-    let nearest = 1
-    for (const other of chosenPrints) nearest = Math.min(nearest, 1 - jaccard(print, other))
+  candidates.forEach(({ nearest }, i) => {
     if (nearest > bestDistance + 1e-9) {
       bestDistance = nearest
       best = [i]

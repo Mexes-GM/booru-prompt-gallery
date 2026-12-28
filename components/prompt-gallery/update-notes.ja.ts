@@ -2,6 +2,28 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Japanese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_JA: LocalizedNotes = {
+  "10.20.3": [
+    {
+      kind: "improved",
+      title: "多数のお気に入りの読み込みを高速化",
+      body: "お気に入りが1000件を超える場合、リスト全体がこれまでよりずっと早く表示されるようになりました。",
+    },
+    {
+      kind: "improved",
+      title: "検索がすぐに始まるように",
+      body: "Danbooru、Gelbooru、Rule34で新しく検索したりフィルターを変えたりしたとき、開始前に余分に1秒待つことがなくなりました。直前に別の検索をした場合は、少し待つことがあります。",
+    },
+    {
+      kind: "improved",
+      title: "パック作成がスムーズに",
+      body: "パックのオプションを変えたとき、シーンの再計算中にページが固まらなくなりました。",
+    },
+    {
+      kind: "improved",
+      title: "プロンプト履歴がすばやく開くように",
+      body: "拡張機能のパネルで、件数の多いプロンプト履歴を開いたり操作したりするときの反応が速くなりました。",
+    },
+  ],
   "10.20.2": [
     {
       kind: "fixed",
@@ -38,13 +60,6 @@ export const UPDATE_NOTES_JA: LocalizedNotes = {
       kind: "improved",
       title: "検索エラーがわかりやすく",
       body: "検索に失敗したとき、理由を平易な言葉で表示するようになりました。たとえば、ソースの応答が遅い、リクエストを制限している、接続できない、などです。",
-    },
-  ],
-  "10.18.0": [
-    {
-      kind: "new",
-      title: "自分だけのキャラクターリスト",
-      body: "パックのランダムキャラクターを、自分で作ったリストから選べるようになりました。「人物」で「ランダムキャラクター」を開き、「マイリスト」を選んで、名前でキャラクターを追加するか、コンマ区切りで複数まとめて貼り付けます。各プロンプトにはそのうち1人がランダムで入ります。リストは複数持てて、いつでも編集できます。",
     },
   ],
 }
