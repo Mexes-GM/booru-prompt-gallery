@@ -137,7 +137,7 @@ check("the gallery's own search still leads a pack started from it", () => {
 check("a saved pack and the preferences keep the choice", () => {
   const brief = start(PROMPT, { varies: ["outfit"] })
   const stored = savedPackToStore({ brief, outfit: { kind: "usual" }, provider: "gelbooru", gallerySearch: "", result: null }, 1)
-  assert.deepEqual(readSavedPack(JSON.parse(JSON.stringify(stored)))?.brief, JSON.parse(JSON.stringify(brief)))
+  assert.deepEqual(readSavedPack(structuredClone(stored))?.brief, brief)
   const prefs = { promptCount: 10, neverDefaults: [], includeSensitive: false }
   assert.deepEqual(sanitizePackPreferences({ ...prefs, promptVaries: ["place", "outfit", "x" as "pose"] }).promptVaries, ["outfit", "place"])
   assert.equal(sanitizePackPreferences(prefs).promptVaries, undefined)

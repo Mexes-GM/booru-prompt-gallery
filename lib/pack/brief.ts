@@ -627,10 +627,11 @@ export function partOf(request: Pick<PackRequest, 'tag' | 'role'>, overrides: Re
 /** Keeps a part of the brief in every prompt, or sets its requests aside so each prompt brings its own. Same brief when nothing moves. */
 export function setPartKept(brief: PackBrief, part: PromptPart, kept: boolean, overrides: Record<string, string>): PackBrief {
   const from = kept ? brief.aside ?? [] : brief.requests
-  const moving = from.filter((r) => partOf(r, overrides) === part)
+  const moving: PackRequest[] = []
+  const staying: PackRequest[] = []
+  for (const r of from) (partOf(r, overrides) === part ? moving : staying).push({ ...r })
   if (moving.length === 0) return brief
   const next = cloneBrief(brief)
-  const staying = from.filter((r) => !moving.includes(r)).map((r) => ({ ...r }))
   const into = (list: readonly PackRequest[]) => [...list, ...moving.filter((r) => !list.some((x) => same(x.tag, r.tag))).map((r) => ({ ...r }))]
   if (kept) {
     next.requests = into(next.requests)
