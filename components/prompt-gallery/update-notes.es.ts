@@ -2,18 +2,6 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Spanish release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ES: LocalizedNotes = {
-  "10.21.1": [
-    {
-      kind: "improved",
-      title: "Más claro qué varía",
-      body: "Al empezar un pack desde un prompt verás las mismas filas que en el pack, y cada fila tiene un solo botón para variar sus tags o recuperarlos.",
-    },
-    {
-      kind: "fixed",
-      title: "Continuar, siempre a mano en móviles pequeños",
-      body: "Con un prompt largo, el botón Continuar podía quedar fuera de la pantalla. Ahora la ventana se desplaza.",
-    },
-  ],
   "10.21.0": [
     {
       kind: "new",
@@ -70,6 +58,18 @@ export const UPDATE_NOTES_ES: LocalizedNotes = {
       kind: "improved",
       title: "Más fácil elegir tu idioma",
       body: "Si la web está en el idioma de tu navegador, ahora te lo pregunta en el centro de la pantalla y no en una esquina.",
+    },
+  ],
+  "10.20.0": [
+    {
+      kind: "new",
+      title: "En japonés y en ruso",
+      body: "Ahora la galería también está en japonés y en ruso, además de en español y en chino simplificado. Elige tu idioma en el menú del globo, arriba a la derecha.",
+    },
+    {
+      kind: "improved",
+      title: "Se abre en tu idioma",
+      body: "En tu primera visita, la web se abre en el idioma de tu navegador si lo tiene. Si ya la usabas en inglés, te pregunta una vez si quieres cambiar.",
     },
   ],
 }

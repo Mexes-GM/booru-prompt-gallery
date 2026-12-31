@@ -2,18 +2,6 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
-  "10.21.1": [
-    {
-      kind: "improved",
-      title: "更清楚哪些内容会变化",
-      body: "从提示词开始时，现在显示与 Pack 相同的行，每行只有一个按钮，用来变化或放回标签。",
-    },
-    {
-      kind: "fixed",
-      title: "小屏手机上也能点到“继续”",
-      body: "提示词较长时，按钮可能会超出屏幕。现在窗口可以滚动。",
-    },
-  ],
   "10.21.0": [
     {
       kind: "new",
@@ -70,6 +58,18 @@ export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
       kind: "improved",
       title: "更容易选择语言",
       body: "如果网站支持你的浏览器语言，现在会在屏幕中央询问，而不是在角落里提示。",
+    },
+  ],
+  "10.20.0": [
+    {
+      kind: "new",
+      title: "日语和俄语界面",
+      body: "除西班牙语和简体中文外，画廊现在还提供日语和俄语界面。在右上角的地球图标菜单中选择语言即可。",
+    },
+    {
+      kind: "improved",
+      title: "以你的语言打开",
+      body: "首次访问时，如果网站支持你的浏览器语言，就会直接以该语言打开。如果你之前一直使用英文界面，网站会询问一次是否切换。",
     },
   ],
 }

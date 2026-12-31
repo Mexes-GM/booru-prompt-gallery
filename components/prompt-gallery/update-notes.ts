@@ -26,13 +26,6 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
-    version: '10.21.1',
-    notes: [
-      { kind: 'improved', title: "Clearer choice of what varies", body: "Starting a pack from a prompt now uses the same rows as the pack, and each row has one button to vary its tags or put them back." },
-      { kind: 'fixed', title: "Continue stays reachable on small phones", body: "With a long prompt, the Continue button could end up off the screen. The window now scrolls." },
-    ],
-  },
-  {
     version: '10.21.0',
     highlight: true,
     notes: [
@@ -61,6 +54,14 @@ export const RELEASES: Release[] = [
     version: '10.20.1',
     notes: [
       { kind: 'improved', title: "Easier to choose your language", body: "If the site is available in your browser's language, it now asks in the middle of the screen instead of in a corner." },
+    ],
+  },
+  {
+    version: '10.20.0',
+    highlight: true,
+    notes: [
+      { kind: 'new', title: "In Japanese and Russian", body: "The gallery can now be read in Japanese or Russian too, next to Spanish and Simplified Chinese. Choose your language in the globe menu at the top right." },
+      { kind: 'improved', title: "Opens in your language", body: "On your first visit the site opens in your browser's language when it has it. If you were already using it in English, it asks once whether you want to switch." },
     ],
   },
 ]
