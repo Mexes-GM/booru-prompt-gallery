@@ -48,7 +48,9 @@ import {
   addTagExactly,
   canBeCondition,
   briefCompositions,
-  briefFromPrompt,
+  PROMPT_PARTS,
+  partOf,
+  type PromptPart,
   briefTagName,
   routeTag,
   typedRole,
@@ -73,6 +75,7 @@ import {
   briefAsksNothing,
   briefWithExample,
   briefFromCardPost,
+  briefFromPastedPrompt,
   correctionAfterBriefChange,
   briefFromSearch,
   castPeopleNote,
@@ -91,7 +94,6 @@ import {
   pickedPeopleNote,
   predictFit,
   mergeFitNotes,
-  withPromptPeople,
   withSearchProgress,
   preferredPostIds,
   promptTokens,
@@ -124,7 +126,7 @@ import { scenePostHref } from "./scene-ref"
 import { FitLine } from "./fit-line"
 import { GenerateBar, ResultsToolbar } from "./generate-bar"
 import { PackBriefPanel } from "./pack-brief-panel"
-import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyFailed, copyNoteText, DEFAULTS_TEXT, examplesHeading, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
+import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyFailed, copyNoteText, DEFAULTS_TEXT, examplesHeading, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, PART_TEXT, START_TEXT, VARY_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
 import type { BriefOffer } from "./pack-brief-panel"
 import { ResultRow, type ResultRowProps } from "./result-row"
@@ -144,7 +146,8 @@ export type PackBriefStart =
   /** `cast`: several characters picked at once, each with their gender; the pack is one per prompt. */
   | { kind: "characters"; names: readonly string[]; cast?: readonly CastMember[] }
   | { kind: "card"; post: BooruPost }
-  | { kind: "prompt"; text: string }
+  /** `varies`: the parts each prompt brings its own of. `slots`: what the tag library says of the prompt's words (usePromptReading). */
+  | { kind: "prompt"; text: string; varies?: readonly PromptPart[]; slots?: Record<string, string> }
   | { kind: "search"; search: string; character: string | null }
 
 /** A correction from the results: what it was, and the pack as it was before, for Undo. */
@@ -189,6 +192,9 @@ export interface PackBriefBuilderProps {
   onOpenClassic?: () => void
 }
 
+/** The row each part of a pack is edited in. */
+const PART_ROW: Record<PromptPart, "wearing" | "doing" | "where"> = { outfit: "wearing", pose: "doing", place: "where" }
+
 /** The brief a start makes, and what to say about it. Pure. `permanence` remakes it once that data has loaded. */
 function begin(
   start: PackBriefStart,
@@ -208,8 +214,7 @@ function begin(
       return { brief, note: { kind: "card", named: characters.length > 0, outfit: offered.outfit, pose: offered.pose } }
     }
     case "prompt": {
-      const { brief, peopleTags } = briefFromPrompt(start.text, overrides, permanence)
-      return { brief: withPromptPeople(brief, peopleTags), note: { kind: "prompt" } }
+      return { brief: briefFromPastedPrompt(start.text, start.slots ? { ...start.slots, ...overrides } : overrides, { varies: start.varies, permanence }), note: { kind: "prompt" } }
     }
     case "search": {
       const { brief, skipped } = briefFromSearch(start.search, overrides, start.character, permanence)
@@ -227,17 +232,23 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
   const { start, open, tagOverrides, onExit, onNewPack, onOpenClassic } = props
   // Kept here so the lookups every page of posts brings re-render the pack, never the gallery.
   const slots = useTagSlotEnrichment(tagOverrides)
-  const overrides = slots.overrides
   const [begun] = useState(() => ({
     ...begin(start, tagOverrides),
     remake: (permanence: (tag: string) => Permanence) => begin(start, tagOverrides, permanence).brief,
   }))
+  // A pasted prompt's own phrases are read by the engine as the brief reads them.
+  const promptSlots = start.kind === "prompt" ? start.slots : undefined
+  const { phraseSlots } = begun.brief
+  const overrides = useMemo(
+    () => (phraseSlots || promptSlots ? { ...phraseSlots, ...promptSlots, ...slots.overrides } : slots.overrides),
+    [phraseSlots, promptSlots, slots.overrides]
+  )
   const pack = usePackBrief(overrides, begun.brief, { seeded: start.kind === "restored", remake: begun.remake })
-  // The pack keeps the booru and gallery search it started with; only "New pack" takes the
-  // gallery's current ones.
+  // The pack keeps the booru it started with, and the gallery search only when it started from it: another start
+  // has nothing to do with what the gallery is showing. Only "New pack" takes the gallery's current ones.
   const [startSource, setStartSource] = useState(() => start.kind === "restored"
     ? { provider: start.saved.provider, gallerySearch: start.saved.gallerySearch }
-    : { provider: props.provider, gallerySearch: props.gallerySearch })
+    : { provider: props.provider, gallerySearch: start.kind === "search" ? props.gallerySearch : "" })
   const onProviderChange = useCallback((provider: BooruProvider) => setStartSource((s) => ({ ...s, provider })), [])
   // Saved in the preference the classic builder reads, never set in the gallery while open.
   const [rating, setRating] = useState<PackRatingMode>(() => {
@@ -247,18 +258,18 @@ export const PackBriefBuilder = memo(function PackBriefBuilder(props: PackBriefB
       return props.initialRating
     }
   })
-  const { onRatingChange } = props
+  const { onRatingChange, gallerySearch: currentSearch } = props
   const changeRating = useCallback((next: PackRatingMode) => {
     setRating(next)
     try {
       userPreferences.setPackSourceAnswers(withPackRating(userPreferences.getPackSourceAnswers(), next, {
-        ratingMode: next, tagsSource: "current", searchTags: startSource.gallerySearch, booruProvider: startSource.provider,
+        ratingMode: next, tagsSource: "current", searchTags: currentSearch, booruProvider: startSource.provider,
       }))
     } catch {
       // Storage unavailable: the choice lasts this pack.
     }
     onRatingChange?.(next)
-  }, [onRatingChange, startSource])
+  }, [onRatingChange, startSource.provider, currentSearch])
   // While closed, the rest of the environment is held as it was when it closed.
   const [held, setHeld] = useState<PackBriefBuilderProps | null>(null)
   const [wasOpen, setWasOpen] = useState(open)
@@ -745,8 +756,6 @@ function BriefWorkspace({
   const posts = source?.allPosts ?? NO_POSTS
   const noPosts = !!source && source.noMoreResults && !source.isLoadingMore && posts.length === 0
   const named = engineBrief.who.some((c) => c.tag)
-  // No character named, only a look (a prompt or card of an original character): invented scenes can make its pack.
-  const original = !named && engineBrief.who.some((c) => c.addedLook.length > 0)
   // Nothing to search for such a pack (from the last render: it needs the plan).
   const [nothingToSearch, setNothingToSearch] = useState(false)
   const [ownKey, setOwnKey] = useState("")
@@ -841,7 +850,7 @@ function BriefWorkspace({
   // A pack short of scenes (or with none) where the model could write more: the fit line offers it.
   const { setInvented } = pack
   const turnOnInvented = useCallback(() => setInvented(true), [setInvented])
-  const offerInvent = engine.invented.available && !brief.invented && (named || original) ? turnOnInvented : undefined
+  const offerInvent = engine.invented.available && !brief.invented ? turnOnInvented : undefined
   if (settledNow !== sourceSettled) setSourceSettled(settledNow)
   const canOfferSensitive = rating === "sfw" && plan.sensitive === "excluded" && !finding
   // Nothing stops the loading for good: past the cap "Find more scenes" is on the loaded line.
@@ -1239,9 +1248,14 @@ function BriefWorkspace({
   // The card's outfit and pose are offered, never copied: a request is a condition.
   const { addTags } = pack
   const has = useCallback((tag: string) => brief.requests.some((r) => r.tag === normalizeTagForPack(tag)), [brief.requests])
+  const { setPartKept } = pack
   const offers = useMemo<BriefOffer[]>(() => {
-    if (startNote.kind !== "card") return []
-    const out: BriefOffer[] = []
+    const out: BriefOffer[] = PROMPT_PARTS.flatMap((part) => {
+      const tags = (brief.aside ?? []).filter((r) => partOf(r, overrides) === part).map((r) => r.tag)
+      if (tags.length === 0) return []
+      return [{ id: `aside-${part}`, slot: PART_ROW[part], label: VARY_TEXT.keep, detail: tags.map(showTag).join(", "), onAccept: () => setPartKept(part, true, PART_TEXT[part]) }]
+    })
+    if (startNote.kind !== "card") return out
     const outfit = startNote.outfit.filter((t) => !has(t))
     const pose = startNote.pose.filter((t) => !has(t))
     if (outfit.length > 0) {
@@ -1252,7 +1266,16 @@ function BriefWorkspace({
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
-  }, [startNote, has, addTags, locale])
+  }, [startNote, has, addTags, locale, brief.aside, overrides, setPartKept])
+  // Only whole-scene packs vary every part; in a one-part pack "Changes" says which one does.
+  const varyRow = useMemo(() => {
+    if (axis) return undefined
+    const out: Partial<Record<SlotId, () => void>> = {}
+    for (const part of PROMPT_PARTS) {
+      if (brief.requests.some((r) => partOf(r, overrides) === part)) out[PART_ROW[part]] = () => setPartKept(part, false, PART_TEXT[part])
+    }
+    return out
+  }, [axis, brief.requests, overrides, setPartKept])
   // Said until the first change.
   const startText = pack.canUndo ? null : startNoteText(startNote, engine.poolPending)
   // A restored pack's note stays in view with the brief folded: it explains the prompts.
@@ -1454,7 +1477,7 @@ function BriefWorkspace({
   }, [ideaList, brief, overrides, changeTo])
   const hintRows = hints.ready ? hints.suggestions : null
   // Ideas need the model: with a named character, the examples offer to load it.
-  const offerIdeas = SCENE_MODEL_BASE_URL !== null && (!!firstName || original) && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
+  const offerIdeas = SCENE_MODEL_BASE_URL !== null && !ideaCards && (hints.status === "idle" || hints.status === "failed" || hints.status === "loading")
   // The builder no longer lists scenes to leave out one by one, so a saved pack's are offered back at once.
   const leftOutKey = leftOutPosts(brief).join(",")
   const poolScenes = engine.pool?.scenes
@@ -1490,9 +1513,8 @@ function BriefWorkspace({
   }, [resultsTip])
   const closeTip = useCallback((id: string) => setTipsClosed((prev) => new Set(prev).add(id)), [])
 
-  const blockedReason = !named && !(original && inventedOn)
-    ? original && engine.invented.available ? BLOCKED.noCharacterInvent : BLOCKED.noCharacter
-    : drawing || (drawsCast(brief) && !engine.looksReady)
+  // A name is never needed: a pack is blocked only while (or because) there are no scenes to make it from.
+  const blockedReason = drawing || (drawsCast(brief) && (!named || !engine.looksReady))
       ? BLOCKED.waiting
     : identity.missingRoles.length > 0
       ? BLOCKED.roles
@@ -1550,7 +1572,7 @@ function BriefWorkspace({
           ))}
         </div>
       )}
-      {inventedSwitch && (named || original) && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
+      {inventedSwitch && <InventedScenesSwitch id={`${searchesId}-invented`} {...inventedSwitch} />}
       {searchesToggle?.open && (
         <SearchDetails
           id={searchesId}
@@ -1713,6 +1735,7 @@ function BriefWorkspace({
               background={background}
               rowDefaults={rowDefaultsProps}
               offers={offers}
+              onVary={varyRow}
               suggestions={suggestions.suggestions}
               suggestionStatus={suggestions.status}
               hints={hintRows}

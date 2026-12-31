@@ -26,6 +26,16 @@ export const KEPT_RELEASES = 5
  */
 export const RELEASES: Release[] = [
   {
+    version: '10.21.0',
+    highlight: true,
+    notes: [
+      { kind: 'new', title: 'Packs for a character without a name', body: "A pack no longer needs a character tag. Describe your own character, or paste the prompt you use with reference images or a LoRA, and its outfits, poses and places come from real posts like in any other pack." },
+      { kind: 'new', title: 'Choose what varies in your prompt', body: 'When you start a pack from a prompt, you now see how it was read and choose whether its outfit, pose and place stay the same or vary. You can change it later in the pack.' },
+      { kind: 'improved', title: 'Packs understand more of your prompt', body: 'Descriptions that are not booru tags, like "silver breastplate armor", now go to the right row instead of Style. Plain sentences work too.' },
+      { kind: 'fixed', title: "The right gender and species", body: 'A male character without a name no longer turns into a girl, and packs stop picking up the animal traits of the character in the original post, such as "wolf girl".' },
+    ],
+  },
+  {
     version: '10.20.3',
     notes: [
       { kind: 'improved', title: 'Long favorites lists load sooner', body: 'If you have more than a thousand favorites, the whole list now appears much sooner.' },
@@ -52,14 +62,6 @@ export const RELEASES: Release[] = [
     notes: [
       { kind: 'new', title: "In Japanese and Russian", body: "The gallery can now be read in Japanese or Russian too, next to Spanish and Simplified Chinese. Choose your language in the globe menu at the top right." },
       { kind: 'improved', title: "Opens in your language", body: "On your first visit the site opens in your browser's language when it has it. If you were already using it in English, it asks once whether you want to switch." },
-    ],
-  },
-  {
-    version: '10.19.0',
-    highlight: true,
-    notes: [
-      { kind: 'new', title: 'In Spanish and Chinese', body: 'The gallery can now be read in Spanish or Simplified Chinese. Choose your language in the globe menu at the top right. Tags and prompts stay in English, because that is what the sites and the image models understand.' },
-      { kind: 'improved', title: 'Clearer search errors', body: 'When a search fails, the message now says why in plain words, for example that the source is slow, is limiting requests or can\'t be reached.' },
     ],
   },
 ]

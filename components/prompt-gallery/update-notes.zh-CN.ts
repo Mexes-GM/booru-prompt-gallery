@@ -2,6 +2,28 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Chinese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
+  "10.21.0": [
+    {
+      kind: "new",
+      title: "没有名字的角色也能做 Pack",
+      body: "Pack 不再需要角色标签。描述你自己的角色，或粘贴你配合参考图或 LoRA 使用的提示词，服装、姿势和地点就会像其他 Pack一样来自真实的帖子。",
+    },
+    {
+      kind: "new",
+      title: "选择提示词中要变化的部分",
+      body: "从提示词开始时，你现在可以看到它是如何被读取的，并选择服装、姿势和地点是保持不变还是变化。之后也可以在 Pack 中更改。",
+    },
+    {
+      kind: "improved",
+      title: "更能读懂你的提示词",
+      body: "像“silver breastplate armor”这样不是标签的描述，现在会放到正确的行，而不是“风格”。普通句子也可以。",
+    },
+    {
+      kind: "fixed",
+      title: "性别和种族正确",
+      body: "没有名字的男性角色不会再变成女孩，Pack 也不会再带入原帖角色的动物特征，例如“wolf girl”。",
+    },
+  ],
   "10.20.3": [
     {
       kind: "improved",
@@ -48,18 +70,6 @@ export const UPDATE_NOTES_ZH_CN: LocalizedNotes = {
       kind: "improved",
       title: "以你的语言打开",
       body: "首次访问时，如果网站支持你的浏览器语言，就会直接以该语言打开。如果你之前一直使用英文界面，网站会询问一次是否切换。",
-    },
-  ],
-  "10.19.0": [
-    {
-      kind: "new",
-      title: "西班牙语和中文界面",
-      body: "画廊现在提供西班牙语和简体中文界面。在右上角的地球图标菜单中选择语言即可。标签和提示词仍为英文，因为图站和图像模型使用的就是英文。",
-    },
-    {
-      kind: "improved",
-      title: "更清晰的搜索错误提示",
-      body: "搜索失败时，提示会用简单的话说明原因，例如图站响应缓慢、正在限制请求或无法连接。",
     },
   ],
 }

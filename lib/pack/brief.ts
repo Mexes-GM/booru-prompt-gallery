@@ -60,7 +60,15 @@ export interface PackBrief {
   sceneBackgrounds?: true
   /** Weights typed with a tag ("(excessive cum:2)"), by normalized tag; written in every prompt over the global one. Never 1, never on a Never tag. */
   weights?: Record<string, number>
+  /** Requests set aside: that part of the pack changes from prompt to prompt, and the row offers them back (setPartKept). */
+  aside?: PackRequest[]
+  /** Slots read from a pasted prompt for phrases no booru has ("silver breastplate armor"), by normalized phrase (prompt-reader.ts). */
+  phraseSlots?: Record<string, string>
 }
+
+/** The parts of a pasted prompt that can stay the same in every prompt or change with each one. */
+export type PromptPart = 'outfit' | 'pose' | 'place'
+export const PROMPT_PARTS: readonly PromptPart[] = ['outfit', 'pose', 'place']
 
 export interface RandomCast {
   source: CastSource
@@ -117,7 +125,7 @@ function setWeight(next: PackBrief, name: string, weight: number | undefined): v
 
 function pruneWeights(brief: PackBrief): PackBrief {
   if (!brief.weights) return brief
-  const kept = new Set(briefTags(brief).map(normalizeTagForPack))
+  const kept = new Set([...briefTags(brief), ...(brief.aside ?? []).map((r) => r.tag)].map(normalizeTagForPack))
   const entries = Object.entries(brief.weights).filter(([name]) => kept.has(name))
   if (entries.length === Object.keys(brief.weights).length) return brief
   const next = { ...brief }
@@ -327,6 +335,7 @@ function cloneBrief(brief: PackBrief): PackBrief {
     ...(brief.peopleMix ? { peopleMix: brief.peopleMix.map((p) => ({ ...p })) } : {}),
     ...(brief.randomCast ? { randomCast: { ...brief.randomCast, drawn: brief.randomCast.drawn.map((m) => ({ ...m })) } } : {}),
     ...(brief.weights ? { weights: { ...brief.weights } } : {}),
+    ...(brief.aside ? { aside: brief.aside.map((r) => ({ ...r })) } : {}),
   }
 }
 
@@ -389,6 +398,10 @@ export function addTag(
   const role: RequestRole | null = route.kind === 'request' ? route.role : into ?? null
   if (role) {
     const ambience = role === 'where' && isAmbienceTag(name, overrides, permanence)
+    if (next.aside?.some((r) => same(r.tag, name))) {
+      next.aside = next.aside.filter((r) => !same(r.tag, name))
+      if (next.aside.length === 0) delete next.aside
+    }
     if (!next.requests.some((r) => same(r.tag, name))) next.requests.push(ambience ? { tag: name, role, ambience: true } : { tag: name, role })
   } else if (!has(next.literal, name)) {
     next.literal.push(typed)
@@ -483,6 +496,10 @@ function dropTag(brief: PackBrief, name: string): PackBrief {
   next.literal = without(next.literal, name)
   next.others = without(next.others, name)
   next.who.forEach((c) => { c.addedLook = without(c.addedLook, name) })
+  if (next.aside) {
+    next.aside = next.aside.filter((r) => !same(r.tag, name))
+    if (next.aside.length === 0) delete next.aside
+  }
   return next
 }
 
@@ -590,14 +607,72 @@ export function restoreScene(brief: PackBrief, id: string): PackBrief {
   return next
 }
 
+// ── What stays and what changes ───────────────────────────────────────────────
+
+const POSE_KINDS: ReadonlySet<TagRole['kind']> = new Set(['action', 'expression', 'framing'])
+
+/** The part of the picture a request belongs to; null for what belongs to none (an object, a detail of the body). */
+export function partOf(request: Pick<PackRequest, 'tag' | 'role'>, overrides: Record<string, string>): PromptPart | null {
+  switch (request.role) {
+    case 'wearing': return 'outfit'
+    case 'where': return 'place'
+    case 'doing': return 'pose'
+    case 'also': {
+      const { kind } = briefRole(request.tag, overrides)
+      return kind === 'garment-state' ? 'outfit' : POSE_KINDS.has(kind) ? 'pose' : null
+    }
+  }
+}
+
+/** Keeps a part of the brief in every prompt, or sets its requests aside so each prompt brings its own. Same brief when nothing moves. */
+export function setPartKept(brief: PackBrief, part: PromptPart, kept: boolean, overrides: Record<string, string>): PackBrief {
+  const from = kept ? brief.aside ?? [] : brief.requests
+  const moving: PackRequest[] = []
+  const staying: PackRequest[] = []
+  for (const r of from) (partOf(r, overrides) === part ? moving : staying).push({ ...r })
+  if (moving.length === 0) return brief
+  const next = cloneBrief(brief)
+  const into = (list: readonly PackRequest[]) => [...list, ...moving.filter((r) => !list.some((x) => same(x.tag, r.tag))).map((r) => ({ ...r }))]
+  if (kept) {
+    next.requests = into(next.requests)
+    next.never = next.never.filter((t) => !moving.some((r) => same(r.tag, t)))
+    if (staying.length > 0) next.aside = staying
+    else delete next.aside
+  } else {
+    next.requests = staying
+    next.aside = into(next.aside ?? [])
+  }
+  return next
+}
+
+/** From this many garments (or places) on, a prompt describes one outfit (or one place) piece by piece. */
+const DESCRIBED_FROM = 3
+
+/**
+ * What a pasted prompt describes is kept as written: a phrase no booru has can't come in other forms, and an outfit told
+ * piece by piece is that outfit. One or two known garments stay a condition ("bikini": any kind of bikini).
+ */
+export function keepAsDescribed(brief: PackBrief): PackBrief {
+  const phrase = (tag: string) => !!brief.phraseSlots?.[normalizeTagForPack(tag)]
+  const count = (role: RequestRole) => brief.requests.filter((r) => r.role === role).length
+  const described = { wearing: count('wearing') >= DESCRIBED_FROM, where: count('where') >= DESCRIBED_FROM }
+  const exact = (r: PackRequest) => (r.role === 'wearing' || r.role === 'where') && !r.exact && (described[r.role] || phrase(r.tag))
+  // Doing picks the scenes that have its poses: no scene has one no booru knows, so that one goes with the scene (Also).
+  const unsearchable = (r: PackRequest) => r.role === 'doing' && phrase(r.tag)
+  if (!brief.requests.some((r) => exact(r) || unsearchable(r))) return brief
+  const next = cloneBrief(brief)
+  next.requests = next.requests.map((r) => (exact(r) ? { ...r, exact: true } : unsearchable(r) ? { ...r, role: 'also' } : r))
+  return next
+}
+
 export function briefFromPrompt(
-  text: string,
+  text: string | readonly string[],
   overrides: Record<string, string>,
   permanence?: (tag: string) => Permanence
 ): { brief: PackBrief; peopleTags: string[] } {
   let brief = emptyBrief()
   const peopleTags: string[] = []
-  for (const tag of splitCommaSeparatedTags(text)) {
+  for (const tag of typeof text === 'string' ? splitCommaSeparatedTags(text) : text) {
     const name = briefTagName(tag)
     if (!name) continue
     // Counts and pairings ("hetero") set People: kept apart, never lost.
@@ -636,14 +711,17 @@ export function briefFromCard(
 function placeOf(brief: PackBrief, tag: string): string | null {
   if (brief.who.some((c) => has(c.addedLook, tag))) return 'look'
   const request = brief.requests.find((r) => same(r.tag, tag))
-  if (request) return `request:${request.role}${request.ambience ? ':ambience' : ''}`
+  const key = (r: PackRequest) => `${r.role}${r.ambience ? ':ambience' : ''}`
+  if (request) return `request:${key(request)}`
+  const aside = brief.aside?.find((r) => same(r.tag, tag))
+  if (aside) return `aside:${key(aside)}`
   return has(brief.literal, tag) ? 'literal' : null
 }
 
 /** Re-places a start made before the permanence data loaded: a tag that `start` and `settled` place differently ("navel") goes where `settled` has it, unless the user moved or removed it since (`current`). Characters, people and Never stay. */
 export function settleStart(start: PackBrief, settled: PackBrief, current: PackBrief): PackBrief {
   const looks = (b: PackBrief) => b.who.flatMap((c) => c.addedLook)
-  const tags = [start, settled].flatMap((b) => [...looks(b), ...b.requests.map((r) => r.tag), ...b.literal])
+  const tags = [start, settled].flatMap((b) => [...looks(b), ...b.requests.map((r) => r.tag), ...(b.aside ?? []).map((r) => r.tag), ...b.literal])
   let next = current
   const seen = new Set<string>()
   for (const tag of tags) {
@@ -660,10 +738,13 @@ export function settleStart(start: PackBrief, settled: PackBrief, current: PackB
       next = addLook(next, findCharacter(next, owner) ? owner : next.who[0].tag, name)
     } else if (now === 'literal') {
       next.literal.push(settled.literal.find((t) => same(t, name))!)
+    } else if (now?.startsWith('aside:')) {
+      next.aside = [...(next.aside ?? []), { ...settled.aside!.find((r) => same(r.tag, name))! }]
     } else if (now) {
       next.requests.push({ ...settled.requests.find((r) => same(r.tag, name))! })
     }
   }
+  if (settled.phraseSlots && next.phraseSlots !== settled.phraseSlots) next = { ...next, phraseSlots: settled.phraseSlots }
   return pruneWeights(next)
 }
 

@@ -150,6 +150,8 @@ function isBrief(v: unknown): v is PackBrief {
     && optional(v.peopleMix, (m) => Array.isArray(m) && m.every(isPeople))
     && optional(v.castMode, (m) => m === 'together' || m === 'turns')
     && optional(v.randomCast, isRandomCast)
+    && optional(v.aside, (list) => Array.isArray(list) && list.every((r) => isObj(r) && typeof r.tag === 'string' && ROLES.includes(r.role as RequestRole)))
+    && optional(v.phraseSlots, (slots) => isObj(slots) && Object.values(slots).every((s) => typeof s === 'string'))
     && optional(v.weights, (w) => isObj(w) && Object.values(w).every((x) => isNum(x) && x >= 0))
 }
 

@@ -2,6 +2,28 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Spanish release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_ES: LocalizedNotes = {
+  "10.21.0": [
+    {
+      kind: "new",
+      title: "Packs para un personaje sin nombre",
+      body: "Un pack ya no necesita un tag de personaje. Describe a tu propio personaje, o pega el prompt que usas con imágenes de referencia o un LoRA, y sus conjuntos, poses y lugares saldrán de posts reales, como en cualquier otro pack.",
+    },
+    {
+      kind: "new",
+      title: "Elige qué varía de tu prompt",
+      body: "Al empezar un pack desde un prompt, ahora ves cómo se ha leído y eliges si su conjunto, su pose y su lugar se quedan igual o varían. Puedes cambiarlo después en el pack.",
+    },
+    {
+      kind: "improved",
+      title: "Los packs entienden mejor tu prompt",
+      body: "Las descripciones que no son tags de los boorus, como \"silver breastplate armor\", van ahora a su fila en lugar de a Estilo. También puedes pegar frases normales.",
+    },
+    {
+      kind: "fixed",
+      title: "El género y la especie correctos",
+      body: "Un personaje masculino sin nombre ya no se convierte en chica, y los packs dejan de tomar los rasgos animales del personaje del post original, como \"wolf girl\".",
+    },
+  ],
   "10.20.3": [
     {
       kind: "improved",
@@ -48,18 +70,6 @@ export const UPDATE_NOTES_ES: LocalizedNotes = {
       kind: "improved",
       title: "Se abre en tu idioma",
       body: "En tu primera visita, la web se abre en el idioma de tu navegador si lo tiene. Si ya la usabas en inglés, te pregunta una vez si quieres cambiar.",
-    },
-  ],
-  "10.19.0": [
-    {
-      kind: "new",
-      title: "En español y en chino",
-      body: "Ya puedes usar la galería en español o en chino simplificado. Elige tu idioma en el menú del globo, arriba a la derecha. Los tags y los prompts siguen en inglés, porque es lo que entienden los sitios y los modelos de imagen.",
-    },
-    {
-      kind: "improved",
-      title: "Errores de búsqueda más claros",
-      body: "Cuando una búsqueda falla, el mensaje explica el motivo con palabras sencillas: por ejemplo, que la fuente va lenta, que está limitando las solicitudes o que no se puede conectar con ella.",
     },
   ],
 }

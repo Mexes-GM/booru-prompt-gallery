@@ -94,7 +94,7 @@ const PackSourceModal = dynamic(() => loadPackSourceModal().then(m => m.PackSour
 const PackBuilderStickyFooter = dynamic(() => loadPackBuilderStickyFooter().then(m => m.PackBuilderStickyFooter), { ssr: false, loading: () => null })
 const PackBriefBuilder = dynamic(() => loadPackBriefBuilder().then(m => m.PackBriefBuilder), { ssr: false, loading: () => null })
 import type { PackBriefStart } from "./pack/pack-brief-builder"
-import type { CastMember } from "@/lib/pack/brief"
+import type { CastMember, PromptPart } from "@/lib/pack/brief"
 import { savedPackPromptCount, type SavedPack } from "@/lib/pack/saved-pack"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { usePageScrollLock } from "@/hooks/use-page-scroll-lock"
@@ -1135,13 +1135,13 @@ export function PromptGallery() {
   useLayoutEffect(() => { setAsPackBaseRef.current = setAsPackBaseNow }, [setAsPackBaseNow])
   const handleSetAsPackBase = useCallback((post: BooruPost) => setAsPackBaseRef.current(post), [])
 
-  const handleSubmitPackPrompt = useCallback((text: string) => {
+  const handleSubmitPackPrompt = useCallback((text: string, choice?: { varies: PromptPart[]; slots: Record<string, string> }) => {
     try {
       userPreferences.setLastPackBasePrompt(text)
     } catch {
       // Non-fatal: the dialog just won't remember it.
     }
-    startPackBrief({ kind: 'prompt', text })
+    startPackBrief({ kind: 'prompt', text, ...choice })
   }, [startPackBrief])
 
   // "From my search": the search's tags and the one character its results are about.
@@ -2446,6 +2446,7 @@ export function PromptGallery() {
         startInPromptView={packEntryStartInPrompt}
         onChooseCard={handlePackEntryChooseCard}
         onSubmitPrompt={handleSubmitPackPrompt}
+        tagOverrides={tagOverrides}
         onCancel={handlePackEntryCancel}
         searchCharacter={packSearchCharacter}
         searchTags={packSearchTags}
