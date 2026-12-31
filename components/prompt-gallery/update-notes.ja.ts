@@ -2,6 +2,18 @@ import type { LocalizedNotes } from "./localized-update-notes"
 
 /** Japanese release notes: see LocalizedNotes for how they line up with RELEASES. */
 export const UPDATE_NOTES_JA: LocalizedNotes = {
+  "10.21.1": [
+    {
+      kind: "improved",
+      title: "変える部分がよりわかりやすく",
+      body: "プロンプトからパックを始める画面がパックと同じ行になり、各行のボタン一つでタグを変えたり戻したりできます。",
+    },
+    {
+      kind: "fixed",
+      title: "小さなスマホでも「続ける」に届きます",
+      body: "長いプロンプトではボタンが画面の外に出ることがありました。ウィンドウをスクロールできるようになりました。",
+    },
+  ],
   "10.21.0": [
     {
       kind: "new",
@@ -58,18 +70,6 @@ export const UPDATE_NOTES_JA: LocalizedNotes = {
       kind: "improved",
       title: "言語を選びやすく",
       body: "ブラウザの言語に対応している場合、画面の隅ではなく中央で確認するようになりました。",
-    },
-  ],
-  "10.20.0": [
-    {
-      kind: "new",
-      title: "日本語とロシア語に対応",
-      body: "スペイン語と簡体字中国語に加えて、日本語とロシア語でもギャラリーを使えるようになりました。右上の地球アイコンのメニューから言語を選んでください。",
-    },
-    {
-      kind: "improved",
-      title: "お使いの言語で表示",
-      body: "初めてのアクセスでは、対応していればブラウザの言語でサイトが開きます。これまで英語で使っていた場合は、切り替えるかどうかを一度だけ確認します。",
     },
   ],
 }

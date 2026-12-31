@@ -54,7 +54,7 @@ export function SlotLabel({ id, slot, label, icon, className }: { id: string; sl
 export const SLOT_ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 @[22rem]:grid-cols-[5.75rem_minmax(0,1fr)_auto] @[22rem]:items-start"
 export const SLOT_LABEL_CELL = "col-start-1 row-start-1"
 const SLOT_ACTIONS_CELL =
-  "col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-1 @[22rem]:col-span-2 @[36rem]:col-start-3 @[36rem]:col-span-1"
+  "col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-1 @[22rem]:col-span-2 @[36rem]:col-start-3 @[36rem]:col-span-1"
 /** `spanned`: no controls in the row, so the content takes their column too. */
 export const slotContentCell = (spanned = true) =>
   cn(
