@@ -406,18 +406,14 @@ export function othersUnused() {
 }
 
 /** What each way into a pack says it brought (shown until the first change). */
-/** The parts of a pack that can stay the same or vary (PromptPart). */
-export const PART_TEXT = {
-  get outfit() { return tCurrent("pack.part.outfit") },
-  get pose() { return tCurrent("pack.part.pose") },
-  get place() { return tCurrent("pack.part.place") },
-} as const
-
-/** Beside a row whose tags are in every prompt, and the chip that brings set-aside ones back. */
+/** A row's switch between the same tags in every prompt and each prompt's own. */
 export const VARY_TEXT = {
   get action() { return tCurrent("pack.vary.action") },
   get hint() { return tCurrent("pack.vary.hint") },
-  get keep() { return tCurrent("pack.vary.keep") },
+  /** The row's field while its tags are set aside. */
+  get varies() { return tCurrent("pack.vary.varies") },
+  putBack: (count: number) => tCurrent("pack.vary.putBack", { count }),
+  putBackHint: (tags: string) => tCurrent("pack.vary.putBackHint", { tags }),
 } as const
 
 export const START_TEXT = {

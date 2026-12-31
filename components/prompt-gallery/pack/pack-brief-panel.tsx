@@ -5,7 +5,7 @@
  * and reports what the user did; the parent changes the brief and fetches suggestions.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, MapPin, Repeat2, Shuffle } from "lucide-react"
+import { AlertTriangle, MapPin, Repeat2, RotateCcw, Shuffle } from "lucide-react"
 import { castLimit, type BriefCharacter, type CastMember, type CastMode, type ChangesAxis, type PackBrief, type RandomCast, type RequestRole } from "@/lib/pack/brief"
 import type { CastGender } from "@/lib/pack/cast-picker"
 import type { BooruProvider } from "@/lib/booru/types"
@@ -37,6 +37,14 @@ export interface BriefOffer {
   /** The tags it would add, shown quietly after the label. */
   detail?: string
   onAccept: () => void
+}
+
+/** A row's switch: its tags in every prompt, or set aside (`aside`) while each prompt brings its own. */
+export interface RowVary {
+  aside: readonly string[]
+  /** Missing when the row has nothing to set aside. */
+  onVary?: () => void
+  onPutBack: () => void
 }
 
 interface PackBriefPanelProps {
@@ -72,8 +80,7 @@ interface PackBriefPanelProps {
   onCastModeChange?: (mode: CastMode) => void
 
   offers?: readonly BriefOffer[]
-  /** Rows whose tags are in every prompt: sets them aside so each prompt brings its own. */
-  onVary?: Partial<Readonly<Record<SlotId, () => void>>>
+  vary?: Partial<Readonly<Record<SlotId, RowVary>>>
   /** A note per tag that clashes with something else on the card. */
   conflicts?: Readonly<Record<string, string>>
   /** Without it the Where row has no scene picker button. */
@@ -148,7 +155,7 @@ const ROW_TONE: Record<RequestRole | "style" | "others", RequestChipTone> = {
 }
 
 const ROW_ACTION = cn(
-  "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground pointer-coarse:h-11",
+  "inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground pointer-coarse:h-11",
   "transition-[color,background-color] duration-150 ease-out-strong hover:bg-muted hover:text-foreground",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 )
@@ -180,7 +187,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     assumedRoles,
     onCastModeChange,
     offers = [],
-    onVary,
+    vary,
     conflicts = {},
     onOpenScenePicker,
     people,
@@ -264,6 +271,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     const lastTag = tags[tags.length - 1]
     const last = lastTag ? { label: weightedLabel(brief, lastTag), remove: () => onRemoveTag(lastTag) } : null
     const offered = offersIn(slot)
+    const rowVary = vary?.[slot]
     const hinted = slot !== "style" && slot !== "others" ? hints?.[slot] ?? [] : []
     const conflictLines = conflictNotes(tags)
     const notes =
@@ -279,16 +287,9 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
         slot={slot}
         filled={tags.length > 0 || !!extra?.filled}
         entry={extra?.trailing ? { ...entryFor(slot, last), trailing: extra.trailing } : entryFor(slot, last)}
-        placeholder={extra?.placeholder}
-        actions={onVary?.[slot] ? (
-          <>
-            {extra?.actions}
-            <button type="button" onClick={onVary[slot]} title={VARY_TEXT.hint} className={ROW_ACTION}>
-              <Shuffle className="size-3.5" aria-hidden />
-              {VARY_TEXT.action}
-            </button>
-          </>
-        ) : extra?.actions}
+        // Set aside: the empty field says what the prompts do meanwhile (Wearing's says whose clothes).
+        placeholder={extra?.placeholder ?? (tags.length === 0 && rowVary?.aside.length ? VARY_TEXT.varies : undefined)}
+        actions={rowVary ? <>{extra?.actions}<VaryAction vary={rowVary} /></> : extra?.actions}
         after={hinted.length > 0 ? <HintChips tags={hinted} row={SLOTS[slot].label} onAdd={(tag) => onAddTags([tag], slot)} /> : undefined}
         notes={notes}
         flashKey={flashFor(slot)}
@@ -451,6 +452,23 @@ interface RowDefaultsProps {
   empty: boolean
   onUse: () => void
   onRemove: (tag: string) => void
+}
+
+/** One control in one place: "Vary" while the row's tags are in every prompt, "Put back" once they are set aside. */
+function VaryAction({ vary }: { vary: RowVary }) {
+  const back = vary.aside.length > 0 && !vary.onVary
+  const Icon = back ? RotateCcw : Shuffle
+  return (
+    <button
+      type="button"
+      onClick={back ? vary.onPutBack : vary.onVary}
+      title={back ? VARY_TEXT.putBackHint(vary.aside.map(showTag).join(", ")) : VARY_TEXT.hint}
+      className={cn(ROW_ACTION, "tabular-nums")}
+    >
+      <Icon className="size-3.5" aria-hidden />
+      {back ? VARY_TEXT.putBack(vary.aside.length) : VARY_TEXT.action}
+    </button>
+  )
 }
 
 /** "Use in new packs" beside a row whose tags differ from its defaults. */

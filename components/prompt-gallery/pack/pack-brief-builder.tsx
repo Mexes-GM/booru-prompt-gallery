@@ -126,9 +126,9 @@ import { scenePostHref } from "./scene-ref"
 import { FitLine } from "./fit-line"
 import { GenerateBar, ResultsToolbar } from "./generate-bar"
 import { PackBriefPanel } from "./pack-brief-panel"
-import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyFailed, copyNoteText, DEFAULTS_TEXT, examplesHeading, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, PART_TEXT, START_TEXT, VARY_TEXT, missingText, type FitState } from "./pack-text"
+import { BLOCKED, BUILDER_TEXT, CAST_MODE_TEXT, RANDOM_CAST_TEXT, CHANGES_OPTIONS, EXAMPLE_TEXT, HINT_TEXT, TIP_TEXT, fitText, CORRECTION_TEXT, WEARING_TEXT, copyFailed, copyNoteText, DEFAULTS_TEXT, examplesHeading, SIZE_TEXT, STYLE_TEXT, PEOPLE_TEXT, COMPOSITION_TEXT, RATING_OPTIONS, START_TEXT, missingText, type FitState } from "./pack-text"
 import type { BriefPackResult } from "@/hooks/use-pack-brief-scenes"
-import type { BriefOffer } from "./pack-brief-panel"
+import type { BriefOffer, RowVary } from "./pack-brief-panel"
 import { ResultRow, type ResultRowProps } from "./result-row"
 
 import { SLOTS, briefSummaryParts, characterName, companionsLabel, showTag, type CharacterInfo, type SlotId, type TagSuggestion } from "./slots"
@@ -1248,14 +1248,9 @@ function BriefWorkspace({
   // The card's outfit and pose are offered, never copied: a request is a condition.
   const { addTags } = pack
   const has = useCallback((tag: string) => brief.requests.some((r) => r.tag === normalizeTagForPack(tag)), [brief.requests])
-  const { setPartKept } = pack
   const offers = useMemo<BriefOffer[]>(() => {
-    const out: BriefOffer[] = PROMPT_PARTS.flatMap((part) => {
-      const tags = (brief.aside ?? []).filter((r) => partOf(r, overrides) === part).map((r) => r.tag)
-      if (tags.length === 0) return []
-      return [{ id: `aside-${part}`, slot: PART_ROW[part], label: VARY_TEXT.keep, detail: tags.map(showTag).join(", "), onAccept: () => setPartKept(part, true, PART_TEXT[part]) }]
-    })
-    if (startNote.kind !== "card") return out
+    if (startNote.kind !== "card") return []
+    const out: BriefOffer[] = []
     const outfit = startNote.outfit.filter((t) => !has(t))
     const pose = startNote.pose.filter((t) => !has(t))
     if (outfit.length > 0) {
@@ -1266,16 +1261,24 @@ function BriefWorkspace({
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the texts follow the language
-  }, [startNote, has, addTags, locale, brief.aside, overrides, setPartKept])
+  }, [startNote, has, addTags, locale])
+  const { setPartKept } = pack
   // Only whole-scene packs vary every part; in a one-part pack "Changes" says which one does.
   const varyRow = useMemo(() => {
-    if (axis) return undefined
-    const out: Partial<Record<SlotId, () => void>> = {}
+    const out: Partial<Record<SlotId, RowVary>> = {}
     for (const part of PROMPT_PARTS) {
-      if (brief.requests.some((r) => partOf(r, overrides) === part)) out[PART_ROW[part]] = () => setPartKept(part, false, PART_TEXT[part])
+      const row = PART_ROW[part]
+      const aside = (brief.aside ?? []).filter((r) => partOf(r, overrides) === part).map((r) => r.tag)
+      const kept = !axis && brief.requests.some((r) => partOf(r, overrides) === part)
+      if (aside.length === 0 && !kept) continue
+      out[row] = {
+        aside,
+        ...(kept ? { onVary: () => setPartKept(part, false, SLOTS[row].label) } : {}),
+        onPutBack: () => setPartKept(part, true, SLOTS[row].label),
+      }
     }
     return out
-  }, [axis, brief.requests, overrides, setPartKept])
+  }, [axis, brief.aside, brief.requests, overrides, setPartKept])
   // Said until the first change.
   const startText = pack.canUndo ? null : startNoteText(startNote, engine.poolPending)
   // A restored pack's note stays in view with the brief folded: it explains the prompts.
@@ -1735,7 +1738,7 @@ function BriefWorkspace({
               background={background}
               rowDefaults={rowDefaultsProps}
               offers={offers}
-              onVary={varyRow}
+              vary={varyRow}
               suggestions={suggestions.suggestions}
               suggestionStatus={suggestions.status}
               hints={hintRows}

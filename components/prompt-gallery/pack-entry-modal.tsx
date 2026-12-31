@@ -131,7 +131,7 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onCancel() }}>
       <DialogContent
-        className="max-w-md"
+        className="max-h-dvh max-w-md overflow-y-auto overscroll-contain sm:max-h-[calc(100dvh-2rem)]"
         // A click outside must not throw away what was typed: X, Cancel and Escape close it.
         onInteractOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {
