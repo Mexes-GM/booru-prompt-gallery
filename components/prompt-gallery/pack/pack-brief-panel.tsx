@@ -5,7 +5,7 @@
  * and reports what the user did; the parent changes the brief and fetches suggestions.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, MapPin, Repeat2 } from "lucide-react"
+import { AlertTriangle, MapPin, Repeat2, Shuffle } from "lucide-react"
 import { castLimit, type BriefCharacter, type CastMember, type CastMode, type ChangesAxis, type PackBrief, type RandomCast, type RequestRole } from "@/lib/pack/brief"
 import type { CastGender } from "@/lib/pack/cast-picker"
 import type { BooruProvider } from "@/lib/booru/types"
@@ -25,7 +25,7 @@ import { BackgroundMenu, OutfitDetailMenu, WearingSourceMenu } from "./wearing-s
 import { HintChips } from "./hint-chips"
 import { OutfitPicker, type OutfitPickerStyle } from "./outfit-picker"
 import { CastPickerButton, RandomCastButton } from "./cast-picker"
-import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, RANDOM_CAST_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, othersUnused, outfitSourceLabel } from "./pack-text"
+import { CAST_MODE_TEXT, DEFAULTS_TEXT, HINT_TEXT, RANDOM_CAST_TEXT, VARY_TEXT, WEARING_TEXT, WHO_MANY_TEXT, isPostsStyle, othersUnused, outfitSourceLabel } from "./pack-text"
 import type { OutfitSource } from "./pack-text"
 import type { OutfitDetail } from "@/lib/outfit-swap"
 
@@ -72,6 +72,8 @@ interface PackBriefPanelProps {
   onCastModeChange?: (mode: CastMode) => void
 
   offers?: readonly BriefOffer[]
+  /** Rows whose tags are in every prompt: sets them aside so each prompt brings its own. */
+  onVary?: Partial<Readonly<Record<SlotId, () => void>>>
   /** A note per tag that clashes with something else on the card. */
   conflicts?: Readonly<Record<string, string>>
   /** Without it the Where row has no scene picker button. */
@@ -178,6 +180,7 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
     assumedRoles,
     onCastModeChange,
     offers = [],
+    onVary,
     conflicts = {},
     onOpenScenePicker,
     people,
@@ -277,7 +280,15 @@ export const PackBriefPanel = memo(function PackBriefPanel(props: PackBriefPanel
         filled={tags.length > 0 || !!extra?.filled}
         entry={extra?.trailing ? { ...entryFor(slot, last), trailing: extra.trailing } : entryFor(slot, last)}
         placeholder={extra?.placeholder}
-        actions={extra?.actions}
+        actions={onVary?.[slot] ? (
+          <>
+            {extra?.actions}
+            <button type="button" onClick={onVary[slot]} title={VARY_TEXT.hint} className={ROW_ACTION}>
+              <Shuffle className="size-3.5" aria-hidden />
+              {VARY_TEXT.action}
+            </button>
+          </>
+        ) : extra?.actions}
         after={hinted.length > 0 ? <HintChips tags={hinted} row={SLOTS[slot].label} onAdd={(tag) => onAddTags([tag], slot)} /> : undefined}
         notes={notes}
         flashKey={flashFor(slot)}

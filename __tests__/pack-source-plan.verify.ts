@@ -82,8 +82,9 @@ const ROWS: Row[] = [
     scenes: ["gallery: beach, sunset"], appearance: [] },
   { label: "unnamed, gallery search over the limit", brief: emptyBrief(), env: env({ gallerySearch: "beach, sunset, rating:general, ocean" }),
     scenes: ["gallery: beach, sunset, rating:general"], appearance: [], leftOut: ["ocean"] },
+  // An empty search brings nothing: with nobody named and nothing to follow, anyone alone will do.
   { label: "unnamed, no gallery search", brief: emptyBrief(), env: env(),
-    scenes: ["gallery: "], appearance: [] },
+    scenes: ["theme: solo"], appearance: [] },
   { label: "unnamed, one pose", brief: withTags(emptyBrief(), "hug"), env: env({ gallerySearch: "beach" }),
     scenes: ["theme: hug"], appearance: [] },
   { label: "cast of two, roles known, nothing asked", brief: pair(), env: env({ roles: ["girl", "boy"] }),

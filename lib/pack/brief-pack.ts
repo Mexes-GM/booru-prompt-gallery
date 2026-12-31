@@ -10,7 +10,11 @@ import type { PackRatingMode } from '../../hooks/use-pack-seed-search'
 import { ADULT_OUTFIT_STYLES, OUTFIT_STYLES, outfitTags, type Outfit, type OutfitDetail, type OutfitStyle } from '../outfit-swap'
 import { planRatings } from './source-plan'
 import { withResolutionPrefix } from './prompt-resolution'
-import { addCharacter, addNever, addTag, briefFromCard, briefFromPrompt, briefTagName, castTurns, setPeople, toSceneRequests, turnBriefs, type ChangesAxis, type PackBrief } from './brief'
+import {
+  addCharacter, addNever, addTag, briefFromCard, briefFromPrompt, briefTagName, castTurns, keepAsDescribed, setPartKept, setPeople, toSceneRequests, turnBriefs,
+  type ChangesAxis, type PackBrief, type PromptPart,
+} from './brief'
+import { phrasePermanence, readPrompt } from './prompt-reader'
 import { castPeople, roleFromSubject, type CastRole } from './scene/cast'
 import { COUNT_TAG_RE, type Permanence } from './scene/permanence'
 import type { PackPeople } from './scene/scene-pool'
@@ -134,6 +138,18 @@ export function briefIdentity(input: BriefIdentityInput): BriefIdentity {
   return { ...together, identity: lead.identity, subject: lead.subject, cast: lead.cast, castSize: 1, missingRoles: [], turns }
 }
 
+/** The gender of a character with no name: the one the People counts leave ("1boy"), else the one their look says ("mature male"). Null when neither does. */
+export function unnamedRole(brief: Pick<PackBrief, 'who' | 'people'>): CastRole | null {
+  const { people } = brief
+  if (people && people.girls + people.boys > 0 && (people.girls === 0 || people.boys === 0)) return people.girls > 0 ? 'girl' : 'boy'
+  const said = new Set(brief.who.filter((c) => !c.tag).flatMap((c) => c.addedLook).flatMap((tag) => normalizeTagForPack(tag).split(' ')))
+  const girl = GIRL_WORDS.some((w) => said.has(w))
+  const boy = BOY_WORDS.some((w) => said.has(w))
+  return girl === boy ? null : girl ? 'girl' : 'boy'
+}
+const GIRL_WORDS = ['girl', 'woman', 'female', 'lady']
+const BOY_WORDS = ['boy', 'man', 'male']
+
 function identityOf({ brief, looks, profileRoles = {}, permanence, overrides }: BriefIdentityInput): BriefIdentity {
   const requests = toSceneRequests(brief)
   const typed = [...requests.also, ...requests.literal]
@@ -145,7 +161,7 @@ function identityOf({ brief, looks, profileRoles = {}, permanence, overrides }: 
     return {
       character,
       candidates: character ? unique([character, ...resolved.subject, ...traits, ...signature]) : [],
-      role: c.role ?? roleFromSubject(resolved.subject) ?? (c.tag ? profileRoles[c.tag] ?? null : null),
+      role: c.role ?? roleFromSubject(resolved.subject) ?? (c.tag ? profileRoles[c.tag] ?? null : unnamedRole(brief)),
       lookSource: resolved.source,
     }
   })
@@ -834,6 +850,23 @@ export function peopleFromCountTags(tags: readonly string[], cast: PackPeople): 
 export function withPromptPeople(brief: PackBrief, peopleTags: readonly string[]): PackBrief {
   const people = peopleFromCountTags(peopleTags, { girls: 0, boys: 0 })
   return people && people.girls + people.boys > 0 ? setPeople(brief, people) : brief
+}
+
+/**
+ * The brief a pasted prompt starts (tags, free phrases or sentences: prompt-reader.ts). `varies`: the parts each prompt brings
+ * its own of, set aside instead of kept. `overrides` should cover promptLookups(text); what it lacks is read as far as it can be.
+ */
+export function briefFromPastedPrompt(
+  text: string,
+  overrides: Record<string, string>,
+  { varies = [], permanence }: { varies?: readonly PromptPart[]; permanence?: (tag: string) => Permanence } = {}
+): PackBrief {
+  const reading = readPrompt(text, overrides)
+  const { pieces, slots } = reading
+  const known = Object.keys(slots).length > 0 ? { ...slots, ...overrides } : overrides
+  const { brief, peopleTags } = briefFromPrompt(pieces, known, permanence && phrasePermanence(reading, permanence))
+  if (Object.keys(slots).length > 0) brief.phraseSlots = slots
+  return varies.reduce((b, part) => setPartKept(b, part, false, known), keepAsDescribed(withPromptPeople(brief, peopleTags)))
 }
 
 /** A gallery card's brief: characters from the post's own character field (even unknown names), its look, and outfit and pose offered apart (briefFromCard). */

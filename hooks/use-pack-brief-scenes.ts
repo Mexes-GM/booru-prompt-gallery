@@ -42,6 +42,7 @@ import {
   pickedLibrary,
   POSTS_OUTFIT_STYLE,
   postsOutfits,
+  unnamedRole,
   type BriefOutfit,
   type ResolvedLook,
 } from "@/lib/pack/brief-pack"
@@ -53,7 +54,7 @@ import { packNaturalSource } from "@/lib/pack/pack-natural"
 import type { SavedResult } from "@/lib/pack/saved-pack"
 import { loadPackVocabulary, loadedTagBaseline, tagBaselineOf } from "@/lib/pack/pack-vocabulary"
 import { resolutionForAspect } from "@/lib/pack/prompt-resolution"
-import { MAX_LOOK_SEARCHES, planSources, type AppearanceSearch, type SourcePlan } from "@/lib/pack/source-plan"
+import { MAX_LOOK_SEARCHES, planSources, sceneTrait, type AppearanceSearch, type SourcePlan } from "@/lib/pack/source-plan"
 import { holdsCast, roleFromProfile, roleFromSubject, type CastRole } from "@/lib/pack/scene/cast"
 import type { Permanence } from "@/lib/pack/scene/permanence"
 import { buildScenePool, compositionOfIdentity, compositionsOf, createScenePoolCache, type PackPeople, type ScenePool } from "@/lib/pack/scene/scene-pool"
@@ -442,7 +443,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     })
     // A pack mixing make-ups searches with no head count (one-part packs never mix).
     const mix = plannedBrief.changes === "scene" ? briefCompositions(plannedBrief) : []
-    return planSources(plannedBrief, { ...env, roles, profiled, conditions: briefConditions(plannedBrief, overrides), ...(mix.length >= 2 ? { compositions: mix } : {}) })
+    const unnamed = plannedNamed.length === 0 ? { kinTrait: sceneTrait(plannedBrief, overrides), subject: unnamedRole(plannedBrief) ?? "girl" as const } : {}
+    return planSources(plannedBrief, { ...env, roles, profiled, conditions: briefConditions(plannedBrief, overrides), ...unnamed, ...(mix.length >= 2 ? { compositions: mix } : {}) })
   }, [plannedBrief, plannedNamed, env, soloOf, profileRoles, overrides, profiled])
 
   const base = named[0] ?? null
@@ -557,8 +559,8 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
     const declared = isCast ? null : compositionOfIdentity(firstCandidates)
     // No scene to read the make-up from: the one the brief asks for, else the characters alone.
     if (inventedOnly) return peopleKeyOf(inventedOnlyPeople({ picked: brief.people, declared, cast: castPeopleMemo }))
-    return peopleKeyOf(packComposition({ choices, cast: castPeopleMemo, isCast, subject, picked: brief.people, declared, character: !!base, companyPose }))
-  }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, base, companyPose, inventedOnly])
+    return peopleKeyOf(packComposition({ choices, cast: castPeopleMemo, isCast, subject, picked: brief.people, declared, companyPose }))
+  }, [basePool, choices, missingRoles, isCast, castPeopleMemo, brief.people, firstCandidates, subject, companyPose, inventedOnly])
   const people = useMemo(() => fromPeopleKey(peopleKey), [peopleKey])
 
   // Every invented scene has the brief's poses, garments and places, so it counts as a scene that has them;
@@ -582,12 +584,12 @@ export function usePackBriefScenes(args: UsePackBriefScenesArgs): UsePackBriefSc
   const inventedPosts = invented.posts
   // The scene model's hints (use-scene-model-hints) read the pack as invented scenes do, at its most common rating.
   const hintConditions = useMemo<SceneConditions | null>(() => {
-    // A named character, or an original one described by its look (the model then writes for no known character).
-    if (SCENE_MODEL_BASE_URL === null || !people || (named.length === 0 && !brief.who.some((c) => c.addedLook.length > 0))) return null
+    // Nobody named: the model writes for no known character.
+    if (SCENE_MODEL_BASE_URL === null || !people) return null
     const [main] = ratingPlan(rated.map((post) => post.rating), sceneRatingsFor(rating), 1)
     if (!main) return null
     return inventedSceneSpec({ rating: main, people, identity: identity.identity, characters: named, series: seriesOf(undefined, rated, named) }).conditions
-  }, [people, named, rated, rating, identity.identity, brief.who])
+  }, [people, named, rated, rating, identity.identity])
   const refreshInvented = invented.refresh
   // The source's own posts go first in a pack: invented scenes count as own, or a character with
   // many posts would never get one.

@@ -69,9 +69,6 @@ export function generateLabel(count: number, generating: boolean, done?: number)
 
 /** Why Generate can't run yet. */
 export const BLOCKED = {
-  get noCharacter() {
-    return tCurrent("pack.blocked.noCharacter")
-  },
   get roles() {
     return tCurrent("pack.blocked.roles")
   },
@@ -84,10 +81,6 @@ export const BLOCKED = {
   /** Where this site has the scene model, the same with the way out it offers. */
   get noScenesInvent() {
     return tCurrent("pack.blocked.noScenesInvent")
-  },
-  /** No character named, only a look: invented scenes can make the pack. */
-  get noCharacterInvent() {
-    return tCurrent("pack.blocked.noCharacterInvent")
   },
 } as const
 
@@ -413,6 +406,20 @@ export function othersUnused() {
 }
 
 /** What each way into a pack says it brought (shown until the first change). */
+/** The parts of a pack that can stay the same or vary (PromptPart). */
+export const PART_TEXT = {
+  get outfit() { return tCurrent("pack.part.outfit") },
+  get pose() { return tCurrent("pack.part.pose") },
+  get place() { return tCurrent("pack.part.place") },
+} as const
+
+/** Beside a row whose tags are in every prompt, and the chip that brings set-aside ones back. */
+export const VARY_TEXT = {
+  get action() { return tCurrent("pack.vary.action") },
+  get hint() { return tCurrent("pack.vary.hint") },
+  get keep() { return tCurrent("pack.vary.keep") },
+} as const
+
 export const START_TEXT = {
   get cardNamed() {
     return tCurrent("pack.start.cardNamed")

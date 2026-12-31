@@ -3,6 +3,7 @@ import type { PackModeConfig, PackModeConfigByKind, PackModeConfigV2, PackModeKi
 import type { PackPreferences } from '../storage'
 import { splitCommaSeparatedTags } from '../utils/tag-utils'
 import { isPromptFormat, type PromptFormat } from '../prompt/prompt-format'
+import { PROMPT_PARTS } from './brief'
 import { normalizeTagForPack } from './pack-generator'
 import { PACK_ARCHETYPES, type PackArchetypeId } from '../tag-taxonomy'
 import { DEFAULT_VARIETY_LEVEL } from './variety-presets'
@@ -132,12 +133,15 @@ export function sanitizePackPreferences(prefs: PackPreferences): PackPreferences
   }
   // The builder's own format: kept only when it is one the app knows.
   const rawFormat: unknown = (prefs as { promptFormat?: unknown }).promptFormat
+  const rawVaries: unknown = (prefs as { promptVaries?: unknown }).promptVaries
+  const promptVaries = Array.isArray(rawVaries) ? PROMPT_PARTS.filter((part) => rawVaries.includes(part)) : []
   return {
     promptCount: Math.min(100, Math.max(1, count)),
     neverDefaults,
     includeSensitive: prefs.includeSensitive === true,
     ...(styleDefaults.length > 0 ? { styleDefaults } : {}),
     ...(isPromptFormat(rawFormat) ? { promptFormat: rawFormat } : {}),
+    ...(promptVaries.length > 0 ? { promptVaries } : {}),
   }
 }
 

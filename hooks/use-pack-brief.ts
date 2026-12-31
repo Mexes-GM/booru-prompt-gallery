@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addCast, addCharacter, addLook, addNever, addOther, addTag, addTagExactly, setRequestExact, toggleComposition, addOutfitStyle, removeOutfitStyle, setOutfitDetail, setOutfitPicks, setInvented, setSceneBackgrounds, briefFromCard, chooseChanges, leaveOutVariant, restoreVariant, setBaseScene, briefFromPrompt, emptyBrief, leaveOutScene, removeCharacter, removeLook, removeNever,
   removeTag, restoreLook, restoreScene, setCastMode, setCharacterRole, setPeople, settleStart, toSceneRequests,
-  type CastMember, type CastMode, type RandomCast, type ChangesAxis, type PackBrief, type RequestRole, type SceneRequests,
+  type CastMember, type CastMode, type RandomCast, type ChangesAxis, type PackBrief, type RequestRole, type SceneRequests, setPartKept, type PromptPart
 } from '@/lib/pack/brief'
 import {
   briefFromCharacters, commit, lastChange, seedDefaults, startHistory, undo as undoHistory,
@@ -46,6 +46,7 @@ export const BRIEF_LABELS = {
   get setSceneBackgrounds() { return tCurrent("pack.history.setSceneBackgrounds") },
   setInvented: (on: boolean) => tCurrent(on ? "pack.history.setInventedOn" : "pack.history.setInventedOff"),
   setOutfitPicks: (label: string) => tCurrent("pack.history.setOutfitPicks", { label }),
+  setPartKept: (part: string, kept: boolean) => tCurrent(kept ? "pack.history.partKept" : "pack.history.partVaries", { part }),
 }
 
 export interface UsePackBriefResult {
@@ -72,6 +73,8 @@ export interface UsePackBriefResult {
   /** Where: keep each scene's own background, or give every prompt a detailed setting. */
   setSceneBackgrounds: (keep: boolean) => void
   setInvented: (on: boolean) => void
+  /** Keeps a part of the pack in every prompt, or sets its tags aside so each prompt brings its own (`label`: the part's name). */
+  setPartKept: (part: PromptPart, kept: boolean, label: string) => void
   /** Wearing: the outfits of a library style picked by hand; none, every outfit of the style. */
   setOutfitPicks: (style: string, ids: readonly number[], label: string) => void
   /** Replaces the brief with one made from it (an example picked), as one change. */
@@ -235,6 +238,8 @@ export function usePackBrief(
     removeStyle: (style: string, label: string) => change(BRIEF_LABELS.remove(label), (b) => removeOutfitStyle(b, style)),
     setOutfitDetail: (detail: 'simple' | 'full') => change(BRIEF_LABELS.setOutfitDetail, (b) => setOutfitDetail(b, detail)),
     setSceneBackgrounds: (keep: boolean) => change(BRIEF_LABELS.setSceneBackgrounds, (b) => setSceneBackgrounds(b, keep)),
+    setPartKept: (part: PromptPart, kept: boolean, label: string) =>
+      change(BRIEF_LABELS.setPartKept(label, kept), (b) => setPartKept(b, part, kept, overridesRef.current)),
     setInvented: (on: boolean) => change(BRIEF_LABELS.setInvented(on), (b) => setInvented(b, on)),
     setOutfitPicks: (style: string, ids: readonly number[], label: string) => change(BRIEF_LABELS.setOutfitPicks(label), (b) => setOutfitPicks(b, style, ids)),
     addOther: (tag: string) => change(BRIEF_LABELS.add(tag.trim()), (b) => addOther(b, tag)),

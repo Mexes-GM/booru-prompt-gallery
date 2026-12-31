@@ -14,6 +14,7 @@ export function searchDescription(
     people?: PackPeople
     concept?: SceneSearch["concept"]
     everyone?: true
+    trait?: string
   },
   character: string | null,
   planPeople: PackPeople | null,
@@ -42,6 +43,8 @@ export function searchDescription(
         : tCurrent("pack.search.samePeople")
     case "gallery":
       return tCurrent("pack.search.gallery")
+    case "kin":
+      return `${tCurrent("pack.search.kin", { trait: showTag(search.trait ?? "") })}${doing}`
     case "theme":
     case "anchor":
       if (!doing && search.concept) {
@@ -52,6 +55,7 @@ export function searchDescription(
           ? tCurrent("pack.search.anyoneAloneForEvery")
           : tCurrent("pack.search.anyoneForEvery", { withPeople })
       }
+      if (!doing && search.tags?.includes("solo")) return tCurrent("pack.search.anyoneAlone")
       return `${tCurrent("pack.search.anyone")}${doing}${withPeople}`
   }
 }

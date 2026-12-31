@@ -5,6 +5,7 @@ import type { TagAppendRule } from '@/lib/cleanPrompt'
 import type { BooruProvider, BooruPost } from '@/lib/booru/types'
 import type { TagCategory } from '@/lib/tag-classifier'
 import type { PackLearningModel } from '@/lib/pack/pack-learning'
+import type { PromptPart } from '@/lib/pack/brief'
 import type { AxisTagMode } from '@/lib/pack/pack-generator'
 import type { ScenePackSettings } from '@/lib/pack/scene-pack'
 import { isPromptFormat, type PromptFormat } from '@/lib/prompt/prompt-format'
@@ -769,6 +770,8 @@ export interface PackPreferences {
    * user picks one: packs then start in the gallery's format. Never changes the gallery's.
    */
   promptFormat?: PromptFormat
+  /** The parts of a pasted prompt that vary, as last chosen when starting a pack from one. */
+  promptVaries?: PromptPart[]
 }
 
 function isPackPreferences(value: unknown): value is PackPreferences {

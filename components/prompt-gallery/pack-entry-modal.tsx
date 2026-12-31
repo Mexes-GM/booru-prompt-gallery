@@ -12,7 +12,11 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { BUILDER_SWITCH_TEXT } from "./pack/builder-switch"
 import { ImageIcon, PenLine, ArrowLeft, Plus, Search, UserRound, Users, X } from "lucide-react"
 import type { BooruProvider } from "@/lib/booru/types"
-import type { CastMember } from "@/lib/pack/brief"
+import type { CastMember, PromptPart } from "@/lib/pack/brief"
+import { migratePackPreferences } from "@/lib/pack/pack-config-migration"
+import { userPreferences } from "@/lib/storage"
+import { hasVaryingPart, usePromptReading } from "@/hooks/use-prompt-reading"
+import { PromptOverview } from "./pack/prompt-overview"
 import { CastPickerForm } from "./pack/cast-picker"
 import { CAST_PICKER_TEXT } from "./pack/pack-text"
 import { MAX_CAST, castFromNames } from "@/lib/pack/scene/cast"
@@ -27,7 +31,9 @@ export interface PackEntryModalProps {
   /** Opens straight into the prompt view (the builder's "Edit" on a prompt base). */
   startInPromptView?: boolean
   onChooseCard: () => void
-  onSubmitPrompt: (text: string) => void
+  onSubmitPrompt: (text: string, choice?: { varies: PromptPart[]; slots: Record<string, string> }) => void
+  /** The app's tag slots, to read the prompt with. */
+  tagOverrides: Record<string, string>
   onCancel: () => void
   /** The one character the current search is about, if any. */
   searchCharacter?: string | null
@@ -44,11 +50,36 @@ export interface PackEntryModalProps {
   provider?: BooruProvider
 }
 
-export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = false, onChooseCard, onSubmitPrompt, onCancel, searchCharacter, searchTags = [], onChooseSearch, onSubmitCharacters, classic = false, onClassicChange, onSubmitCast, provider = "danbooru" }: PackEntryModalProps) {
+const packPreferences = () => migratePackPreferences(userPreferences.getPackPreferences(), userPreferences.getPackModeConfigV2())
+
+function storedVaries(): PromptPart[] {
+  try {
+    return packPreferences().promptVaries ?? []
+  } catch {
+    return []
+  }
+}
+
+function storeVaries(varies: PromptPart[]): void {
+  try {
+    userPreferences.setPackPreferences({ ...packPreferences(), promptVaries: varies })
+  } catch {
+    // Storage unavailable: the choice lasts this pack.
+  }
+}
+
+export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = false, onChooseCard, onSubmitPrompt, tagOverrides, onCancel, searchCharacter, searchTags = [], onChooseSearch, onSubmitCharacters, classic = false, onClassicChange, onSubmitCast, provider = "danbooru" }: PackEntryModalProps) {
   useI18n()
   const [view, setView] = useState<"choose" | "prompt" | "character" | "cast">("choose")
   const castOffered = !!onSubmitCast && !classic
   const [promptText, setPromptText] = useState(initialPrompt)
+  // The parts that vary, as chosen last time.
+  const [varies, setVaries] = useState<PromptPart[]>(storedVaries)
+  const setVarying = useCallback((part: PromptPart, on: boolean) => {
+    setVaries((prev) => (on ? [...prev.filter((p) => p !== part), part] : prev.filter((p) => p !== part)))
+  }, [])
+  const [starting, setStarting] = useState(false)
+  const prompt = usePromptReading(isOpen && view === "prompt" && !classic ? promptText : "", tagOverrides)
   const [characters, setCharacters] = useState<string[]>([])
   const [addingCharacter, setAddingCharacter] = useState(true)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
@@ -82,9 +113,19 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
   }
   const searching = (addingCharacter || characters.length === 0) && characters.length < MAX_CAST
 
-  const handleContinue = () => {
-    if (!promptText.trim()) return
-    onSubmitPrompt(promptText)
+  const handleContinue = async () => {
+    if (!promptText.trim() || starting) return
+    if (classic) {
+      onSubmitPrompt(promptText)
+      return
+    }
+    if (prompt.overview && hasVaryingPart(prompt.overview)) storeVaries(varies)
+    setStarting(true)
+    try {
+      onSubmitPrompt(promptText, { varies, slots: await prompt.slotsFor(promptText) })
+    } finally {
+      setStarting(false)
+    }
   }
 
   return (
@@ -257,7 +298,7 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                 {tCurrent("pack.entry.promptDescription")}
               </DialogDescription>
             </DialogHeader>
-            <div className="py-2">
+            <div className="space-y-3 py-2">
               <TagAutocompleteTextarea
                 value={promptText}
                 onValueChange={setPromptText}
@@ -265,13 +306,16 @@ export function PackEntryModal({ isOpen, initialPrompt, startInPromptView = fals
                 className="text-xs font-mono min-h-[7rem] max-h-56 resize-y"
                 autoFocus
               />
+              {prompt.overview && (
+                <PromptOverview overview={prompt.overview} varies={varies} onVariesChange={setVarying} busy={prompt.reading} />
+              )}
             </div>
             <DialogFooter className="flex items-center justify-between sm:justify-between">
               <Button type="button" variant="ghost" onClick={startInPromptView ? onCancel : () => setView("choose")}>
                 <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
                 {startInPromptView ? tCurrent("pack.entry.cancel") : tCurrent("pack.entry.back")}
               </Button>
-              <Button type="button" onClick={handleContinue} disabled={!promptText.trim()}>
+              <Button type="button" onClick={() => void handleContinue()} disabled={!promptText.trim() || starting}>
                 {tCurrent("pack.entry.continue")}
               </Button>
             </DialogFooter>

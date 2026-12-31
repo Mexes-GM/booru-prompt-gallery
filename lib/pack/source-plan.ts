@@ -7,8 +7,8 @@ import { normalizeTagForPack } from './pack-generator'
 import { castPeople, compositionQuery, holdsCast, type CastRole } from './scene/cast'
 import type { PackPeople } from './scene/scene-pool'
 
-/** What a scene search looks for, in preferred order: own (the base character's posts: alone, by name only, or with the first pose); group (the same mix of people); gallery (the gallery's search, for an unnamed character); theme (the requested poses, no name); anchor (the first pose alone, when `theme` finds few posts). */
-export type SceneSearchKind = 'own' | 'group' | 'gallery' | 'theme' | 'anchor'
+/** What a scene search looks for, in preferred order: own (the base character's posts: alone, by name only, or with the first pose); group (the same mix of people); gallery (the gallery's search, for an unnamed character); theme (the requested poses, no name); anchor (the first pose alone, when `theme` finds few posts); kin (someone with a body like the unnamed character's: a tail, horns). */
+export type SceneSearchKind = 'own' | 'group' | 'gallery' | 'theme' | 'anchor' | 'kin'
 
 interface PlannedSearch {
   /** Stable across plans while the search is the same: the feed and cache key. */
@@ -28,6 +28,8 @@ export interface SceneSearch extends PlannedSearch {
   concept?: { role: 'wearing' | 'where'; tags: string[] }
   /** One per prompt with more characters than scene searches and nothing asked: the one search all their scenes come from. */
   everyone?: true
+  /** The trait a `kin` search is for ("dragon tail"). */
+  trait?: string
 }
 
 export interface AppearanceSearch extends PlannedSearch {
@@ -96,6 +98,10 @@ export interface SourcePlanEnv {
   compositions?: ReadonlyArray<PackPeople>
   /** Whether each named character, in brief order, has a trait profile their look can come from (missing: none). Past MAX_LOOK_SEARCHES, one with a profile gets no appearance search. */
   profiled?: ReadonlyArray<boolean>
+  /** No named character: the trait of theirs that shapes a picture most (sceneTrait), for a search of people built like them. */
+  kinTrait?: string | null
+  /** No named character: their gender, when known. */
+  subject?: CastRole | null
 }
 
 /** Most characters whose look is read from their own posts when the rest have a trait profile; past them only those without one are searched. */
@@ -233,9 +239,10 @@ function poseSearches(provider: BooruProvider, rating: PackRatingMode, anchor: s
 
 /** Searches whose posts a pack uses first (ScenePackArgs.preferredPosts): the own ones plus a mixed pack's composition searches without a pose; placed after the own ones they would be used only once the character's ran out. None without an own search. */
 export function preferredSearchIds(plan: Pick<SourcePlan, 'scenes'>): string[] {
-  const own = plan.scenes.filter((s) => s.kind === 'own')
+  const isOwn = (s: SceneSearch) => s.kind === 'own' || s.kind === 'kin'
+  const own = plan.scenes.filter(isOwn)
   if (own.length === 0) return []
-  return plan.scenes.filter((s) => s.kind === 'own' || (s.kind === 'group' && !!s.people)).map((s) => s.id)
+  return plan.scenes.filter((s) => isOwn(s) || (s.kind === 'group' && !!s.people)).map((s) => s.id)
 }
 
 /**
@@ -253,6 +260,8 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
 
   const named = brief.who.filter((c): c is typeof c & { tag: string } => !!c.tag)
   if (castTurns(brief)) return planTurns(brief, env, named.map((c) => c.tag))
+  // Nobody named and no gallery search to follow: the scenes come from what the pack asks for, whoever is in them.
+  if (named.length === 0 && gallerySearchTags(env.gallerySearch ?? '', limit).tags.length === 0) return planUnnamed(brief, env)
   const roles = named.map((c, i) => env.roles?.[i] ?? c.role ?? null)
   const mixed = (env.compositions?.length ?? 0) >= 2
   const group = groupPeople(brief, roles)
@@ -260,13 +269,7 @@ export function planSources(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
   const people = mixed ? null : group.people
   const rolesPending = mixed ? false : group.rolesPending
 
-  const seen = new Set<string>()
-  const poses = toSceneRequests(brief).select.filter((tag) => {
-    const key = normalizeTagForPack(tag)
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  const poses = distinct(toSceneRequests(brief).select)
   const anchor = poses[0] ?? null
   const base = named[0]?.tag ?? null
 
@@ -374,13 +377,7 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
   const limit = getProviderTagLimit(provider)
   const { ratings, sensitive } = planRatings(rating, env.includeSensitive, provider)
   const requests = toSceneRequests(brief)
-  const seen = new Set<string>()
-  const poses = requests.select.filter((tag) => {
-    const key = normalizeTagForPack(tag)
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  const poses = distinct(requests.select)
   const mixed = (env.compositions?.length ?? 0) >= 2
   const set = brief.people
   const people = !mixed && set && set.girls + set.boys >= 2 ? { girls: set.girls, boys: set.boys } : null
@@ -419,6 +416,97 @@ function planTurns(brief: PackBrief, env: SourcePlanEnv, named: string[]): Sourc
     }
   }
   return finishPlan(brief, env, { wanted, poses, people, rolesPending: false, ratings, sensitive, limit, base: null, named, dedupeDonors: true })
+}
+
+const BODY_PART = /(^| )(tail|horns?|wings|animal ears)$/
+const SPECIES = /^(?!magical|monster)[a-z-]+ (girl|boy)$/
+/** Species in one word whose pictures have poses and props of their own. */
+const KINDS = new Set(['mermaid', 'centaur', 'lamia', 'harpy', 'angel', 'fairy', 'vampire', 'witch', 'robot', 'android', 'elf', 'dark elf'])
+
+/**
+ * The trait of an unnamed character that shapes a picture most, as the booru spells it: a species ("dragon girl"), then a
+ * body part poses and clothes make room for ("long red dragon tail" -> "dragon tail"). Hair, eyes and build shape none. Null without one.
+ */
+export function sceneTrait(brief: Pick<PackBrief, 'who' | 'phraseSlots'>, overrides: Record<string, string>): string | null {
+  // A phrase read from the prompt ("half-dragon girl") has a slot but no posts.
+  const known = (name: string) => (brief.phraseSlots?.[name] ? undefined : overrides[name] ?? overrides[name.replace(/ /g, '_')])
+  let best: { name: string; score: number } | null = null
+  for (const typed of brief.who.filter((c) => !c.tag).flatMap((c) => c.addedLook)) {
+    const list = normalizeTagForPack(typed).split(' ')
+    for (let i = 0; i < list.length; i++) {
+      const name = list.slice(i).join(' ')
+      if (!known(name)?.startsWith('appearance')) continue
+      // "dragon tail" says more than "tail", and more than a colour of one ("red horns").
+      const score = SPECIES.test(name) ? 5 : BODY_PART.test(name) ? (name.includes(' ') && !COLOURED.test(name) ? 4 : 2) : KINDS.has(name) ? 3 : 0
+      if (score > 0 && (!best || score > best.score)) best = { name, score }
+    }
+  }
+  return best?.name ?? null
+}
+const COLOURED = /^(black|white|red|blue|green|yellow|brown|grey|gray|pink|purple|orange|aqua|golden|silver|multicolored|large|small|long|very) /
+
+/** One person of the character's gender: "1girl, solo" where the limit has room. */
+function aloneTags(provider: BooruProvider, subject: CastRole | null | undefined, limit: number): string[] {
+  const people = subject === 'boy' ? { girls: 0, boys: 1 } : { girls: 1, boys: 0 }
+  const count = provider === 'e621' || provider === 'floofgens' ? (subject === 'boy' ? 'male' : 'female') : compositionQuery(people, provider).split(', ')[0]
+  return !subject ? ['solo'] : limit >= 2 ? [count, 'solo'] : [count]
+}
+
+/**
+ * The plan of a pack whose character has no name (an original one, or one drawn from reference images). Nothing has to be asked for:
+ *  - people built like them, when their look has such a trait (`kin`): with the first pose, else alone;
+ *  - then the poses asked for (poseSearches); without one, the first garment or place met as a condition;
+ *  - without a pose, always anyone alone of their gender (or the People asked for): the scenes every outfit, pose and place come from.
+ */
+function planUnnamed(brief: PackBrief, env: SourcePlanEnv): SourcePlan {
+  const { provider, rating } = env
+  const limit = getProviderTagLimit(provider)
+  const { ratings, sensitive } = planRatings(rating, env.includeSensitive, provider)
+  const requests = toSceneRequests(brief)
+  const poses = distinct(requests.select)
+  const anchor = poses[0] ?? null
+  const mixed = (env.compositions?.length ?? 0) >= 2
+  const set = brief.people
+  const people = !mixed && set && set.girls + set.boys >= 2 ? { girls: set.girls, boys: set.boys } : null
+  const mixGroups = mixed ? groupCompositions(env.compositions ?? [], []) : []
+  const alone = aloneTags(provider, env.subject, limit)
+
+  const wanted: Array<{ search: SceneSearch }> = []
+  if (env.kinTrait && !people && limit >= 2) {
+    const kin = fill([toBooru(env.kinTrait)], [anchor ?? 'solo'], limit)
+    wanted.push({ search: { ...sceneSearch(provider, 'kin', kin.tags, anchor ? kin.taken : []), trait: env.kinTrait } })
+  }
+  if (anchor) {
+    for (const search of poseSearches(provider, rating, anchor, poses, limit, mixGroups, people)) wanted.push({ search })
+    // Most pictures of a pose show a girl: a boy's pack asks for one.
+    if (env.subject === 'boy' && !people && limit >= 2) {
+      const boys = fill([alone[0]], [anchor], limit)
+      wanted.splice(wanted.findIndex((w) => w.search.kind === 'theme'), 0, { search: sceneSearch(provider, 'theme', boys.tags, boys.taken) })
+    }
+  } else {
+    const conditions = new Set((env.conditions ?? []).map(normalizeTagForPack))
+    for (const role of ['wearing', 'where'] as const) {
+      const tag = requests[role].find((t) => conditions.has(normalizeTagForPack(t)))
+      if (!tag || wanted.some((w) => w.search.concept)) continue
+      const theme = fill(people ? groupLead(people, provider, rating, tag) : [], [tag], limit)
+      if (theme.taken.length > 0) wanted.push({ search: { ...sceneSearch(provider, 'theme', theme.tags, []), concept: { role, tags: theme.taken } } })
+    }
+    for (const group of mixGroups) wanted.push({ search: forGroup(sceneSearch(provider, 'group', groupLead(group, provider, rating, null), []), group) })
+    wanted.push({ search: people
+      ? sceneSearch(provider, 'group', groupLead(people, provider, rating, null), [])
+      : sceneSearch(provider, 'theme', alone, []) })
+  }
+  return finishPlan(brief, env, { wanted, poses, people, rolesPending: false, ratings, sensitive, limit, base: null, named: [], dedupeDonors: true })
+}
+
+function distinct(tags: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return tags.filter((tag) => {
+    const key = normalizeTagForPack(tag)
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 /** Donor searches: the Wearing conditions together in one (a donor must meet them together), the Where ones in another. The first tags written fill the limit; the rest go to `leftOut`. */
