@@ -97,6 +97,18 @@ async function main() {
     assert(r.ok && r.workflow.name === "ComfyUI_00001_", "PNG name drops the extension")
   }
 
+  // ── 1b) The graph an image carries is the one ComfyUI ran: lists unwrapped, with the run's cache marks ──
+  {
+    const loras = [{ name: "style_a", strength: 0.8 }, { name: "style_b", strength: 0.4 }]
+    const ran = {
+      "1": { class_type: "Lora Loader (LoraManager)", inputs: { model: ["2", 0], loras } },
+      "2": { class_type: "RefLoader", inputs: { reference: "ref.png" }, is_changed: ["ref.png:1"] },
+    }
+    const r = await importWorkflowFile({ name: "ran.png", bytes: png(text("prompt", asciiJson(ran))) })
+    assert(r.ok && JSON.stringify(r.workflow.api["1"].inputs) === JSON.stringify({ model: ["2", 0], loras: { __value__: loras } }), "a list value is wrapped again; a node link is not")
+    assert(r.ok && !("is_changed" in r.workflow.api["2"]) && r.workflow.api["2"].inputs.reference === "ref.png", "the cache mark goes, the reference stays")
+  }
+
   // ── 2) PNG with iTXt (plain, then compressed, with non-ASCII text) ──
   {
     const accented = JSON.parse(apiText)

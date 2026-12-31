@@ -115,6 +115,23 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
+/** A link to another node's output: `["12", 0]`. */
+const isNodeLink = (value: unknown[]): boolean => value.length === 2 && typeof value[0] === "string" && typeof value[1] === "number"
+
+/**
+ * The graph an image carries, as ComfyUI accepts it back. It saves the graph it ran: list values (LoRA Manager's
+ * `loras`) come unwrapped, and it would read them as broken links, and each node keeps the cache mark of that run,
+ * which would hide a reference image replaced since.
+ */
+function sendableAgain(api: ApiWorkflow): ApiWorkflow {
+  return Object.fromEntries(Object.entries(api).map(([id, node]) => {
+    const { is_changed: _ran, ...rest } = node as typeof node & { is_changed?: unknown }
+    void _ran
+    const inputs = Object.fromEntries(Object.entries(node.inputs).map(([key, value]) => [key, Array.isArray(value) && !isNodeLink(value) ? { __value__: value } : value]))
+    return [id, { ...rest, inputs }]
+  }))
+}
+
 async function importPng(name: string, bytes: Uint8Array): Promise<ImportResult> {
   const texts = await readPngText(bytes)
   if (!texts) return { ok: false, error: "unsupported-file" }
@@ -130,7 +147,7 @@ async function importPng(name: string, bytes: Uint8Array): Promise<ImportResult>
     const parsed = parseJson(workflowText)
     if (parsed.ok && isUiFormat(parsed.value)) ui = parsed.value
   }
-  return { ok: true, workflow: { name: baseName(name), api: prompt.value, ui, source: "png" } }
+  return { ok: true, workflow: { name: baseName(name), api: sendableAgain(prompt.value), ui, source: "png" } }
 }
 
 function importJson(name: string, bytes: Uint8Array): ImportResult {
